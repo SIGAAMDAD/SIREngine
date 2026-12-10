@@ -18,9 +18,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <gtest/gtest.h>
 #include <limits>
 
-static sirHiZLayout_t testLayout( uint32_t nWidth, uint32_t nHeight ) noexcept
+static SIRHiZLayout testLayout( uint32_t nWidth, uint32_t nHeight ) noexcept
 {
-	sirHiZLayout_t layout = {};
+	SIRHiZLayout layout = {};
 	EXPECT_EQ( sirHiZCalculateLayout( nWidth, nHeight, &layout ), SIR_GRAPHICS_SUCCESS );
 	return layout;
 }
@@ -33,14 +33,14 @@ static uint32_t testNextRandom( uint32_t *pSeed ) noexcept
 
 TEST( SIRHiZFoundation, NPOTPyramidMatchesIndependentMinimum )
 {
-	const sirHiZLayout_t layout = testLayout( 7, 5 );
+	const SIRHiZLayout layout = testLayout( 7, 5 );
 
 	const float szDepth[35] = { 0.9f, 0.8f, 0.7f, 0.6f, 0.5f, 0.4f, 0.3f, 0.9f, 0.8f, 0.7f, 0.6f, 0.5f, 0.4f, 0.3f, 0.9f, 0.8f, 0.7f, 0.6f,
 	                            0.5f, 0.4f, 0.3f, 0.9f, 0.8f, 0.7f, 0.6f, 0.5f, 0.4f, 0.3f, 0.9f, 0.8f, 0.7f, 0.6f, 0.5f, 0.4f, 0.0f };
 	float szPyramid[128] = {};
 	ASSERT_EQ( sirHiZBuildReference( layout, { szDepth, 35, 7 }, szPyramid, 128 ), SIR_GRAPHICS_SUCCESS );
 	for ( uint32_t iMip = 0; iMip < layout.nMipCount; ++iMip ) {
-		const sirHiZMip_t mip = layout.szMips[iMip];
+		const SIRHiZMip mip = layout.szMips[iMip];
 		const uint64_t nScale = 1ULL << iMip;
 		for ( uint32_t nY = 0; nY < mip.nHeight; ++nY ) {
 			for ( uint32_t nX = 0; nX < mip.nWidth; ++nX ) {
@@ -63,7 +63,7 @@ TEST( SIRHiZFoundation, NPOTPyramidMatchesIndependentMinimum )
 
 TEST( SIRHiZFoundation, NaNInfinityAndNegativeDepthDoNotWrite )
 {
-	const sirHiZLayout_t layout = testLayout( 2, 2 );
+	const SIRHiZLayout layout = testLayout( 2, 2 );
 	float szDepth[4] = { 0.1f, 0.2f, 0.3f, 0.4f };
 	float szOutput[8] = { -7.0f, -7.0f, -7.0f, -7.0f, -7.0f, -7.0f, -7.0f, -7.0f };
 	const float szInvalid[4] = { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -0.1f,
@@ -82,7 +82,7 @@ TEST( SIRHiZFoundation, NaNInfinityAndNegativeDepthDoNotWrite )
 
 TEST( SIRHiZFoundation, OverlappingDepthAndOutputFailBeforeWrites )
 {
-	const sirHiZLayout_t layout = testLayout( 2, 2 );
+	const SIRHiZLayout layout = testLayout( 2, 2 );
 	float szDepth[32] = { 0.7f, 0.6f, 0.5f, 0.4f };
 	ASSERT_EQ( sirHiZBuildReference( layout, { szDepth, 4, 2 }, szDepth + 1, 31 ), SIR_GRAPHICS_INVALID_ARGUMENT );
 	EXPECT_FLOAT_EQ( szDepth[0], 0.7f );
@@ -96,7 +96,7 @@ TEST( SIRHiZFoundation, OverlappingDepthAndOutputFailBeforeWrites )
 
 TEST( SIRHiZFoundation, OddEdgeChildAndReverseZStrictness )
 {
-	const sirHiZLayout_t layout = testLayout( 3, 1 );
+	const SIRHiZLayout layout = testLayout( 3, 1 );
 	const float szDepth[3] = { 0.9f, 0.9f, 0.0f };
 	float szPyramid[16] = {};
 	ASSERT_EQ( sirHiZBuildReference( layout, { szDepth, 3, 3 }, szPyramid, 16 ), SIR_GRAPHICS_SUCCESS );
@@ -104,7 +104,7 @@ TEST( SIRHiZFoundation, OddEdgeChildAndReverseZStrictness )
 	EXPECT_FLOAT_EQ( szPyramid[3], 0.9f );
 	EXPECT_FLOAT_EQ( szPyramid[4], 0.0f );
 	EXPECT_FLOAT_EQ( szPyramid[5], 0.0f );
-	sirHiZTest_t query = { 0, 0, 2, 1, 0.8f, 0.0f, false, 0 };
+	SIRHiZTest query = { 0, 0, 2, 1, 0.8f, 0.0f, false, 0 };
 	ASSERT_EQ( sirHiZTestRectangle( layout, szPyramid, 16, &query ), SIR_GRAPHICS_SUCCESS );
 	EXPECT_TRUE( query.bOccluded );
 	query.fNearestDepth = 0.9f;
@@ -118,9 +118,9 @@ TEST( SIRHiZFoundation, OddEdgeChildAndReverseZStrictness )
 
 TEST( SIRHiZFoundation, InvalidPyramidAndOffViewportFailOpen )
 {
-	const sirHiZLayout_t layout = testLayout( 2, 2 );
+	const SIRHiZLayout layout = testLayout( 2, 2 );
 	float szPyramid[8] = { 0.9f, 0.9f, 0.9f, 0.9f, 0.9f };
-	sirHiZTest_t query = { 0, 0, 2, 2, 0.3f, 0.0f, true, 0 };
+	SIRHiZTest query = { 0, 0, 2, 2, 0.3f, 0.0f, true, 0 };
 	EXPECT_EQ( sirHiZTestRectangle( layout, szPyramid, 8, &query ), SIR_GRAPHICS_SUCCESS );
 	EXPECT_TRUE( query.bOccluded );
 	query.nMaxX = 3;
@@ -138,13 +138,13 @@ TEST( SIRHiZFoundation, InvalidPyramidAndOffViewportFailOpen )
 
 TEST( SIRHiZFoundation, MissingHistoryMakesEveryCandidateVisible )
 {
-	const sirHiZLayout_t layout = testLayout( 2, 2 );
-	sirVisibilityCandidate_t szCandidates[2] = {};
+	const SIRHiZLayout layout = testLayout( 2, 2 );
+	SIRVisibilityCandidate szCandidates[2] = {};
 	szCandidates[0] = { 17, { 0, 0, 1, 1, 0.5f, 0.0f, false, 0 }, false };
 	szCandidates[1] = { 18, { 1, 1, 2, 2, 0.5f, 0.0f, false, 0 }, false };
 	uint32_t szVisible[2] = { 0, 0 };
-	sirVisibilityCullDesc_t desc = { &layout, nullptr, 0, szCandidates, 2, false };
-	sirVisibilityOutput_t output = { szVisible, 2, 77, nullptr, 0, 99 };
+	SIRVisibilityCullDesc desc = { &layout, nullptr, 0, szCandidates, 2, false };
+	SIRVisibilityOutput output = { szVisible, 2, 77, nullptr, 0, 99 };
 	ASSERT_EQ( sirVisibilityCullReference( desc, &output ), SIR_GRAPHICS_SUCCESS );
 	EXPECT_EQ( output.nVisibleCount, 2U );
 	EXPECT_EQ( output.nRejectedCount, 0U );
@@ -156,17 +156,17 @@ TEST( SIRHiZFoundation, MissingHistoryMakesEveryCandidateVisible )
 
 TEST( SIRHiZFoundation, CapacityFailureIsTransactional )
 {
-	const sirHiZLayout_t layout = testLayout( 2, 2 );
+	const SIRHiZLayout layout = testLayout( 2, 2 );
 	const float szDepth[4] = { 0.9f, 0.9f, 0.9f, 0.1f };
 	float szPyramid[8] = {};
 	ASSERT_EQ( sirHiZBuildReference( layout, { szDepth, 4, 2 }, szPyramid, 8 ), SIR_GRAPHICS_SUCCESS );
-	sirVisibilityCandidate_t szCandidates[2] = {};
+	SIRVisibilityCandidate szCandidates[2] = {};
 	szCandidates[0] = { 11, { 0, 0, 1, 1, 0.2f, 0.0f, false, 0 }, false };
 	szCandidates[1] = { 12, { 1, 1, 2, 2, 0.2f, 0.0f, false, 0 }, false };
-	sirVisibilityCullDesc_t desc = { &layout, szPyramid, 8, szCandidates, 2, true };
+	SIRVisibilityCullDesc desc = { &layout, szPyramid, 8, szCandidates, 2, true };
 	uint32_t szVisible[2] = { 123, 123 };
 	uint32_t szRejected[2] = { 456, 456 };
-	sirVisibilityOutput_t output = { szVisible, 0, 78, szRejected, 2, 79 };
+	SIRVisibilityOutput output = { szVisible, 0, 78, szRejected, 2, 79 };
 	EXPECT_EQ( sirVisibilityCullReference( desc, &output ), SIR_GRAPHICS_CAPACITY_EXCEEDED );
 	EXPECT_EQ( output.nVisibleCount, 78U );
 	EXPECT_EQ( output.nRejectedCount, 79U );
@@ -181,16 +181,16 @@ TEST( SIRHiZFoundation, CapacityFailureIsTransactional )
 
 TEST( SIRHiZFoundation, OverlappingOutputRangesAreRejected )
 {
-	const sirHiZLayout_t layout = testLayout( 2, 2 );
+	const SIRHiZLayout layout = testLayout( 2, 2 );
 	const float szDepth[4] = { 0.9f, 0.9f, 0.9f, 0.1f };
 	float szPyramid[8] = {};
 	ASSERT_EQ( sirHiZBuildReference( layout, { szDepth, 4, 2 }, szPyramid, 8 ), SIR_GRAPHICS_SUCCESS );
-	sirVisibilityCandidate_t szCandidates[2] = {};
+	SIRVisibilityCandidate szCandidates[2] = {};
 	szCandidates[0] = { 11, { 0, 0, 1, 1, 0.2f, 0.0f, false, 0 }, false };
 	szCandidates[1] = { 12, { 1, 1, 2, 2, 0.2f, 0.0f, false, 0 }, false };
-	sirVisibilityCullDesc_t desc = { &layout, szPyramid, 8, szCandidates, 2, true };
+	SIRVisibilityCullDesc desc = { &layout, szPyramid, 8, szCandidates, 2, true };
 	uint32_t szIds[3] = { 13, 14, 15 };
-	sirVisibilityOutput_t output = { szIds, 2, 88, szIds, 2, 89 };
+	SIRVisibilityOutput output = { szIds, 2, 88, szIds, 2, 89 };
 	ASSERT_EQ( sirVisibilityCullReference( desc, &output ), SIR_GRAPHICS_INVALID_ARGUMENT );
 	EXPECT_EQ( output.nVisibleCount, 88U );
 	EXPECT_EQ( output.nRejectedCount, 89U );
@@ -204,17 +204,17 @@ TEST( SIRHiZFoundation, OverlappingOutputRangesAreRejected )
 
 TEST( SIRHiZFoundation, ImmutableInputAliasingRejected )
 {
-	const sirHiZLayout_t layout = testLayout( 2, 2 );
+	const SIRHiZLayout layout = testLayout( 2, 2 );
 	const float szDepth[4] = { 0.9f, 0.9f, 0.9f, 0.1f };
 	float szPyramid[8] = {};
 	ASSERT_EQ( sirHiZBuildReference( layout, { szDepth, 4, 2 }, szPyramid, 8 ), SIR_GRAPHICS_SUCCESS );
-	sirVisibilityCandidate_t szCandidates[2] = {};
+	SIRVisibilityCandidate szCandidates[2] = {};
 	szCandidates[0] = { 11, { 0, 0, 1, 1, 0.2f, 0.0f, false, 0 }, false };
 	szCandidates[1] = { 12, { 1, 1, 2, 2, 0.2f, 0.0f, false, 0 }, false };
-	sirVisibilityCullDesc_t desc = { &layout, szPyramid, 8, szCandidates, 2, true };
+	SIRVisibilityCullDesc desc = { &layout, szPyramid, 8, szCandidates, 2, true };
 	uint32_t szVisible[2] = { 0, 0 };
 	uint32_t szRejected[2] = { 0, 0 };
-	sirVisibilityOutput_t output = { &szCandidates[1].nInstanceId, 2, 33, szRejected, 2, 44 };
+	SIRVisibilityOutput output = { &szCandidates[1].nInstanceId, 2, 33, szRejected, 2, 44 };
 	EXPECT_EQ( sirVisibilityCullReference( desc, &output ), SIR_GRAPHICS_INVALID_ARGUMENT );
 	EXPECT_EQ( szCandidates[1].nInstanceId, 12U );
 	EXPECT_EQ( output.nVisibleCount, 33U );
@@ -231,7 +231,7 @@ TEST( SIRHiZFoundation, ImmutableInputAliasingRejected )
 
 TEST( SIRHiZFoundation, HistoryRequiresConsecutiveMatchingView )
 {
-	sirVisibilityView_t previous = {};
+	SIRVisibilityView previous = {};
 	previous.nViewId = 4;
 	previous.nFrameIndex = 17;
 	previous.nProjectionRevision = 7;
@@ -243,8 +243,8 @@ TEST( SIRHiZFoundation, HistoryRequiresConsecutiveMatchingView )
 	previous.nHeight = 720;
 	previous.nSampleCount = 1;
 	previous.eDepthFormat = SIR_GRAPHICS_FORMAT_D32_FLOAT;
-	previous.eDepthConvention = SIR_VISIBILITY_REVERSE_Z;
-	sirVisibilityView_t current = previous;
+	previous.eDepthConvention = VisibilityReverseZ;
+	SIRVisibilityView current = previous;
 	current.nFrameIndex++;
 	ASSERT_TRUE( sirVisibilityCanReuseHistory( previous, current ) );
 	current.nWorldOriginRevision++;
@@ -273,20 +273,20 @@ TEST( SIRHiZFoundation, HistoryRequiresConsecutiveMatchingView )
 TEST( SIRHiZFoundation, GPURequirementsAndDisabledFallback )
 {
 	sirGraphicsCapabilities_t caps = {};
-	sirVisibilityMethodDesc_t method = {};
-	method.eMode = SIR_VISIBILITY_HIZ_TWO_PHASE;
-	method.eDepthConvention = SIR_VISIBILITY_REVERSE_Z;
+	SIRVisibilityMethodDesc method = {};
+	method.eMode = VisibilityHizTwoPhase;
+	method.eDepthConvention = VisibilityReverseZ;
 	method.eDepthFormat = SIR_GRAPHICS_FORMAT_D32_FLOAT;
 	method.nMaximumCandidates = 16;
 	method.nMaximumDraws = 16;
 	EXPECT_EQ( sirVisibilityValidateMethod( method, caps ), SIR_GRAPHICS_UNSUPPORTED );
 	caps.nFeatureMask = SIR_GRAPHICS_FEATURE_COMPUTE | SIR_GRAPHICS_FEATURE_SHADER_STORAGE | SIR_GRAPHICS_FEATURE_INDIRECT_DRAW;
 	EXPECT_EQ( sirVisibilityValidateMethod( method, caps ), SIR_GRAPHICS_SUCCESS );
-	method.eDepthConvention = SIR_VISIBILITY_FORWARD_Z;
+	method.eDepthConvention = VisibilityForwardZ;
 	EXPECT_EQ( sirVisibilityValidateMethod( method, caps ), SIR_GRAPHICS_UNSUPPORTED );
-	method.eMode = SIR_VISIBILITY_AUTO;
+	method.eMode = VisibilityAuto;
 	EXPECT_EQ( sirVisibilityValidateMethod( method, caps ), SIR_GRAPHICS_INVALID_ARGUMENT );
-	method.eMode = SIR_VISIBILITY_DISABLED;
+	method.eMode = VisibilityDisabled;
 	EXPECT_EQ( sirVisibilityValidateMethod( method, caps ), SIR_GRAPHICS_SUCCESS );
 }
 
@@ -296,7 +296,7 @@ TEST( SIRHiZFoundation, RandomizedReferenceNeverFalseOccludes )
 	for ( uint32_t iCase = 0; iCase < 128; ++iCase ) {
 		const uint32_t nWidth = 1 + testNextRandom( &nSeed ) % 8;
 		const uint32_t nHeight = 1 + testNextRandom( &nSeed ) % 8;
-		const sirHiZLayout_t layout = testLayout( nWidth, nHeight );
+		const SIRHiZLayout layout = testLayout( nWidth, nHeight );
 		float szDepth[64] = {};
 		float szPyramid[128] = {};
 		for ( uint32_t i = 0; i < nWidth * nHeight; ++i ) {
@@ -306,7 +306,7 @@ TEST( SIRHiZFoundation, RandomizedReferenceNeverFalseOccludes )
 		for ( uint32_t iQuery = 0; iQuery < 32; ++iQuery ) {
 			const uint32_t nX = testNextRandom( &nSeed ) % nWidth;
 			const uint32_t nY = testNextRandom( &nSeed ) % nHeight;
-			sirHiZTest_t query = { nX,
+			SIRHiZTest query = { nX,
 			                       nY,
 			                       nX + 1 + testNextRandom( &nSeed ) % ( nWidth - nX ),
 			                       nY + 1 + testNextRandom( &nSeed ) % ( nHeight - nY ),
@@ -330,7 +330,7 @@ TEST( SIRHiZFoundation, HugeByteCountsRejectBeforeReadingCallerMemory )
 {
 #if UINTPTR_MAX == UINT64_MAX
 	const uint32_t nSide = 1U << 31;
-	sirHiZLayout_t layout = {};
+	SIRHiZLayout layout = {};
 	ASSERT_EQ( sirHiZCalculateLayout( nSide, nSide, &layout ), SIR_GRAPHICS_SUCCESS );
 	float fInput = 0.5f;
 	float fOutput = 123.0f;
@@ -344,8 +344,8 @@ TEST( SIRHiZFoundation, HugeByteCountsRejectBeforeReadingCallerMemory )
 	EXPECT_EQ( sirHiZBuildReference( layout, { &fInput, UINT64_MAX, nSide }, &fOutput, UINT64_MAX ), SIR_GRAPHICS_CAPACITY_EXCEEDED );
 	EXPECT_FLOAT_EQ( fOutput, 123.0f );
 
-	sirVisibilityCullDesc_t desc = { &layout, nullptr, 0, nullptr, 0, false };
-	sirVisibilityOutput_t output = { nullptr, 0, 77, nullptr, 0, 88 };
+	SIRVisibilityCullDesc desc = { &layout, nullptr, 0, nullptr, 0, false };
+	SIRVisibilityOutput output = { nullptr, 0, 77, nullptr, 0, 88 };
 	EXPECT_EQ( sirVisibilityCullReference( desc, &output ), SIR_GRAPHICS_CAPACITY_EXCEEDED );
 	EXPECT_EQ( output.nVisibleCount, 77U );
 	EXPECT_EQ( output.nRejectedCount, 88U );
@@ -354,18 +354,18 @@ TEST( SIRHiZFoundation, HugeByteCountsRejectBeforeReadingCallerMemory )
 
 TEST( SIRHiZFoundation, OutputIdentifiersCannotOverwriteDescriptorOrLayout )
 {
-	const sirHiZLayout_t layoutConst = testLayout( 2, 2 );
-	sirHiZLayout_t layout = layoutConst;
+	const SIRHiZLayout layoutConst = testLayout( 2, 2 );
+	SIRHiZLayout layout = layoutConst;
 	const float szDepth[4] = { 0.9f, 0.9f, 0.9f, 0.1f };
 	float szPyramid[8] = {};
 	ASSERT_EQ( sirHiZBuildReference( layout, { szDepth, 4, 2 }, szPyramid, 8 ), SIR_GRAPHICS_SUCCESS );
-	sirVisibilityCandidate_t szCandidates[2] = {};
+	SIRVisibilityCandidate szCandidates[2] = {};
 	szCandidates[0] = { 11, { 0, 0, 1, 1, 0.2f, 0.0f, false, 0 }, false };
 	szCandidates[1] = { 12, { 1, 1, 2, 2, 0.2f, 0.0f, false, 0 }, false };
-	sirVisibilityCullDesc_t desc = { &layout, szPyramid, 8, szCandidates, 2, true };
+	SIRVisibilityCullDesc desc = { &layout, szPyramid, 8, szCandidates, 2, true };
 	uint32_t szVisible[2] = { 91, 91 };
 	uint32_t szRejected[2] = { 92, 92 };
-	sirVisibilityOutput_t output = { szVisible, 2, 77, szRejected, 2, 88 };
+	SIRVisibilityOutput output = { szVisible, 2, 77, szRejected, 2, 88 };
 
 	output.pVisibleIds = &desc.nCandidateCount;
 	EXPECT_EQ( sirVisibilityCullReference( desc, &output ), SIR_GRAPHICS_INVALID_ARGUMENT );

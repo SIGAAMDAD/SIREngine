@@ -5,27 +5,27 @@
 int main( void )
 {
 	SIREditorDockLayout dock;
-	sirEditorDockNode_t nodes[9] = {};
+	SIREditorDockNode nodes[9] = {};
 	uint32_t stack[9] = {};
 	uint32_t root = UINT32_MAX;
-	assert( dock.createPanel( 1, &root ) == SIR_EDITOR_DOCK_NOT_INITIALIZED );
-	assert( dock.initialize( nodes, stack, 9 ) == SIR_EDITOR_DOCK_OK );
-	assert( dock.createPanel( 1, &root ) == SIR_EDITOR_DOCK_OK && root == 0 );
-	assert( dock.split( 0, SIR_EDITOR_DOCK_SPLIT_HORIZONTAL, 300, 2 ) == SIR_EDITOR_DOCK_OK );
-	assert( dock.split( 2, SIR_EDITOR_DOCK_SPLIT_VERTICAL, 500, 3 ) == SIR_EDITOR_DOCK_OK );
-	assert( dock.split( 0, SIR_EDITOR_DOCK_SPLIT_HORIZONTAL, 500, 4 ) == SIR_EDITOR_DOCK_INVALID_ARGUMENT );
-	assert( dock.split( 1, SIR_EDITOR_DOCK_SPLIT_VERTICAL, 500, 2 ) == SIR_EDITOR_DOCK_INVALID_ARGUMENT );
-	assert( dock.layout( { 0, 0, 1000, 800 }, 32 ) == SIR_EDITOR_DOCK_OK );
-	sirUIRect_t bounds = {};
-	assert( dock.getPanelBounds( 1, &bounds ) == SIR_EDITOR_DOCK_OK );
+	assert( dock.createPanel( 1, &root ) == EditorDockNotInitialized );
+	assert( dock.initialize( nodes, stack, 9 ) == EditorDockOk );
+	assert( dock.createPanel( 1, &root ) == EditorDockOk && root == 0 );
+	assert( dock.split( 0, EditorDockSplitHorizontal, 300, 2 ) == EditorDockOk );
+	assert( dock.split( 2, EditorDockSplitVertical, 500, 3 ) == EditorDockOk );
+	assert( dock.split( 0, EditorDockSplitHorizontal, 500, 4 ) == EditorDockInvalidArgument );
+	assert( dock.split( 1, EditorDockSplitVertical, 500, 2 ) == EditorDockInvalidArgument );
+	assert( dock.layout( { 0, 0, 1000, 800 }, 32 ) == EditorDockOk );
+	SIRUIRect bounds = {};
+	assert( dock.getPanelBounds( 1, &bounds ) == EditorDockOk );
 	assert( bounds.iX == 0 && bounds.nWidth == 300 && bounds.nHeight == 800 );
-	assert( dock.getPanelBounds( 2, &bounds ) == SIR_EDITOR_DOCK_OK );
+	assert( dock.getPanelBounds( 2, &bounds ) == EditorDockOk );
 	assert( bounds.iX == 300 && bounds.nWidth == 700 && bounds.nHeight == 400 );
-	assert( dock.getPanelBounds( 3, &bounds ) == SIR_EDITOR_DOCK_OK );
+	assert( dock.getPanelBounds( 3, &bounds ) == EditorDockOk );
 	assert( bounds.iX == 300 && bounds.iY == 400 && bounds.nWidth == 700 && bounds.nHeight == 400 );
-	assert( dock.layout( { 0, 0, 10, 10 }, 32 ) == SIR_EDITOR_DOCK_TOO_SMALL );
+	assert( dock.layout( { 0, 0, 10, 10 }, 32 ) == EditorDockTooSmall );
 	dock.shutdown();
-	assert( dock.getPanelBounds( 1, &bounds ) == SIR_EDITOR_DOCK_NOT_INITIALIZED );
+	assert( dock.getPanelBounds( 1, &bounds ) == EditorDockNotInitialized );
 	puts( "PASS: retained editor docking algorithm" );
 	return 0;
 }

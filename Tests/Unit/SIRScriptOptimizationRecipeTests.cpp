@@ -33,52 +33,52 @@ int main( void )
 	for ( uint32_t i = 0; i < sizeof( szInput ); ++i ) {
 		szInput[i] = ( uint8_t )( i * 17 + 3 );
 	}
-	sirScriptOptimizationRequest_t request = {};
+	SIRScriptOptimizationRequest request = {};
 	request.nJobId = 17;
 	request.artifact = { 10, 20, 30, 40, 50, 60, 70 };
 	request.nInputBytes = sizeof( szInput );
-	request.eTier = SIR_SCRIPT_OPT_TARGET_CPU;
-	sirScriptOptimizerRecipeIngredients_t ingredients = {};
+	request.eTier = ScriptOptTargetCpu;
+	SIRScriptOptimizerRecipeIngredients ingredients = {};
 	SIRScriptSHA256::digest( "dependencies", 12, ingredients.szDependencies );
 	SIRScriptSHA256::digest( "frontend", 8, ingredients.szFrontend );
 	SIRScriptSHA256::digest( "optimizer", 9, ingredients.szOptimizer );
 	SIRScriptSHA256::digest( "options", 7, ingredients.szOptions );
-	sirScriptOptimizerRecipe_t recipe = {};
-	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::build( request, ingredients, szInput, &recipe ) == SIR_SCRIPT_OK );
+	SIRScriptOptimizerRecipe recipe = {};
+	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::build( request, ingredients, szInput, &recipe ) == ScriptOk );
 	request.key = recipe.key;
-	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::verify( request, szInput, recipe.szBytes, sizeof( recipe.szBytes ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::verify( request, szInput, recipe.szBytes, 0 ) == SIR_SCRIPT_INVALID_ARGUMENT );
+	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::verify( request, szInput, recipe.szBytes, sizeof( recipe.szBytes ) ) == ScriptOk );
+	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::verify( request, szInput, recipe.szBytes, 0 ) == ScriptInvalidArgument );
 	// Process-local job identity is deliberately absent from the persistent key.
-	sirScriptOptimizationRequest_t second = request;
+	SIRScriptOptimizationRequest second = request;
 	second.nJobId = 1000;
-	sirScriptOptimizerRecipe_t equivalent = {};
-	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::build( second, ingredients, szInput, &equivalent ) == SIR_SCRIPT_OK );
+	SIRScriptOptimizerRecipe equivalent = {};
+	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::build( second, ingredients, szInput, &equivalent ) == ScriptOk );
 	SIR_TEST_CHECK( memcmp( recipe.szBytes, equivalent.szBytes, sizeof( recipe.szBytes ) ) == 0 );
 	SIR_TEST_CHECK( memcmp( recipe.key.szDigest, equivalent.key.szDigest, 32 ) == 0 );
 	// Both compiler/toolchain configuration and input content are key material.
 	ingredients.szOptions[0] ^= 1;
-	sirScriptOptimizerRecipe_t different = {};
-	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::build( request, ingredients, szInput, &different ) == SIR_SCRIPT_OK );
+	SIRScriptOptimizerRecipe different = {};
+	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::build( request, ingredients, szInput, &different ) == ScriptOk );
 	SIR_TEST_CHECK( memcmp( recipe.key.szDigest, different.key.szDigest, 32 ) != 0 );
 	uint8_t szMutated[256] = {};
 	memcpy( szMutated, szInput, sizeof( szInput ) );
 	szMutated[70] ^= 1;
 	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::verify( request, szMutated, recipe.szBytes, sizeof( recipe.szBytes ) ) ==
-	                SIR_SCRIPT_TYPE_MISMATCH );
-	sirScriptOptimizationRequest_t changed = request;
+	                ScriptTypeMismatch );
+	SIRScriptOptimizationRequest changed = request;
 	++changed.artifact.nTargetId;
 	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::verify( changed, szInput, recipe.szBytes, sizeof( recipe.szBytes ) ) ==
-	                SIR_SCRIPT_TYPE_MISMATCH );
+	                ScriptTypeMismatch );
 	changed = request;
 	++changed.artifact.nSchemaFingerprint;
 	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::verify( changed, szInput, recipe.szBytes, sizeof( recipe.szBytes ) ) ==
-	                SIR_SCRIPT_TYPE_MISMATCH );
+	                ScriptTypeMismatch );
 	uint8_t szDamaged[sizeof( recipe.szBytes )] = {};
 	memcpy( szDamaged, recipe.szBytes, sizeof( szDamaged ) );
 	szDamaged[185] ^= 1;
-	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::verify( request, szInput, szDamaged, sizeof( szDamaged ) ) == SIR_SCRIPT_TYPE_MISMATCH );
+	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::verify( request, szInput, szDamaged, sizeof( szDamaged ) ) == ScriptTypeMismatch );
 	memset( ingredients.szOptions, 0, sizeof( ingredients.szOptions ) );
-	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::build( request, ingredients, szInput, &different ) == SIR_SCRIPT_INVALID_ARGUMENT );
+	SIR_TEST_CHECK( SIRScriptOptimizationRecipe::build( request, ingredients, szInput, &different ) == ScriptInvalidArgument );
 	puts( "SIREngine optimization recipe PASS" );
 	return 0;
 }

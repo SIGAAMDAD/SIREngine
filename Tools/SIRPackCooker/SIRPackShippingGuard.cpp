@@ -15,10 +15,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Tools/SIRPackCooker/SIRPackShippingGuard.h>
 
-static constexpr SIRPackResult SIR_PACK_OK = SIRPackResult::SIR_PACK_OK;
-static constexpr SIRPackResult SIR_PACK_INVALID_ARGUMENT = SIRPackResult::SIR_PACK_INVALID_ARGUMENT;
-static constexpr SIRPackResult SIR_PACK_INVALID_FORMAT = SIRPackResult::SIR_PACK_INVALID_FORMAT;
-static constexpr SIRResourceEdgeKind SIR_RESOURCE_EDGE_KIND_STREAMED = SIRResourceEdgeKind::SIR_RESOURCE_EDGE_KIND_STREAMED;
+static constexpr SIRPackResult PackOk = SIRPackResult::PackOk;
+static constexpr SIRPackResult PackInvalidArgument = SIRPackResult::PackInvalidArgument;
+static constexpr SIRPackResult PackInvalidFormat = SIRPackResult::PackInvalidFormat;
+static constexpr SIRResourceEdgeKind ResourceEdgeKindStreamed = SIRResourceEdgeKind::ResourceEdgeKindStreamed;
 
 #include <string.h>
 
@@ -27,7 +27,7 @@ static bool sirShippingSameKey( const SIRResourceKey& a, const SIRResourceKey& b
 	return a.m_nAssetId == b.m_nAssetId && a.m_nTypeId == b.m_nTypeId && a.m_nVariantId == b.m_nVariantId;
 }
 
-static bool sirShippingIsSource( const SIRResourceKey& key, const sirPackShippingPolicy_t& policy ) noexcept
+static bool sirShippingIsSource( const SIRResourceKey& key, const SIRPackShippingPolicy& policy ) noexcept
 {
 	for ( uint32_t i = 0; i < policy.nForbiddenKeys; ++i ) {
 		if ( sirShippingSameKey( key, policy.pForbiddenKeys[i] ) )
@@ -40,7 +40,7 @@ static bool sirShippingIsSource( const SIRResourceKey& key, const sirPackShippin
 	return false;
 }
 
-static bool sirShippingContains( const uint8_t *pSource, uint64_t nSource, const sirPackShippingPattern_t& pattern ) noexcept
+static bool sirShippingContains( const uint8_t *pSource, uint64_t nSource, const SIRPackShippingPattern& pattern ) noexcept
 {
 	if ( pattern.nBytes > nSource )
 		return false;
@@ -52,50 +52,50 @@ static bool sirShippingContains( const uint8_t *pSource, uint64_t nSource, const
 	return false;
 }
 
-sirPackResult_t SIRPackShippingGuard::validate( const sirPackCookDesc_t& desc, const sirPackShippingPolicy_t& policy ) noexcept
+sirPackResult_t SIRPackShippingGuard::validate( const SIRPackCookDesc& desc, const SIRPackShippingPolicy& policy ) noexcept
 {
 	if ( ( policy.nForbiddenKeys != 0 && policy.pForbiddenKeys == nullptr ) ||
 	     ( policy.nForbiddenTypeIds != 0 && policy.pForbiddenTypeIds == nullptr ) ||
 	     ( policy.nForbiddenPatterns != 0 && policy.pForbiddenPatterns == nullptr ) ||
 	     ( desc.nResourceCount != 0 && desc.pResources == nullptr ) || ( desc.nChunkCount != 0 && desc.pChunks == nullptr ) ||
 	     ( desc.nDependencyCount != 0 && desc.pDependencies == nullptr ) )
-		return SIR_PACK_INVALID_ARGUMENT;
+		return PackInvalidArgument;
 	for ( uint32_t i = 0; i < policy.nForbiddenPatterns; ++i ) {
-		const sirPackShippingPattern_t& p = policy.pForbiddenPatterns[i];
+		const SIRPackShippingPattern& p = policy.pForbiddenPatterns[i];
 		if ( p.pBytes == nullptr || p.nBytes == 0 || p.nBytes > SIZE_MAX )
-			return SIR_PACK_INVALID_ARGUMENT;
+			return PackInvalidArgument;
 	}
 	for ( uint32_t i = 0; i < desc.nResourceCount; ++i ) {
-		const sirPackCookResource_t& resource = desc.pResources[i];
+		const SIRPackCookResource& resource = desc.pResources[i];
 		if ( sirShippingIsSource( resource.key, policy ) )
-			return SIR_PACK_INVALID_FORMAT;
+			return PackInvalidFormat;
 		if ( resource.nFirstDependency > desc.nDependencyCount ||
 		     resource.nDependencyCount > desc.nDependencyCount - resource.nFirstDependency )
-			return SIR_PACK_INVALID_FORMAT;
+			return PackInvalidFormat;
 		for ( uint32_t j = 0; j < resource.nDependencyCount; ++j ) {
-			const sirPackDependency_t& edge = desc.pDependencies[resource.nFirstDependency + j];
+			const SIRPackDependency& edge = desc.pDependencies[resource.nFirstDependency + j];
 			// Displacement source input is not a legal runtime edge kind.
-			if ( edge.eKind > SIR_RESOURCE_EDGE_KIND_STREAMED || sirShippingIsSource( edge.key, policy ) )
-				return SIR_PACK_INVALID_FORMAT;
+			if ( edge.eKind > ResourceEdgeKindStreamed || sirShippingIsSource( edge.key, policy ) )
+				return PackInvalidFormat;
 		}
 	}
 	for ( uint32_t i = 0; i < desc.nChunkCount; ++i ) {
-		const sirPackCookChunk_t& chunk = desc.pChunks[i];
+		const SIRPackCookChunk& chunk = desc.pChunks[i];
 		if ( chunk.nBytes != 0 && chunk.pBytes == nullptr )
-			return SIR_PACK_INVALID_ARGUMENT;
+			return PackInvalidArgument;
 		for ( uint32_t j = 0; j < policy.nForbiddenPatterns; ++j ) {
 			if ( chunk.pBytes && sirShippingContains( chunk.pBytes, chunk.nBytes, policy.pForbiddenPatterns[j] ) )
-				return SIR_PACK_INVALID_FORMAT;
+				return PackInvalidFormat;
 		}
 	}
-	return SIR_PACK_OK;
+	return PackOk;
 }
 
-sirPackResult_t SIRPackShippingGuard::build( const sirPackCookDesc_t& desc, const sirPackShippingPolicy_t& policy, uint8_t *pCatalog,
+sirPackResult_t SIRPackShippingGuard::build( const SIRPackCookDesc& desc, const SIRPackShippingPolicy& policy, uint8_t *pCatalog,
                                              uint64_t nCatalogCapacity ) noexcept
 {
 	const sirPackResult_t check = validate( desc, policy );
-	if ( check != SIR_PACK_OK )
+	if ( check != PackOk )
 		return check;
 	return SIRPackCooker::build( desc, pCatalog, nCatalogCapacity );
 }

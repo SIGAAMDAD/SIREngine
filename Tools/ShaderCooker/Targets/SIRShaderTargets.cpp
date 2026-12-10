@@ -15,11 +15,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Tools/ShaderCooker/Targets/SIRShaderTargets.h>
 
-sirShaderCookResult_t sirShaderCookResolveTargetInfo( sirGraphicsBackend_t eBackend, uint32_t nStage,
-                                                      sirShaderCookTarget_t *pTarget ) noexcept
+SIRShaderCookResult sirShaderCookResolveTargetInfo( sirGraphicsBackend_t eBackend, uint32_t nStage,
+                                                      SIRShaderCookTarget *pTarget ) noexcept
 {
 	if ( pTarget == nullptr ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	*pTarget = {};
 	const char *pszPrefix = nullptr;
@@ -49,81 +49,81 @@ sirShaderCookResult_t sirShaderCookResolveTargetInfo( sirGraphicsBackend_t eBack
 		pszPrefix = "as";
 		break;
 	default:
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	const char *pszVersion = nullptr;
 	switch ( eBackend ) {
 	case SIR_GRAPHICS_BACKEND_OPENGL:
-		if ( nStage != SIR_GRAPHICS_STAGE_VERTEX && nStage != SIR_GRAPHICS_STAGE_FRAGMENT ) return SIR_SHADER_COOK_UNSUPPORTED;
+		if ( nStage != SIR_GRAPHICS_STAGE_VERTEX && nStage != SIR_GRAPHICS_STAGE_FRAGMENT ) return SIRShaderCookResult::Unsupported;
 		pTarget->eModel = SIR_GRAPHICS_PIPELINE_MODEL_PROGRAMMABLE;
-		pTarget->eCompiler = SIR_SHADER_COMPILER_SLANG;
+		pTarget->eCompiler = SIRShaderCompiler::Slang;
 		pTarget->eFormat = SIR_GRAPHICS_SHADER_GLSL;
 		pTarget->bSpirv = false;
 		pTarget->sProfile = "glsl_330";
-		return SIR_SHADER_COOK_OK;
+		return SIRShaderCookResult::Ok;
 	case SIR_GRAPHICS_BACKEND_VULKAN:
 	case SIR_GRAPHICS_BACKEND_D3D12:
 		pszVersion = "6_6";
 		pTarget->eModel = SIR_GRAPHICS_PIPELINE_MODEL_MODERN;
-		pTarget->eCompiler = eBackend == SIR_GRAPHICS_BACKEND_VULKAN ? SIR_SHADER_COMPILER_SLANG : SIR_SHADER_COMPILER_DXC;
+		pTarget->eCompiler = eBackend == SIR_GRAPHICS_BACKEND_VULKAN ? SIRShaderCompiler::Slang : SIRShaderCompiler::Dxc;
 		pTarget->eFormat = eBackend == SIR_GRAPHICS_BACKEND_VULKAN ? SIR_GRAPHICS_SHADER_SPIRV : SIR_GRAPHICS_SHADER_DXIL;
 		pTarget->bSpirv = eBackend == SIR_GRAPHICS_BACKEND_VULKAN;
 		break;
 	case SIR_GRAPHICS_BACKEND_D3D11:
 		if ( nStage == SIR_GRAPHICS_STAGE_MESH || nStage == SIR_GRAPHICS_STAGE_TASK ) {
-			return SIR_SHADER_COOK_UNSUPPORTED;
+			return SIRShaderCookResult::Unsupported;
 		}
 		pszVersion = "5_0";
 		pTarget->eModel = SIR_GRAPHICS_PIPELINE_MODEL_PROGRAMMABLE;
-		pTarget->eCompiler = SIR_SHADER_COMPILER_FXC;
+		pTarget->eCompiler = SIRShaderCompiler::Fxc;
 		pTarget->eFormat = SIR_GRAPHICS_SHADER_DXBC;
 		break;
 	case SIR_GRAPHICS_BACKEND_D3D10:
 		if ( nStage != SIR_GRAPHICS_STAGE_VERTEX && nStage != SIR_GRAPHICS_STAGE_FRAGMENT && nStage != SIR_GRAPHICS_STAGE_GEOMETRY ) {
-			return SIR_SHADER_COOK_UNSUPPORTED;
+			return SIRShaderCookResult::Unsupported;
 		}
 		pszVersion = "4_0";
 		pTarget->eModel = SIR_GRAPHICS_PIPELINE_MODEL_PROGRAMMABLE;
-		pTarget->eCompiler = SIR_SHADER_COMPILER_FXC;
+		pTarget->eCompiler = SIRShaderCompiler::Fxc;
 		pTarget->eFormat = SIR_GRAPHICS_SHADER_DXBC;
 		break;
 	case SIR_GRAPHICS_BACKEND_D3D9:
 		if ( nStage != SIR_GRAPHICS_STAGE_VERTEX && nStage != SIR_GRAPHICS_STAGE_FRAGMENT ) {
-			return SIR_SHADER_COOK_UNSUPPORTED;
+			return SIRShaderCookResult::Unsupported;
 		}
 		pszVersion = "3_0";
 		pTarget->eModel = SIR_GRAPHICS_PIPELINE_MODEL_PROGRAMMABLE;
-		pTarget->eCompiler = SIR_SHADER_COMPILER_FXC;
+		pTarget->eCompiler = SIRShaderCompiler::Fxc;
 		pTarget->eFormat = SIR_GRAPHICS_SHADER_D3D_LEGACY_TOKENS;
 		break;
 	case SIR_GRAPHICS_BACKEND_D3D8:
 		if ( nStage != SIR_GRAPHICS_STAGE_VERTEX && nStage != SIR_GRAPHICS_STAGE_FRAGMENT ) {
-			return SIR_SHADER_COOK_UNSUPPORTED;
+			return SIRShaderCookResult::Unsupported;
 		}
 		pszVersion = "1_1";
 		pTarget->eModel = SIR_GRAPHICS_PIPELINE_MODEL_PROGRAMMABLE;
-		pTarget->eCompiler = SIR_SHADER_COMPILER_FXC;
+		pTarget->eCompiler = SIRShaderCompiler::Fxc;
 		pTarget->eFormat = SIR_GRAPHICS_SHADER_D3D_LEGACY_TOKENS;
 		break;
 	default:
-		// GL HLSL->GLSL and ARB assembly need a qualified cross-compiler;
-		// D3D7 uses the separate shaderless fixed-function recipe cooker.
-		return SIR_SHADER_COOK_UNSUPPORTED;
+		// GL HLSL->Glsl and ARB assembly need a qualified cross-compiler;
+		// D3d7 uses the separate shaderless fixed-function recipe cooker.
+		return SIRShaderCookResult::Unsupported;
 	}
 	pTarget->sProfile = std::string( pszPrefix ) + "_" + pszVersion;
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }
 
-sirShaderCookResult_t sirShaderCookResolveTarget( sirGraphicsBackend_t eBackend, uint32_t nStage, std::string *pProfile, bool *pSpirv )
+SIRShaderCookResult sirShaderCookResolveTarget( sirGraphicsBackend_t eBackend, uint32_t nStage, std::string *pProfile, bool *pSpirv )
 {
 	if ( pProfile == nullptr || pSpirv == nullptr ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	pProfile->clear();
 	*pSpirv = false;
-	sirShaderCookTarget_t target = {};
-	const sirShaderCookResult_t eResult = sirShaderCookResolveTargetInfo( eBackend, nStage, &target );
-	if ( eResult == SIR_SHADER_COOK_OK ) {
+	SIRShaderCookTarget target = {};
+	const SIRShaderCookResult eResult = sirShaderCookResolveTargetInfo( eBackend, nStage, &target );
+	if ( eResult == SIRShaderCookResult::Ok ) {
 		*pProfile = target.sProfile;
 		*pSpirv = target.bSpirv;
 	}

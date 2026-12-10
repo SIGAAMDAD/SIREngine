@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Memory/SIRAllocationRouter.h>
-#include <Core/SIRMath.h>
+#include <Core/Memory/Allocators/SIRAllocationRouter.h>
+#include <Core/Math/SIRMath.h>
 #include <Core/Memory/Allocators/SIRSizeClassAllocator.h>
 #include <Core/Memory/Allocators/SIRReclaimableSizeClassAllocator.h>
 #include <Core/Memory/Allocators/SIRFreeListAllocator.h>
@@ -25,21 +25,25 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // Every routed backend is owner-thread only. The routing counters are
 // snapshots of this owner thread; cross-thread use is rejected.
 static thread_local uint8_t s_nRouterThreadMarker = 0;
+
 static uintptr_t routerThreadToken( void )
 {
 	return reinterpret_cast<uintptr_t>( &s_nRouterThreadMarker );
 }
 
-SIRAllocationRouter::SIRAllocationRouter( void ) : m_Config{}, m_nCounts{}, m_nOwnerToken( 0 ), m_bInitialized( false )
+SIRAllocationRouter::SIRAllocationRouter( void )
+	: m_Config{},
+	  m_nCounts{},
+	  m_nOwnerToken( 0 ),
+	  m_bInitialized( false )
 {
 }
 
-bool SIRAllocationRouter::init( const sirAllocationRouterConfig_t& config )
+bool SIRAllocationRouter::init( const SIRAllocationRouterConfig& config )
 {
-	if ( m_bInitialized || config.nSmallMaximumBytes == 0 || config.nSmallMaximumBytes > 2048 ||
-	     config.nLargeMinimumBytes <= config.nSmallMaximumBytes || config.pBuddy == nullptr ||
-	     ( config.bUseReclaimableSmall ? config.pReclaimableClasses == nullptr : config.pPoolClasses == nullptr ) ||
-	     ( config.bUseTLSFMedium ? config.pTLSF == nullptr : config.pFreeList == nullptr ) ) {
+	if ( m_bInitialized || config.nSmallMaximumBytes == 0 || config.nSmallMaximumBytes > 2048 || config.nLargeMinimumBytes <= config.nSmallMaximumBytes ||
+		 config.pBuddy == nullptr || ( config.bUseReclaimableSmall ? config.pReclaimableClasses == nullptr : config.pPoolClasses == nullptr ) ||
+		 ( config.bUseTLSFMedium ? config.pTLSF == nullptr : config.pFreeList == nullptr ) ) {
 		return false;
 	}
 	m_Config = config;
@@ -48,86 +52,86 @@ bool SIRAllocationRouter::init( const sirAllocationRouterConfig_t& config )
 	return true;
 }
 
-bool SIRAllocationRouter::alloc( uint32_t nBytes, uint32_t nAlignment, sirRoutedAllocation_t *pResult, SIRAllocationLifetime nLifetime,
-                                 sirJobScratchToken_t job )
+bool SIRAllocationRouter::alloc( uint32_t nBytes, uint32_t nAlignment, SIRRoutedAllocation *pResult, SIRAllocationLifetime nLifetime, SIRJobScratchToken job )
 {
-	if ( !m_bInitialized || m_nOwnerToken != routerThreadToken() || pResult == nullptr || nBytes == 0 ||
-	     !SIR_IS_POWER_OF_TWO( nAlignment ) || nLifetime > SIRAllocationLifetime::SIR_LIFETIME_FRAME ) {
+	if ( !m_bInitialized || m_nOwnerToken != routerThreadToken() || pResult == nullptr || nBytes == 0 || !SIR_IS_POWER_OF_TWO( nAlignment ) ||
+		 nLifetime > SIRAllocationLifetime::LifetimeFrame ) {
 		return false;
 	}
 	void *pMemory = nullptr;
-	SIRRoutingBacking backing = SIRRoutingBacking::SIR_ROUTE_NONE;
-	if ( nLifetime == SIRAllocationLifetime::SIR_LIFETIME_JOB && m_Config.pJobs != nullptr ) {
-		backing = SIRRoutingBacking::SIR_ROUTE_JOB;
+	SIRRoutingBacking backing = SIRRoutingBacking::RouteNone;
+	if ( nLifetime == SIRAllocationLifetime::LifetimeJob && m_Config.pJobs != nullptr ) {
+		backing = SIRRoutingBacking::RouteJob;
 		pMemory = m_Config.pJobs->alloc( job, nBytes, nAlignment );
-	} else if ( nLifetime == SIRAllocationLifetime::SIR_LIFETIME_FRAME && m_Config.pFrames != nullptr ) {
-		backing = SIRRoutingBacking::SIR_ROUTE_FRAME;
+	} else if ( nLifetime == SIRAllocationLifetime::LifetimeFrame && m_Config.pFrames != nullptr ) {
+		backing = SIRRoutingBacking::RouteFrame;
 		pMemory = m_Config.pFrames->alloc( nBytes, nAlignment );
-	} else if ( nLifetime != SIRAllocationLifetime::SIR_LIFETIME_ARBITRARY ) {
+	} else if ( nLifetime != SIRAllocationLifetime::LifetimeArbitrary ) {
 		return false;
 	} else if ( nBytes <= m_Config.nSmallMaximumBytes && nAlignment <= 16 ) {
 		if ( m_Config.bUseReclaimableSmall ) {
-			backing = SIRRoutingBacking::SIR_ROUTE_RECLAIMABLE;
+			backing = SIRRoutingBacking::RouteReclaimable;
 			pMemory = m_Config.pReclaimableClasses->alloc( nBytes, nAlignment );
 		} else {
-			backing = SIRRoutingBacking::SIR_ROUTE_POOL;
+			backing = SIRRoutingBacking::RoutePool;
 			pMemory = m_Config.pPoolClasses->alloc( nBytes );
 		}
 	} else if ( nBytes < m_Config.nLargeMinimumBytes ) {
 		if ( m_Config.bUseTLSFMedium ) {
-			backing = SIRRoutingBacking::SIR_ROUTE_TLSF;
+			backing = SIRRoutingBacking::RouteTlsf;
 			pMemory = m_Config.pTLSF->alloc( nBytes, nAlignment );
 		} else {
-			backing = SIRRoutingBacking::SIR_ROUTE_FREE_LIST;
+			backing = SIRRoutingBacking::RouteFreeList;
 			pMemory = m_Config.pFreeList->alloc( nBytes, nAlignment );
 		}
 	} else {
-		backing = SIRRoutingBacking::SIR_ROUTE_BUDDY;
+		backing = SIRRoutingBacking::RouteBuddy;
 		pMemory = m_Config.pBuddy->alloc( nBytes, nAlignment );
 	}
 	if ( pMemory == nullptr ) {
 		return false;
 	}
 	*pResult = { pMemory, nBytes, static_cast<uint32_t>( backing ) };
-	m_nCounts[static_cast<size_t>( backing )].fetch_add( 1, std::memory_order_relaxed );
+	++m_nCounts[static_cast<size_t>( backing )];
 	return true;
 }
 
-bool SIRAllocationRouter::free( sirRoutedAllocation_t *pAllocation )
+bool SIRAllocationRouter::free( SIRRoutedAllocation *pAllocation )
 {
 	if ( !m_bInitialized || m_nOwnerToken != routerThreadToken() || pAllocation == nullptr || pAllocation->pMemory == nullptr ) {
 		return false;
 	}
 	bool bFreed = false;
 	switch ( pAllocation->nBacking ) {
-	case static_cast<uint32_t>( SIRRoutingBacking::SIR_ROUTE_POOL ):
+	case static_cast<uint32_t>( SIRRoutingBacking::RoutePool ):
 		bFreed = !m_Config.bUseReclaimableSmall && m_Config.pPoolClasses->free( pAllocation->pMemory, pAllocation->nBytes );
 		break;
-	case static_cast<uint32_t>( SIRRoutingBacking::SIR_ROUTE_RECLAIMABLE ):
+	case static_cast<uint32_t>( SIRRoutingBacking::RouteReclaimable ):
 		bFreed = m_Config.bUseReclaimableSmall && m_Config.pReclaimableClasses->free( pAllocation->pMemory, pAllocation->nBytes );
 		break;
-	case static_cast<uint32_t>( SIRRoutingBacking::SIR_ROUTE_FREE_LIST ):
+	case static_cast<uint32_t>( SIRRoutingBacking::RouteFreeList ):
 		bFreed = !m_Config.bUseTLSFMedium && m_Config.pFreeList->free( pAllocation->pMemory );
 		break;
-	case static_cast<uint32_t>( SIRRoutingBacking::SIR_ROUTE_TLSF ):
+	case static_cast<uint32_t>( SIRRoutingBacking::RouteTlsf ):
 		bFreed = m_Config.bUseTLSFMedium && m_Config.pTLSF->free( pAllocation->pMemory );
 		break;
-	case static_cast<uint32_t>( SIRRoutingBacking::SIR_ROUTE_BUDDY ):
+	case static_cast<uint32_t>( SIRRoutingBacking::RouteBuddy ):
 		bFreed = m_Config.pBuddy->free( pAllocation->pMemory );
 		break;
 	default:
-		// Frame and job objects do not have individual free.
+		// SIRFrame and job objects do not have individual free.
 		return false;
 	}
 	if ( bFreed ) {
-		*pAllocation = { nullptr, 0, static_cast<uint32_t>( SIRRoutingBacking::SIR_ROUTE_NONE ) };
+		*pAllocation = { nullptr, 0, static_cast<uint32_t>( SIRRoutingBacking::RouteNone ) };
 	}
 	return bFreed;
 }
 
 uint64_t SIRAllocationRouter::getRoutedCount( SIRRoutingBacking backing ) const
 {
-	return m_bInitialized && m_nOwnerToken == routerThreadToken() && static_cast<uint32_t>( backing ) > static_cast<uint32_t>( SIRRoutingBacking::SIR_ROUTE_NONE ) && static_cast<uint32_t>( backing ) <= static_cast<uint32_t>( SIRRoutingBacking::SIR_ROUTE_FRAME )
-	           ? m_nCounts[static_cast<size_t>( backing )].load( std::memory_order_relaxed )
+	return m_bInitialized && m_nOwnerToken == routerThreadToken() && static_cast<uint32_t>( backing ) > static_cast<uint32_t>( SIRRoutingBacking::RouteNone ) &&
+				   static_cast<uint32_t>( backing ) <= static_cast<uint32_t>( SIRRoutingBacking::RouteFrame )
+			   ? m_nCounts[static_cast<size_t>( backing )]
 			   : 0;
 }

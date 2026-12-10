@@ -21,7 +21,7 @@ class SIRInputSnapshotBenchmarkBackend final : public SIRInputBackend
 public:
 	sirInputBackendId_t id( void ) const noexcept override
 	{
-		return SIR_INPUT_TEST;
+		return InputTest;
 	}
 	void sample( SIRInputService& service ) noexcept override
 	{
@@ -31,7 +31,7 @@ public:
 	{
 		( void )service;
 	}
-	bool vibrate( sirInputDeviceId_t id, uint16_t nLeft, uint16_t nRight ) noexcept override
+	bool vibrate( SIRInputDeviceId id, uint16_t nLeft, uint16_t nRight ) noexcept override
 	{
 		( void )id;
 		( void )nLeft;
@@ -44,18 +44,18 @@ public:
 	}
 };
 
-static void SIRBenchmarkInputSnapshotDirtyDevices( benchmark::State& state )
+static void SIRBenchmarkInputSnapshotDirtyDevices( benchmark::SIRState& state )
 {
 	SIRInputService input;
 	SIRInputSnapshotBenchmarkBackend backend;
-	sirInputDeviceId_t szDevices[SIR_INPUT_DEVICE_CAPACITY] = {};
+	SIRInputDeviceId szDevices[SIR_INPUT_DEVICE_CAPACITY] = {};
 	const uint32_t nDirtyCount = ( uint32_t )state.range( 0 );
 	if ( !input.attach( backend ) || !input.begin( 1 ) ) {
 		state.SkipWithError( "Failed to initialize input service" );
 		return;
 	}
 	for ( uint32_t i = 0; i < SIR_INPUT_DEVICE_CAPACITY; ++i ) {
-		if ( !input.connect( { i + 1, i + 1, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER }, &szDevices[i] ) ) {
+		if ( !input.connect( { i + 1, i + 1, InputTest, InputController }, &szDevices[i] ) ) {
 			state.SkipWithError( "Could not register controller" );
 			return;
 		}
@@ -71,9 +71,9 @@ static void SIRBenchmarkInputSnapshotDirtyDevices( benchmark::State& state )
 			state.SkipWithError( "Could not begin snapshot" );
 			return;
 		}
-		const sirInputControlChange_t change = { SIR_INPUT_BUTTON, 17, ( nTick & 1 ) != 0 ? 1 : 0 };
+		const SIRInputControlChange change = { InputButton, 17, ( nTick & 1 ) != 0 ? 1 : 0 };
 		for ( uint32_t i = 0; i < nDirtyCount; ++i ) {
-			if ( !input.emitControls( SIR_INPUT_TEST, szDevices[i], &change, 1, nTick * 100 ) ) {
+			if ( !input.emitControls( InputTest, szDevices[i], &change, 1, nTick * 100 ) ) {
 				state.SkipWithError( "Could not write controller transition" );
 				return;
 			}
@@ -86,13 +86,13 @@ static void SIRBenchmarkInputSnapshotDirtyDevices( benchmark::State& state )
 		++nTick;
 	}
 	state.counters["dirty_devices"] = ( double )nDirtyCount;
-	state.counters["frame_bytes"] = ( double )sizeof( sirInputFrame_t );
+	state.counters["frame_bytes"] = ( double )sizeof( SIRInputFrame );
 	state.counters["service_bytes"] = ( double )sizeof( SIRInputService );
 }
 
 BENCHMARK( SIRBenchmarkInputSnapshotDirtyDevices )->Arg( 0 )->Arg( 1 )->Arg( 8 )->Arg( 32 );
 
-static void SIRBenchmarkInputTimestampMetrics( benchmark::State& state )
+static void SIRBenchmarkInputTimestampMetrics( benchmark::SIRState& state )
 {
 	SIRInputService input;
 	SIRInputSnapshotBenchmarkBackend backend;
@@ -100,8 +100,8 @@ static void SIRBenchmarkInputTimestampMetrics( benchmark::State& state )
 		state.SkipWithError( "Unable to initialize input service" );
 		return;
 	}
-	sirInputDeviceId_t id = {};
-	if ( !input.connect( { 1, 1, SIR_INPUT_TEST, SIR_INPUT_POINTER }, &id ) || !input.publish() ) {
+	SIRInputDeviceId id = {};
+	if ( !input.connect( { 1, 1, InputTest, InputPointer }, &id ) || !input.publish() ) {
 		state.SkipWithError( "Unable to connect pointer" );
 		return;
 	}
@@ -110,7 +110,7 @@ static void SIRBenchmarkInputTimestampMetrics( benchmark::State& state )
 	uint64_t nTick = 2;
 	for ( auto _ : state ) {
 		( void )_;
-		if ( !input.begin( nTick ) || !input.emitPointer( SIR_INPUT_TEST, id, SIR_INPUT_MOTION, 0, 1, -1 ) || !input.publish() ) {
+		if ( !input.begin( nTick ) || !input.emitPointer( InputTest, id, InputMotion, 0, 1, -1 ) || !input.publish() ) {
 			state.SkipWithError( "Unable to publish timestamped input" );
 			return;
 		}
@@ -118,7 +118,7 @@ static void SIRBenchmarkInputTimestampMetrics( benchmark::State& state )
 		++nTick;
 	}
 	state.counters["timing_enabled"] = bTimingEnabled ? 1.0 : 0.0;
-	state.counters["event_bytes"] = ( double )sizeof( sirInputEvent_t );
+	state.counters["event_bytes"] = ( double )sizeof( SIRInputEvent );
 }
 
 BENCHMARK( SIRBenchmarkInputTimestampMetrics )->Arg( 0 )->Arg( 1 );

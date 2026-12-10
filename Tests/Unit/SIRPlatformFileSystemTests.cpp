@@ -29,12 +29,11 @@ static void sirCheckFileSystem( bool bCondition, const char *pszMessage )
 	}
 }
 
-typedef struct sirFileTestVisitor_s
+struct SIRFileTestVisitor
 {
 	uint32_t nFound;
 	bool bStop;
-} sirFileTestVisitor_t;
-
+};
 static void sirExpectFileBytes( const std::string& path, const char *pExpected, size_t nExpected )
 {
 	FILE *pFile = std::fopen( path.c_str(), "rb" );
@@ -46,10 +45,10 @@ static void sirExpectFileBytes( const std::string& path, const char *pExpected, 
 	sirCheckFileSystem( std::fclose( pFile ) == 0, "close preserved file" );
 }
 
-static bool sirVisitFile( const char *pszName, const sirFileSystemInfo_t *pInfo, void *pContext ) noexcept
+static bool sirVisitFile( const char *pszName, const SIRFileSystemInfo *pInfo, void *pContext ) noexcept
 {
-	sirFileTestVisitor_t *pVisitor = ( sirFileTestVisitor_t * )pContext;
-	if ( std::strcmp( pszName, "dest.bin" ) == 0 && pInfo->eType == sirFileSystemEntryType::SIR_FILESYSTEM_REGULAR_FILE ) {
+	SIRFileTestVisitor *pVisitor = ( SIRFileTestVisitor * )pContext;
+	if ( std::strcmp( pszName, "dest.bin" ) == 0 && pInfo->eType == SIRFileSystemEntryType::FilesystemRegularFile ) {
 		++pVisitor->nFound;
 	}
 	return !pVisitor->bStop;
@@ -63,16 +62,16 @@ int main( void )
 	const std::string szRoot = pathRoot.string();
 	const std::string szChild = pathChild.string();
 	const char szAtomicBytes[] = { 'X' };
-	const sirFileSystemAtomicWriteRequest_t badSibling = { "dest.bin", "folder/stage.bin", szAtomicBytes, sizeof( szAtomicBytes ) };
-	sirCheckFileSystem( SIRPlatformFileSystem::writeAtomically( badSibling ) == sirPlatformAtomicResult::SIR_ATOMIC_SAVE_INVALID_PATH,
+	const SIRFileSystemAtomicWriteRequest badSibling = { "dest.bin", "folder/stage.bin", szAtomicBytes, sizeof( szAtomicBytes ) };
+	sirCheckFileSystem( SIRPlatformFileSystem::writeAtomically( badSibling ) == SIRPlatformAtomicResult::AtomicSaveInvalidPath,
 	                    "reject incompatible staging parent paths" );
-	sirCheckFileSystem( SIRPlatformFileSystem::createDirectory( nullptr, false ) == sirFileSystemResult::SIR_FILESYSTEM_INVALID_ARGUMENT, "null path" );
-	sirCheckFileSystem( SIRPlatformFileSystem::createDirectory( szChild.c_str(), true ) == sirFileSystemResult::SIR_FILESYSTEM_OK, "recursive mkdir" );
-	sirFileSystemInfo_t info{};
-	sirCheckFileSystem( SIRPlatformFileSystem::query( szChild.c_str(), &info ) == sirFileSystemResult::SIR_FILESYSTEM_OK &&
-	                        info.eType == sirFileSystemEntryType::SIR_FILESYSTEM_DIRECTORY,
+	sirCheckFileSystem( SIRPlatformFileSystem::createDirectory( nullptr, false ) == SIRFileSystemResult::FilesystemInvalidArgument, "null path" );
+	sirCheckFileSystem( SIRPlatformFileSystem::createDirectory( szChild.c_str(), true ) == SIRFileSystemResult::FilesystemOk, "recursive mkdir" );
+	SIRFileSystemInfo info{};
+	sirCheckFileSystem( SIRPlatformFileSystem::query( szChild.c_str(), &info ) == SIRFileSystemResult::FilesystemOk &&
+	                        info.eType == SIRFileSystemEntryType::FilesystemDirectory,
 	                    "directory stat" );
-	sirCheckFileSystem( SIRPlatformFileSystem::createDirectory( szChild.c_str(), false ) == sirFileSystemResult::SIR_FILESYSTEM_ALREADY_EXISTS,
+	sirCheckFileSystem( SIRPlatformFileSystem::createDirectory( szChild.c_str(), false ) == SIRFileSystemResult::FilesystemAlreadyExists,
 	                    "existing directory" );
 	std::filesystem::path pathSource = pathChild / "source.bin";
 	std::filesystem::path pathDestination = pathChild / "dest.bin";
@@ -84,27 +83,27 @@ int main( void )
 		sirCheckFileSystem( std::fwrite( "TEST", 1, 4, pFile ) == 4, "write test file" );
 		std::fclose( pFile );
 	}
-	sirCheckFileSystem( SIRPlatformFileSystem::query( szSource.c_str(), &info ) == sirFileSystemResult::SIR_FILESYSTEM_OK &&
-	                        info.eType == sirFileSystemEntryType::SIR_FILESYSTEM_REGULAR_FILE && info.nSizeBytes == 4,
+	sirCheckFileSystem( SIRPlatformFileSystem::query( szSource.c_str(), &info ) == SIRFileSystemResult::FilesystemOk &&
+	                        info.eType == SIRFileSystemEntryType::FilesystemRegularFile && info.nSizeBytes == 4,
 	                    "file stat" );
 	{
 		FILE *pFile = std::fopen( szDestination.c_str(), "wb" );
 		sirCheckFileSystem( pFile != nullptr, "create replacement target" );
 		std::fclose( pFile );
 	}
-	sirCheckFileSystem( SIRPlatformFileSystem::renameReplace( szSource.c_str(), szDestination.c_str() ) == sirFileSystemResult::SIR_FILESYSTEM_OK,
+	sirCheckFileSystem( SIRPlatformFileSystem::renameReplace( szSource.c_str(), szDestination.c_str() ) == SIRFileSystemResult::FilesystemOk,
 	                    "replace destination" );
-	sirCheckFileSystem( SIRPlatformFileSystem::query( szDestination.c_str(), &info ) == sirFileSystemResult::SIR_FILESYSTEM_OK && info.nSizeBytes == 4,
+	sirCheckFileSystem( SIRPlatformFileSystem::query( szDestination.c_str(), &info ) == SIRFileSystemResult::FilesystemOk && info.nSizeBytes == 4,
 	                    "replacement contents" );
-	sirCheckFileSystem( SIRPlatformFileSystem::query( szSource.c_str(), &info ) == sirFileSystemResult::SIR_FILESYSTEM_NOT_FOUND, "source renamed" );
+	sirCheckFileSystem( SIRPlatformFileSystem::query( szSource.c_str(), &info ) == SIRFileSystemResult::FilesystemNotFound, "source renamed" );
 	// A failed replace must leave a previously committed destination byte-exact.
 	const std::string szMissing = ( pathChild / "missing-stage.bin" ).string();
-	sirCheckFileSystem( SIRPlatformFileSystem::renameReplace( szMissing.c_str(), szDestination.c_str() ) == sirFileSystemResult::SIR_FILESYSTEM_NOT_FOUND,
+	sirCheckFileSystem( SIRPlatformFileSystem::renameReplace( szMissing.c_str(), szDestination.c_str() ) == SIRFileSystemResult::FilesystemNotFound,
 	                    "reject absent staging file" );
 	sirExpectFileBytes( szDestination, "TEST", 4 );
-	sirCheckFileSystem( SIRPlatformFileSystem::renameReplace( nullptr, szDestination.c_str() ) == sirFileSystemResult::SIR_FILESYSTEM_INVALID_ARGUMENT,
+	sirCheckFileSystem( SIRPlatformFileSystem::renameReplace( nullptr, szDestination.c_str() ) == SIRFileSystemResult::FilesystemInvalidArgument,
 	                    "reject null staging path" );
-	sirCheckFileSystem( SIRPlatformFileSystem::renameReplace( szDestination.c_str(), nullptr ) == sirFileSystemResult::SIR_FILESYSTEM_INVALID_ARGUMENT,
+	sirCheckFileSystem( SIRPlatformFileSystem::renameReplace( szDestination.c_str(), nullptr ) == SIRFileSystemResult::FilesystemInvalidArgument,
 	                    "reject null destination path" );
 	sirExpectFileBytes( szDestination, "TEST", 4 );
 
@@ -117,21 +116,21 @@ int main( void )
 		sirCheckFileSystem( std::fwrite( "PART", 1, 4, pFile ) == 4, "write interrupted staging bytes" );
 		sirCheckFileSystem( std::fclose( pFile ) == 0, "close interrupted staging file" );
 	}
-	sirCheckFileSystem( SIRPlatformFileSystem::renameReplace( szStage.c_str(), szChild.c_str() ) != sirFileSystemResult::SIR_FILESYSTEM_OK,
+	sirCheckFileSystem( SIRPlatformFileSystem::renameReplace( szStage.c_str(), szChild.c_str() ) != SIRFileSystemResult::FilesystemOk,
 	                    "reject replacing directory with file" );
 	sirExpectFileBytes( szStage, "PART", 4 );
 	sirExpectFileBytes( szDestination, "TEST", 4 );
 	std::filesystem::remove( szStage );
-	sirFileTestVisitor_t visitor{};
-	sirCheckFileSystem( SIRPlatformFileSystem::enumerate( szChild.c_str(), &sirVisitFile, &visitor ) == sirFileSystemResult::SIR_FILESYSTEM_OK &&
+	SIRFileTestVisitor visitor{};
+	sirCheckFileSystem( SIRPlatformFileSystem::enumerate( szChild.c_str(), &sirVisitFile, &visitor ) == SIRFileSystemResult::FilesystemOk &&
 	                        visitor.nFound == 1,
 	                    "enumeration" );
 	visitor.bStop = true;
-	sirCheckFileSystem( SIRPlatformFileSystem::enumerate( szChild.c_str(), &sirVisitFile, &visitor ) == sirFileSystemResult::SIR_FILESYSTEM_STOPPED,
+	sirCheckFileSystem( SIRPlatformFileSystem::enumerate( szChild.c_str(), &sirVisitFile, &visitor ) == SIRFileSystemResult::FilesystemStopped,
 	                    "early visitor stop" );
-	sirCheckFileSystem( SIRPlatformFileSystem::removeDirectory( szChild.c_str() ) != sirFileSystemResult::SIR_FILESYSTEM_OK, "reject nonempty directory" );
+	sirCheckFileSystem( SIRPlatformFileSystem::removeDirectory( szChild.c_str() ) != SIRFileSystemResult::FilesystemOk, "reject nonempty directory" );
 	std::filesystem::remove( pathDestination );
-	sirCheckFileSystem( SIRPlatformFileSystem::removeDirectory( szChild.c_str() ) == sirFileSystemResult::SIR_FILESYSTEM_OK, "remove empty child" );
+	sirCheckFileSystem( SIRPlatformFileSystem::removeDirectory( szChild.c_str() ) == SIRFileSystemResult::FilesystemOk, "remove empty child" );
 	std::filesystem::remove_all( pathRoot );
 	return 0;
 }

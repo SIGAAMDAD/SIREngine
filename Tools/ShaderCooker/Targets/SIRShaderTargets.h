@@ -27,25 +27,23 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Tools/ShaderCooker/Frontend/SIRShaderFrontend.h>
 
 // Target identity includes the genuine offline compiler API. GL requires
-// a separately qualified cross-compiler and cannot silently receive DXBC.
-typedef enum sirShaderCompiler_e : uint32_t
-{
-	SIR_SHADER_COMPILER_DXC = 1,
-	SIR_SHADER_COMPILER_FXC = 2,
-	SIR_SHADER_COMPILER_SLANG = 3
-} sirShaderCompiler_t;
+// a separately qualified cross-compiler and cannot silently receive Dxbc.
+enum class SIRShaderCompiler : uint32_t {
+	Dxc = 1,
+	Fxc = 2,
+	Slang = 3
+};
 
-typedef struct sirShaderCookTarget_s
+struct SIRShaderCookTarget
 {
 	sirGraphicsPipelineModel_t eModel;
 	sirGraphicsShaderFormat_t eFormat;
-	sirShaderCompiler_t eCompiler;
+	SIRShaderCompiler eCompiler;
 	std::string sProfile;
 	bool bSpirv;
-} sirShaderCookTarget_t;
-
-sirShaderCookResult_t sirShaderCookResolveTargetInfo( sirGraphicsBackend_t eBackend, uint32_t nStage,
-                                                      sirShaderCookTarget_t *pTarget ) noexcept;
-sirShaderCookResult_t sirShaderCookResolveTarget( sirGraphicsBackend_t eBackend, uint32_t nStage, std::string *pProfile, bool *pSpirv );
+};
+SIRShaderCookResult sirShaderCookResolveTargetInfo( sirGraphicsBackend_t eBackend, uint32_t nStage,
+                                                      SIRShaderCookTarget *pTarget ) noexcept;
+SIRShaderCookResult sirShaderCookResolveTarget( sirGraphicsBackend_t eBackend, uint32_t nStage, std::string *pProfile, bool *pSpirv );
 
 #endif // __SIRENGINE_SIRSHADERTARGETS_H__

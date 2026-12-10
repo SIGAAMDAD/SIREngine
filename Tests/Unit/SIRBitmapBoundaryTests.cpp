@@ -46,7 +46,7 @@ int main( void )
 	REQUIRE( SIRBitmapAllocator::getRequiredMetadataBytes( nReserve, 64, 131072 ) == 0 );
 	REQUIRE( SIRBitmapAllocator::getRequiredMetadataBytes( 1, 64 ) == 0 );
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { nPage * 256, nPage * 128, nPage * 24, 8 };
+	const SIRMemoryConfig config = { nPage * 256, nPage * 128, nPage * 24, 8 };
 	REQUIRE( memory.init( config ) );
 	SIRMemorySegment *pSegment = memory.createSegment( "bitmap.boundary", nReserve );
 	REQUIRE( pSegment != nullptr );

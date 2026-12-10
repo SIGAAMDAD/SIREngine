@@ -13,15 +13,24 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_VT_FEEDBACK_EPOCH_H__
+#define __SIR_TERRAIN_3D_VT_FEEDBACK_EPOCH_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Copyright (c) 2023-2026 Terrain3D contributors.
-#ifndef TERRAIN3D_VT_FEEDBACK_EPOCH_H
-#define TERRAIN3D_VT_FEEDBACK_EPOCH_H
 
 #include <stdint.h>
 
 // Render-thread ownership. A partial readback pair must finish draining
 // before another pair is submitted; it cannot authorize a buffer reset.
-struct t3dVTFeedbackEpochState_t
+struct SIRVTFeedbackEpochState
 {
 	uint32_t m_nGeneration = 1u;
 	bool m_bHashPending = false;
@@ -81,4 +90,4 @@ struct t3dVTFeedbackEpochState_t
 	}
 };
 
-#endif // TERRAIN3D_VT_FEEDBACK_EPOCH_H
+#endif // __SIR_TERRAIN_3D_VT_FEEDBACK_EPOCH_H__

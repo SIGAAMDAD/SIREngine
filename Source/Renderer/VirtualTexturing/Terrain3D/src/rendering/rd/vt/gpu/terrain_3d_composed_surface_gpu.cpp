@@ -20,13 +20,17 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 using namespace godot;
 
-bool Terrain3DComposedSurfaceGpu::initializeCold( Terrain3DRdContext& rContext, const uint32_t nPageSlots, const uint32_t nTableCapacity,
-                                                  t3dComposedSurfaceGpuEntry_t *pTableStorage,
-                                                  t3dComposedSurfaceGpuPending_t *pPendingStorage, const uint32_t nDeviceGeneration )
+bool Terrain3DComposedSurfaceGpu::initializeCold(
+	Terrain3DRdContext& rContext,
+	const uint32_t nPageSlots,
+	const uint32_t nTableCapacity,
+	SIRComposedSurfaceGpuEntry *pTableStorage,
+	SIRComposedSurfaceGpuPending *pPendingStorage,
+	const uint32_t nDeviceGeneration
+)
 {
-	if ( m_bInitialized || !pPendingStorage || !nPageSlots || !nDeviceGeneration || nPageSlots > UINT32_MAX / 4u ||
-	     nTableCapacity < nPageSlots * 4u || nTableCapacity > UINT32_MAX / sizeof( t3dComposedSurfaceGpuEntry_t ) ||
-	     !m_table.initializeCold( pTableStorage, nTableCapacity, nDeviceGeneration ) )
+	if ( m_bInitialized || !pPendingStorage || !nPageSlots || !nDeviceGeneration || nPageSlots > UINT32_MAX / 4u || nTableCapacity < nPageSlots * 4u ||
+		 nTableCapacity > UINT32_MAX / sizeof( SIRComposedSurfaceGpuEntry ) || !m_table.initializeCold( pTableStorage, nTableCapacity, nDeviceGeneration ) )
 		return false;
 	m_pPending = pPendingStorage;
 	m_nSlots = nPageSlots;
@@ -34,16 +38,14 @@ bool Terrain3DComposedSurfaceGpu::initializeCold( Terrain3DRdContext& rContext, 
 	for ( uint32_t slot = 0u; slot < nPageSlots; ++slot )
 		m_pPending[slot] = {};
 
-	if ( !rContext.getDevice() ||
-	     nPageSlots > uint32_t( rContext.getDevice()->limit_get( RenderingDevice::LIMIT_MAX_TEXTURE_ARRAY_LAYERS ) ) ) {
+	if ( !rContext.getDevice() || nPageSlots > uint32_t( rContext.getDevice()->limit_get( RenderingDevice::LIMIT_MAX_TEXTURE_ARRAY_LAYERS ) ) ) {
 		shutdownCold( rContext );
 		return false;
 	}
-	const RenderingDevice::DataFormat formats[T3D_COMP_SURF_CHANNEL_COUNT] = { RenderingDevice::DATA_FORMAT_BC1_RGBA_UNORM_BLOCK,
-	                                                                           RenderingDevice::DATA_FORMAT_BC5_UNORM_BLOCK,
-	                                                                           RenderingDevice::DATA_FORMAT_BC7_UNORM_BLOCK };
-	const uint64_t usage = RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_CAN_UPDATE_BIT |
-	                       RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT;
+	const RenderingDevice::DataFormat formats[T3D_COMP_SURF_CHANNEL_COUNT] = {
+		RenderingDevice::DATA_FORMAT_BC1_RGBA_UNORM_BLOCK, RenderingDevice::DATA_FORMAT_BC5_UNORM_BLOCK, RenderingDevice::DATA_FORMAT_BC7_UNORM_BLOCK };
+	const uint64_t usage =
+		RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_CAN_UPDATE_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT;
 	for ( uint32_t i = 0u; i < T3D_COMP_SURF_CHANNEL_COUNT; ++i ) {
 		t3dRdTextureSpec_t spec;
 		spec.m_name = String( "Terrain3D composed surface channel " ) + String::num_uint64( i );
@@ -68,7 +70,7 @@ bool Terrain3DComposedSurfaceGpu::initializeCold( Terrain3DRdContext& rContext, 
 	tableSpec.m_memory = T3D_RD_CONTEXT_MEMORY_COMPOSED_SURFACE;
 	tableSpec.m_type = T3D_RD_CONTEXT_RESOURCE_STORAGE_BUFFER;
 	tableSpec.m_growth = T3D_GPU_EXACT;
-	const uint32_t nTableBytes = nTableCapacity * sizeof( t3dComposedSurfaceGpuEntry_t );
+	const uint32_t nTableBytes = nTableCapacity * sizeof( SIRComposedSurfaceGpuEntry );
 	// Create the cold GPU lookup with a single zero-initialized payload.
 	// The old path issued one separate buffer update per hash slot.
 	PackedByteArray zeroTable;
@@ -78,7 +80,7 @@ bool Terrain3DComposedSurfaceGpu::initializeCold( Terrain3DRdContext& rContext, 
 	}
 	memset( zeroTable.ptrw(), 0, nTableBytes );
 	if ( !m_pageTable.configure( tableSpec ) || !m_pageTable.createTracked( rContext, nTableBytes, zeroTable ) ||
-	     m_bufferFallback.resize( sizeof( t3dComposedSurfaceGpuEntry_t ) ) != OK ) {
+		 m_bufferFallback.resize( sizeof( SIRComposedSurfaceGpuEntry ) ) != OK ) {
 		shutdownCold( rContext );
 		return false;
 	}
@@ -111,26 +113,39 @@ bool Terrain3DComposedSurfaceGpu::writeTableEntryHot( Terrain3DRdContext& rConte
 {
 	if ( !m_bMappingsCoherent || index >= m_table.capacity() || !m_table.entries() || !m_pageTable.isValid() )
 		return false;
-	if ( m_pageTable.writeTracked( rContext, index * sizeof( t3dComposedSurfaceGpuEntry_t ), &m_table.entries()[index],
-	                               sizeof( t3dComposedSurfaceGpuEntry_t ), m_bufferFallback, T3D_GPU_DIRTY_UPLOAD ) )
+	if ( m_pageTable.writeTracked(
+			 rContext,
+			 index * sizeof( SIRComposedSurfaceGpuEntry ),
+			 &m_table.entries()[index],
+			 sizeof( SIRComposedSurfaceGpuEntry ),
+			 m_bufferFallback,
+			 T3D_GPU_DIRTY_UPLOAD
+		 ) )
 		return true;
 	m_bMappingsCoherent = false;
 	return false;
 }
 
-bool Terrain3DComposedSurfaceGpu::submitPageSetHot( Terrain3DRdContext& rContext, Terrain3DComposedSurfaceCache& rCache,
-                                                    const t3dComposedSurfaceJob_t& job, const uint8_t *pPageBytes,
-                                                    const uint32_t nPageBytes, const int32_t nWorldPageX, const int32_t nWorldPageY,
-                                                    const uint32_t nMip, const uint64_t nRevision, const uint64_t nRegionKey,
-                                                    const uint64_t nSubmissionEpoch )
+bool Terrain3DComposedSurfaceGpu::submitPageSetHot(
+	Terrain3DRdContext& rContext,
+	Terrain3DComposedSurfaceCache& rCache,
+	const SIRComposedSurfaceJob& job,
+	const uint8_t *pPageBytes,
+	const uint32_t nPageBytes,
+	const int32_t nWorldPageX,
+	const int32_t nWorldPageY,
+	const uint32_t nMip,
+	const uint64_t nRevision,
+	const uint64_t nRegionKey,
+	const uint64_t nSubmissionEpoch
+)
 {
-	if ( !m_bInitialized || !m_bMappingsCoherent || !pPageBytes || nPageBytes != T3D_COMP_SURF_PAGE_PAYLOAD_BYTES ||
-	     job.m_nSlot >= m_nSlots || job.m_nDeviceGeneration != m_nDeviceGeneration || nMip != 0u || !nRevision || !nSubmissionEpoch ||
-	     m_pPending[job.m_nSlot].m_bPending )
+	if ( !m_bInitialized || !m_bMappingsCoherent || !pPageBytes || nPageBytes != T3D_COMP_SURF_PAGE_PAYLOAD_BYTES || job.m_nSlot >= m_nSlots ||
+		 job.m_nDeviceGeneration != m_nDeviceGeneration || nMip != 0u || !nRevision || !nSubmissionEpoch || m_pPending[job.m_nSlot].m_bPending )
 		return false;
-	t3dComposedSurfacePageRecord_t sourcePage{};
+	SIRComposedSurfacePageRecord sourcePage{};
 	if ( !nRegionKey || !rCache.readyForUploadHot( job, sourcePage ) || sourcePage.m_nRegionKey != nRegionKey ||
-	     sourcePage.m_nCompositionRevision != nRevision || sourcePage.m_nMip != nMip )
+		 sourcePage.m_nCompositionRevision != nRevision || sourcePage.m_nMip != nMip )
 		return false;
 	uint32_t offset = 0u;
 	uint32_t mask = 0u;
@@ -144,7 +159,7 @@ bool Terrain3DComposedSurfaceGpu::submitPageSetHot( Terrain3DRdContext& rContext
 	}
 	if ( !rCache.markUploadSubmittedHot( job ) )
 		return false;
-	t3dComposedSurfaceGpuPending_t& pending = m_pPending[job.m_nSlot];
+	SIRComposedSurfaceGpuPending& pending = m_pPending[job.m_nSlot];
 	pending.m_job = job;
 	pending.m_nWorldPageX = nWorldPageX;
 	pending.m_nWorldPageY = nWorldPageY;
@@ -156,20 +171,24 @@ bool Terrain3DComposedSurfaceGpu::submitPageSetHot( Terrain3DRdContext& rContext
 	return true;
 }
 
-bool Terrain3DComposedSurfaceGpu::confirmAndPublishHot( Terrain3DRdContext& rContext, Terrain3DComposedSurfaceCache& rCache,
-                                                        const t3dComposedSurfaceJob_t& job, const uint64_t nCompletedEpoch )
+bool Terrain3DComposedSurfaceGpu::confirmAndPublishHot(
+	Terrain3DRdContext& rContext,
+	Terrain3DComposedSurfaceCache& rCache,
+	const SIRComposedSurfaceJob& job,
+	const uint64_t nCompletedEpoch
+)
 {
 	if ( !m_bInitialized || !m_bMappingsCoherent || !nCompletedEpoch || job.m_nSlot >= m_nSlots )
 		return false;
-	const t3dComposedSurfaceGpuPending_t pending = m_pPending[job.m_nSlot];
+	const SIRComposedSurfaceGpuPending pending = m_pPending[job.m_nSlot];
 	if ( !pending.m_bPending || pending.m_job.m_nToken != job.m_nToken || pending.m_job.m_nPageIndex != job.m_nPageIndex ||
-	     pending.m_job.m_nDeviceGeneration != job.m_nDeviceGeneration || pending.m_nUploadedChannels != T3D_COMP_SURF_CHANNEL_MASK_ALL ||
-	     !pending.m_nUploadEpoch || !t3d_comp_surf_gpu_epoch_completed( pending.m_nUploadEpoch, nCompletedEpoch ) )
+		 pending.m_job.m_nDeviceGeneration != job.m_nDeviceGeneration || pending.m_nUploadedChannels != T3D_COMP_SURF_CHANNEL_MASK_ALL ||
+		 !pending.m_nUploadEpoch || !t3d_comp_surf_gpu_epoch_completed( pending.m_nUploadEpoch, nCompletedEpoch ) )
 		return false;
-	t3dComposedSurfacePageRecord_t page{};
+	SIRComposedSurfacePageRecord page{};
 	if ( !rCache.uploadingRecordHot( job, page ) || page.m_nCompositionRevision != pending.m_nRevision )
 		return false;
-	t3dComposedSurfacePageMapping_t mapping{};
+	SIRComposedSurfacePageMapping mapping{};
 	mapping.m_nRegionKey = page.m_nRegionKey;
 	mapping.m_nCompositionRevision = page.m_nCompositionRevision;
 	mapping.m_nPageX = page.m_nPageX;
@@ -181,10 +200,10 @@ bool Terrain3DComposedSurfaceGpu::confirmAndPublishHot( Terrain3DRdContext& rCon
 	mapping.m_nResidentChannels = pending.m_nUploadedChannels;
 	mapping.m_nState = T3D_COMP_SURF_PAGE_RESIDENT;
 	uint32_t dirty = T3D_COMP_SURF_INVALID_SLOT;
-	t3dComposedSurfaceGpuEntry_t previous{};
+	SIRComposedSurfaceGpuEntry previous{};
 	if ( !m_table.stageResident( pending.m_nWorldPageX, pending.m_nWorldPageY, pending.m_nMip, mapping, dirty, &previous ) )
 		return false;
-	const t3dComposedSurfaceGpuEntry_t staged = m_table.entries()[dirty];
+	const SIRComposedSurfaceGpuEntry staged = m_table.entries()[dirty];
 	if ( !writeTableEntryHot( rContext, dirty ) ) {
 		m_table.rollbackStagedResident( dirty, staged, previous );
 		return false;
@@ -201,34 +220,40 @@ bool Terrain3DComposedSurfaceGpu::confirmAndPublishHot( Terrain3DRdContext& rCon
 	return true;
 }
 
-uint32_t Terrain3DComposedSurfaceGpu::serviceCompletedUploadsHot( Terrain3DRdContext& rContext, Terrain3DComposedSurfaceCache& rCache,
-                                                                  const uint64_t nCompletedEpoch )
+uint32_t Terrain3DComposedSurfaceGpu::serviceCompletedUploadsHot(
+	Terrain3DRdContext& rContext,
+	Terrain3DComposedSurfaceCache& rCache,
+	const uint64_t nCompletedEpoch
+)
 {
 	if ( !m_bInitialized || !m_bMappingsCoherent || !nCompletedEpoch )
 		return 0u;
 	uint32_t published = 0u;
 	for ( uint32_t slot = 0u; slot < m_nSlots; ++slot ) {
-		const t3dComposedSurfaceGpuPending_t pending = m_pPending[slot];
+		const SIRComposedSurfaceGpuPending pending = m_pPending[slot];
 		if ( pending.m_bPending && pending.m_nUploadEpoch && pending.m_nUploadEpoch <= nCompletedEpoch &&
-		     confirmAndPublishHot( rContext, rCache, pending.m_job, nCompletedEpoch ) )
+			 confirmAndPublishHot( rContext, rCache, pending.m_job, nCompletedEpoch ) )
 			++published;
 	}
 	return published;
 }
 
-bool Terrain3DComposedSurfaceGpu::retireHot( Terrain3DRdContext& rContext, Terrain3DComposedSurfaceCache& rCache,
-                                             const t3dComposedSurfaceJob_t& retirement, const uint64_t nLastRasterUseEpoch,
-                                             const uint64_t nCompletedEpoch )
+bool Terrain3DComposedSurfaceGpu::retireHot(
+	Terrain3DRdContext& rContext,
+	Terrain3DComposedSurfaceCache& rCache,
+	const SIRComposedSurfaceJob& retirement,
+	const uint64_t nLastRasterUseEpoch,
+	const uint64_t nCompletedEpoch
+)
 {
 	if ( !m_bInitialized || !m_bMappingsCoherent || !t3d_comp_surf_gpu_epoch_completed( nLastRasterUseEpoch, nCompletedEpoch ) ||
-	     retirement.m_nSlot >= m_nSlots || retirement.m_nDeviceGeneration != m_nDeviceGeneration ||
-	     !rCache.retirementPendingHot( retirement ) )
+		 retirement.m_nSlot >= m_nSlots || retirement.m_nDeviceGeneration != m_nDeviceGeneration || !rCache.retirementPendingHot( retirement ) )
 		return false;
 	// Keep the last CPU mapping if the RD update is rejected; never acknowledge
 	// CS04 retirement while the GPU still refers to the physical layer.
 	uint32_t previousIndex = T3D_COMP_SURF_INVALID_SLOT;
 	for ( uint32_t i = 0u; i < m_table.capacity(); ++i ) {
-		const t3dComposedSurfaceGpuEntry_t& entry = m_table.entries()[i];
+		const SIRComposedSurfaceGpuEntry& entry = m_table.entries()[i];
 		if ( entry.m_nState == T3D_COMP_SURF_GPU_MAP_RESIDENT && entry.m_nPhysicalSlot == retirement.m_nSlot ) {
 			previousIndex = i;
 			break;
@@ -236,7 +261,7 @@ bool Terrain3DComposedSurfaceGpu::retireHot( Terrain3DRdContext& rContext, Terra
 	}
 	if ( previousIndex == T3D_COMP_SURF_INVALID_SLOT )
 		return false;
-	const t3dComposedSurfaceGpuEntry_t previous = m_table.entries()[previousIndex];
+	const SIRComposedSurfaceGpuEntry previous = m_table.entries()[previousIndex];
 	uint32_t dirty = T3D_COMP_SURF_INVALID_SLOT;
 	if ( !m_table.retireSlot( retirement.m_nSlot, dirty ) )
 		return false;
@@ -249,17 +274,16 @@ bool Terrain3DComposedSurfaceGpu::retireHot( Terrain3DRdContext& rContext, Terra
 	return rCache.confirmEvictionHot( retirement );
 }
 
-bool Terrain3DComposedSurfaceGpu::cancelPendingHot( Terrain3DComposedSurfaceCache& rCache, const t3dComposedSurfaceJob_t& job,
-                                                    const bool bGpuUseRetired )
+bool Terrain3DComposedSurfaceGpu::cancelPendingHot( Terrain3DComposedSurfaceCache& rCache, const SIRComposedSurfaceJob& job, const bool bGpuUseRetired )
 {
 	if ( !m_bMappingsCoherent || !bGpuUseRetired || job.m_nSlot >= m_nSlots || !m_pPending || !m_pPending[job.m_nSlot].m_bPending ||
-	     m_pPending[job.m_nSlot].m_job.m_nToken != job.m_nToken || !rCache.cancelJobHot( job ) )
+		 m_pPending[job.m_nSlot].m_job.m_nToken != job.m_nToken || !rCache.cancelJobHot( job ) )
 		return false;
 	m_pPending[job.m_nSlot] = {};
 	return true;
 }
 
-bool Terrain3DComposedSurfaceGpu::acquireBindingsHot( t3dComposedSurfaceGpuBindings_t& rBindings ) const
+bool Terrain3DComposedSurfaceGpu::acquireBindingsHot( SIRComposedSurfaceGpuBindings& rBindings ) const
 {
 	rBindings = {};
 	if ( !m_bInitialized || !m_bMappingsCoherent || !m_pageTable.isValid() )

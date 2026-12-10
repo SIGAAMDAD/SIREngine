@@ -25,7 +25,7 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 		}                                                                                                                                  \
 	} while ( false )
 
-struct sirTestAllocCount_t
+struct SIRTestAllocCount
 {
 	uint32_t nLive = 0;
 };
@@ -36,13 +36,13 @@ static void *allocBytes( void *pContext, uint64_t nBytes, uint32_t nAlign, uint3
 	if ( posix_memalign( &p, nAlign < sizeof( void * ) ? sizeof( void * ) : nAlign, ( size_t )nBytes ) != 0 ) {
 		return nullptr;
 	}
-	++( ( sirTestAllocCount_t * )pContext )->nLive;
+	++( ( SIRTestAllocCount * )pContext )->nLive;
 	return p;
 }
 
 static void freeBytes( void *pContext, void *pData, uint64_t, uint32_t, uint32_t ) noexcept
 {
-	--( ( sirTestAllocCount_t * )pContext )->nLive;
+	--( ( SIRTestAllocCount * )pContext )->nLive;
 	free( pData );
 }
 
@@ -191,7 +191,7 @@ static bool noNativeRepresentationRelease( void *, uint64_t ) noexcept
 
 int main( void )
 {
-	sirTestAllocCount_t allocations = {};
+	SIRTestAllocCount allocations = {};
 	{
 		SIRResourceGraphConfig cfg = {};
 		cfg.m_Allocator = { &allocations, allocBytes, freeBytes };
@@ -207,37 +207,37 @@ int main( void )
 		CHECK( registry.isReady() );
 		SIRNativeBackingTestDevice device;
 		SIRSharedGPUBackingOwner owner;
-		CHECK( owner.initialize( registry, device, 90, 11 ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( owner.initialize( registry, device, 90, 11 ) == ResourceResultSuccess );
 		CHECK( registry.registerProvider( 12, 4, SIR_GRAPHICS_QUEUE_COUNT, { nullptr, noNativeRepresentationRelease } ) ==
-		       SIR_RESOURCE_RESULT_SUCCESS );
+		       ResourceResultSuccess );
 		auto *pWriter = graph.getWriter();
 		CHECK( pWriter );
 		SIRResourceStagingHandle stage = {};
 		SIRResourceMutableBytes bytes = {};
-		CHECK( pWriter->allocateStaging( 256, 16, 1, &stage, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( pWriter->allocateStaging( 256, 16, 1, &stage, &bytes ) == ResourceResultSuccess );
 		memset( bytes.m_pData, 0xA5, 256 );
 		const SIRResourceChunkPublication chunk = { { 1 }, { 0x1234, 0x5678, 1, 0 }, stage, false };
-		const SIRResourcePublication pub = { { 777, 9, 0 }, SIR_RESOURCE_KIND_BLOB, 1, 1, &chunk, 1, nullptr, 0 };
+		const SIRResourcePublication pub = { { 777, 9, 0 }, ResourceKindBlob, 1, 1, &chunk, 1, nullptr, 0 };
 		SIRResourceHandle hSource = {};
-		CHECK( pWriter->publish( pub, &hSource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( pWriter->publish( pub, &hSource ) == ResourceResultSuccess );
 		sirNativeGPUBufferBacking_t backing = {}, same = {};
 		sirNativeGPUBufferLease_t gpu = {}, physics = {};
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView source;
-			CHECK( graph.resolve( scope, hSource, &source ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( graph.resolve( scope, hSource, &source ) == ResourceResultSuccess );
 			const sirGraphicsBufferDesc_t desc = { 256, 16, SIR_GRAPHICS_USAGE_STORAGE | SIR_GRAPHICS_USAGE_VERTEX,
 			                                       SIR_GRAPHICS_MEMORY_GPU_LOCAL };
-			CHECK( owner.createOrReuseBuffer( scope, source, desc, 1, 1, &backing ) == SIR_RESOURCE_RESULT_SUCCESS );
-			CHECK( owner.createOrReuseBuffer( scope, source, desc, 1, 1, &same ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( owner.createOrReuseBuffer( scope, source, desc, 1, 1, &backing ) == ResourceResultSuccess );
+			CHECK( owner.createOrReuseBuffer( scope, source, desc, 1, 1, &same ) == ResourceResultSuccess );
 			CHECK( backing.nNativeToken == same.nNativeToken && device.nBuffersCreated == 1 );
-			const sirSharedDeviceViewRequest_t req = {
+			const SIRSharedDeviceViewRequest req = {
 			    90, source.getRevision(), graph.getStats().nPublicationEpoch, 0, 128, 4, 1, 1, SIR_GRAPHICS_USAGE_STORAGE, 16, 101, 11 };
-			CHECK( owner.acquireBuffer( scope, source, req, &gpu ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirSharedDeviceViewRequest_t physicsReq = req;
+			CHECK( owner.acquireBuffer( scope, source, req, &gpu ) == ResourceResultSuccess );
+			SIRSharedDeviceViewRequest physicsReq = req;
 			physicsReq.nConsumerId = 202;
 			physicsReq.nCompletionProviderId = 12;
-			CHECK( owner.acquireBuffer( scope, source, physicsReq, &physics ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( owner.acquireBuffer( scope, source, physicsReq, &physics ) == ResourceResultSuccess );
 			CHECK( gpu.hNative.nSlot == physics.hNative.nSlot && gpu.view.nPhysicalBackingId == physics.view.nPhysicalBackingId );
 			SIRFrameGraph frameGraph( &owner );
 			SIRFrameGraph unboundGraph;
@@ -276,7 +276,7 @@ int main( void )
 			// bounds. Only importSharedBuffer/addSharedBufferRead may admit it.
 			CHECK( frameGraph.addAccess( { 0, firstImport, 0, 1, 0, 1, SIR_GRAPHICS_STATE_SHADER_READ, false } ) ==
 			       SIR_GRAPHICS_INVALID_ARGUMENT );
-			const sirFrameGraphResource_t forgedImport = {
+			const SIRFrameGraphResource forgedImport = {
 			    gpu.hNative, SIR_GRAPHICS_HANDLE_BUFFER,      SIR_GRAPHICS_STATE_SHADER_READ, SIR_GRAPHICS_QUEUE_DIRECT, 1, 1,
 			    true,        gpu.view.nPhysicalBackingId + 1, gpu.view.nNativeResourceToken };
 			uint32_t forgedId = UINT32_MAX;
@@ -308,7 +308,7 @@ int main( void )
 			sirGraphicsCapabilities_t caps = {};
 			caps.nDeviceGeneration = 4;
 			caps.nQueueMask = 1u << SIR_GRAPHICS_QUEUE_DIRECT;
-			sirFrameGraphCompiled_t compiled = {};
+			SIRFrameGraphCompiled compiled = {};
 			CHECK( frameGraph.compile( caps, &compiled ) == SIR_GRAPHICS_SUCCESS );
 			CHECK( compiled.nPassCount == 1 );
 			CHECK( compiled.nSharedReadCount == 2 && gpu.view.nCompletionProviderId == 11 && physics.view.nCompletionProviderId == 12 );
@@ -318,41 +318,41 @@ int main( void )
 			       compiled.szSharedReads[1].nOffsetBytes == 64 && compiled.szSharedReads[1].nBytes == 64 );
 			CHECK( gpu.view.nNativeResourceToken == physics.view.nNativeResourceToken && device.nBuffersCreated == 1 );
 			uint32_t nRecorded = 0;
-			const sirFrameGraphCallbacks_t callbacks = { recordSharedGPURead, rollbackSharedGPURead, &nRecorded };
+			const SIRFrameGraphCallbacks callbacks = { recordSharedGPURead, rollbackSharedGPURead, &nRecorded };
 			CHECK( frameGraph.record( compiled, callbacks ) == SIR_GRAPHICS_SUCCESS && nRecorded == 1 );
 			// A different but generation-valid native resource handle cannot release
 			// a canonical buffer lease or retire its physical allocation.
 			sirNativeGPUBufferLease_t forgedLease = gpu;
 			forgedLease.hNative.nSlot = gpu.hNative.nSlot + 1;
-			CHECK( owner.releaseBuffer( forgedLease, { 11, 4, 1, 3, { 5, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			CHECK( owner.releaseBuffer( forgedLease, { 11, 4, 1, 3, { 5, 0, 0, 0 } } ) == ResourceResultInvalidHandle );
 			forgedLease = gpu;
 			forgedLease.hNative.nGeneration = gpu.hNative.nGeneration + 1;
-			CHECK( owner.releaseBuffer( forgedLease, { 11, 4, 1, 3, { 5, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			CHECK( owner.releaseBuffer( forgedLease, { 11, 4, 1, 3, { 5, 0, 0, 0 } } ) == ResourceResultInvalidHandle );
 			sirNativeGPUBufferBacking_t forgedBacking = backing;
 			forgedBacking.hNative.nSlot = backing.hNative.nSlot + 1;
-			CHECK( owner.retireBuffer( forgedBacking, { 11, 4, 1, 3, { 5, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			CHECK( owner.retireBuffer( forgedBacking, { 11, 4, 1, 3, { 5, 0, 0, 0 } } ) == ResourceResultInvalidHandle );
 			CHECK( device.nBuffersCreated == 1 && device.nBuffersRetired == 0 );
-			CHECK( owner.retireBuffer( backing, { 11, 4, 1, 3, { 5, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-			CHECK( owner.releaseBuffer( gpu, { 11, 4, 1, 3, { 5, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( owner.retireBuffer( backing, { 11, 4, 1, 3, { 5, 0, 0, 0 } } ) == ResourceResultSuccess );
+			CHECK( owner.releaseBuffer( gpu, { 11, 4, 1, 3, { 5, 0, 0, 0 } } ) == ResourceResultSuccess );
 			// Compilation is not an authority to record after the source pin was released.
 			CHECK( frameGraph.record( compiled, callbacks ) == SIR_GRAPHICS_INVALID_HANDLE && nRecorded == 1 );
 			CHECK( frameGraph.addSharedBufferRead( passId, firstImport, gpu, 0, 64, SIR_GRAPHICS_STATE_SHADER_READ ) ==
 			       SIR_GRAPHICS_INVALID_HANDLE );
 
-			CHECK( owner.releaseBuffer( physics, { 12, 4, 1, 3, { 3, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-			CHECK( owner.releaseBuffer( physics, { 12, 4, 1, 3, { 3, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			CHECK( owner.releaseBuffer( physics, { 12, 4, 1, 3, { 3, 0, 0, 0 } } ) == ResourceResultSuccess );
+			CHECK( owner.releaseBuffer( physics, { 12, 4, 1, 3, { 3, 0, 0, 0 } } ) == ResourceResultInvalidHandle );
 		}
-		CHECK( owner.pollAndObserve( { 4, 1, { 5, 0, 0 } } ) == SIR_RESOURCE_RESULT_BUSY );
+		CHECK( owner.pollAndObserve( { 4, 1, { 5, 0, 0 } } ) == ResourceResultBusy );
 		CHECK( device.nBuffersRetired == 0 );
 		device.nCompleted = 5;
-		CHECK( owner.pollAndObserve( { 4, 1, { 5, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( owner.pollAndObserve( { 4, 1, { 5, 0, 0 } } ) == ResourceResultSuccess );
 		CHECK( device.nBuffersRetired == 0 );
-		CHECK( registry.updateProviderCompletion( { 12, 4, 1, 3, { 3, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.updateProviderCompletion( { 12, 4, 1, 3, { 3, 0, 0, 0 } } ) == ResourceResultSuccess );
 		CHECK( device.nBuffersRetired == 1 );
 		SIRResourceDerivedStats stats = {};
-		CHECK( registry.getStats( &stats ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.getStats( &stats ) == ResourceResultSuccess );
 		CHECK( stats.nCommittedBytes[SIR_MEMORY_SPACE_DEVICE] == 0 && stats.nLiveRepresentations == 0 );
-		CHECK( pWriter->retire( hSource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( pWriter->retire( hSource ) == ResourceResultSuccess );
 		( void )pWriter->collectRetired( 8 );
 	}
 	CHECK( allocations.nLive == 0 );

@@ -14,122 +14,53 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/VFS/SIRVFSPath.h>
+#include <Core/Strings/SIRStringOps.h>
 
 #include <string.h>
 
-static bool sirVFSValidUtf8( const uint8_t *pBytes, uint32_t nLength ) noexcept
+SIRVFSPathResult SIRVFSPath::tryAssign( SIRStringView path ) noexcept
 {
-	for ( uint32_t i = 0; i < nLength; ) {
-		const uint8_t nFirst = pBytes[i];
-		if ( nFirst < 0x80 ) {
-			if ( nFirst < 0x20 || nFirst == 0x7f ) {
-				return false;
-			}
-			++i;
-			continue;
-		}
-
-		uint32_t nWidth = 0;
-		if ( nFirst >= 0xc2 && nFirst <= 0xdf ) {
-			nWidth = 2;
-		} else if ( nFirst >= 0xe0 && nFirst <= 0xef ) {
-			nWidth = 3;
-		} else if ( nFirst >= 0xf0 && nFirst <= 0xf4 ) {
-			nWidth = 4;
-		} else {
-			return false;
-		}
-		if ( nWidth > nLength - i ) {
-			return false;
-		}
-		for ( uint32_t nByte = 1; nByte < nWidth; ++nByte ) {
-			if ( ( pBytes[i + nByte] & 0xc0 ) != 0x80 ) {
-				return false;
-			}
-		}
-		const uint8_t nSecond = pBytes[i + 1];
-		if ( ( nFirst == 0xe0 && nSecond < 0xa0 ) || ( nFirst == 0xed && nSecond >= 0xa0 ) || ( nFirst == 0xf0 && nSecond < 0x90 ) ||
-		     ( nFirst == 0xf4 && nSecond >= 0x90 ) ) {
-			return false;
-		}
-		i += nWidth;
-	}
-	return true;
-}
-
-static uint8_t sirVFSFoldAscii( uint8_t nByte ) noexcept
-{
-	return nByte >= 'A' && nByte <= 'Z' ? static_cast<uint8_t>(  nByte + ( 'a' - 'A' )  ) : nByte;
-}
-
-static bool sirVFSReservedSegment( const char *pszSegment, uint32_t nLength ) noexcept
-{
-	if ( nLength == 0 || pszSegment[nLength - 1] == ' ' || pszSegment[nLength - 1] == '.' ) {
-		return true;
-	}
-	uint32_t nStem = 0;
-	while ( nStem < nLength && pszSegment[nStem] != '.' ) {
-		++nStem;
-	}
-	if ( nStem == 3 ) {
-		const uint8_t a = sirVFSFoldAscii( static_cast<uint8_t>(pszSegment[0]) );
-		const uint8_t b = sirVFSFoldAscii( static_cast<uint8_t>(pszSegment[1]) );
-		const uint8_t c = sirVFSFoldAscii( static_cast<uint8_t>(pszSegment[2]) );
-		if ( ( a == 'c' && b == 'o' && c == 'n' ) || ( a == 'p' && b == 'r' && c == 'n' ) || ( a == 'a' && b == 'u' && c == 'x' ) ||
-		     ( a == 'n' && b == 'u' && c == 'l' ) ) {
-			return true;
-		}
-	}
-	if ( nStem == 4 || nStem == 5 ) {
-		const uint8_t a = sirVFSFoldAscii( static_cast<uint8_t>(pszSegment[0]) );
-		const uint8_t b = sirVFSFoldAscii( static_cast<uint8_t>(pszSegment[1]) );
-		const uint8_t c = sirVFSFoldAscii( static_cast<uint8_t>(pszSegment[2]) );
-		const uint8_t d = static_cast<uint8_t>(pszSegment[3]);
-		const bool bDevice = ( a == 'c' && b == 'o' && c == 'm' ) || ( a == 'l' && b == 'p' && c == 't' );
-		if ( nStem == 4 ) {
-			return bDevice && d >= '1' && d <= '9';
-		}
-		const uint8_t nSuperscript = static_cast<uint8_t>(pszSegment[4]);
-		return bDevice && d == 0xc2 && ( nSuperscript == 0xb9 || nSuperscript == 0xb2 || nSuperscript == 0xb3 );
-	}
-	return false;
-}
-
-SIRVFSPathResult SIRVFSPath::normalize( const char *pszInput, uint32_t nInputBytes, sirVFSPath_t *pOutput ) noexcept
-{
-	if ( pOutput == nullptr || pszInput == nullptr || nInputBytes == 0 ) {
-		return SIRVFSPathResult::SIR_VFS_PATH_INVALID_ARGUMENT;
+	const char *pszInput = path.getData();
+	const uint32_t nInputBytes = path.getSize();
+	if ( pszInput == nullptr || nInputBytes == 0 ) {
+		return SIRVFSPathResult::VfsPathInvalidArgument;
 	}
 	// Reject oversized inputs before reading or computing a potentially
 	// overflowing buffer length. Output is only changed on success.
 	if ( nInputBytes >= SIR_VFS_MAX_PATH_BYTES ) {
-		return SIRVFSPathResult::SIR_VFS_PATH_TOO_LONG;
+		return SIRVFSPathResult::VfsPathTooLong;
 	}
-	if ( !sirVFSValidUtf8( reinterpret_cast<const uint8_t *>(pszInput), nInputBytes ) ) {
-		return SIRVFSPathResult::SIR_VFS_PATH_INVALID_ENCODING;
+	if ( !SIRStringOps::isValidUtf8( path ) ) {
+		return SIRVFSPathResult::VfsPathInvalidEncoding;
+	}
+
+	for ( uint32_t i = 0; i < nInputBytes; ++i ) {
+		const uint8_t nByte = static_cast<uint8_t>( pszInput[i] );
+		if ( nByte < 0x20 || nByte == 0x7f ) {
+			return SIRVFSPathResult::VfsPathInvalidEncoding;
+		}
 	}
 
 	uint32_t nNamespaceBytes = 0;
 	while ( nNamespaceBytes < nInputBytes && pszInput[nNamespaceBytes] != ':' ) {
-		const uint8_t nByte = sirVFSFoldAscii( static_cast<uint8_t>(pszInput[nNamespaceBytes]) );
-		if ( !( nByte >= 'a' && nByte <= 'z' ) &&
-		     !( nNamespaceBytes != 0 && ( ( nByte >= '0' && nByte <= '9' ) || nByte == '_' || nByte == '-' ) ) ) {
-			return SIRVFSPathResult::SIR_VFS_PATH_INVALID_NAMESPACE;
+		const uint8_t nByte = SIRStringOps::foldAscii( static_cast<uint8_t>( pszInput[nNamespaceBytes] ) );
+		if ( !( nByte >= 'a' && nByte <= 'z' ) && !( nNamespaceBytes != 0 && ( ( nByte >= '0' && nByte <= '9' ) || nByte == '_' || nByte == '-' ) ) ) {
+			return SIRVFSPathResult::VfsPathInvalidNamespace;
 		}
 		++nNamespaceBytes;
 	}
-	if ( nNamespaceBytes < 2 || nNamespaceBytes > SIR_VFS_MAX_NAMESPACE_BYTES || nNamespaceBytes + 1 >= nInputBytes ||
-	     pszInput[nNamespaceBytes + 1] != '/' ) {
-		return SIRVFSPathResult::SIR_VFS_PATH_INVALID_NAMESPACE;
+	if ( nNamespaceBytes < 2 || nNamespaceBytes > SIR_VFS_MAX_NAMESPACE_BYTES || nNamespaceBytes + 1 >= nInputBytes || pszInput[nNamespaceBytes + 1] != '/' ) {
+		return SIRVFSPathResult::VfsPathInvalidNamespace;
 	}
-	sirVFSPath_t candidate {};
+	SIRVFSPath candidate{};
 	for ( uint32_t i = 0; i < nNamespaceBytes; ++i ) {
-		candidate.szPath[i] = static_cast<char>(sirVFSFoldAscii( static_cast<uint8_t>(pszInput[i]) ));
+		candidate.m_szPath[i] = static_cast<char>( SIRStringOps::foldAscii( static_cast<uint8_t>( pszInput[i] ) ) );
 	}
-	candidate.szPath[nNamespaceBytes] = ':';
-	candidate.szPath[nNamespaceBytes + 1] = '/';
-	candidate.nNamespaceLength = static_cast<uint8_t>(nNamespaceBytes);
-	uint32_t nWritten = nNamespaceBytes + 2;
+	candidate.m_szPath[nNamespaceBytes] = ':';
+	candidate.m_szPath[nNamespaceBytes + 1] = '/';
+	candidate.m_szPath[nNamespaceBytes + 2] = '/';
+	candidate.m_nNamespaceLength = static_cast<uint8_t>( nNamespaceBytes );
+	uint32_t nWritten = nNamespaceBytes + 3;
 	uint16_t szComponentStart[SIR_VFS_MAX_PATH_BYTES / 2];
 	memset( szComponentStart, 0, sizeof( szComponentStart ) );
 	uint32_t nComponents = 0;
@@ -145,7 +76,7 @@ SIRVFSPathResult SIRVFSPath::normalize( const char *pszInput, uint32_t nInputByt
 		while ( nInput < nInputBytes && pszInput[nInput] != '/' && pszInput[nInput] != '\\' ) {
 			const char ch = pszInput[nInput];
 			if ( ch == ':' || ch == '%' || ch == '<' || ch == '>' || ch == '|' || ch == '"' || ch == '?' || ch == '*' ) {
-				return SIRVFSPathResult::SIR_VFS_PATH_FORBIDDEN;
+				return SIRVFSPathResult::VfsPathForbidden;
 			}
 			++nInput;
 		}
@@ -155,26 +86,37 @@ SIRVFSPathResult SIRVFSPath::normalize( const char *pszInput, uint32_t nInputByt
 		}
 		if ( nLength == 2 && pszInput[nStart] == '.' && pszInput[nStart + 1] == '.' ) {
 			if ( nComponents == 0 ) {
-				return SIRVFSPathResult::SIR_VFS_PATH_FORBIDDEN;
+				return SIRVFSPathResult::VfsPathForbidden;
 			}
 			nWritten = szComponentStart[--nComponents];
 			continue;
 		}
-		if ( sirVFSReservedSegment( pszInput + nStart, nLength ) ) {
-			return SIRVFSPathResult::SIR_VFS_PATH_INVALID_SEGMENT;
+		if ( SIRStringOps::isReservedPathComponent( path.substr( nStart, nLength ) ) ) {
+			return SIRVFSPathResult::VfsPathInvalidSegment;
 		}
 		if ( nWritten + ( nComponents != 0 ? 1u : 0u ) + nLength >= SIR_VFS_MAX_PATH_BYTES ) {
-			return SIRVFSPathResult::SIR_VFS_PATH_TOO_LONG;
+			return SIRVFSPathResult::VfsPathTooLong;
 		}
-		szComponentStart[nComponents++] = static_cast<uint16_t>(nWritten);
+		szComponentStart[nComponents++] = static_cast<uint16_t>( nWritten );
 		if ( nComponents > 1 ) {
-			candidate.szPath[nWritten++] = '/';
+			candidate.m_szPath[nWritten++] = '/';
 		}
-		memcpy( candidate.szPath + nWritten, pszInput + nStart, nLength );
+		memcpy( candidate.m_szPath + nWritten, pszInput + nStart, nLength );
 		nWritten += nLength;
 	}
-	candidate.nLength = static_cast<uint16_t>(nWritten);
-	candidate.szPath[nWritten] = '\0';
-	*pOutput = candidate;
-	return SIRVFSPathResult::SIR_VFS_PATH_OK;
+	candidate.m_nLength = static_cast<uint16_t>( nWritten );
+	candidate.m_szPath[nWritten] = '\0';
+	*this = candidate;
+	return SIRVFSPathResult::VfsPathOk;
+}
+
+SIRVFSPathResult SIRVFSPath::tryAssignRoot( SIRStringView name ) noexcept
+{
+	if ( !name.getData() || name.getSize() < 2 || name.getSize() > SIR_VFS_MAX_NAMESPACE_BYTES || name.contains( ':' ) ) {
+		return SIRVFSPathResult::VfsPathInvalidNamespace;
+	}
+	char szPath[SIR_VFS_MAX_NAMESPACE_BYTES + 3];
+	memcpy( szPath, name.getData(), name.getSize() );
+	memcpy( szPath + name.getSize(), "://", 3 );
+	return tryAssign( { szPath, name.getSize() + 3 } );
 }

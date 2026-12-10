@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ENGINESYSTEM_H__
-#define __SIR_ENGINESYSTEM_H__
+#ifndef __SIR_ENGINE_SYSTEM_H__
+#define __SIR_ENGINE_SYSTEM_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,10 +24,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-enum class SIRSystemResult : uint8_t {
-	SIR_SYSTEM_OK = 0,
-	SIR_SYSTEM_BUSY = 1,
-	SIR_SYSTEM_ERROR = 2
+enum class SIRSystemResult : uint8_t
+{
+	SystemOk = 0,
+	SystemBusy = 1,
+	SystemError = 2
 };
 
 // Implementations own their internal resources. The application owns the
@@ -52,4 +53,4 @@ protected:
 	virtual ~SIREngineSystem() noexcept = 0;
 };
 
-#endif // __SIR_ENGINESYSTEM_H__
+#endif // __SIR_ENGINE_SYSTEM_H__

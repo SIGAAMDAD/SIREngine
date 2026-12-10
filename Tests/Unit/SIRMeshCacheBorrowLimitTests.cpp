@@ -18,22 +18,21 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef struct sirMeshBorrowPin_s
+struct SIRMeshBorrowPin
 {
 	uint32_t nReleased;
-} sirMeshBorrowPin_t;
-
+};
 static void requireBorrow( bool bCondition, const char *pszMessage ) noexcept
 {
 	if ( !bCondition ) {
-		fprintf( stderr, "mesh borrow-limit FAILED: %s\n", pszMessage );
+		fprintf( stderr, "mesh borrow-limit Failed: %s\n", pszMessage );
 		abort();
 	}
 }
 
 static void releaseBorrowPin( void *pContext ) noexcept
 {
-	++( ( sirMeshBorrowPin_t * )pContext )->nReleased;
+	++( ( SIRMeshBorrowPin * )pContext )->nReleased;
 }
 
 int main( void )
@@ -41,13 +40,13 @@ int main( void )
 	alignas( 64 ) uint8_t szStorage[4096] = {};
 	const float szPositions[9] = { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
 	const uint32_t szIndices[3] = { 0, 1, 2 };
-	sirMeshBorrowPin_t szPins[2] = {};
-	sirMeshGeometrySource_t first = { { 101, 1, 0, 0 }, szPositions, szIndices, 3, 3, &szPins[0], releaseBorrowPin };
-	sirMeshGeometrySource_t second = { { 102, 1, 0, 0 }, szPositions, szIndices, 3, 3, &szPins[1], releaseBorrowPin };
+	SIRMeshBorrowPin szPins[2] = {};
+	SIRMeshGeometrySource first = { { 101, 1, 0, 0 }, szPositions, szIndices, 3, 3, &szPins[0], releaseBorrowPin };
+	SIRMeshGeometrySource second = { { 102, 1, 0, 0 }, szPositions, szIndices, 3, 3, &szPins[1], releaseBorrowPin };
 	SIRMeshCache cache;
-	sirMeshHandle_t firstHandle = {};
-	sirMeshHandle_t secondHandle = {};
-	sirMeshGeometryRead_t read = {};
+	SIRMeshHandle firstHandle = {};
+	SIRMeshHandle secondHandle = {};
+	SIRMeshGeometryRead read = {};
 	requireBorrow( cache.initialize( szStorage, sizeof( szStorage ), 2 ) == SIR_MESH_OK, "initialize" );
 	requireBorrow( cache.insert( &first, &firstHandle ) == SIR_MESH_OK, "first insert" );
 	requireBorrow( cache.insert( &second, &secondHandle ) == SIR_MESH_OK, "second insert" );

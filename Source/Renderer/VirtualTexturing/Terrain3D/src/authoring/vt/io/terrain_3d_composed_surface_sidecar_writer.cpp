@@ -20,6 +20,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #if defined( _WIN32 )
 #include <windows.h>
 #include <io.h>
+
 static bool t3d_comp_surf_write_utf8_to_wide( const char *pUtf8, std::wstring& out )
 {
 	if ( !pUtf8 || !pUtf8[0] )
@@ -39,8 +40,7 @@ static bool t3d_comp_surf_write_utf8_to_wide( const char *pUtf8, std::wstring& o
 
 bool t3d_comp_surf_write_sidecar_cold( const char *pDestination, const uint8_t *pBytes, const uint64_t nBytes )
 {
-	if ( !pDestination || !pDestination[0] || !pBytes || nBytes > SIZE_MAX ||
-	     !t3d_comp_surf_validate_sidecar_bytes( pBytes, size_t( nBytes ), true ) )
+	if ( !pDestination || !pDestination[0] || !pBytes || nBytes > SIZE_MAX || !t3d_comp_surf_validate_sidecar_bytes( pBytes, size_t( nBytes ), true ) )
 		return false;
 	// Identical validated cold sidecars perform zero writes, preserving file
 	// timestamps and avoiding a needless synchronous disk flush on no-op bakes.

@@ -13,9 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_ST_REGION_SOURCE_COOKER_H__
+#define __SIR_TERRAIN_3D_ST_REGION_SOURCE_COOKER_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Copyright 2026 Terrain3D contributors.
-#ifndef TERRAIN3D_ST_REGION_SOURCE_COOKER_H
-#define TERRAIN3D_ST_REGION_SOURCE_COOKER_H
+
 #include <stdint.h>
 #include <vector>
 
@@ -36,7 +46,7 @@ class Terrain3DStRegionSourceCooker
 public:
 	// Produces the atomic height+cutout companion of a verified COMPOSED V1
 	// package. A failed bake never changes rOutput.
-	static bool cookCold( const t3dStAuthoredRegionSource_t *pInputs, uint32_t nCount, uint32_t nVtPackageGeneration,
-	                      std::vector<uint8_t>& rOutput );
+	static bool cookCold( const t3dStAuthoredRegionSource_t *pInputs, uint32_t nCount, uint32_t nVtPackageGeneration, std::vector<uint8_t>& rOutput );
 };
-#endif // TERRAIN3D_ST_REGION_SOURCE_COOKER_H
+
+#endif // __SIR_TERRAIN_3D_ST_REGION_SOURCE_COOKER_H__

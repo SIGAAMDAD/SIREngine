@@ -13,11 +13,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-// CS08 cold release gate for retirement of the legacy middle-composite atlas.
-#ifndef TERRAIN3D_COMPOSED_SURFACE_ACCEPTANCE_H
-#define TERRAIN3D_COMPOSED_SURFACE_ACCEPTANCE_H
+#ifndef __SIR_TERRAIN_3D_COMPOSED_SURFACE_ACCEPTANCE_H__
+#define __SIR_TERRAIN_3D_COMPOSED_SURFACE_ACCEPTANCE_H__
 
-struct t3dComposedSurfaceRetirementEvidence_t
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+// CS08 cold release gate for retirement of the legacy middle-composite atlas.
+
+struct SIRComposedSurfaceRetirementEvidence
 {
 	bool m_bCanonicalSurfaceParity = false;
 	bool m_bEditorDirtyRecookPasses = false;
@@ -31,9 +40,10 @@ struct t3dComposedSurfaceRetirementEvidence_t
 // The caller can release the old atlas only when independently established
 // evidence is true for every prerequisite. No producer sets these flags in
 // the current shipping/runtime build; the compatibility atlas remains live.
-inline bool t3d_comp_surf_may_retire_legacy_middle_atlas( const t3dComposedSurfaceRetirementEvidence_t& e )
+inline bool t3d_comp_surf_may_retire_legacy_middle_atlas( const SIRComposedSurfaceRetirementEvidence& e )
 {
 	return e.m_bCanonicalSurfaceParity && e.m_bEditorDirtyRecookPasses && e.m_bMiddleCoverageComplete && e.m_bDepthDnrColorCoherent &&
-	       e.m_bLowBudgetFallbackPasses && e.m_bVulkanPerformanceAcceptance && e.m_bStableResourcesTenThousandFrames;
+		   e.m_bLowBudgetFallbackPasses && e.m_bVulkanPerformanceAcceptance && e.m_bStableResourcesTenThousandFrames;
 }
-#endif
+
+#endif // __SIR_TERRAIN_3D_COMPOSED_SURFACE_ACCEPTANCE_H__

@@ -13,16 +13,39 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#include <Core/Platform/Shared/Files/SIRPlatformFile.h>
+#include <Core/Serialization/SIRBinaryReader.h>
 #include <Streaming/Pack/SIRPack.h>
 #include <Streaming/Pack/SIRPackShard.h>
+#include <Core/VFS/SIRVFSFile.h>
+#include <Core/VFS/SIRVirtualFileSystem.h>
+#include <Core/Diagnostics/Logging/SIRLogCategory.h>
+#include <Core/Diagnostics/Logging/SIRLogMacros.h>
 
-SIRPack::SIRPack( void ) noexcept
-    : m_pShards( nullptr ),
-      m_nShardCount( 0 ),
-      m_nPackageId( 0 ),
-      m_nGeneration( 0 ),
-      m_bOpen( false )
+SIRPack::SIRPack( const SIRVFSPath& path, const SIRContainerAllocator *pAllocator ) noexcept
+	: m_SparseShardMapping( pAllocator ),
+	  m_nGeneration( 0 )
 {
+	SIRVFSFile *pFile = nullptr;
+	SIRFileResult eResult = SIRFileResult::FileOk;
+
+	SIR_LOG_INFO( LogPack, "Loading SIRPack {}...", path );
+
+	eResult = SIRVirtualFileSystem::getSingleton()->open( path, 0, &pFile );
+	if ( eResult != SIRFileResult::FileOk ) {
+		SIR_LOG_ERROR( LogPack, "Couldn't open .sirm file {}, {}", path, eResult );
+		return;
+	}
+
+	SIRPackCatalogHeader catalogHeader{};
+	eResult = pFile->read( &catalogHeader, sizeof( catalogHeader ), nullptr );
+	if ( eResult != SIRFileResult::FileOk ) {
+		SIR_LOG_ERROR( LogPack, "Error reading catalog header from {}, {}", path, eResult );
+		return;
+	}
+
+	if ( catalogHeader.nMagic ) {
+	}
 }
 
 SIRPack::~SIRPack( void ) noexcept
@@ -32,17 +55,12 @@ SIRPack::~SIRPack( void ) noexcept
 
 bool SIRPack::isOpen( void ) const noexcept
 {
-	return m_bOpen;
-}
-
-uint64_t SIRPack::getPackageId( void ) const noexcept
-{
-	return m_nPackageId;
+	return m_SparseShardMapping.getSize() > 0;
 }
 
 uint64_t SIRPack::getGeneration( void ) const noexcept
 {
-	return m_nGeneration;
+	return m_nGeneration.load( std::memory_order_acquire );
 }
 
 const SIRPackCatalog& SIRPack::getCatalog( void ) const noexcept
@@ -50,30 +68,30 @@ const SIRPackCatalog& SIRPack::getCatalog( void ) const noexcept
 	return m_Catalog;
 }
 
-SIRPackResult SIRPack::open( const sirPackOpenDesc_t& desc ) noexcept
+SIRPackResult SIRPack::open( const SIRPackOpenDesc& desc ) noexcept
 {
 	if ( m_bOpen ) {
-		return SIRPackResult::SIR_PACK_BUSY;
+		return SIRPackResult::PackBusy;
 	}
-	if ( desc.pRoot == nullptr || desc.pszCatalogPath == nullptr || desc.pShardStorage == nullptr || desc.pCatalogStorage == nullptr ||
-	     desc.nShardCount == 0 || desc.nShardCount > desc.nShardCapacity || desc.ppszShardPaths == nullptr ) {
-		return SIRPackResult::SIR_PACK_INVALID_ARGUMENT;
+	if ( desc.pRoot == nullptr || desc.pszCatalogPath == nullptr || desc.pShardStorage == nullptr || desc.pCatalogStorage == nullptr || desc.nShardCount == 0 ||
+		 desc.nShardCount > desc.nShardCapacity || desc.ppszShardPaths == nullptr ) {
+		return SIRPackResult::PackInvalidArgument;
 	}
-	if ( desc.pRoot->openRead( desc.pszCatalogPath, &m_CatalogFile ) != sirFileResult::SIR_FILE_OK ) {
-		return SIRPackResult::SIR_PACK_NOT_FOUND;
+	if ( desc.pRoot->openRead( desc.pszCatalogPath, &m_CatalogFile ) != SIRFileResult::FileOk ) {
+		return SIRPackResult::PackNotFound;
 	}
 	uint64_t nCatalogBytes = 0;
-	if ( m_CatalogFile.getSize( &nCatalogBytes ) != sirFileResult::SIR_FILE_OK || nCatalogBytes > desc.nCatalogStorageBytes ) {
+	if ( m_CatalogFile.getSize( &nCatalogBytes ) != SIRFileResult::FileOk || nCatalogBytes > desc.nCatalogStorageBytes ) {
 		m_CatalogFile.close();
-		return SIRPackResult::SIR_PACK_OUT_OF_CAPACITY;
+		return SIRPackResult::PackOutOfCapacity;
 	}
 	uint64_t nRead = 0;
-	if ( m_CatalogFile.readAt( 0, desc.pCatalogStorage, nCatalogBytes, &nRead ) != sirFileResult::SIR_FILE_OK || nRead != nCatalogBytes ) {
+	if ( m_CatalogFile.readAt( 0, desc.pCatalogStorage, nCatalogBytes, &nRead ) != SIRFileResult::FileOk || nRead != nCatalogBytes ) {
 		m_CatalogFile.close();
-		return SIRPackResult::SIR_PACK_TRUNCATED;
+		return SIRPackResult::PackTruncated;
 	}
 	SIRPackResult result = m_Catalog.open( desc.pCatalogStorage, nCatalogBytes, desc.pValidationScratch, desc.nValidationScratchBytes );
-	if ( result != SIRPackResult::SIR_PACK_OK ) {
+	if ( result != SIRPackResult::PackOk ) {
 		m_CatalogFile.close();
 		m_Catalog.reset();
 		return result;
@@ -81,28 +99,28 @@ SIRPackResult SIRPack::open( const sirPackOpenDesc_t& desc ) noexcept
 	if ( m_Catalog.getShardCount() != desc.nShardCount ) {
 		m_CatalogFile.close();
 		m_Catalog.reset();
-		return SIRPackResult::SIR_PACK_INVALID_FORMAT;
+		return SIRPackResult::PackInvalidFormat;
 	}
 	m_pShards = desc.pShardStorage;
 	m_nShardCount = desc.nShardCount;
 	m_nPackageId = m_Catalog.getPackageId();
 	m_nGeneration = m_Catalog.getGeneration();
 	for ( uint32_t iShard = 0; iShard < m_nShardCount; ++iShard ) {
-		sirPackShard_t expected{};
+		SIRPackShardDescriptor expected{};
 		m_Catalog.shardAt( iShard, &expected );
-		sirPackShardOpenDesc_t shardDesc{};
+		SIRPackShardOpenDesc shardDesc{};
 		shardDesc.pRoot = desc.pRoot;
 		shardDesc.pszPath = desc.ppszShardPaths[iShard];
 		shardDesc.expected = expected;
 		shardDesc.nPackageId = m_nPackageId;
 		shardDesc.nGeneration = m_nGeneration;
-		if ( m_pShards[iShard].open( shardDesc ) != SIRPackResult::SIR_PACK_OK ) {
+		if ( m_pShards[iShard].open( shardDesc ) != SIRPackResult::PackOk ) {
 			close();
-			return SIRPackResult::SIR_PACK_IO_ERROR;
+			return SIRPackResult::PackIoError;
 		}
 	}
 	m_bOpen = true;
-	return SIRPackResult::SIR_PACK_OK;
+	return SIRPackResult::PackOk;
 }
 
 SIRPackResult SIRPack::close( void ) noexcept
@@ -121,32 +139,32 @@ SIRPackResult SIRPack::close( void ) noexcept
 	m_nGeneration = 0;
 	m_bOpen = false;
 
-	return SIRPackResult::SIR_PACK_OK;
+	return SIRPackResult::PackOk;
 }
 
-SIRPackResult SIRPack::findResource( const SIRResourceKey& key, sirPackResource_t *pResource ) const noexcept
+SIRPackResult SIRPack::findResource( const SIRResourceKey& key, SIRPackResource *pResource ) const noexcept
 {
-	return m_bOpen ? m_Catalog.findResource( key, pResource ) : SIRPackResult::SIR_PACK_INVALID_ARGUMENT;
+	return m_bOpen ? m_Catalog.findResource( key, pResource ) : SIRPackResult::PackInvalidArgument;
 }
 
-SIRPackResult SIRPack::resolveChunk( const SIRResourceKey& key, uint32_t nChunkId, sirPackChunkSource_t *pSource ) const noexcept
+SIRPackResult SIRPack::resolveChunk( const SIRResourceKey& key, uint32_t nChunkId, SIRPackChunkSource *pSource ) const noexcept
 {
 	if ( !m_bOpen || pSource == nullptr ) {
-		return SIRPackResult::SIR_PACK_INVALID_ARGUMENT;
+		return SIRPackResult::PackInvalidArgument;
 	}
 
-	sirPackResource_t resource{};
+	SIRPackResource resource{};
 	SIRPackResult result = m_Catalog.findResource( key, &resource );
-	if ( result != SIRPackResult::SIR_PACK_OK ) {
+	if ( result != SIRPackResult::PackOk ) {
 		return result;
 	}
 
 	for ( uint32_t i = 0; i < resource.nChunkCount; ++i ) {
 		const uint32_t iCatalogChunk = resource.nFirstChunk + i;
-		sirPackChunk_t chunk{};
+		SIRPackChunk chunk{};
 		m_Catalog.chunkAt( iCatalogChunk, &chunk );
 		if ( chunk.nChunkId == nChunkId ) {
-			sirPackChunkSource_t source{};
+			SIRPackChunkSource source{};
 			source.source.nPackageId = m_nPackageId;
 			source.source.nPackageGeneration = m_nGeneration;
 			source.source.nSourceRevision = resource.nRevision;
@@ -158,17 +176,17 @@ SIRPackResult SIRPack::resolveChunk( const SIRResourceKey& key, uint32_t nChunkI
 			source.nSchemaVersion = resource.nSchemaVersion;
 			source.nKind = resource.nKind;
 			*pSource = source;
-			return SIRPackResult::SIR_PACK_OK;
+			return SIRPackResult::PackOk;
 		}
 	}
 
-	return SIRPackResult::SIR_PACK_NOT_FOUND;
+	return SIRPackResult::PackNotFound;
 }
 
 SIRPackResult SIRPack::readAt( uint32_t iShard, uint64_t nOffset, SIRResourceMutableBytes bytes, uint64_t *pTransferred ) const noexcept
 {
 	if ( !m_bOpen || m_pShards == nullptr || iShard >= m_nShardCount || bytes.m_pData == nullptr || pTransferred == nullptr ) {
-		return SIRPackResult::SIR_PACK_INVALID_ARGUMENT;
+		return SIRPackResult::PackInvalidArgument;
 	}
 	return m_pShards[iShard].readAt( nOffset, bytes.m_pData, bytes.m_nSize, pTransferred );
 }

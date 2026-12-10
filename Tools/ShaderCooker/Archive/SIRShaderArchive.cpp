@@ -120,12 +120,12 @@ static bool sirArchiveHeaderValid( const uint8_t *pBytes, uint64_t nCount ) noex
 	       nPayloadOffset == nUniqueEnd && ( uint64_t )nPayloadOffset + nPayloadBytes == nCount;
 }
 
-sirShaderCookResult_t sirShaderArchiveBuild( const sirShaderArchiveBuildDesc_t& desc, void *pDestination, uint64_t nCapacity,
-                                             sirShaderArchiveBuildResult_t *pOut ) noexcept
+SIRShaderCookResult sirShaderArchiveBuild( const SIRShaderArchiveBuildDesc& desc, void *pDestination, uint64_t nCapacity,
+                                             SIRShaderArchiveBuildResult *pOut ) noexcept
 {
 	if ( pOut == nullptr || desc.nArchiveId == 0 || desc.nTargetAbiVersion != SIR_SHADER_ARCHIVE_TARGET_ABI_V1 ||
 	     desc.pEntries == nullptr || desc.nEntryCount == 0 || desc.nEntryCount > SIR_SHADER_ARCHIVE_MAX_ENTRIES ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	const uint32_t nCount = desc.nEntryCount;
 	uint32_t szRepresentatives[SIR_SHADER_ARCHIVE_MAX_ENTRIES] = {};
@@ -134,26 +134,26 @@ sirShaderCookResult_t sirShaderArchiveBuild( const sirShaderArchiveBuildDesc_t& 
 	uint64_t nPayloadBytes = 0;
 	uint32_t nUnique = 0;
 	for ( uint32_t iStage = 0; iStage < nCount; ++iStage ) {
-		const sirShaderArchiveStageInput_t& stage = desc.pEntries[iStage];
+		const SIRShaderArchiveStageInput& stage = desc.pEntries[iStage];
 		if ( !sirArchiveFormatValid( stage.eFormat ) ||
 		     ( stage.eFormat == SIR_GRAPHICS_SHADER_FIXED_FUNCTION ? stage.nStageMask != 0 : !sirArchiveStageValid( stage.nStageMask ) ) ||
 		     stage.nEntryPointHash == 0 || stage.pBytes == nullptr || stage.nByteCount == 0 ||
 		     ( stage.eFormat == SIR_GRAPHICS_SHADER_FIXED_FUNCTION &&
-		       sirShaderFixedValidate( stage.pBytes, stage.nByteCount ) != SIR_SHADER_COOK_OK ) ||
+		       sirShaderFixedValidate( stage.pBytes, stage.nByteCount ) != SIRShaderCookResult::Ok ) ||
 		     ( stage.eFormat == SIR_GRAPHICS_SHADER_D3D_LEGACY_TOKENS &&
 		       !sirArchiveLegacyTokensValid( stage.pBytes, stage.nByteCount, stage.nStageMask ) ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		// Reject impossible payload lengths before accessing caller-provided bytes.
 		const uint64_t nMinimumOverhead =
 		    SIR_SHADER_ARCHIVE_HEADER_BYTES + ( uint64_t )nCount * SIR_SHADER_ARCHIVE_ENTRY_BYTES + SIR_SHADER_ARCHIVE_UNIQUE_BYTES;
 		if ( stage.nByteCount > SIR_SHADER_ARCHIVE_MAX_BYTES - nMinimumOverhead ) {
-			return SIR_SHADER_COOK_CAPACITY_EXCEEDED;
+			return SIRShaderCookResult::CapacityExceeded;
 		}
 		const uint64_t nHash = sirArchiveHashBytes( stage.pBytes, stage.nByteCount );
 		uint32_t iUnique = 0;
 		for ( ; iUnique < nUnique; ++iUnique ) {
-			const sirShaderArchiveStageInput_t& previous = desc.pEntries[szRepresentatives[iUnique]];
+			const SIRShaderArchiveStageInput& previous = desc.pEntries[szRepresentatives[iUnique]];
 			if ( stage.eFormat == previous.eFormat && stage.nByteCount == previous.nByteCount && nHash == szByteHashes[iUnique] &&
 			     memcmp( stage.pBytes, previous.pBytes, stage.nByteCount ) == 0 ) {
 				break;
@@ -173,10 +173,10 @@ sirShaderCookResult_t sirShaderArchiveBuild( const sirShaderArchiveBuildDesc_t& 
 	pOut->nUniqueCount = nUnique;
 	pOut->nManifestHash = 0;
 	if ( nRequired > SIR_SHADER_ARCHIVE_MAX_BYTES ) {
-		return SIR_SHADER_COOK_CAPACITY_EXCEEDED;
+		return SIRShaderCookResult::CapacityExceeded;
 	}
 	if ( pDestination == nullptr || nCapacity < nRequired ) {
-		return SIR_SHADER_COOK_CAPACITY_EXCEEDED;
+		return SIRShaderCookResult::CapacityExceeded;
 	}
 	uint8_t *pData = ( uint8_t * )pDestination;
 	memset( pData, 0, ( size_t )nRequired );
@@ -195,7 +195,7 @@ sirShaderCookResult_t sirShaderArchiveBuild( const sirShaderArchiveBuildDesc_t& 
 	sirArchiveWrite64( pData + 36, desc.nArchiveId );
 	sirArchiveWrite32( pData + 52, desc.nTargetAbiVersion );
 	for ( uint32_t iEntry = 0; iEntry < nCount; ++iEntry ) {
-		const sirShaderArchiveStageInput_t& stage = desc.pEntries[iEntry];
+		const SIRShaderArchiveStageInput& stage = desc.pEntries[iEntry];
 		const uint32_t iUnique = szUniqueIndices[iEntry];
 		uint8_t *pEntry = pData + SIR_SHADER_ARCHIVE_HEADER_BYTES + iEntry * SIR_SHADER_ARCHIVE_ENTRY_BYTES;
 		sirArchiveWrite32( pEntry, stage.eFormat );
@@ -206,7 +206,7 @@ sirShaderCookResult_t sirShaderArchiveBuild( const sirShaderArchiveBuildDesc_t& 
 	}
 	uint32_t nCursor = nPayloadOffset;
 	for ( uint32_t iUnique = 0; iUnique < nUnique; ++iUnique ) {
-		const sirShaderArchiveStageInput_t& stage = desc.pEntries[szRepresentatives[iUnique]];
+		const SIRShaderArchiveStageInput& stage = desc.pEntries[szRepresentatives[iUnique]];
 		uint8_t *pRecord = pData + nUniqueOffset + iUnique * SIR_SHADER_ARCHIVE_UNIQUE_BYTES;
 		sirArchiveWrite32( pRecord, stage.eFormat );
 		sirArchiveWrite32( pRecord + 4, nCursor );
@@ -218,14 +218,14 @@ sirShaderCookResult_t sirShaderArchiveBuild( const sirShaderArchiveBuildDesc_t& 
 	const uint64_t nManifest = sirArchiveManifestHash( pData, nRequired );
 	sirArchiveWrite64( pData + 44, nManifest );
 	pOut->nManifestHash = nManifest;
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }
 
-sirShaderCookResult_t sirShaderArchiveValidate( const void *pArchive, uint64_t nBytes ) noexcept
+SIRShaderCookResult sirShaderArchiveValidate( const void *pArchive, uint64_t nBytes ) noexcept
 {
 	const uint8_t *pData = ( const uint8_t * )pArchive;
 	if ( !sirArchiveHeaderValid( pData, nBytes ) || sirArchiveRead64( pData + 44 ) != sirArchiveManifestHash( pData, nBytes ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	const uint32_t nEntries = sirArchiveRead32( pData + 12 );
 	const uint32_t nUnique = sirArchiveRead32( pData + 16 );
@@ -237,12 +237,12 @@ sirShaderCookResult_t sirShaderArchiveValidate( const void *pArchive, uint64_t n
 		const uint32_t nLength = sirArchiveRead32( pRecord + 8 );
 		if ( !sirArchiveFormatValid( sirArchiveRead32( pRecord ) ) || nLength == 0 || sirArchiveRead32( pRecord + 12 ) != 0 ||
 		     nOffset != nCursor || nLength > nBytes - nCursor ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		if ( sirArchiveRead64( pRecord + 16 ) != sirArchiveHashBytes( pData + nOffset, nLength ) ||
 		     ( sirArchiveRead32( pRecord ) == SIR_GRAPHICS_SHADER_FIXED_FUNCTION &&
-		       sirShaderFixedValidate( pData + nOffset, nLength ) != SIR_SHADER_COOK_OK ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		       sirShaderFixedValidate( pData + nOffset, nLength ) != SIRShaderCookResult::Ok ) ) {
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		// Two physical records with identical format and bytes violate content addressing.
 		for ( uint32_t iEarlier = 0; iEarlier < iUnique; ++iEarlier ) {
@@ -250,13 +250,13 @@ sirShaderCookResult_t sirShaderArchiveValidate( const void *pArchive, uint64_t n
 			if ( sirArchiveRead32( pEarlier ) == sirArchiveRead32( pRecord ) && sirArchiveRead32( pEarlier + 8 ) == nLength &&
 			     sirArchiveRead64( pEarlier + 16 ) == sirArchiveRead64( pRecord + 16 ) &&
 			     memcmp( pData + sirArchiveRead32( pEarlier + 4 ), pData + nOffset, nLength ) == 0 ) {
-				return SIR_SHADER_COOK_INVALID_ARGUMENT;
+				return SIRShaderCookResult::InvalidArgument;
 			}
 		}
 		nCursor += nLength;
 	}
 	if ( nCursor != nBytes ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	bool szReferenced[SIR_SHADER_ARCHIVE_MAX_ENTRIES] = {};
 	for ( uint32_t iEntry = 0; iEntry < nEntries; ++iEntry ) {
@@ -266,7 +266,7 @@ sirShaderCookResult_t sirShaderArchiveValidate( const void *pArchive, uint64_t n
 		           ? sirArchiveRead32( pEntry + 4 ) != 0
 				   : !sirArchiveStageValid( sirArchiveRead32( pEntry + 4 ) ) ) ||
 		     sirArchiveRead64( pEntry + 8 ) == 0 || sirArchiveRead32( pEntry + 20 ) != 0 || iUnique >= nUnique ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		const uint8_t *pUnique = pData + nUniqueStart + iUnique * SIR_SHADER_ARCHIVE_UNIQUE_BYTES;
 		if ( sirArchiveRead32( pEntry ) != sirArchiveRead32( pUnique ) ||
@@ -274,27 +274,27 @@ sirShaderCookResult_t sirShaderArchiveValidate( const void *pArchive, uint64_t n
 		     ( sirArchiveRead32( pEntry ) == SIR_GRAPHICS_SHADER_D3D_LEGACY_TOKENS &&
 		       !sirArchiveLegacyTokensValid( pData + sirArchiveRead32( pUnique + 4 ), sirArchiveRead32( pUnique + 8 ),
 		                                     sirArchiveRead32( pEntry + 4 ) ) ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		szReferenced[iUnique] = true;
 	}
 	for ( uint32_t iUnique = 0; iUnique < nUnique; ++iUnique ) {
 		if ( !szReferenced[iUnique] ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 	}
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }
 
-sirShaderCookResult_t sirShaderArchiveResolve( const void *pArchive, uint64_t nBytes, uint32_t iEntry,
-                                               sirShaderArchiveStageView_t *pOut ) noexcept
+SIRShaderCookResult sirShaderArchiveResolve( const void *pArchive, uint64_t nBytes, uint32_t iEntry,
+                                               SIRShaderArchiveStageView *pOut ) noexcept
 {
-	if ( pOut == nullptr || sirShaderArchiveValidate( pArchive, nBytes ) != SIR_SHADER_COOK_OK ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+	if ( pOut == nullptr || sirShaderArchiveValidate( pArchive, nBytes ) != SIRShaderCookResult::Ok ) {
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	const uint8_t *pData = ( const uint8_t * )pArchive;
 	if ( iEntry >= sirArchiveRead32( pData + 12 ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	const uint8_t *pEntry = pData + SIR_SHADER_ARCHIVE_HEADER_BYTES + iEntry * SIR_SHADER_ARCHIVE_ENTRY_BYTES;
 	const uint32_t iUnique = sirArchiveRead32( pEntry + 16 );
@@ -305,5 +305,5 @@ sirShaderCookResult_t sirShaderArchiveResolve( const void *pArchive, uint64_t nB
 	pOut->nBinaryHash = sirArchiveRead64( pUnique + 16 );
 	pOut->pBytes = pData + sirArchiveRead32( pUnique + 4 );
 	pOut->nByteCount = sirArchiveRead32( pUnique + 8 );
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }

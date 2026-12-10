@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static bool sirInitExperimentMemory( SIRMemoryManager& memory )
 {
-	const sirMemoryConfig_t config = { 256ULL * 1024 * 1024, 96ULL * 1024 * 1024, 64ULL * 1024 * 1024, 32 };
+	const SIRMemoryConfig config = { 256ULL * 1024 * 1024, 96ULL * 1024 * 1024, 64ULL * 1024 * 1024, 32 };
 	return memory.init( config );
 }
 
@@ -37,7 +37,7 @@ static uint64_t sirExperimentMix( uint64_t nValue ) noexcept
 	return nValue ^ ( nValue >> 31 );
 }
 
-typedef struct sirExperimentPayload_s
+struct SIRExperimentPayload
 {
 	std::atomic<uint32_t> *pShared;
 	uint64_t *pData;
@@ -46,11 +46,10 @@ typedef struct sirExperimentPayload_s
 	alignas( 64 ) uint64_t nResult;
 	uint32_t nIterations;
 	uint32_t nMode;
-} sirExperimentPayload_t;
-
-static sirTaskResult_t sirExperimentCallback( void *pContext, sirTaskHandle_t ) noexcept
+};
+static sirTaskResult_t sirExperimentCallback( void *pContext, SIRTaskHandle ) noexcept
 {
-	sirExperimentPayload_t *pPayload = ( sirExperimentPayload_t * )pContext;
+	SIRExperimentPayload *pPayload = ( SIRExperimentPayload * )pContext;
 	uint64_t nResult = 0;
 	for ( uint64_t i = 0; i < pPayload->nCount; ++i ) {
 		const uint64_t nInput = pPayload->pData == nullptr ? pPayload->nFirst + i : pPayload->pData[pPayload->nFirst + i];
@@ -64,12 +63,12 @@ static sirTaskResult_t sirExperimentCallback( void *pContext, sirTaskHandle_t ) 
 		pPayload->pShared->fetch_add( 1, std::memory_order_relaxed );
 	}
 	pPayload->nResult = nResult;
-	return SIR_TASK_RESULT_SUCCESS;
+	return TaskResultSuccess;
 }
 
 // E02: isolate scheduler overhead from benchmark-induced shared cache contention.
 // mode 0 = per-task cache-line isolated result; mode 1 = shared atomic update.
-static void SIRBenchmarkExperimentContention( benchmark::State& state )
+static void SIRBenchmarkExperimentContention( benchmark::SIRState& state )
 {
 	const uint32_t nWorkers = ( uint32_t )state.range( 0 );
 	const uint32_t nMode = ( uint32_t )state.range( 1 );
@@ -86,8 +85,8 @@ static void SIRBenchmarkExperimentContention( benchmark::State& state )
 		return;
 	}
 	std::atomic<uint32_t> nShared( 0 );
-	std::vector<sirExperimentPayload_t> contexts( N_TASKS );
-	std::vector<sirTaskHandle_t> handles( N_TASKS );
+	std::vector<SIRExperimentPayload> contexts( N_TASKS );
+	std::vector<SIRTaskHandle> handles( N_TASKS );
 	for ( uint32_t i = 0; i < N_TASKS; ++i ) {
 		contexts[i] = { &nShared, nullptr, i, 1, 0, 32, nMode };
 	}
@@ -95,7 +94,7 @@ static void SIRBenchmarkExperimentContention( benchmark::State& state )
 	for ( auto _ : state ) {
 		( void )_;
 		for ( uint32_t i = 0; i < N_TASKS; ++i ) {
-			if ( !scheduler.submit( { sirExperimentCallback, &contexts[i], SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU }, &handles[i] ) ) {
+			if ( !scheduler.submit( { sirExperimentCallback, &contexts[i], TaskPriorityNormal, TaskExecCpu }, &handles[i] ) ) {
 				bFailed = true;
 				break;
 			}
@@ -133,7 +132,7 @@ BENCHMARK( SIRBenchmarkExperimentContention )
     ->Args( { 8, 1 } );
 
 // G01/G02: keep identical useful work while varying the number of task envelopes.
-static void SIRBenchmarkExperimentGranularity( benchmark::State& state )
+static void SIRBenchmarkExperimentGranularity( benchmark::SIRState& state )
 {
 	const uint32_t nWorkers = ( uint32_t )state.range( 0 );
 	const uint32_t nChunk = ( uint32_t )state.range( 1 );
@@ -151,8 +150,8 @@ static void SIRBenchmarkExperimentGranularity( benchmark::State& state )
 		memory.shutdown();
 		return;
 	}
-	std::vector<sirExperimentPayload_t> contexts( nTasks );
-	std::vector<sirTaskHandle_t> handles( nTasks );
+	std::vector<SIRExperimentPayload> contexts( nTasks );
+	std::vector<SIRTaskHandle> handles( nTasks );
 	for ( uint32_t i = 0; i < nTasks; ++i ) {
 		const uint64_t nFirst = ( uint64_t )i * nChunk;
 		const uint64_t nCount = nFirst + nChunk > N_ELEMENTS ? N_ELEMENTS - nFirst : nChunk;
@@ -162,7 +161,7 @@ static void SIRBenchmarkExperimentGranularity( benchmark::State& state )
 	for ( auto _ : state ) {
 		( void )_;
 		for ( uint32_t i = 0; i < nTasks; ++i ) {
-			if ( !scheduler.submit( { sirExperimentCallback, &contexts[i], SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU }, &handles[i] ) ) {
+			if ( !scheduler.submit( { sirExperimentCallback, &contexts[i], TaskPriorityNormal, TaskExecCpu }, &handles[i] ) ) {
 				bFailed = true;
 				break;
 			}
@@ -205,30 +204,29 @@ BENCHMARK( SIRBenchmarkExperimentGranularity )
     ->Args( { 4, 64, 8 } )
     ->Args( { 4, 256, 8 } );
 
-typedef struct sirExperimentSpawner_s
+struct SIRExperimentSpawner
 {
 	SIRTaskScheduler *pScheduler;
-	sirTaskHandle_t *pHandles;
-	sirExperimentPayload_t *pContexts;
+	SIRTaskHandle *pHandles;
+	SIRExperimentPayload *pContexts;
 	uint32_t nChildren;
 	bool bValid;
-} sirExperimentSpawner_t;
-
-static sirTaskResult_t sirExperimentSpawnCallback( void *pContext, sirTaskHandle_t ) noexcept
+};
+static sirTaskResult_t sirExperimentSpawnCallback( void *pContext, SIRTaskHandle ) noexcept
 {
-	sirExperimentSpawner_t *pSpawn = ( sirExperimentSpawner_t * )pContext;
+	SIRExperimentSpawner *pSpawn = ( SIRExperimentSpawner * )pContext;
 	for ( uint32_t i = 0; i < pSpawn->nChildren; ++i ) {
-		if ( !pSpawn->pScheduler->submit( { sirExperimentCallback, &pSpawn->pContexts[i], SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU },
+		if ( !pSpawn->pScheduler->submit( { sirExperimentCallback, &pSpawn->pContexts[i], TaskPriorityNormal, TaskExecCpu },
 		                                  &pSpawn->pHandles[i] ) ) {
 			pSpawn->bValid = false;
-			return SIR_TASK_RESULT_FAILURE;
+			return TaskResultFailure;
 		}
 	}
-	return SIR_TASK_RESULT_SUCCESS;
+	return TaskResultSuccess;
 }
 
 // Q06/Q07: deliberately produces *worker-local* jobs so real theft can occur.
-static void SIRBenchmarkExperimentLocalSteal( benchmark::State& state )
+static void SIRBenchmarkExperimentLocalSteal( benchmark::SIRState& state )
 {
 	const uint32_t nWorkers = ( uint32_t )state.range( 0 );
 	const uint32_t nChildren = ( uint32_t )state.range( 1 );
@@ -243,17 +241,17 @@ static void SIRBenchmarkExperimentLocalSteal( benchmark::State& state )
 		memory.shutdown();
 		return;
 	}
-	std::vector<sirExperimentPayload_t> contexts( nChildren );
-	std::vector<sirTaskHandle_t> handles( nChildren );
+	std::vector<SIRExperimentPayload> contexts( nChildren );
+	std::vector<SIRTaskHandle> handles( nChildren );
 	for ( uint32_t i = 0; i < nChildren; ++i ) {
 		contexts[i] = { nullptr, nullptr, i, 16, 0, 16, 0 };
 	}
-	sirExperimentSpawner_t spawn = { &scheduler, handles.data(), contexts.data(), nChildren, true };
+	SIRExperimentSpawner spawn = { &scheduler, handles.data(), contexts.data(), nChildren, true };
 	bool bFailed = false;
 	for ( auto _ : state ) {
 		( void )_;
-		sirTaskHandle_t root = {};
-		if ( !scheduler.submit( { sirExperimentSpawnCallback, &spawn, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU }, &root ) ||
+		SIRTaskHandle root = {};
+		if ( !scheduler.submit( { sirExperimentSpawnCallback, &spawn, TaskPriorityNormal, TaskExecCpu }, &root ) ||
 		     !scheduler.waitTask( root ) || !spawn.bValid || !scheduler.releaseTask( root ) ) {
 			bFailed = true;
 		}
@@ -271,7 +269,7 @@ static void SIRBenchmarkExperimentLocalSteal( benchmark::State& state )
 		}
 	}
 	state.SetItemsProcessed( state.iterations() * nChildren );
-	const sirTaskSchedulerStats_t stats = scheduler.getStats();
+	const SIRTaskSchedulerStats stats = scheduler.getStats();
 	state.counters["steal_attempts"] = ( double )stats.nStealAttempts;
 	state.counters["steal_successes"] = ( double )stats.nStealSucceeded;
 	if ( !scheduler.shutdown() ) {
@@ -283,7 +281,7 @@ static void SIRBenchmarkExperimentLocalSteal( benchmark::State& state )
 BENCHMARK( SIRBenchmarkExperimentLocalSteal )->Args( { 2, 64 } )->Args( { 4, 128 } )->Args( { 8, 256 } );
 
 // D06: isolate batch submission + execution across chain, star, and diamond DAGs.
-static void SIRBenchmarkExperimentDagShape( benchmark::State& state )
+static void SIRBenchmarkExperimentDagShape( benchmark::SIRState& state )
 {
 	const uint32_t nWorkers = ( uint32_t )state.range( 0 );
 	const uint32_t nTasks = ( uint32_t )state.range( 1 );
@@ -299,13 +297,13 @@ static void SIRBenchmarkExperimentDagShape( benchmark::State& state )
 		memory.shutdown();
 		return;
 	}
-	std::vector<sirExperimentPayload_t> contexts( nTasks );
-	std::vector<sirTaskBatchTask_t> tasks( nTasks );
-	std::vector<sirTaskBatchEdge_t> edges;
-	std::vector<sirTaskHandle_t> handles( nTasks );
+	std::vector<SIRExperimentPayload> contexts( nTasks );
+	std::vector<SIRTaskBatchTask> tasks( nTasks );
+	std::vector<SIRTaskBatchEdge> edges;
+	std::vector<SIRTaskHandle> handles( nTasks );
 	for ( uint32_t i = 0; i < nTasks; ++i ) {
 		contexts[i] = { nullptr, nullptr, i, 1, 0, 32, 0 };
-		tasks[i] = { sirExperimentCallback, &contexts[i], SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU };
+		tasks[i] = { sirExperimentCallback, &contexts[i], TaskPriorityNormal, TaskExecCpu };
 		if ( i == 0 ) {
 			continue;
 		}
@@ -357,7 +355,7 @@ BENCHMARK( SIRBenchmarkExperimentDagShape )
 
 // D08: graph compilation only; reset/addPass are excluded from timing.
 // mode 0 = unique resources, 1 = all readers, 2 = overlapping read/write.
-static void SIRBenchmarkExperimentGraphCompile( benchmark::State& state )
+static void SIRBenchmarkExperimentGraphCompile( benchmark::SIRState& state )
 {
 	const uint32_t nPasses = ( uint32_t )state.range( 0 );
 	const uint32_t nMode = ( uint32_t )state.range( 1 );
@@ -372,20 +370,20 @@ static void SIRBenchmarkExperimentGraphCompile( benchmark::State& state )
 		memory.shutdown();
 		return;
 	}
-	const sirTaskGraphPass_t pass = { sirExperimentCallback, nullptr, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU };
+	const SIRTaskGraphPass pass = { sirExperimentCallback, nullptr, TaskPriorityNormal, TaskExecCpu };
 	for ( auto _ : state ) {
 		( void )_;
 		state.PauseTiming();
 		bool bPrepared = graph.reset();
 		for ( uint32_t i = 0; bPrepared && i < nPasses; ++i ) {
-			const sirTaskGraphResourceKey_t key = { nMode == 0 ? i + 1U : 1U, 1U };
-			const sirTaskGraphAccess_t access = { key, nMode == 2 ? ( uint64_t )i * 8 : 0, nMode == 2 ? 64U : 16U,
-			                                      nMode == 1 ? SIR_TASK_GRAPH_READ : SIR_TASK_GRAPH_WRITE };
+			const SIRTaskGraphResourceKey key = { nMode == 0 ? i + 1U : 1U, 1U };
+			const SIRTaskGraphAccess access = { key, nMode == 2 ? ( uint64_t )i * 8 : 0, nMode == 2 ? 64U : 16U,
+			                                      nMode == 1 ? TaskGraphRead : TaskGraphWrite };
 			uint32_t nIndex = 0;
 			bPrepared = graph.addPass( pass, &access, 1, &nIndex );
 		}
 		state.ResumeTiming();
-		if ( !bPrepared || graph.compile() != SIR_TASK_GRAPH_OK ) {
+		if ( !bPrepared || graph.compile() != TaskGraphOk ) {
 			state.SkipWithError( "graph compilation failed" );
 			break;
 		}

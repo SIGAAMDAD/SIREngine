@@ -16,8 +16,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Scripting/Core/SIRScriptMemoryRouter.h>
 #include <Core/Memory/SIRAllocationRouter.h>
 
-sirScriptPayloadAllocatorAPI_t SIRScriptMemoryRouter::makeAPI( SIRAllocationRouter *pRouter, uint32_t nMaximumBytes,
-                                                               uint32_t nMaximumAlignment ) noexcept
+SIRScriptPayloadAllocatorAPI SIRScriptMemoryRouter::makeAPI( SIRAllocationRouter *pRouter, uint32_t nMaximumBytes, uint32_t nMaximumAlignment ) noexcept
 {
 	if ( pRouter == nullptr ) {
 		return {};
@@ -25,31 +24,30 @@ sirScriptPayloadAllocatorAPI_t SIRScriptMemoryRouter::makeAPI( SIRAllocationRout
 	return { SIR_SCRIPT_PAYLOAD_ALLOCATOR_ABI_REVISION, pRouter, nMaximumBytes, nMaximumAlignment, allocate, release };
 }
 
-SIRScriptResult SIRScriptMemoryRouter::allocate( void *pContext, uint32_t nBytes, uint32_t nAlignment,
-                                                   sirScriptPayloadAllocation_t *pAllocation ) noexcept
+SIRScriptResult SIRScriptMemoryRouter::allocate( void *pContext, uint32_t nBytes, uint32_t nAlignment, SIRScriptPayloadAllocation *pAllocation ) noexcept
 {
 	if ( pContext == nullptr || pAllocation == nullptr || nBytes == 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	*pAllocation = {};
-	SIRAllocationRouter *pRouter = static_cast<SIRAllocationRouter *>(pContext);
-	sirRoutedAllocation_t allocation {};
-	if ( !pRouter->alloc( nBytes, nAlignment, &allocation, SIRAllocationLifetime::SIR_LIFETIME_ARBITRARY ) ) {
-		return SIRScriptResult::SIR_SCRIPT_CAPACITY_EXCEEDED;
+	SIRAllocationRouter *pRouter = static_cast<SIRAllocationRouter *>( pContext );
+	SIRRoutedAllocation allocation{};
+	if ( !pRouter->alloc( nBytes, nAlignment, &allocation, SIRAllocationLifetime::LifetimeArbitrary ) ) {
+		return SIRScriptResult::ScriptCapacityExceeded;
 	}
 	// Preserve the routed backing and exact requested size without a second
-	// metadata allocation. Both values are 32 bits in sirRoutedAllocation_t.
+	// metadata allocation. Both values are 32 bits in SIRRoutedAllocation.
 	pAllocation->pData = allocation.pMemory;
-	pAllocation->nToken = ( static_cast<uint64_t>(allocation.nBacking) << 32 ) | allocation.nBytes;
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	pAllocation->nToken = ( static_cast<uint64_t>( allocation.nBacking ) << 32 ) | allocation.nBytes;
+	return SIRScriptResult::ScriptOk;
 }
 
-void SIRScriptMemoryRouter::release( void *pContext, sirScriptPayloadAllocation_t allocation ) noexcept
+void SIRScriptMemoryRouter::release( void *pContext, SIRScriptPayloadAllocation allocation ) noexcept
 {
 	if ( pContext == nullptr || allocation.pData == nullptr || allocation.nToken == 0 ) {
 		return;
 	}
-	SIRAllocationRouter *pRouter = static_cast<SIRAllocationRouter *>(pContext);
-	sirRoutedAllocation_t routed = { allocation.pData, static_cast<uint32_t>(allocation.nToken), static_cast<uint32_t>( allocation.nToken >> 32 ) };
-	static_cast<void>(pRouter->free( &routed ));
+	SIRAllocationRouter *pRouter = static_cast<SIRAllocationRouter *>( pContext );
+	SIRRoutedAllocation routed = { allocation.pData, static_cast<uint32_t>( allocation.nToken ), static_cast<uint32_t>( allocation.nToken >> 32 ) };
+	static_cast<void>( pRouter->free( &routed ) );
 }

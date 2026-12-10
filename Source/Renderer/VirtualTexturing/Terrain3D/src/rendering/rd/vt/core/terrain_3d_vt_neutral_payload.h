@@ -13,8 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef TERRAIN3D_VT_NEUTRAL_PAYLOAD_H
-#define TERRAIN3D_VT_NEUTRAL_PAYLOAD_H
+#ifndef __SIR_TERRAIN_3D_VT_NEUTRAL_PAYLOAD_H__
+#define __SIR_TERRAIN_3D_VT_NEUTRAL_PAYLOAD_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include <stddef.h>
 #include <stdint.h>
@@ -22,8 +30,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // The caller supplies a nonempty neutral tile and a nonempty destination.
 // Keep this CPU operation independent of RenderingDevice so it can be measured.
-inline void t3d_vt_repeat_neutral_payload_cold( uint8_t *const pDestination, const size_t nBytes, const uint8_t *const pPattern,
-                                                const size_t nPatternBytes )
+inline void t3d_vt_repeat_neutral_payload_cold( uint8_t *const pDestination, const size_t nBytes, const uint8_t *const pPattern, const size_t nPatternBytes )
 {
 	size_t nFilled = nBytes < nPatternBytes ? nBytes : nPatternBytes;
 	memcpy( pDestination, pPattern, nFilled );
@@ -35,4 +42,4 @@ inline void t3d_vt_repeat_neutral_payload_cold( uint8_t *const pDestination, con
 	}
 }
 
-#endif
+#endif // __SIR_TERRAIN_3D_VT_NEUTRAL_PAYLOAD_H__

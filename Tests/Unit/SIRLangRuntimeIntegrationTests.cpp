@@ -26,39 +26,38 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <string.h>
 #include <string>
 
-typedef struct sirLangRuntimeFixture_s
+struct SIRLangRuntimeFixture
 {
-	sirLangToken_t szTokens[256];
-	sirLangSyntaxNode_t szNodes[256];
-	sirLangParseDiagnostic_t szParseDiagnostics[32];
-	sirLangSemanticSymbol_t szSymbols[256];
-	sirLangResolvedReference_t szReferences[256];
-	sirLangSemanticDiagnostic_t szSemanticDiagnostics[32];
-	sirLangFunctionSignature_t szFunctions[32];
-	sirLangSignatureParameter_t szParameters[64];
-	sirLangResolvedCall_t szCalls[64];
-	sirLangTypeIdentity_t szNodeTypes[256];
-	sirLangSignatureDiagnostic_t szSignatureDiagnostics[32];
-	sirLangHIRNode_t szHIR[256];
-	sirLangCIRFunction_t szCIRFunctions[32];
-	sirLangCIRInstruction_t szInstructions[512];
+	SIRLangToken szTokens[256];
+	SIRLangSyntaxNode szNodes[256];
+	SIRLangParseDiagnostic szParseDiagnostics[32];
+	SIRLangSemanticSymbol szSymbols[256];
+	SIRLangResolvedReference szReferences[256];
+	SIRLangSemanticDiagnostic szSemanticDiagnostics[32];
+	SIRLangFunctionSignature szFunctions[32];
+	SIRLangSignatureParameter szParameters[64];
+	SIRLangResolvedCall szCalls[64];
+	SIRLangTypeIdentity szNodeTypes[256];
+	SIRLangSignatureDiagnostic szSignatureDiagnostics[32];
+	SIRLangHIRNode szHIR[256];
+	SIRLangCIRFunction szCIRFunctions[32];
+	SIRLangCIRInstruction szInstructions[512];
 	sirLangValueKind_t szParameterTypes[128];
 	uint32_t szCallArguments[128];
-	sirLangEffectFunction_t szEffects[32];
-	sirLangCIRFunction_t szDecodedFunctions[32];
-	sirLangCIRInstruction_t szDecodedInstructions[512];
+	SIRLangEffectFunction szEffects[32];
+	SIRLangCIRFunction szDecodedFunctions[32];
+	SIRLangCIRInstruction szDecodedInstructions[512];
 	sirLangValueKind_t szDecodedTypes[128];
 	uint32_t szDecodedArgs[128];
-	sirLangGraphVMProgramSlot_t programSlots[1];
-	sirLangGraphVMInstanceSlot_t instanceSlots[2];
-	sirLangGraphVMBackend_t backend;
-	sirLangCompileWorkspace_t compiler;
+	SIRLangGraphVMProgramSlot programSlots[1];
+	SIRLangGraphVMInstanceSlot instanceSlots[2];
+	SIRLangGraphVMBackend backend;
+	SIRLangCompileWorkspace compiler;
 	uint8_t szBytecode[32768];
-} sirLangRuntimeFixture_t;
-
-static void initCompiler( sirLangRuntimeFixture_t *pFixture, uint64_t nBindingDigest ) noexcept
+};
+static void initCompiler( SIRLangRuntimeFixture *pFixture, uint64_t nBindingDigest ) noexcept
 {
-	sirLangCompileWorkspace_t& workspace = pFixture->compiler;
+	SIRLangCompileWorkspace& workspace = pFixture->compiler;
 	workspace.syntax.pTokens = pFixture->szTokens;
 	workspace.syntax.nTokenCapacity = 256;
 	workspace.syntax.pNodes = pFixture->szNodes;
@@ -99,9 +98,9 @@ static void initCompiler( sirLangRuntimeFixture_t *pFixture, uint64_t nBindingDi
 	workspace.effects.nCapacity = 32;
 }
 
-static void initBackend( sirLangRuntimeFixture_t *pFixture, uint64_t nBindingDigest ) noexcept
+static void initBackend( SIRLangRuntimeFixture *pFixture, uint64_t nBindingDigest ) noexcept
 {
-	sirLangGraphVMProgramSlot_t& slot = pFixture->programSlots[0];
+	SIRLangGraphVMProgramSlot& slot = pFixture->programSlots[0];
 	slot.storage.pFunctions = pFixture->szDecodedFunctions;
 	slot.storage.nFunctionCapacity = 32;
 	slot.storage.pInstructions = pFixture->szDecodedInstructions;
@@ -110,7 +109,7 @@ static void initBackend( sirLangRuntimeFixture_t *pFixture, uint64_t nBindingDig
 	slot.storage.nParameterTypeCapacity = 128;
 	slot.storage.pCallArguments = pFixture->szDecodedArgs;
 	slot.storage.nCallArgumentCapacity = 128;
-	sirLangGraphVMBackend_t& backend = pFixture->backend;
+	SIRLangGraphVMBackend& backend = pFixture->backend;
 	backend.pPrograms = pFixture->programSlots;
 	backend.nProgramCapacity = 1;
 	backend.pInstances = pFixture->instanceSlots;
@@ -122,32 +121,32 @@ static void initBackend( sirLangRuntimeFixture_t *pFixture, uint64_t nBindingDig
 	backend.nFuelPerInvoke = 128;
 }
 
-static sirScriptResult_t runtimeTestAlloc( void *, uint32_t nBytes, uint32_t nAlignment, sirScriptPayloadAllocation_t *pResult ) noexcept
+static sirScriptResult_t runtimeTestAlloc( void *, uint32_t nBytes, uint32_t nAlignment, SIRScriptPayloadAllocation *pResult ) noexcept
 {
 	if ( pResult == nullptr || nBytes == 0 || nAlignment > alignof( max_align_t ) ) {
-		return SIR_SCRIPT_INVALID_ARGUMENT;
+		return ScriptInvalidArgument;
 	}
 	void *pMemory = malloc( nBytes );
 	if ( pMemory == nullptr ) {
-		return SIR_SCRIPT_CAPACITY_EXCEEDED;
+		return ScriptCapacityExceeded;
 	}
 	*pResult = { pMemory, ( uint64_t )( uintptr_t )pMemory };
-	return SIR_SCRIPT_OK;
+	return ScriptOk;
 }
 
-static void runtimeTestFree( void *, sirScriptPayloadAllocation_t allocation ) noexcept
+static void runtimeTestFree( void *, SIRScriptPayloadAllocation allocation ) noexcept
 {
 	free( allocation.pData );
 }
 
 static void testRealSourceThroughRuntime( void )
 {
-	static sirLangRuntimeFixture_t s_Fixture = {};
+	static SIRLangRuntimeFixture s_Fixture = {};
 	SIRScriptArtifactCache cache;
 	SIRScriptCachedProgramSource source;
 	SIRScriptServer server;
 	SIRScriptBindingRegistry& bindings = server.bindings();
-	assert( bindings.publish() == SIR_SCRIPT_OK );
+	assert( bindings.publish() == ScriptOk );
 	const uint64_t nFingerprint = bindings.schemaFingerprint();
 	assert( nFingerprint != 0 );
 
@@ -164,66 +163,66 @@ static void testRealSourceThroughRuntime( void )
 	const uint64_t nSentinelId = s_Fixture.compiler.cir.program.pFunctions[2].nFunctionId;
 	uint32_t nEncoded = 0;
 	assert( SIRLangEncodeGraphVM( &s_Fixture.compiler.cir.program, s_Fixture.szBytecode, sizeof( s_Fixture.szBytecode ), &nEncoded ) ==
-	        SIR_LANG_VM_OK );
+	        LangVmOk );
 
 	const std::filesystem::path root =
 	    std::filesystem::temp_directory_path() /
 	    ( "sir-lang-runtime-" + std::to_string( std::chrono::steady_clock::now().time_since_epoch().count() ) );
 	assert( std::filesystem::create_directory( root ) );
-	assert( cache.configure( root.string().c_str(), 32768 ) == SIR_SCRIPT_OK );
-	const sirScriptCodeArtifact_t artifact = { 123, 222, 1, 77, nFingerprint, 88, 901 };
-	sirScriptCacheKey_t key = {};
-	assert( SIRScriptArtifactCache::makeKey( szSource, sizeof( szSource ) - 1, &key ) == SIR_SCRIPT_OK );
-	sirScriptCachedArtifact_t descriptor = {};
-	assert( cache.store( artifact, key, s_Fixture.szBytecode, nEncoded, 8, &descriptor ) == SIR_SCRIPT_OK );
+	assert( cache.configure( root.string().c_str(), 32768 ) == ScriptOk );
+	const SIRScriptCodeArtifact artifact = { 123, 222, 1, 77, nFingerprint, 88, 901 };
+	SIRScriptCacheKey key = {};
+	assert( SIRScriptArtifactCache::makeKey( szSource, sizeof( szSource ) - 1, &key ) == ScriptOk );
+	SIRScriptCachedArtifact descriptor = {};
+	assert( cache.store( artifact, key, s_Fixture.szBytecode, nEncoded, 8, &descriptor ) == ScriptOk );
 
-	const sirScriptPayloadAllocatorAPI_t allocator = {
+	const SIRScriptPayloadAllocatorAPI allocator = {
 	    SIR_SCRIPT_PAYLOAD_ALLOCATOR_ABI_REVISION, nullptr, 32768, 8, runtimeTestAlloc, runtimeTestFree };
-	assert( source.configure( &cache, allocator, 32768 ) == SIR_SCRIPT_OK );
-	sirScriptCachedEntryHandle_t entry = {};
-	assert( source.registerArtifact( descriptor, &entry ) == SIR_SCRIPT_OK );
-	assert( server.codeManager().configure( 88, source.makeProgramSourceAPI() ) == SIR_SCRIPT_OK );
-	assert( server.useCodeManagerSource() == SIR_SCRIPT_OK );
-	sirScriptCodeHandle_t code = {};
-	assert( server.codeManager().stage( artifact, &code ) == SIR_SCRIPT_OK );
-	assert( server.codeManager().activate( code ) == SIR_SCRIPT_OK );
+	assert( source.configure( &cache, allocator, 32768 ) == ScriptOk );
+	SIRScriptCachedEntryHandle entry = {};
+	assert( source.registerArtifact( descriptor, &entry ) == ScriptOk );
+	assert( server.codeManager().configure( 88, source.makeProgramSourceAPI() ) == ScriptOk );
+	assert( server.useCodeManagerSource() == ScriptOk );
+	SIRScriptCodeHandle code = {};
+	assert( server.codeManager().stage( artifact, &code ) == ScriptOk );
+	assert( server.codeManager().activate( code ) == ScriptOk );
 
 	initBackend( &s_Fixture, nFingerprint );
 	SIRScriptRuntime& runtime = server.runtime();
-	assert( runtime.registerBackend( 123, SIRLangGraphVMBackendAPI( &s_Fixture.backend ) ) == SIR_SCRIPT_OK );
-	assert( runtime.startBackend( 123 ) == SIR_SCRIPT_OK );
-	sirScriptProgramHandle_t program = {};
-	assert( runtime.loadProgram( 123, 222, 1, &program ) == SIR_SCRIPT_OK );
+	assert( runtime.registerBackend( 123, SIRLangGraphVMBackendAPI( &s_Fixture.backend ) ) == ScriptOk );
+	assert( runtime.startBackend( 123 ) == ScriptOk );
+	SIRScriptProgramHandle program = {};
+	assert( runtime.loadProgram( 123, 222, 1, &program ) == ScriptOk );
 	assert( source.stats().nActiveLeases == 1 );
-	sirScriptInstanceHandle_t instance = {};
-	assert( runtime.createInstance( program, 456, &instance ) == SIR_SCRIPT_OK );
+	SIRScriptInstanceHandle instance = {};
+	assert( runtime.createInstance( program, 456, &instance ) == ScriptOk );
 
-	const sirLangVMValue_t argument = { 42, SIR_LANG_VALUE_U16 };
-	sirLangVMValue_t result = {};
-	assert( runtime.invoke( instance, nMethodId, { &argument, sizeof( argument ), alignof( sirLangVMValue_t ) },
-	                        { &result, sizeof( result ), alignof( sirLangVMValue_t ) } ) == SIR_SCRIPT_OK );
-	assert( result.nBits == 42 && result.eType == SIR_LANG_VALUE_U16 );
+	const SIRLangVMValue argument = { 42, LangValueU16 };
+	SIRLangVMValue result = {};
+	assert( runtime.invoke( instance, nMethodId, { &argument, sizeof( argument ), alignof( SIRLangVMValue ) },
+	                        { &result, sizeof( result ), alignof( SIRLangVMValue ) } ) == ScriptOk );
+	assert( result.nBits == 42 && result.eType == LangValueU16 );
 	result = {};
-	assert( runtime.invoke( instance, nGravityId, { nullptr, 0, alignof( sirLangVMValue_t ) },
-	                        { &result, sizeof( result ), alignof( sirLangVMValue_t ) } ) == SIR_SCRIPT_OK );
-	assert( result.nBits == UINT64_C( 0xc01e000000000000 ) && result.eType == SIR_LANG_VALUE_F64 );
+	assert( runtime.invoke( instance, nGravityId, { nullptr, 0, alignof( SIRLangVMValue ) },
+	                        { &result, sizeof( result ), alignof( SIRLangVMValue ) } ) == ScriptOk );
+	assert( result.nBits == UINT64_C( 0xc01e000000000000 ) && result.eType == LangValueF64 );
 	result = {};
-	assert( runtime.invoke( instance, nSentinelId, { nullptr, 0, alignof( sirLangVMValue_t ) },
-	                        { &result, sizeof( result ), alignof( sirLangVMValue_t ) } ) == SIR_SCRIPT_OK );
-	assert( result.nBits == UINT64_C( 0xffffffffffffff80 ) && result.eType == SIR_LANG_VALUE_I8 );
-	assert( runtime.unloadProgram( program ) == SIR_SCRIPT_BUSY );
-	assert( source.unregisterArtifact( entry ) == SIR_SCRIPT_BUSY );
+	assert( runtime.invoke( instance, nSentinelId, { nullptr, 0, alignof( SIRLangVMValue ) },
+	                        { &result, sizeof( result ), alignof( SIRLangVMValue ) } ) == ScriptOk );
+	assert( result.nBits == UINT64_C( 0xffffffffffffff80 ) && result.eType == LangValueI8 );
+	assert( runtime.unloadProgram( program ) == ScriptBusy );
+	assert( source.unregisterArtifact( entry ) == ScriptBusy );
 
-	assert( runtime.destroyInstance( instance ) == SIR_SCRIPT_OK );
-	assert( runtime.unloadProgram( program ) == SIR_SCRIPT_OK );
+	assert( runtime.destroyInstance( instance ) == ScriptOk );
+	assert( runtime.unloadProgram( program ) == ScriptOk );
 	assert( server.codeManager().stats().nActiveRuntimeLeases == 0 );
-	assert( runtime.stopBackend( 123 ) == SIR_SCRIPT_OK );
-	assert( runtime.unregisterBackend( 123 ) == SIR_SCRIPT_OK );
-	assert( server.codeManager().shutdown() == SIR_SCRIPT_OK );
+	assert( runtime.stopBackend( 123 ) == ScriptOk );
+	assert( runtime.unregisterBackend( 123 ) == ScriptOk );
+	assert( server.codeManager().shutdown() == ScriptOk );
 	assert( source.stats().nActiveLeases == 0 );
-	assert( source.unregisterArtifact( entry ) == SIR_SCRIPT_OK );
-	assert( source.shutdown() == SIR_SCRIPT_OK );
-	assert( cache.erase( key ) == SIR_SCRIPT_OK );
+	assert( source.unregisterArtifact( entry ) == ScriptOk );
+	assert( source.shutdown() == ScriptOk );
+	assert( cache.erase( key ) == ScriptOk );
 	assert( std::filesystem::remove_all( root ) > 0 );
 }
 

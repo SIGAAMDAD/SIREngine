@@ -39,12 +39,12 @@ public:
 		for ( uint32_t iByte = 0; iByte < SIR_PLATFORM_IO_BENCH_BYTES; ++iByte ) {
 			m_szExpected[iByte] = ( uint8_t )( ( iByte * 17 + ( iByte >> 6 ) ) & 255 );
 		}
-		const uint32_t nFlags = SIR_FILE_OPEN_CREATE | SIR_FILE_OPEN_TRUNCATE | SIR_FILE_OPEN_READ | SIR_FILE_OPEN_WRITE;
-		if ( m_File.open( SIR_PLATFORM_IO_BENCH_PATH, nFlags ) != SIR_FILE_OK ) {
+		const uint32_t nFlags = FileOpenCreate | FileOpenTruncate | FileOpenRead | FileOpenWrite;
+		if ( m_File.open( SIR_PLATFORM_IO_BENCH_PATH, nFlags ) != FileOk ) {
 			return false;
 		}
 		uint64_t nTransferred = 0;
-		return m_File.writeAt( 0, m_szExpected.data(), m_szExpected.size(), &nTransferred ) == SIR_FILE_OK &&
+		return m_File.writeAt( 0, m_szExpected.data(), m_szExpected.size(), &nTransferred ) == FileOk &&
 		       nTransferred == m_szExpected.size();
 	}
 
@@ -65,7 +65,7 @@ public:
 	}
 };
 
-static void SIRBenchmarkPlatformReadAt( benchmark::State& state )
+static void SIRBenchmarkPlatformReadAt( benchmark::SIRState& state )
 {
 	SIRPlatformIOBenchmarkFixture fixture;
 	if ( !fixture.init() ) {
@@ -79,7 +79,7 @@ static void SIRBenchmarkPlatformReadAt( benchmark::State& state )
 	for ( auto _ : state ) {
 		( void )_;
 		uint64_t nTransferred = 0;
-		if ( fixture.getFile().readAt( nOffset, szOutput.data(), nBytes, &nTransferred ) != SIR_FILE_OK || nTransferred != nBytes ) {
+		if ( fixture.getFile().readAt( nOffset, szOutput.data(), nBytes, &nTransferred ) != FileOk || nTransferred != nBytes ) {
 			state.SkipWithError( "readAt failed" );
 			bFailed = true;
 			break;
@@ -94,7 +94,7 @@ static void SIRBenchmarkPlatformReadAt( benchmark::State& state )
 	}
 }
 
-static void SIRBenchmarkPlatformWriteAt( benchmark::State& state )
+static void SIRBenchmarkPlatformWriteAt( benchmark::SIRState& state )
 {
 	SIRPlatformIOBenchmarkFixture fixture;
 	if ( !fixture.init() ) {
@@ -107,7 +107,7 @@ static void SIRBenchmarkPlatformWriteAt( benchmark::State& state )
 	for ( auto _ : state ) {
 		( void )_;
 		uint64_t nTransferred = 0;
-		if ( fixture.getFile().writeAt( nOffset, fixture.getExpected(), nBytes, &nTransferred ) != SIR_FILE_OK || nTransferred != nBytes ) {
+		if ( fixture.getFile().writeAt( nOffset, fixture.getExpected(), nBytes, &nTransferred ) != FileOk || nTransferred != nBytes ) {
 			state.SkipWithError( "writeAt failed" );
 			bFailed = true;
 			break;
@@ -119,7 +119,7 @@ static void SIRBenchmarkPlatformWriteAt( benchmark::State& state )
 	}
 }
 
-static void SIRBenchmarkPlatformSequentialReadSeek( benchmark::State& state )
+static void SIRBenchmarkPlatformSequentialReadSeek( benchmark::SIRState& state )
 {
 	SIRPlatformIOBenchmarkFixture fixture;
 	if ( !fixture.init() ) {
@@ -132,8 +132,8 @@ static void SIRBenchmarkPlatformSequentialReadSeek( benchmark::State& state )
 	for ( auto _ : state ) {
 		( void )_;
 		uint64_t nTransferred = 0;
-		if ( fixture.getFile().seek( 0, SIR_FILE_SEEK_BEGIN, nullptr ) != SIR_FILE_OK ||
-		     fixture.getFile().read( szOutput.data(), nBytes, &nTransferred ) != SIR_FILE_OK || nTransferred != nBytes ) {
+		if ( fixture.getFile().seek( 0, FileSeekBegin, nullptr ) != FileOk ||
+		     fixture.getFile().read( szOutput.data(), nBytes, &nTransferred ) != FileOk || nTransferred != nBytes ) {
 			state.SkipWithError( "sequential seek/read failed" );
 			bFailed = true;
 			break;
@@ -148,7 +148,7 @@ static void SIRBenchmarkPlatformSequentialReadSeek( benchmark::State& state )
 	}
 }
 
-static void SIRBenchmarkPlatformOpenClose( benchmark::State& state )
+static void SIRBenchmarkPlatformOpenClose( benchmark::SIRState& state )
 {
 	SIRPlatformIOBenchmarkFixture fixture;
 	if ( !fixture.init() ) {
@@ -159,7 +159,7 @@ static void SIRBenchmarkPlatformOpenClose( benchmark::State& state )
 	for ( auto _ : state ) {
 		( void )_;
 		SIRPlatformFile file;
-		if ( file.open( SIR_PLATFORM_IO_BENCH_PATH, SIR_FILE_OPEN_READ ) != SIR_FILE_OK || file.close() != SIR_FILE_OK ) {
+		if ( file.open( SIR_PLATFORM_IO_BENCH_PATH, FileOpenRead ) != FileOk || file.close() != FileOk ) {
 			state.SkipWithError( "file open/close failed" );
 			bFailed = true;
 			break;
@@ -170,7 +170,7 @@ static void SIRBenchmarkPlatformOpenClose( benchmark::State& state )
 	}
 }
 
-static void SIRBenchmarkPlatformMapAndCopy( benchmark::State& state )
+static void SIRBenchmarkPlatformMapAndCopy( benchmark::SIRState& state )
 {
 	SIRPlatformIOBenchmarkFixture fixture;
 	if ( !fixture.init() ) {
@@ -183,14 +183,14 @@ static void SIRBenchmarkPlatformMapAndCopy( benchmark::State& state )
 	for ( auto _ : state ) {
 		( void )_;
 		SIRPlatformFileMapping mapping;
-		if ( mapping.map( fixture.getFile(), 37, nBytes, SIR_FILE_MAP_READ_ONLY ) != SIR_FILE_OK ) {
+		if ( mapping.map( fixture.getFile(), 37, nBytes, FileMapReadOnly ) != FileOk ) {
 			state.SkipWithError( "map failed" );
 			bFailed = true;
 			break;
 		}
 		memcpy( szOutput.data(), mapping.getData(), ( size_t )nBytes );
 		benchmark::DoNotOptimize( szOutput.data() );
-		if ( mapping.unmap() != SIR_FILE_OK ) {
+		if ( mapping.unmap() != FileOk ) {
 			state.SkipWithError( "unmap failed" );
 			bFailed = true;
 			break;
@@ -204,7 +204,7 @@ static void SIRBenchmarkPlatformMapAndCopy( benchmark::State& state )
 	}
 }
 
-static void SIRBenchmarkPlatformMappedReuseCopy( benchmark::State& state )
+static void SIRBenchmarkPlatformMappedReuseCopy( benchmark::SIRState& state )
 {
 	SIRPlatformIOBenchmarkFixture fixture;
 	if ( !fixture.init() ) {
@@ -213,7 +213,7 @@ static void SIRBenchmarkPlatformMappedReuseCopy( benchmark::State& state )
 	}
 	SIRPlatformFileMapping mapping;
 	const uint64_t nBytes = ( uint64_t )state.range( 0 );
-	if ( mapping.map( fixture.getFile(), 37, nBytes, SIR_FILE_MAP_READ_ONLY ) != SIR_FILE_OK ) {
+	if ( mapping.map( fixture.getFile(), 37, nBytes, FileMapReadOnly ) != FileOk ) {
 		state.SkipWithError( "persistent map failed" );
 		return;
 	}
@@ -227,12 +227,12 @@ static void SIRBenchmarkPlatformMappedReuseCopy( benchmark::State& state )
 		state.SkipWithError( "persistent mapping payload mismatch" );
 	}
 	state.SetBytesProcessed( state.iterations() * ( int64_t )nBytes );
-	if ( mapping.unmap() != SIR_FILE_OK ) {
+	if ( mapping.unmap() != FileOk ) {
 		state.SkipWithError( "persistent mapping unmap failed" );
 	}
 }
 
-static void SIRBenchmarkPlatformFileInfo( benchmark::State& state )
+static void SIRBenchmarkPlatformFileInfo( benchmark::SIRState& state )
 {
 	SIRPlatformIOBenchmarkFixture fixture;
 	if ( !fixture.init() ) {
@@ -241,8 +241,8 @@ static void SIRBenchmarkPlatformFileInfo( benchmark::State& state )
 	}
 	for ( auto _ : state ) {
 		( void )_;
-		sirFileInfo_t info = {};
-		if ( SIRPlatformFileSystem::getFileInfo( SIR_PLATFORM_IO_BENCH_PATH, &info ) != SIR_FILE_OK ||
+		SIRFileInfo info = {};
+		if ( SIRPlatformFileSystem::getFileInfo( SIR_PLATFORM_IO_BENCH_PATH, &info ) != FileOk ||
 		     info.nSizeBytes != SIR_PLATFORM_IO_BENCH_BYTES ) {
 			state.SkipWithError( "file metadata query failed" );
 			break;
@@ -252,7 +252,7 @@ static void SIRBenchmarkPlatformFileInfo( benchmark::State& state )
 	state.SetItemsProcessed( state.iterations() );
 }
 
-static void SIRBenchmarkPlatformFileSystemQuery( benchmark::State& state )
+static void SIRBenchmarkPlatformFileSystemQuery( benchmark::SIRState& state )
 {
 	SIRPlatformIOBenchmarkFixture fixture;
 	if ( !fixture.init() ) {
@@ -261,8 +261,8 @@ static void SIRBenchmarkPlatformFileSystemQuery( benchmark::State& state )
 	}
 	for ( auto _ : state ) {
 		( void )_;
-		sirFileSystemInfo_t info = {};
-		if ( SIRPlatformFileSystem::query( SIR_PLATFORM_IO_BENCH_PATH, &info ) != SIR_FILESYSTEM_OK ||
+		SIRFileSystemInfo info = {};
+		if ( SIRPlatformFileSystem::query( SIR_PLATFORM_IO_BENCH_PATH, &info ) != FilesystemOk ||
 		     info.nSizeBytes != SIR_PLATFORM_IO_BENCH_BYTES ) {
 			state.SkipWithError( "filesystem metadata query failed" );
 			break;
@@ -272,16 +272,16 @@ static void SIRBenchmarkPlatformFileSystemQuery( benchmark::State& state )
 	state.SetItemsProcessed( state.iterations() );
 }
 
-static void SIRBenchmarkPlatformSemaphoreUncontended( benchmark::State& state )
+static void SIRBenchmarkPlatformSemaphoreUncontended( benchmark::SIRState& state )
 {
 	SIRSemaphore semaphore;
-	if ( semaphore.create( 0 ) != SIR_SEMAPHORE_OK ) {
+	if ( semaphore.create( 0 ) != SemaphoreOk ) {
 		state.SkipWithError( "semaphore creation failed" );
 		return;
 	}
 	for ( auto _ : state ) {
 		( void )_;
-		if ( semaphore.post() != SIR_SEMAPHORE_OK || semaphore.tryWait() != SIR_SEMAPHORE_OK ) {
+		if ( semaphore.post() != SemaphoreOk || semaphore.tryWait() != SemaphoreOk ) {
 			state.SkipWithError( "semaphore post/tryWait failed" );
 			break;
 		}
@@ -289,11 +289,11 @@ static void SIRBenchmarkPlatformSemaphoreUncontended( benchmark::State& state )
 	state.SetItemsProcessed( state.iterations() );
 }
 
-static void SIRBenchmarkPlatformSemaphoreHandoff( benchmark::State& state )
+static void SIRBenchmarkPlatformSemaphoreHandoff( benchmark::SIRState& state )
 {
 	SIRSemaphore request;
 	SIRSemaphore response;
-	if ( request.create() != SIR_SEMAPHORE_OK || response.create() != SIR_SEMAPHORE_OK ) {
+	if ( request.create() != SemaphoreOk || response.create() != SemaphoreOk ) {
 		state.SkipWithError( "semaphore handoff initialization failed" );
 		return;
 	}
@@ -301,14 +301,14 @@ static void SIRBenchmarkPlatformSemaphoreHandoff( benchmark::State& state )
 	std::atomic<bool> bWorkerFailed{ false };
 	std::thread worker( [&]() {
 		for ( ;; ) {
-			if ( request.wait() != SIR_SEMAPHORE_OK ) {
+			if ( request.wait() != SemaphoreOk ) {
 				bWorkerFailed.store( true, std::memory_order_relaxed );
 				return;
 			}
 			if ( bStop.load( std::memory_order_acquire ) ) {
 				return;
 			}
-			if ( response.post() != SIR_SEMAPHORE_OK ) {
+			if ( response.post() != SemaphoreOk ) {
 				bWorkerFailed.store( true, std::memory_order_relaxed );
 				return;
 			}
@@ -317,7 +317,7 @@ static void SIRBenchmarkPlatformSemaphoreHandoff( benchmark::State& state )
 	bool bFailed = false;
 	for ( auto _ : state ) {
 		( void )_;
-		if ( request.post() != SIR_SEMAPHORE_OK || response.waitFor( 10000 ) != SIR_SEMAPHORE_OK ) {
+		if ( request.post() != SemaphoreOk || response.waitFor( 10000 ) != SemaphoreOk ) {
 			state.SkipWithError( "semaphore handoff failed" );
 			bFailed = true;
 			break;
@@ -334,7 +334,7 @@ static void SIRBenchmarkPlatformSemaphoreHandoff( benchmark::State& state )
 	}
 }
 
-static void SIRBenchmarkPlatformPipeLifecycleTransfer( benchmark::State& state )
+static void SIRBenchmarkPlatformPipeLifecycleTransfer( benchmark::SIRState& state )
 {
 	const uint64_t nBytes = ( uint64_t )state.range( 0 );
 	std::vector<uint8_t> szInput( ( size_t )nBytes );
@@ -346,7 +346,7 @@ static void SIRBenchmarkPlatformPipeLifecycleTransfer( benchmark::State& state )
 	for ( auto _ : state ) {
 		( void )_;
 		SIRPlatformPipe pipe;
-		if ( pipe.create() != sirPipeResult::SIR_PIPE_OK ) {
+		if ( pipe.create() != SIRPipeResult::PipeOk ) {
 			state.SkipWithError( "pipe create failed" );
 			bFailed = true;
 			break;
@@ -354,14 +354,14 @@ static void SIRBenchmarkPlatformPipeLifecycleTransfer( benchmark::State& state )
 		bool bProducerOK = false;
 		std::thread producer( [&]() {
 			uint64_t nTransferred = 0;
-			bProducerOK = pipe.write( szInput.data(), nBytes, &nTransferred ) == sirPipeResult::SIR_PIPE_OK && nTransferred == nBytes;
+			bProducerOK = pipe.write( szInput.data(), nBytes, &nTransferred ) == SIRPipeResult::PipeOk && nTransferred == nBytes;
 			( void )pipe.closeWrite();
 		} );
 		uint64_t nConsumed = 0;
 		while ( nConsumed < nBytes ) {
 			uint64_t nTransferred = 0;
-			const sirPipeResult eResult = pipe.read( szOutput.data() + nConsumed, nBytes - nConsumed, &nTransferred );
-			if ( eResult != sirPipeResult::SIR_PIPE_OK || nTransferred == 0 ) {
+			const SIRPipeResult eResult = pipe.read( szOutput.data() + nConsumed, nBytes - nConsumed, &nTransferred );
+			if ( eResult != SIRPipeResult::PipeOk || nTransferred == 0 ) {
 				bFailed = true;
 				break;
 			}

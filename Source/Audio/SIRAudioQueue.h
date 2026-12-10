@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_AUDIOQUEUE_H__
-#define __SIR_AUDIOQUEUE_H__
+#ifndef __SIR_AUDIO_QUEUE_H__
+#define __SIR_AUDIO_QUEUE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <atomic>
-#include <Core/Containers/SIRRawStorage.h>
+#include <Core/Containers/Detail/SIRRawStorage.h>
 #include <new>
 #include <type_traits>
 
@@ -36,17 +36,17 @@ template <typename T>
 class SIRAudioQueue
 {
 private:
-	typedef struct sirSlot_s
+	struct SIRSlot
 	{
 		std::atomic<uint64_t> nSequence;
 		T value;
-	} sirSlot_t;
+	};
 
 	static_assert( std::is_trivially_copyable<T>::value, "Audio messages must be trivially copyable" );
 	static_assert( std::is_trivially_default_constructible<T>::value, "Audio messages must be trivially default constructible" );
 
-	sirSlot_t *m_pSlots = nullptr;
-	const sirContainerAllocator_t *m_pAllocator = nullptr;
+	SIRSlot *m_pSlots = nullptr;
+	const SIRContainerAllocator *m_pAllocator = nullptr;
 	uint32_t m_nCapacity = 0;
 	std::atomic<uint64_t> m_nEnqueue = std::atomic<uint64_t>( 0 );
 	std::atomic<uint64_t> m_nDequeue = std::atomic<uint64_t>( 0 );
@@ -57,7 +57,7 @@ public:
 	SIRAudioQueue( const SIRAudioQueue& ) = delete;
 	SIRAudioQueue& operator=( const SIRAudioQueue& ) = delete;
 
-	bool initialize( const sirContainerAllocator_t *pAllocator, uint32_t nCapacity ) noexcept;
+	bool initialize( const SIRContainerAllocator *pAllocator, uint32_t nCapacity ) noexcept;
 	void shutdown( void ) noexcept;
 	bool tryPush( const T& value ) noexcept;
 	bool tryPop( T& value ) noexcept;
@@ -71,24 +71,24 @@ SIRAudioQueue<T>::~SIRAudioQueue( void ) noexcept
 }
 
 template <typename T>
-bool SIRAudioQueue<T>::initialize( const sirContainerAllocator_t *pAllocator, uint32_t nCapacity ) noexcept
+bool SIRAudioQueue<T>::initialize( const SIRContainerAllocator *pAllocator, uint32_t nCapacity ) noexcept
 {
 	if ( m_pSlots != nullptr || nCapacity < 2 || ( nCapacity & ( nCapacity - 1 ) ) != 0 || nCapacity > ( 1U << 30 ) ) {
 		return false;
 	}
 	size_t nBytes = 0;
-	if ( !SIRRawStorage::checkedMultiply( nCapacity, sizeof( sirSlot_t ), &nBytes ) ) {
+	if ( !SIRRawStorage::checkedMultiply( nCapacity, sizeof( SIRSlot ), &nBytes ) ) {
 		return false;
 	}
 	void *pMemory = nullptr;
-	if ( SIRRawStorage::tryAllocate( pAllocator, nBytes, alignof( sirSlot_t ), &pMemory ) != SIRContainerResult::SIR_CONTAINER_OK ) {
+	if ( SIRRawStorage::tryAllocate( pAllocator, nBytes, alignof( SIRSlot ), &pMemory ) != SIRContainerResult::Ok ) {
 		return false;
 	}
-	m_pSlots = static_cast<sirSlot_t *>(pMemory);
+	m_pSlots = static_cast<SIRSlot *>( pMemory );
 	m_pAllocator = pAllocator;
 	m_nCapacity = nCapacity;
 	for ( uint32_t iSlot = 0; iSlot < nCapacity; ++iSlot ) {
-		new ( m_pSlots + iSlot ) sirSlot_t();
+		new ( m_pSlots + iSlot ) SIRSlot();
 		m_pSlots[iSlot].nSequence.store( iSlot, std::memory_order_relaxed );
 	}
 	m_nEnqueue.store( 0, std::memory_order_relaxed );
@@ -103,9 +103,9 @@ void SIRAudioQueue<T>::shutdown( void ) noexcept
 		return;
 	}
 	for ( uint32_t iSlot = 0; iSlot < m_nCapacity; ++iSlot ) {
-		m_pSlots[iSlot].~sirSlot_t();
+		m_pSlots[iSlot].~SIRSlot();
 	}
-	SIRRawStorage::deallocate( m_pAllocator, m_pSlots, static_cast<size_t>(m_nCapacity * sizeof(  sirSlot_t  )), alignof( sirSlot_t ) );
+	SIRRawStorage::deallocate( m_pAllocator, m_pSlots, static_cast<size_t>( m_nCapacity * sizeof( SIRSlot ) ), alignof( SIRSlot ) );
 	m_pSlots = nullptr;
 	m_pAllocator = nullptr;
 	m_nCapacity = 0;
@@ -119,7 +119,7 @@ bool SIRAudioQueue<T>::tryPush( const T& value ) noexcept
 	}
 	uint64_t nPosition = m_nEnqueue.load( std::memory_order_relaxed );
 	for ( ;; ) {
-		sirSlot_t& slot = m_pSlots[static_cast<uint32_t>(nPosition) & ( m_nCapacity - 1 )];
+		SIRSlot& slot = m_pSlots[static_cast<uint32_t>( nPosition ) & ( m_nCapacity - 1 )];
 		const uint64_t nSequence = slot.nSequence.load( std::memory_order_acquire );
 		const int64_t nDelta = static_cast<int64_t>( nSequence - nPosition );
 		if ( nDelta == 0 ) {
@@ -144,9 +144,9 @@ bool SIRAudioQueue<T>::tryPop( T& value ) noexcept
 	}
 	uint64_t nPosition = m_nDequeue.load( std::memory_order_relaxed );
 	for ( ;; ) {
-		sirSlot_t& slot = m_pSlots[static_cast<uint32_t>(nPosition) & ( m_nCapacity - 1 )];
+		SIRSlot& slot = m_pSlots[static_cast<uint32_t>( nPosition ) & ( m_nCapacity - 1 )];
 		const uint64_t nSequence = slot.nSequence.load( std::memory_order_acquire );
-		const int64_t nDelta = static_cast<int64_t>(  nSequence - ( nPosition + 1 )  );
+		const int64_t nDelta = static_cast<int64_t>( nSequence - ( nPosition + 1 ) );
 		if ( nDelta == 0 ) {
 			if ( m_nDequeue.compare_exchange_weak( nPosition, nPosition + 1, std::memory_order_relaxed ) ) {
 				value = slot.value;
@@ -167,4 +167,4 @@ uint32_t SIRAudioQueue<T>::getCapacity( void ) const noexcept
 	return m_nCapacity;
 }
 
-#endif // __SIR_AUDIOQUEUE_H__
+#endif // __SIR_AUDIO_QUEUE_H__

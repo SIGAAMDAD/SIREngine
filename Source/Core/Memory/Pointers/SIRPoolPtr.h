@@ -13,16 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_POOLPTR_H__
-#define __SIR_POOLPTR_H__
+#ifndef __SIR_POOL_PTR_H__
+#define __SIR_POOL_PTR_H__
 
 #include <Core/SIRPCH.h>
+#include <Core/Memory/Pointers/SIRPointerAccess.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
+
+#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 
 #include <Core/Memory/Allocators/SIRPoolAllocator.h>
 
@@ -34,25 +37,29 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // Exclusive ownership of an object in a fixed-size SIRPoolAllocator slot.
 // The pool must outlive the pointer, and its mutation is single-owner only.
-// Construction failure returns the slot to the pool when exceptions are enabled.
+// Construction failure returns the slot to the pool when exceptions are SIREnabled.
 template <typename T>
-class SIRPoolPtr
+class SIRPoolPtr : public SIRPointerAccess<SIRPoolPtr<T>, T>
 {
 public:
 	SIRPoolPtr( void ) noexcept = default;
 	SIRPoolPtr( const SIRPoolPtr& ) = delete;
+
 	SIRPoolPtr( SIRPoolPtr&& rOther ) noexcept
-		: m_pPool( rOther.m_pPool ), m_pObject( rOther.m_pObject )
+		: m_pPool( rOther.m_pPool ),
+		  m_pObject( rOther.m_pObject )
 	{
 		rOther.m_pPool = nullptr;
 		rOther.m_pObject = nullptr;
 	}
+
 	~SIRPoolPtr( void ) noexcept
 	{
 		reset();
 	}
 
 	SIRPoolPtr& operator=( const SIRPoolPtr& ) = delete;
+
 	SIRPoolPtr& operator=( SIRPoolPtr&& rOther ) noexcept
 	{
 		if ( this != &rOther ) {
@@ -69,14 +76,7 @@ public:
 	{
 		return m_pObject;
 	}
-	T *operator->( void ) const noexcept
-	{
-		return m_pObject;
-	}
-	T& operator*( void ) const noexcept
-	{
-		return *m_pObject;
-	}
+
 	explicit operator bool( void ) const noexcept
 	{
 		return m_pObject != nullptr;
@@ -91,7 +91,7 @@ public:
 		if ( pObject != nullptr ) {
 			pObject->~T();
 			if ( !pPool->free( pObject ) ) {
-				abort();
+				SIR_CHECK( false );
 			}
 		}
 	}
@@ -99,7 +99,7 @@ public:
 	template <typename... TArgs>
 	static SIRPoolPtr create( SIRPoolAllocator *pPool, TArgs&&...args )
 	{
-		static_assert( std::is_nothrow_destructible<T>::value, "Pool-owned destructors must not throw" );
+		static_assert( std::is_nothrow_destructible<T>::value, "SIRPool-owned destructors must not throw" );
 		SIRPoolPtr result;
 		if ( pPool == nullptr || pPool->getObjectBytes() < sizeof( T ) ) {
 			return result;
@@ -109,8 +109,8 @@ public:
 		if ( pMemory == nullptr ) {
 			return result;
 		}
-		if ( ( reinterpret_cast<uintptr_t>(pMemory) % alignof( T ) ) != 0 ) {
-			static_cast<void>(pPool->free( pMemory ));
+		if ( ( reinterpret_cast<uintptr_t>( pMemory ) % alignof( T ) ) != 0 ) {
+			static_cast<void>( pPool->free( pMemory ) );
 			return result;
 		}
 
@@ -118,11 +118,11 @@ public:
 		try {
 			result.m_pObject = ::new ( pMemory ) T( std::forward<TArgs>( args )... );
 		} catch ( ... ) {
-			static_cast<void>(pPool->free( pMemory ));
+			static_cast<void>( pPool->free( pMemory ) );
 			throw;
 		}
 #else
-		static_assert( std::is_nothrow_constructible<T, TArgs...>::value, "Pool construction must be noexcept without exceptions" );
+		static_assert( std::is_nothrow_constructible<T, TArgs...>::value, "SIRPool construction must be noexcept without exceptions" );
 		result.m_pObject = ::new ( pMemory ) T( std::forward<TArgs>( args )... );
 #endif
 		result.m_pPool = pPool;
@@ -134,4 +134,4 @@ private:
 	T *m_pObject = nullptr;
 };
 
-#endif // __SIR_POOLPTR_H__
+#endif // __SIR_POOL_PTR_H__

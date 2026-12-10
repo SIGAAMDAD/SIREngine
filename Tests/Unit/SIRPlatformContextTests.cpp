@@ -6,30 +6,30 @@
 
 static void sirCaptureWorkerPlatform( void *pContext )
 {
-	sirPlatformContext_t *pOut = ( sirPlatformContext_t * )pContext;
+	SIRPlatformContextData *pOut = ( SIRPlatformContextData * )pContext;
 	( void )SIRPlatformContext::capture( pOut );
 }
 
 int main( void )
 {
-	sirPlatformContext_t context = {};
+	SIRPlatformContextData context = {};
 	assert( !SIRPlatformContext::capture( nullptr ) );
 	assert( SIRPlatformContext::capture( &context ) );
 	assert( context.nCapabilities == 0 );
 #if defined( _WIN32 )
-	assert( context.ePlatform == sirPlatformKind::SIR_PLATFORM_WINDOWS );
+	assert( context.ePlatform == SIRPlatformKind::PlatformWindows );
 #else
-	assert( context.ePlatform == sirPlatformKind::SIR_PLATFORM_LINUX );
+	assert( context.ePlatform == SIRPlatformKind::PlatformLinux );
 #endif
 	assert( context.nProcessId != 0 && context.nThreadId != 0 );
-	sirPlatformContext_t worker = {};
+	SIRPlatformContextData worker = {};
 	SIRThread thread;
 	assert( thread.start( sirCaptureWorkerPlatform, &worker ) );
 	assert( thread.join() );
 	assert( worker.ePlatform == context.ePlatform );
 	assert( worker.nProcessId == context.nProcessId );
 	assert( worker.nThreadId != context.nThreadId );
-	sirPlatformContext_t second = {};
+	SIRPlatformContextData second = {};
 	assert( SIRPlatformContext::capture( &second ) );
 	assert( memcmp( &context, &second, sizeof( context ) ) == 0 );
 

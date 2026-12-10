@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D11/SIRD3D11Driver.h>
-#include <Renderer/Drivers/D3D11/SIRD3D11Formats.h>
+#include <Renderer/Drivers/D3d11/SIRD3D11Driver.h>
+#include <Renderer/Drivers/D3d11/SIRD3D11Formats.h>
 #include <stdio.h>
 
 static uint32_t s_nChecks = 0;
@@ -24,7 +24,7 @@ static void sirD3D11Check( bool bValid, const char *pszLabel ) noexcept
 {
 	++s_nChecks;
 	if ( !bValid ) {
-		fprintf( stderr, "D3D11 format probe failure: %s\n", pszLabel );
+		fprintf( stderr, "D3d11 format probe failure: %s\n", pszLabel );
 		++s_nFailures;
 	}
 }
@@ -56,7 +56,7 @@ int main( void )
 		return 1;
 	}
 	SIRD3D11Device *pNative = static_cast<SIRD3D11Device *>( pDevice );
-	sirD3D11FormatSupport_t support = {};
+	SIRD3D11FormatSupport support = {};
 	support.nSize = sizeof( support );
 	sirD3D11Check( pNative->queryNativeFormatSupport( SIR_GRAPHICS_FORMAT_RGBA8_UNORM, &support ) == SIR_GRAPHICS_SUCCESS,
 	               "RGBA8 support probe" );
@@ -115,7 +115,7 @@ int main( void )
 	sirD3D11Check( ( support.nSupportedUsages & SIR_GRAPHICS_USAGE_DEPTH_STENCIL ) != 0, "D24 DSV admission" );
 
 	// Native WARP ownership and resource creation. These assertions run only
-	// under a real Windows D3D11 runtime; portable tests cannot replace them.
+	// under a real Windows D3d11 runtime; portable tests cannot replace them.
 	sirGraphicsMemoryBudget_t budgetBefore = {};
 	sirD3D11Check( pDevice->queryMemoryBudget( &budgetBefore ) == SIR_GRAPHICS_SUCCESS, "pre-texture native budget" );
 	sirGraphicsTextureDesc_t nativeTexture = {};
@@ -184,7 +184,7 @@ int main( void )
 	sirD3D11Check( pDevice->createSampler( sampler, &hSampler ) == SIR_GRAPHICS_INVALID_ARGUMENT && hSampler.nGeneration == 0,
 	               "invalid sampler rejected before COM create" );
 	sirD3D11Check( driver.destroyDevice( pDevice ) == SIR_GRAPHICS_SUCCESS, "destroy WARP" );
-	printf( "D3D11 WARP format probe: %u assertions, %u failures, max RGBA8 samples=%u\n", s_nChecks, s_nFailures,
+	printf( "D3d11 WARP format probe: %u assertions, %u failures, max RGBA8 samples=%u\n", s_nChecks, s_nFailures,
 	        capabilities.nMaximumSampleCount );
 	return s_nFailures == 0 ? 0 : 1;
 }

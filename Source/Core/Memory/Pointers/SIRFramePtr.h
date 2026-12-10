@@ -13,10 +13,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FRAMEPTR_H__
-#define __SIR_FRAMEPTR_H__
+#ifndef __SIR_FRAME_PTR_H__
+#define __SIR_FRAME_PTR_H__
 
 #include <Core/SIRPCH.h>
+#include <Core/Memory/Pointers/SIRPointerAccess.h>
+#include <Core/Memory/Pointers/SIRArenaPointerOps.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -35,7 +37,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // Only trivially destructible objects are permitted; submitted epochs are
 // inaccessible from the CPU, even while their GPU work remains in flight.
 template <typename T>
-class SIRFramePtr
+class SIRFramePtr : public SIRPointerAccess<SIRFramePtr<T>, T, true>
 {
 public:
 	SIRFramePtr( void ) noexcept = default;
@@ -44,26 +46,17 @@ public:
 	{
 		return isValid() ? m_pObject : nullptr;
 	}
-	T *operator->( void ) const noexcept
-	{
-		T *pObject = get();
-		if ( pObject == nullptr ) {
-			abort();
-		}
-		return pObject;
-	}
-	T& operator*( void ) const noexcept
-	{
-		return *operator->();
-	}
+
 	explicit operator bool( void ) const noexcept
 	{
 		return isValid();
 	}
+
 	bool isValid( void ) const noexcept
 	{
 		return m_pFrame != nullptr && m_pFrame->getLifetimeGeneration() == m_nGeneration && m_pFrame->getCurrentEpoch() == m_nEpoch;
 	}
+
 	uint64_t getEpoch( void ) const noexcept
 	{
 		return m_nEpoch;
@@ -72,8 +65,6 @@ public:
 	template <typename... TArgs>
 	static SIRFramePtr create( SIRFrameAllocator *pFrame, TArgs&&...args ) noexcept
 	{
-		static_assert( std::is_trivially_destructible<T>::value, "Frame allocations do not run object destructors" );
-		static_assert( std::is_nothrow_constructible<T, TArgs...>::value, "Frame constructors must not throw" );
 		SIRFramePtr result;
 		if ( pFrame == nullptr ) {
 			return result;
@@ -83,11 +74,10 @@ public:
 			return result;
 		}
 
-		void *pMemory = pFrame->alloc( sizeof( T ), alignof( T ) );
-		if ( pMemory == nullptr ) {
+		result.m_pObject = SIRArenaPointerOps::construct<T>( *pFrame, std::forward<TArgs>( args )... );
+		if ( result.m_pObject == nullptr ) {
 			return result;
 		}
-		result.m_pObject = ::new ( pMemory ) T( std::forward<TArgs>( args )... );
 		result.m_pFrame = pFrame;
 		result.m_nEpoch = nEpoch;
 		result.m_nGeneration = pFrame->getLifetimeGeneration();
@@ -101,4 +91,4 @@ private:
 	uint64_t m_nGeneration = 0;
 };
 
-#endif // __SIR_FRAMEPTR_H__
+#endif // __SIR_FRAME_PTR_H__

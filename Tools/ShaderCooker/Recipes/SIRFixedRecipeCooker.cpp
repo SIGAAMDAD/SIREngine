@@ -192,17 +192,17 @@ static void sirFixedWriteRecipe( const sirGraphicsABIFixedRecipe_t& recipe, uint
 	}
 }
 
-sirShaderCookResult_t sirShaderFixedCook( const sirGraphicsABIFixedRecipe_t& recipe, void *pDestination, uint32_t nCapacity,
+SIRShaderCookResult sirShaderFixedCook( const sirGraphicsABIFixedRecipe_t& recipe, void *pDestination, uint32_t nCapacity,
                                           uint32_t *pRequiredBytes ) noexcept
 {
 	if ( pRequiredBytes == nullptr || !sirFixedRecipeValid( recipe ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	const uint32_t nRequired = SIR_FIXED_RECIPE_BASE_BYTES + recipe.nTextureStageCount * SIR_FIXED_RECIPE_STAGE_BYTES +
 	                           recipe.nLightCount * SIR_FIXED_RECIPE_LIGHT_BYTES;
 	*pRequiredBytes = nRequired;
 	if ( pDestination == nullptr || nCapacity < nRequired ) {
-		return SIR_SHADER_COOK_CAPACITY_EXCEEDED;
+		return SIRShaderCookResult::CapacityExceeded;
 	}
 	uint8_t *pData = ( uint8_t * )pDestination;
 	// No writes occur before full validation and capacity admission.
@@ -214,13 +214,13 @@ sirShaderCookResult_t sirShaderFixedCook( const sirGraphicsABIFixedRecipe_t& rec
 	sirFixedWrite64( pData + 20, 0 );
 	sirFixedWriteRecipe( recipe, pData );
 	sirFixedWrite64( pData + 20, sirFixedHash( pData, nRequired ) );
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }
 
-sirShaderCookResult_t sirShaderFixedLoad( const void *pBytes, uint32_t nBytes, sirShaderFixedDecoded_t *pOut ) noexcept
+SIRShaderCookResult sirShaderFixedLoad( const void *pBytes, uint32_t nBytes, SIRShaderFixedDecoded *pOut ) noexcept
 {
 	if ( pBytes == nullptr || pOut == nullptr || nBytes < SIR_FIXED_RECIPE_BASE_BYTES || nBytes > SIR_FIXED_RECIPE_MAX_BYTES ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	const uint8_t *pData = ( const uint8_t * )pBytes;
 	const uint32_t nStages = sirFixedRead32( pData + 12 );
@@ -229,9 +229,9 @@ sirShaderCookResult_t sirShaderFixedLoad( const void *pBytes, uint32_t nBytes, s
 	     sirFixedRead32( pData + 8 ) != nBytes || nStages > SIR_FIXED_RECIPE_MAX_STAGES || nLights > SIR_FIXED_RECIPE_MAX_LIGHTS ||
 	     SIR_FIXED_RECIPE_BASE_BYTES + nStages * SIR_FIXED_RECIPE_STAGE_BYTES + nLights * SIR_FIXED_RECIPE_LIGHT_BYTES != nBytes ||
 	     sirFixedRead64( pData + 20 ) != sirFixedHash( pData, nBytes ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
-	sirShaderFixedDecoded_t decoded = {};
+	SIRShaderFixedDecoded decoded = {};
 	sirGraphicsABIFixedRecipe_t& recipe = decoded.recipe;
 	recipe.nSize = sizeof( recipe );
 	recipe.nTextureStageCount = nStages;
@@ -290,7 +290,7 @@ sirShaderCookResult_t sirShaderFixedLoad( const void *pBytes, uint32_t nBytes, s
 	recipe.pLights = nLights != 0 ? decoded.szLights : nullptr;
 	if ( !sirFixedRecipeValid( decoded.recipe ) ) {
 		// The decoded stack object has not been written into the caller yet.
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	decoded.nContentHash = sirFixedRead64( pData + 20 );
 	// Commit all decoded contents as one operation after the validation gate.
@@ -301,11 +301,11 @@ sirShaderCookResult_t sirShaderFixedLoad( const void *pBytes, uint32_t nBytes, s
 	pOut->recipe.pStages = nStages != 0 ? pOut->szStages : nullptr;
 	pOut->recipe.pLights = nLights != 0 ? pOut->szLights : nullptr;
 	pOut->nContentHash = decoded.nContentHash;
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }
 
-sirShaderCookResult_t sirShaderFixedValidate( const void *pBytes, uint32_t nBytes ) noexcept
+SIRShaderCookResult sirShaderFixedValidate( const void *pBytes, uint32_t nBytes ) noexcept
 {
-	sirShaderFixedDecoded_t decoded = {};
+	SIRShaderFixedDecoded decoded = {};
 	return sirShaderFixedLoad( pBytes, nBytes, &decoded );
 }

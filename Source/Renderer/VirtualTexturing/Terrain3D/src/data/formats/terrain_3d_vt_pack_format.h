@@ -13,9 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_VT_PACK_FORMAT_H__
+#define __SIR_TERRAIN_3D_VT_PACK_FORMAT_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Shared frozen VT V1 disk/reader contract (editor + exported runtime).
-#ifndef TERRAIN3D_VT_PACK_FORMAT_H
-#define TERRAIN3D_VT_PACK_FORMAT_H
+
 #include "Terrain3DTypes.h"
 #include "rendering/rd/vt/core/terrain_3d_vt_contract.h"
 #include <stdint.h>
@@ -53,4 +63,4 @@ static_assert( sizeof( t3dVTPackAllocationKeyRecord_t ) == 16u, "VT pack v1 allo
 static_assert( sizeof( t3dVTPackPayloadRecord_t ) == 48u, "VT pack v1 payload ABI changed" );
 static_assert( sizeof( t3dVTPackClusterRecord_t ) == 40u, "VT pack v1 cluster ABI changed" );
 
-#endif // TERRAIN3D_VT_PACK_FORMAT_H
+#endif // __SIR_TERRAIN_3D_VT_PACK_FORMAT_H__

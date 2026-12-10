@@ -533,15 +533,14 @@ void xdg_toplevel_destroy( xdg_toplevel * )
 }
 }
 
-typedef struct sirWaylandTestEvents_s
+struct SIRWaylandTestEvents
 {
 	sirWindowBackendEvent_t events[16];
 	uint32_t nCount;
-} sirWaylandTestEvents_t;
-
+};
 static void sirCollectWaylandEvent( void *pContext, const sirWindowBackendEvent_t& event ) noexcept
 {
-	sirWaylandTestEvents_t *pEvents = ( sirWaylandTestEvents_t * )pContext;
+	SIRWaylandTestEvents *pEvents = ( SIRWaylandTestEvents * )pContext;
 	if ( pEvents->nCount < 16 ) {
 		pEvents->events[pEvents->nCount++] = event;
 	}
@@ -614,7 +613,7 @@ static bool sirTestNativeFailureInjection( void ) noexcept
 	     s_nFullscreenExits == 0 || driver.mutateWindow( 0, { sirWindowMutationKind::SIR_WINDOW_MUTATION_RESIZE, nullptr, 120, 100 } ) != sirWindowResult::SIR_WINDOW_UNSUPPORTED ||
 	     driver.mutateWindow( 1, { sirWindowMutationKind::SIR_WINDOW_MUTATION_TITLE, "missing", 0, 0 } ) != sirWindowResult::SIR_WINDOW_INVALID_HANDLE )
 		return false;
-	sirWaylandTestEvents_t events = {};
+	SIRWaylandTestEvents events = {};
 	if ( driver.pumpEvents( 0, sirCollectWaylandEvent, &events ) != sirWindowResult::SIR_WINDOW_INVALID_ARGUMENT )
 		return false;
 	s_bFlushFailure = true;
@@ -641,7 +640,7 @@ static bool sirTestInitialConfigureAndRetirement( void ) noexcept
 	if ( driver.createWindow( { "configure", 640, 480 }, 0, &view ) != sirWindowResult::SIR_WINDOW_OK || s_pSurfaceListener[0] == nullptr ||
 	     s_pToplevelListener[0] == nullptr )
 		return false;
-	sirWaylandTestEvents_t events = {};
+	SIRWaylandTestEvents events = {};
 	if ( driver.pumpEvents( 1, sirCollectWaylandEvent, &events ) != sirWindowResult::SIR_WINDOW_OK || events.nCount != 0 || s_nAckCount != 0 )
 		return false;
 	s_pToplevelListener[0]->configure( s_pToplevelContext[0], &s_Toplevels[0], 512, 320, nullptr );
@@ -674,7 +673,7 @@ static bool sirTestBoundedCloseAndLoss( void ) noexcept
 		return false;
 	s_pToplevelListener[0]->close( s_pToplevelContext[0], &s_Toplevels[0] );
 	s_pToplevelListener[1]->close( s_pToplevelContext[1], &s_Toplevels[1] );
-	sirWaylandTestEvents_t events = {};
+	SIRWaylandTestEvents events = {};
 	if ( driver.pumpEvents( 1, sirCollectWaylandEvent, &events ) != sirWindowResult::SIR_WINDOW_OK || events.nCount != 1 ||
 	     events.events[0].eKind != sirWindowEventKind::SIR_WINDOW_EVENT_CLOSE_REQUESTED || events.events[0].nSlot != 0 )
 		return false;
@@ -705,19 +704,19 @@ static bool sirTestDisplayLossDiscardsQueuedReady( void ) noexcept
 	     driver.createWindow( { "ready-before-loss-1", 320, 240 }, 1, &second ) != sirWindowResult::SIR_WINDOW_OK ) {
 		return false;
 	}
-	// Both configure callbacks queue READY, but the compositor then dies
+	// Both configure callbacks queue Ready, but the compositor then dies
 	// before the platform owner dispatches the pending event ring.
 	s_pSurfaceListener[0]->configure( s_pSurfaceContext[0], &s_XdgSurfaces[0], 1001 );
 	s_pSurfaceListener[1]->configure( s_pSurfaceContext[1], &s_XdgSurfaces[1], 1002 );
 	s_pRegistryListener->global_remove( s_pRegistryContext, &s_Registry, 11 );
-	sirWaylandTestEvents_t events = {};
+	SIRWaylandTestEvents events = {};
 	const sirWindowResult a = driver.pumpEvents( 1, sirCollectWaylandEvent, &events );
 	const sirWindowResult b = driver.pumpEvents( 1, sirCollectWaylandEvent, &events );
 	const sirWindowResult c = driver.pumpEvents( 1, sirCollectWaylandEvent, &events );
 	const bool bValid = a == sirWindowResult::SIR_WINDOW_NATIVE_FAILURE && b == sirWindowResult::SIR_WINDOW_NATIVE_FAILURE && c == sirWindowResult::SIR_WINDOW_NATIVE_FAILURE &&
 	                    events.nCount == 2 && events.events[0].eKind == sirWindowEventKind::SIR_WINDOW_EVENT_LOST && events.events[0].nSlot == 0 &&
 	                    events.events[1].eKind == sirWindowEventKind::SIR_WINDOW_EVENT_LOST && events.events[1].nSlot == 1;
-	assert( events.nCount == 2 ); // Buffered READY must never escape after compositor loss.
+	assert( events.nCount == 2 ); // Buffered Ready must never escape after compositor loss.
 	driver.shutdown();
 	return bValid;
 }
@@ -744,7 +743,7 @@ static bool sirTestCompositorHangup( void ) noexcept
 		return false;
 	}
 	close( fds[1] );
-	sirWaylandTestEvents_t events = {};
+	SIRWaylandTestEvents events = {};
 	const sirWindowResult result = driver.pumpEvents( 1, sirCollectWaylandEvent, &events );
 	driver.shutdown();
 	close( fds[0] );
@@ -814,19 +813,19 @@ static bool sirTestWaylandInputRouting( void ) noexcept
 	input.sample();
 	if ( !input.publish() )
 		return false;
-	const sirInputFrame_t *pFrame = input.frame();
+	const SIRInputFrame *pFrame = input.frame();
 	if ( pFrame == nullptr || pFrame->nCount < 3 || input.text().snapshot().nCount != 1 ||
 	     input.text().snapshot().szCodepoints[0] != uint32_t( 'a' ) ) {
 		return false;
 	}
 	uint32_t nKey = 0, nMouse = 0, nMove = 0;
 	for ( uint32_t i = 0; i < pFrame->nCount; ++i ) {
-		const sirInputEvent_t& event = pFrame->events[i];
-		if ( event.eClass == SIRInputDeviceClass::SIR_INPUT_KEYBOARD && event.eSignal == SIRInputSignal::SIR_INPUT_BUTTON && event.nControl == 38 && event.nValue == 1 )
+		const SIRInputEvent& event = pFrame->events[i];
+		if ( event.eClass == SIRInputDeviceClass::InputKeyboard && event.eSignal == SIRInputSignal::InputButton && event.nControl == 38 && event.nValue == 1 )
 			++nKey;
-		if ( event.eClass == SIRInputDeviceClass::SIR_INPUT_POINTER && event.eSignal == SIRInputSignal::SIR_INPUT_BUTTON && event.nControl == 0 && event.nValue == 1 )
+		if ( event.eClass == SIRInputDeviceClass::InputPointer && event.eSignal == SIRInputSignal::InputButton && event.nControl == 0 && event.nValue == 1 )
 			++nMouse;
-		if ( event.eClass == SIRInputDeviceClass::SIR_INPUT_POINTER && event.eSignal == SIRInputSignal::SIR_INPUT_MOTION && event.nValue == 2 && event.nValueY == 1 )
+		if ( event.eClass == SIRInputDeviceClass::InputPointer && event.eSignal == SIRInputSignal::InputMotion && event.nValue == 2 && event.nValueY == 1 )
 			++nMove;
 	}
 	if ( nKey != 1 || nMouse != 1 || nMove != 1 )
@@ -877,20 +876,20 @@ static bool sirTestWaylandInputRouting( void ) noexcept
 	uint32_t nRelativeMotion = 0;
 	int32_t nFractionalWheel = 0;
 	for ( uint32_t i = 0; i < pFrame->nCount; ++i ) {
-		const sirInputEvent_t& e = pFrame->events[i];
-		if ( e.eClass == SIRInputDeviceClass::SIR_INPUT_KEYBOARD && e.eSignal == SIRInputSignal::SIR_INPUT_BUTTON && e.nControl == 28 && e.nValue == 1 )
+		const SIRInputEvent& e = pFrame->events[i];
+		if ( e.eClass == SIRInputDeviceClass::InputKeyboard && e.eSignal == SIRInputSignal::InputButton && e.nControl == 28 && e.nValue == 1 )
 			++nSecondKey;
-		if ( e.eClass == SIRInputDeviceClass::SIR_INPUT_POINTER && e.eSignal == SIRInputSignal::SIR_INPUT_WHEEL && e.nValue == -12 )
+		if ( e.eClass == SIRInputDeviceClass::InputPointer && e.eSignal == SIRInputSignal::InputWheel && e.nValue == -12 )
 			++nWheel;
-		if ( e.eClass == SIRInputDeviceClass::SIR_INPUT_POINTER && e.eSignal == SIRInputSignal::SIR_INPUT_WHEEL && e.nValue != -12 )
+		if ( e.eClass == SIRInputDeviceClass::InputPointer && e.eSignal == SIRInputSignal::InputWheel && e.nValue != -12 )
 			nFractionalWheel += e.nValue;
-		if ( e.eClass == SIRInputDeviceClass::SIR_INPUT_KEYBOARD && e.eSignal == SIRInputSignal::SIR_INPUT_BUTTON && e.nControl == 7 )
+		if ( e.eClass == SIRInputDeviceClass::InputKeyboard && e.eSignal == SIRInputSignal::InputButton && e.nControl == 7 )
 			++nUnexpected;
-		if ( e.eClass == SIRInputDeviceClass::SIR_INPUT_KEYBOARD && e.eSignal == SIRInputSignal::SIR_INPUT_RESYNC )
+		if ( e.eClass == SIRInputDeviceClass::InputKeyboard && e.eSignal == SIRInputSignal::InputResync )
 			++nKeyboardResync;
-		if ( e.eClass == SIRInputDeviceClass::SIR_INPUT_POINTER && e.eSignal == SIRInputSignal::SIR_INPUT_RESYNC )
+		if ( e.eClass == SIRInputDeviceClass::InputPointer && e.eSignal == SIRInputSignal::InputResync )
 			++nPointerResync;
-		if ( e.eClass == SIRInputDeviceClass::SIR_INPUT_POINTER && e.eSignal == SIRInputSignal::SIR_INPUT_MOTION && e.nValue == 2 && e.nValueY == 1 )
+		if ( e.eClass == SIRInputDeviceClass::InputPointer && e.eSignal == SIRInputSignal::InputMotion && e.nValue == 2 && e.nValueY == 1 )
 			++nRelativeMotion;
 	}
 	if ( nSecondKey != 1 || nWheel != 1 || nFractionalWheel != -7 || nUnexpected != 0 || nKeyboardResync != 1 || nPointerResync != 1 ||
@@ -945,7 +944,7 @@ static bool sirTestOutputScaleChanges( void ) noexcept
 	s_pOutputListener->scale( s_pOutputContext, &s_Output, 2 );
 	s_pSurfaceListener[0]->configure( s_pSurfaceContext[0], &s_XdgSurfaces[0], 601 );
 	s_pNativeSurfaceListeners[0]->enter( s_pNativeSurfaceContexts[0], &s_Surfaces[0], &s_Output );
-	sirWaylandTestEvents_t events = {};
+	SIRWaylandTestEvents events = {};
 	if ( driver.pumpEvents( 16, sirCollectWaylandEvent, &events ) != sirWindowResult::SIR_WINDOW_OK || events.nCount != 3 ||
 	     events.events[0].eKind != sirWindowEventKind::SIR_WINDOW_EVENT_READY || events.events[0].nWidth != 640 || events.events[0].nHeight != 480 ||
 	     events.events[1].eKind != sirWindowEventKind::SIR_WINDOW_EVENT_DPI_CHANGED || events.events[1].nWidth != 192 ||
@@ -984,7 +983,7 @@ static bool sirTestFractionalScaleChanges( void ) noexcept
 	// Compositor proposes 1.5x before the initial xdg configure.
 	s_pFractionalListeners[0]->preferred_scale( s_pFractionalContexts[0], &s_FractionalScales[0], 180 );
 	s_pSurfaceListener[0]->configure( s_pSurfaceContext[0], &s_XdgSurfaces[0], 940 );
-	sirWaylandTestEvents_t events = {};
+	SIRWaylandTestEvents events = {};
 	if ( driver.pumpEvents( 8, sirCollectWaylandEvent, &events ) != sirWindowResult::SIR_WINDOW_OK || events.nCount != 1 ||
 	     events.events[0].eKind != sirWindowEventKind::SIR_WINDOW_EVENT_READY || events.events[0].nWidth != 960 || events.events[0].nHeight != 720 ||
 	     s_nBufferScale[0] != 1 || s_nViewportWidth[0] != 640 || s_nViewportHeight[0] != 480 ) {

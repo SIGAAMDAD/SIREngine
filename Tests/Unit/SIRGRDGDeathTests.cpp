@@ -80,27 +80,26 @@ static bool deathRelease( void *, uint64_t ) noexcept
 	return true;
 }
 
-static sirTaskResult_t deathProviderTask( void *, sirTaskHandle_t ) noexcept
+static sirTaskResult_t deathProviderTask( void *, SIRTaskHandle ) noexcept
 {
-	return SIR_TASK_RESULT_PENDING;
+	return TaskResultPending;
 }
 
-typedef struct sirDeathPrematureCompletion_s
+struct SIRDeathPrematureCompletion
 {
 	SIRTaskScheduler *pScheduler;
-	sirTaskHandle_t task;
-} sirDeathPrematureCompletion_t;
-
+	SIRTaskHandle task;
+};
 static bool deathCompleteProviderEarly( void *pContext ) noexcept
 {
-	sirDeathPrematureCompletion_t *pRecord = ( sirDeathPrematureCompletion_t * )pContext;
-	return pRecord->pScheduler->completeProvider( pRecord->task, SIR_TASK_RESULT_SUCCESS );
+	SIRDeathPrematureCompletion *pRecord = ( SIRDeathPrematureCompletion * )pContext;
+	return pRecord->pScheduler->completeProvider( pRecord->task, TaskResultSuccess );
 }
 
 static void deathInitMemory( SIRMemoryManager& rMemory )
 {
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
-	const sirMemoryConfig_t config = { nPage * 128, nPage * 32, nPage * 8, 8 };
+	const SIRMemoryConfig config = { nPage * 128, nPage * 32, nPage * 8, 8 };
 	SIR_DEATH_CHECK( rMemory.init( config ) );
 }
 
@@ -124,15 +123,15 @@ static void deathActiveFileLoad( void )
 	SIRResourceGraph graph( deathGraphConfig() );
 	SIR_DEATH_CHECK( graph.isReady() );
 	SIRResourceFileLoad loader( graph, scheduler );
-	sirResourceFileLoadRequest_t request = {};
+	SIRResourceFileLoadRequest request = {};
 	request.keyResource = { 31, 17, 0 };
 	request.keyContent = { 7, 9, 1, 0 };
-	request.eKind = SIR_RESOURCE_KIND_BLOB;
+	request.eKind = ResourceKindBlob;
 	request.eMode = SIR_RESOURCE_FILE_READ_AT;
 	request.nSchemaVersion = 1;
 	request.nAlignment = 8;
 	request.nFileBytes = 8;
-	SIR_DEATH_CHECK( loader.begin( "sir_grdg_death_test.bin", request ) == SIR_RESOURCE_RESULT_SUCCESS );
+	SIR_DEATH_CHECK( loader.begin( "sir_grdg_death_test.bin", request ) == ResourceResultSuccess );
 }
 
 static void deathLiveDerivedRegistry( void )
@@ -141,9 +140,9 @@ static void deathLiveDerivedRegistry( void )
 	SIR_DEATH_CHECK( graph.isReady() );
 	SIRResourceGraphWriter *pWriter = graph.getWriter();
 	SIR_DEATH_CHECK( pWriter != nullptr );
-	SIRResourcePublication pub = { { 32, 17, 0 }, SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+	SIRResourcePublication pub = { { 32, 17, 0 }, ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 	SIRResourceHandle resource = {};
-	SIR_DEATH_CHECK( pWriter->publish( pub, &resource ) == SIR_RESOURCE_RESULT_SUCCESS );
+	SIR_DEATH_CHECK( pWriter->publish( pub, &resource ) == ResourceResultSuccess );
 	SIRResourceDerivedConfig config = {};
 	config.allocator = { nullptr, deathAllocate, deathFree };
 	config.nMaxProviders = 1;
@@ -151,17 +150,17 @@ static void deathLiveDerivedRegistry( void )
 	config.nMaxTrackedBytes = 1024;
 	SIRResourceDerivedRegistry registry( graph, config );
 	SIR_DEATH_CHECK( registry.isReady() );
-	SIR_DEATH_CHECK( registry.registerProvider( 7, { nullptr, deathRelease } ) == SIR_RESOURCE_RESULT_SUCCESS );
+	SIR_DEATH_CHECK( registry.registerProvider( 7, { nullptr, deathRelease } ) == ResourceResultSuccess );
 	{
 		SIRResourceReadScope scope( graph );
 		SIRResourceView view;
-		SIR_DEATH_CHECK( graph.resolve( scope, resource, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
+		SIR_DEATH_CHECK( graph.resolve( scope, resource, &view ) == ResourceResultSuccess );
 		SIRDerivedResourceRegistration registration = {};
 		registration.m_Key = { resource, 1, 7, 1, 0, 0 };
 		registration.m_Accounting = { SIR_MEMORY_SPACE_EXTERNAL, 1, 32, 16, 1 };
 		registration.m_nNativeToken = 42;
 		SIRDerivedResourceHandle representation = {};
-		SIR_DEATH_CHECK( registry.registerRepresentation( scope, view, registration, &representation ) == SIR_RESOURCE_RESULT_SUCCESS );
+		SIR_DEATH_CHECK( registry.registerRepresentation( scope, view, registration, &representation ) == ResourceResultSuccess );
 	}
 }
 
@@ -171,10 +170,10 @@ static void deathPendingProvider( void )
 	deathInitMemory( memory );
 	SIRTaskScheduler scheduler;
 	SIR_DEATH_CHECK( scheduler.init( &memory, { 8, 0, 8 } ) );
-	SIR_DEATH_CHECK( scheduler.bindProviderOwner( SIR_TASK_EXEC_RENDER ) );
-	sirTaskHandle_t task = {};
-	SIR_DEATH_CHECK( scheduler.submit( { deathProviderTask, nullptr, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_RENDER }, &task ) );
-	SIR_DEATH_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_RENDER, 1 ) == 1 );
+	SIR_DEATH_CHECK( scheduler.bindProviderOwner( TaskExecRender ) );
+	SIRTaskHandle task = {};
+	SIR_DEATH_CHECK( scheduler.submit( { deathProviderTask, nullptr, TaskPriorityNormal, TaskExecRender }, &task ) );
+	SIR_DEATH_CHECK( scheduler.pumpProvider( TaskExecRender, 1 ) == 1 );
 	// The scheduler refuses destruction while the provider owns a pending task.
 }
 
@@ -185,10 +184,10 @@ static void deathPendingFence( void )
 	SIRTaskScheduler scheduler;
 	SIR_DEATH_CHECK( scheduler.init( &memory, { 8, 0, 8 } ) );
 	SIRTaskFenceTracker tracker;
-	SIR_DEATH_CHECK( tracker.init( &memory, &scheduler, SIR_TASK_EXEC_RENDER, 2 ) );
-	sirTaskHandle_t task = {};
-	SIR_DEATH_CHECK( scheduler.submit( { deathProviderTask, nullptr, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_RENDER }, &task ) );
-	SIR_DEATH_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_RENDER, 1 ) == 1 );
+	SIR_DEATH_CHECK( tracker.init( &memory, &scheduler, TaskExecRender, 2 ) );
+	SIRTaskHandle task = {};
+	SIR_DEATH_CHECK( scheduler.submit( { deathProviderTask, nullptr, TaskPriorityNormal, TaskExecRender }, &task ) );
+	SIR_DEATH_CHECK( scheduler.pumpProvider( TaskExecRender, 1 ) == 1 );
 	SIR_DEATH_CHECK( tracker.track( task, 1 ) );
 }
 
@@ -199,18 +198,18 @@ static void deathPrematureProviderCompletion( void )
 	SIRTaskScheduler scheduler;
 	SIR_DEATH_CHECK( scheduler.init( &memory, { 8, 0, 8 } ) );
 	SIRTaskFenceTracker tracker;
-	SIR_DEATH_CHECK( tracker.init( &memory, &scheduler, SIR_TASK_EXEC_RENDER, 2 ) );
-	sirTaskHandle_t task = {};
-	SIR_DEATH_CHECK( scheduler.submit( { deathProviderTask, nullptr, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_RENDER }, &task ) );
-	SIR_DEATH_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_RENDER, 1 ) == 1 );
-	sirDeathPrematureCompletion_t context = { &scheduler, task };
+	SIR_DEATH_CHECK( tracker.init( &memory, &scheduler, TaskExecRender, 2 ) );
+	SIRTaskHandle task = {};
+	SIR_DEATH_CHECK( scheduler.submit( { deathProviderTask, nullptr, TaskPriorityNormal, TaskExecRender }, &task ) );
+	SIR_DEATH_CHECK( scheduler.pumpProvider( TaskExecRender, 1 ) == 1 );
+	SIRDeathPrematureCompletion context = { &scheduler, task };
 	SIR_DEATH_CHECK( tracker.track( task, 1, deathCompleteProviderEarly, &context ) );
 	uint32_t nAcknowledged = 0;
-	SIR_DEATH_CHECK( !tracker.advanceCompleted( 1, SIR_TASK_RESULT_SUCCESS, &nAcknowledged ) );
+	SIR_DEATH_CHECK( !tracker.advanceCompleted( 1, TaskResultSuccess, &nAcknowledged ) );
 	SIR_DEATH_CHECK( nAcknowledged == 0 && tracker.getPendingCount() == 1 );
 	// A failed provider acknowledgement preserves the successful finalizer
 	// and must not invoke it again on a subsequent drain attempt.
-	SIR_DEATH_CHECK( !tracker.advanceCompleted( 1, SIR_TASK_RESULT_SUCCESS, &nAcknowledged ) );
+	SIR_DEATH_CHECK( !tracker.advanceCompleted( 1, TaskResultSuccess, &nAcknowledged ) );
 	SIR_DEATH_CHECK( nAcknowledged == 0 && tracker.getPendingCount() == 1 );
 	SIR_DEATH_CHECK( !tracker.untrackLast( task ) );
 	// The tracker cannot finalize a provider slot completed by another owner.
@@ -231,22 +230,22 @@ static void deathGraphWithProviderPin( void )
 	SIRResourceGraph *pGraph = new SIRResourceGraph( deathGraphConfig() );
 	SIR_DEATH_CHECK( pGraph->isReady() );
 	SIRResourceGraphWriter *pWriter = pGraph->getWriter();
-	SIRResourcePublication pub = { { 33, 17, 0 }, SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+	SIRResourcePublication pub = { { 33, 17, 0 }, ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 	SIRResourceHandle handle = {};
-	SIR_DEATH_CHECK( pWriter->publish( pub, &handle ) == SIR_RESOURCE_RESULT_SUCCESS );
+	SIR_DEATH_CHECK( pWriter->publish( pub, &handle ) == ResourceResultSuccess );
 	{
 		SIRResourceReadScope reader( *pGraph );
 		SIRResourceView view;
-		SIR_DEATH_CHECK( pGraph->resolve( reader, handle, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
+		SIR_DEATH_CHECK( pGraph->resolve( reader, handle, &view ) == ResourceResultSuccess );
 		SIRResourcePinHandle pin = {};
-		SIR_DEATH_CHECK( pGraph->pinForProvider( reader, view, 1, &pin ) == SIR_RESOURCE_RESULT_SUCCESS );
+		SIR_DEATH_CHECK( pGraph->pinForProvider( reader, view, 1, &pin ) == ResourceResultSuccess );
 	}
 	delete pGraph;
 }
 
-static sirTaskResult_t deathGraphPass( void *, sirTaskHandle_t ) noexcept
+static sirTaskResult_t deathGraphPass( void *, SIRTaskHandle ) noexcept
 {
-	return SIR_TASK_RESULT_SUCCESS;
+	return TaskResultSuccess;
 }
 
 static void deathSubmittedTaskGraph( void )
@@ -257,10 +256,10 @@ static void deathSubmittedTaskGraph( void )
 	SIR_DEATH_CHECK( scheduler.init( &memory, { 4, 0, 4 } ) );
 	SIRTaskGraph graph;
 	SIR_DEATH_CHECK( graph.init( &memory, { 2, 1, 2 } ) );
-	const sirTaskGraphPass_t pass = { deathGraphPass, nullptr, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU };
+	const SIRTaskGraphPass pass = { deathGraphPass, nullptr, TaskPriorityNormal, TaskExecCpu };
 	uint32_t nPass = 0;
 	SIR_DEATH_CHECK( graph.addPass( pass, nullptr, 0, &nPass ) );
-	SIR_DEATH_CHECK( graph.compile() == SIR_TASK_GRAPH_OK );
+	SIR_DEATH_CHECK( graph.compile() == TaskGraphOk );
 	SIR_DEATH_CHECK( graph.submit( &scheduler ) );
 }
 
@@ -272,16 +271,16 @@ static void deathExternallyReleasedTaskGraph( void )
 	SIR_DEATH_CHECK( scheduler.init( &memory, { 4, 0, 4 } ) );
 	SIRTaskGraph graph;
 	SIR_DEATH_CHECK( graph.init( &memory, { 2, 1, 2 } ) );
-	const sirTaskGraphPass_t pass = { deathGraphPass, nullptr, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU };
+	const SIRTaskGraphPass pass = { deathGraphPass, nullptr, TaskPriorityNormal, TaskExecCpu };
 	uint32_t nPass = UINT32_MAX;
 	SIR_DEATH_CHECK( graph.addPass( pass, nullptr, 0, &nPass ) );
-	SIR_DEATH_CHECK( graph.compile() == SIR_TASK_GRAPH_OK );
+	SIR_DEATH_CHECK( graph.compile() == TaskGraphOk );
 	SIR_DEATH_CHECK( graph.submit( &scheduler ) );
 	SIR_DEATH_CHECK( scheduler.pumpCPU( 1 ) == 1 );
-	sirTaskHandle_t task = {};
+	SIRTaskHandle task = {};
 	SIR_DEATH_CHECK( graph.getSubmittedHandle( 0, &task ) );
 	SIR_DEATH_CHECK( scheduler.releaseTask( task ) );
-	sirTaskGraphExecutionSummary_t summary = {};
+	SIRTaskGraphExecutionSummary summary = {};
 	SIR_DEATH_CHECK( !graph.queryExecution( &summary ) );
 	SIR_DEATH_CHECK( !graph.cancelExecution() );
 	SIR_DEATH_CHECK( !graph.releaseSubmitted() );
@@ -320,11 +319,11 @@ int main( void )
 {
 	SIRPlatformFileSystem::removeFile( "sir_grdg_death_test.bin" );
 	SIRPlatformFile file;
-	SIR_DEATH_CHECK( file.open( "sir_grdg_death_test.bin", static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_CREATE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_WRITE ) ) == sirFileResult::SIR_FILE_OK );
+	SIR_DEATH_CHECK( file.open( "sir_grdg_death_test.bin", static_cast<uint32_t>( SIRFileOpenFlag::FileOpenCreate ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenWrite ) ) == SIRFileResult::FileOk );
 	const char szData[8] = { 'd', 'e', 'a', 't', 'h', '0', '0', '1' };
 	uint64_t nTransferred = 0;
-	SIR_DEATH_CHECK( file.writeAt( 0, szData, sizeof( szData ), &nTransferred ) == sirFileResult::SIR_FILE_OK && nTransferred == sizeof( szData ) );
-	SIR_DEATH_CHECK( file.close() == sirFileResult::SIR_FILE_OK );
+	SIR_DEATH_CHECK( file.writeAt( 0, szData, sizeof( szData ), &nTransferred ) == SIRFileResult::FileOk && nTransferred == sizeof( szData ) );
+	SIR_DEATH_CHECK( file.close() == SIRFileResult::FileOk );
 	testExpectedAbort( deathActiveFileLoad );
 	testExpectedAbort( deathLiveDerivedRegistry );
 	testExpectedAbort( deathPendingProvider );
@@ -334,7 +333,7 @@ int main( void )
 	testExpectedAbort( deathGraphWithProviderPin );
 	testExpectedAbort( deathSubmittedTaskGraph );
 	testExpectedAbort( deathExternallyReleasedTaskGraph );
-	SIR_DEATH_CHECK( SIRPlatformFileSystem::removeFile( "sir_grdg_death_test.bin" ) == sirFileResult::SIR_FILE_OK );
+	SIR_DEATH_CHECK( SIRPlatformFileSystem::removeFile( "sir_grdg_death_test.bin" ) == SIRFileResult::FileOk );
 	puts( "PASS: GRDG lifecycle destructor invariants reject active ownership" );
 	return 0;
 }

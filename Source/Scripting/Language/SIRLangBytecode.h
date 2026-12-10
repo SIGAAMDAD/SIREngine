@@ -13,14 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LANGBYTECODE_H__
-#define __SIR_LANGBYTECODE_H__
+#ifndef __SIR_LANG_BYTECODE_H__
+#define __SIR_LANG_BYTECODE_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Scripting/Language/SIRLangLowering.h>
 
@@ -31,7 +33,7 @@ constexpr uint32_t SIR_LANG_BYTECODE_CAPABILITY_BYTES = 40;
 
 // Stable, little-endian, alignment-independent program representation.
 // SHA-256 is an integrity digest; authenticity remains a loader policy.
-SIRLangVMError SIRLangEncodeGraphVM( const sirLangCIRProgram_t *pProgram, uint8_t *pBytes, uint32_t nCapacity, uint32_t *pUsed ) noexcept;
-SIRLangVMError SIRLangDecodeGraphVM( const uint8_t *pBytes, uint32_t nBytes, sirLangCIRStorage_t *pStorage ) noexcept;
+SIRLangVMError SIRLangEncodeGraphVM( const SIRLangCIRProgram *pProgram, uint8_t *pBytes, uint32_t nCapacity, uint32_t *pUsed ) noexcept;
+SIRLangVMError SIRLangDecodeGraphVM( const uint8_t *pBytes, uint32_t nBytes, SIRLangCIRStorage *pStorage ) noexcept;
 
-#endif // __SIR_LANGBYTECODE_H__
+#endif // __SIR_LANG_BYTECODE_H__

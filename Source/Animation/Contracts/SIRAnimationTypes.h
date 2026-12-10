@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ANIMATIONTYPES_H__
-#define __SIR_ANIMATIONTYPES_H__
+#ifndef __SIR_ANIMATION_TYPES_H__
+#define __SIR_ANIMATION_TYPES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -35,18 +35,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 static constexpr uint16_t SIR_ANIMATION_CONTRACT_MAJOR = 1;
 static constexpr uint16_t SIR_ANIMATION_CONTRACT_MINOR = 0;
 
-typedef struct sirAnimationContractVersion_s
+struct SIRAnimationContractVersion
 {
 	uint32_t nStructSize;
 	uint16_t nMajor;
 	uint16_t nMinor;
 	uint32_t nReserved;
-} sirAnimationContractVersion_t;
+};
 
 // Memory is preallocated/accounted by SIRMemory, without allocation in an
 // animation update. Only the animation publisher owner mutates ticket tables;
 // concurrent clients retain immutable views until owner-affine release.
-typedef struct sirAnimationCapacityContract_s
+struct SIRAnimationCapacityContract
 {
 	uint64_t nCpuScratchBudgetBytes;
 	uint64_t nPoseStorageBudgetBytes;
@@ -55,54 +55,58 @@ typedef struct sirAnimationCapacityContract_s
 	uint32_t nMaximumBonesPerInstance;
 	uint32_t nMaximumPoseSlots;
 	uint32_t nMaximumConcurrentReaders;
-} sirAnimationCapacityContract_t;
-
-enum class SIRAnimationResult : uint8_t {
-	SIR_ANIMATION_SUCCESS = 0,
-	SIR_ANIMATION_ACCEPTED,
-	SIR_ANIMATION_PENDING,
-	SIR_ANIMATION_INVALID_ARGUMENT,
-	SIR_ANIMATION_INVALID_HANDLE,
-	SIR_ANIMATION_STALE_ENTITY,
-	SIR_ANIMATION_STALE_ASSET,
-	SIR_ANIMATION_STALE_POSE,
-	SIR_ANIMATION_VERSION_MISMATCH,
-	SIR_ANIMATION_NOT_RESIDENT,
-	SIR_ANIMATION_OUT_OF_CAPACITY,
-	SIR_ANIMATION_AUTHORITY_CONFLICT,
-	SIR_ANIMATION_UNSUPPORTED,
-	SIR_ANIMATION_BUSY,
-	SIR_ANIMATION_CANCELLED,
-	SIR_ANIMATION_FAILED
+};
+enum class SIRAnimationResult : uint8_t
+{
+	AnimationSuccess = 0,
+	AnimationAccepted,
+	AnimationPending,
+	AnimationInvalidArgument,
+	AnimationInvalidHandle,
+	AnimationStaleEntity,
+	AnimationStaleAsset,
+	AnimationStalePose,
+	AnimationVersionMismatch,
+	AnimationNotResident,
+	AnimationOutOfCapacity,
+	AnimationAuthorityConflict,
+	AnimationUnsupported,
+	AnimationBusy,
+	AnimationCancelled,
+	AnimationFailed
 };
 
-enum class SIRAnimationAssetKind : uint8_t {
-	SIR_ANIMATION_ASSET_SKELETON = 0,
-	SIR_ANIMATION_ASSET_CLIP,
-	SIR_ANIMATION_ASSET_GRAPH,
-	SIR_ANIMATION_ASSET_MORPH,
-	SIR_ANIMATION_ASSET_RETARGET
+enum class SIRAnimationAssetKind : uint8_t
+{
+	AnimationAssetSkeleton = 0,
+	AnimationAssetClip,
+	AnimationAssetGraph,
+	AnimationAssetMorph,
+	AnimationAssetRetarget
 };
 
-enum class SIRAnimationAuthority : uint8_t {
-	SIR_ANIMATION_AUTHORITY_ANIMATION = 0,
-	SIR_ANIMATION_AUTHORITY_PHYSICS
+enum class SIRAnimationAuthority : uint8_t
+{
+	AnimationAuthorityAnimation = 0,
+	AnimationAuthorityPhysics
 };
 
-enum class SIRAnimationDeformationMode : uint8_t {
-	SIR_ANIMATION_DEFORM_CPU = 0,
-	SIR_ANIMATION_DEFORM_VERTEX,
-	SIR_ANIMATION_DEFORM_COMPUTE
+enum class SIRAnimationDeformationMode : uint8_t
+{
+	AnimationDeformCpu = 0,
+	AnimationDeformVertex,
+	AnimationDeformCompute
 };
 
-enum class SIRAnimationResidency : uint8_t {
-	SIR_ANIMATION_RESIDENCY_FULL = 0,
-	SIR_ANIMATION_RESIDENCY_REDUCED,
-	SIR_ANIMATION_RESIDENCY_COARSE,
-	SIR_ANIMATION_RESIDENCY_DORMANT
+enum class SIRAnimationResidency : uint8_t
+{
+	AnimationResidencyFull = 0,
+	AnimationResidencyReduced,
+	AnimationResidencyCoarse,
+	AnimationResidencyDormant
 };
 
-typedef struct sirAnimationAssetRef_s
+struct SIRAnimationAssetRef
 {
 	SIRResourceKey keyResource;
 	uint64_t nRevision;
@@ -110,205 +114,205 @@ typedef struct sirAnimationAssetRef_s
 	uint16_t nSchemaVersion;
 	SIRAnimationAssetKind eKind;
 	uint8_t nReserved;
-} sirAnimationAssetRef_t;
+};
 
 // An instance is process-local and never serialized as a cooked source ID.
-typedef struct sirAnimationInstance_s
+struct SIRAnimationInstance
 {
 	uint64_t nEntityId;
 	uint32_t nEntityGeneration;
 	uint32_t nWorldGeneration;
 	uint32_t nSlot;
 	uint32_t nSlotGeneration;
-} sirAnimationInstance_t;
+};
 
-typedef struct sirAnimationTick_s
+struct SIRAnimationTick
 {
 	uint64_t nFixedTick;
 	uint64_t nWorldEpoch;
 	uint32_t nSubstep;
 	uint32_t nCancellationGeneration;
-} sirAnimationTick_t;
+};
 
-typedef struct sirAnimationTransform_s
+struct SIRAnimationTransform
 {
 	float fTranslation[3];
 	float fRotation[4];
 	float fScale[3];
-} sirAnimationTransform_t;
+};
 
-typedef struct sirAnimationBounds_s
+struct SIRAnimationBounds
 {
 	float fMinimum[3];
 	float fMaximum[3];
-} sirAnimationBounds_t;
+};
 
 // Caller-owned, borrowed selection; an empty selection means the full rig.
-typedef struct sirAnimationBoneSelection_s
+struct SIRAnimationBoneSelection
 {
 	const uint32_t *pBoneIndices;
 	uint32_t nBoneCount;
 	uint32_t nSelectionRevision;
-} sirAnimationBoneSelection_t;
+};
 
-typedef struct sirAnimationInstanceDesc_s
+struct SIRAnimationInstanceDesc
 {
-	sirAnimationInstance_t identity;
-	sirAnimationAssetRef_t rig;
-	sirAnimationAssetRef_t graph;
+	SIRAnimationInstance identity;
+	SIRAnimationAssetRef rig;
+	SIRAnimationAssetRef graph;
 	uint32_t nInitialVisualLod;
 	uint32_t nRequiredGameplayBoneCount;
-} sirAnimationInstanceDesc_t;
+};
 
-// Snapshot of SoA state, never a second mutable owner or a serialized memory image.
-typedef struct sirAnimationStateSnapshot_s
+// SIRSnapshot of SoA state, never a second mutable owner or a serialized memory image.
+struct SIRAnimationStateSnapshot
 {
-	sirAnimationInstance_t instance;
-	sirAnimationAssetRef_t graph;
-	sirAnimationTick_t tick;
+	SIRAnimationInstance instance;
+	SIRAnimationAssetRef graph;
+	SIRAnimationTick tick;
 	uint64_t nStateRevision;
 	uint64_t nGraphNode;
 	uint64_t nClipPhaseTick;
 	uint64_t nEventCursor;
 	uint64_t nRootMotionCursor;
-} sirAnimationStateSnapshot_t;
+};
 
-typedef struct sirAnimationGraphLayer_s
+struct SIRAnimationGraphLayer
 {
-	sirAnimationAssetRef_t clip;
+	SIRAnimationAssetRef clip;
 	uint64_t nSampleTick;
 	uint32_t nMaskId;
 	float fWeight;
 	uint8_t bAdditive;
 	uint8_t nReserved[3];
-} sirAnimationGraphLayer_t;
+};
 
-typedef struct sirAnimationEvent_s
+struct SIRAnimationEvent
 {
 	uint64_t nEventId;
 	uint64_t nEventTick;
 	uint32_t nEventType;
 	uint32_t nPayloadId;
-} sirAnimationEvent_t;
+};
 
 // Layer/event spans are borrowed from caller-supplied bounded work memory.
-typedef struct sirAnimationGraphOutput_s
+struct SIRAnimationGraphOutput
 {
-	const sirAnimationGraphLayer_t *pLayers;
-	const sirAnimationEvent_t *pEvents;
+	const SIRAnimationGraphLayer *pLayers;
+	const SIRAnimationEvent *pEvents;
 	uint32_t nLayerCount;
 	uint32_t nEventCount;
 	uint64_t nNextEventCursor;
-	sirAnimationTransform_t rootMotionDelta;
-} sirAnimationGraphOutput_t;
+	SIRAnimationTransform rootMotionDelta;
+};
 
 // Bounded graph output storage is supplied by the evaluating caller.
-typedef struct sirAnimationGraphScratch_s
+struct SIRAnimationGraphScratch
 {
-	sirAnimationGraphLayer_t *pLayers;
-	sirAnimationEvent_t *pEvents;
+	SIRAnimationGraphLayer *pLayers;
+	SIRAnimationEvent *pEvents;
 	uint32_t nLayerCapacity;
 	uint32_t nEventCapacity;
-} sirAnimationGraphScratch_t;
+};
 
-typedef struct sirAnimationGraphRequest_s
+struct SIRAnimationGraphRequest
 {
-	sirAnimationStateSnapshot_t state;
-	sirAnimationTick_t targetTick;
+	SIRAnimationStateSnapshot state;
+	SIRAnimationTick targetTick;
 	uint32_t nMaximumLayers;
 	uint32_t nMaximumEvents;
-} sirAnimationGraphRequest_t;
+};
 
-typedef struct sirAnimationClipSampleRequest_s
+struct SIRAnimationClipSampleRequest
 {
-	sirAnimationAssetRef_t clip;
+	SIRAnimationAssetRef clip;
 	uint64_t nSampleTick;
-	sirAnimationBoneSelection_t requiredBones;
+	SIRAnimationBoneSelection requiredBones;
 	uint32_t nInterpolationMode;
-} sirAnimationClipSampleRequest_t;
+};
 
-typedef struct sirAnimationMutablePose_s
+struct SIRAnimationMutablePose
 {
-	sirAnimationTransform_t *pLocalTransforms;
+	SIRAnimationTransform *pLocalTransforms;
 	uint32_t nTransformCapacity;
 	uint32_t nTransformCount;
-} sirAnimationMutablePose_t;
+};
 
-typedef struct sirAnimationRetargetRequest_s
+struct SIRAnimationRetargetRequest
 {
-	sirAnimationAssetRef_t sourceRig;
-	sirAnimationAssetRef_t targetRig;
-	sirAnimationTick_t tick;
-	sirAnimationBoneSelection_t requiredBones;
+	SIRAnimationAssetRef sourceRig;
+	SIRAnimationAssetRef targetRig;
+	SIRAnimationTick tick;
+	SIRAnimationBoneSelection requiredBones;
 	uint32_t nProfileId;
-} sirAnimationRetargetRequest_t;
+};
 
-typedef struct sirAnimationPoseEvaluation_s
+struct SIRAnimationPoseEvaluation
 {
-	sirAnimationInstance_t instance;
-	sirAnimationAssetRef_t rig;
-	sirAnimationTick_t tick;
-	sirAnimationBoneSelection_t requiredBones;
+	SIRAnimationInstance instance;
+	SIRAnimationAssetRef rig;
+	SIRAnimationTick tick;
+	SIRAnimationBoneSelection requiredBones;
 	uint32_t nVisualLod;
 	uint32_t nMaximumScratchBytes;
-} sirAnimationPoseEvaluation_t;
+};
 
-typedef struct sirAnimationPoseHandle_s
+struct SIRAnimationPoseHandle
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
-} sirAnimationPoseHandle_t;
+};
 
-typedef struct sirAnimationPoseLease_s
+struct SIRAnimationPoseLease
 {
-	sirAnimationPoseHandle_t pose;
+	SIRAnimationPoseHandle pose;
 	uint64_t nReaderEpoch;
 	uint32_t nLeaseGeneration;
 	uint32_t nReserved;
-} sirAnimationPoseLease_t;
+};
 
 // Only a completed, single-writer pose may be published. The publisher copies
 // into its owned bounded pose slots before returning success.
-typedef struct sirAnimationPosePublication_s
+struct SIRAnimationPosePublication
 {
-	sirAnimationInstance_t instance;
-	sirAnimationAssetRef_t rig;
-	sirAnimationTick_t tick;
-	const sirAnimationTransform_t *pModelTransforms;
+	SIRAnimationInstance instance;
+	SIRAnimationAssetRef rig;
+	SIRAnimationTick tick;
+	const SIRAnimationTransform *pModelTransforms;
 	uint32_t nTransformCount;
 	uint32_t nMaskRevision;
-	sirAnimationBounds_t conservativeBounds;
-} sirAnimationPosePublication_t;
+	SIRAnimationBounds conservativeBounds;
+};
 
 // Immutable and valid only until releasePose of this exact lease; all render
 // passes and physics/attachment readers must retain the same coherent version.
-typedef struct sirAnimationPoseView_s
+struct SIRAnimationPoseView
 {
-	sirAnimationPoseLease_t lease;
-	sirAnimationInstance_t instance;
-	sirAnimationAssetRef_t rig;
-	sirAnimationTick_t tick;
-	const sirAnimationTransform_t *pModelTransforms;
+	SIRAnimationPoseLease lease;
+	SIRAnimationInstance instance;
+	SIRAnimationAssetRef rig;
+	SIRAnimationTick tick;
+	const SIRAnimationTransform *pModelTransforms;
 	uint32_t nTransformCount;
 	uint32_t nMaskRevision;
-	sirAnimationBounds_t conservativeBounds;
-} sirAnimationPoseView_t;
+	SIRAnimationBounds conservativeBounds;
+};
 
-typedef struct sirAnimationEventBatch_s
+struct SIRAnimationEventBatch
 {
-	sirAnimationInstance_t instance;
-	sirAnimationTick_t tick;
-	const sirAnimationEvent_t *pEvents;
+	SIRAnimationInstance instance;
+	SIRAnimationTick tick;
+	const SIRAnimationEvent *pEvents;
 	uint32_t nEventCount;
 	uint64_t nExpectedCursor;
 	uint64_t nNextCursor;
-	sirAnimationTransform_t rootMotionDelta;
-} sirAnimationEventBatch_t;
+	SIRAnimationTransform rootMotionDelta;
+};
 
-typedef struct sirAnimationCostHint_s
+struct SIRAnimationCostHint
 {
-	sirAnimationInstance_t instance;
-	sirAnimationTick_t tick;
+	SIRAnimationInstance instance;
+	SIRAnimationTick tick;
 	uint64_t nDeadlineTick;
 	uint32_t nRequiredBoneCount;
 	uint32_t nVisibleBoneCount;
@@ -316,18 +320,18 @@ typedef struct sirAnimationCostHint_s
 	uint32_t nEstimatedGpuMicroseconds;
 	uint64_t nEstimatedScratchBytes;
 	float fProjectedVisualError;
-} sirAnimationCostHint_t;
+};
 
-typedef struct sirAnimationBudgetGrant_s
+struct SIRAnimationBudgetGrant
 {
 	uint32_t nAdmittedCpuMicroseconds;
 	uint32_t nAdmittedGpuMicroseconds;
 	uint64_t nAdmittedScratchBytes;
 	uint32_t nMaximumVisualLod;
 	uint32_t nMinimumGameplayUpdateHz;
-} sirAnimationBudgetGrant_t;
+};
 
-typedef struct sirAnimationQualityDecision_s
+struct SIRAnimationQualityDecision
 {
 	SIRAnimationDeformationMode eDeformation;
 	uint32_t nVisualLod;
@@ -335,77 +339,77 @@ typedef struct sirAnimationQualityDecision_s
 	uint32_t nPoseSharingClass;
 	uint8_t bInterpolateVisualPose;
 	uint8_t nReserved[3];
-} sirAnimationQualityDecision_t;
+};
 
-typedef struct sirAnimationSkinRequest_s
+struct SIRAnimationSkinRequest
 {
-	sirAnimationPoseHandle_t pose;
-	sirAnimationAssetRef_t rig;
+	SIRAnimationPoseHandle pose;
+	SIRAnimationAssetRef rig;
 	SIRResourceKey keyBindMesh;
 	uint64_t nBindMeshRevision;
-	sirAnimationTick_t tick;
+	SIRAnimationTick tick;
 	SIRAnimationDeformationMode eMode;
 	uint32_t nMeshLod;
 	uint32_t nDeviceGeneration;
-} sirAnimationSkinRequest_t;
+};
 
-typedef struct sirAnimationSkinTicket_s
+struct SIRAnimationSkinTicket
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
 	uint32_t nDeviceGeneration;
 	uint32_t nReserved;
-} sirAnimationSkinTicket_t;
+};
 
-typedef struct sirAnimationAuthorityRequest_s
+struct SIRAnimationAuthorityRequest
 {
-	sirAnimationInstance_t instance;
-	sirAnimationTick_t effectiveTick;
-	sirAnimationBoneSelection_t bones;
+	SIRAnimationInstance instance;
+	SIRAnimationTick effectiveTick;
+	SIRAnimationBoneSelection bones;
 	SIRAnimationAuthority eNewOwner;
 	uint64_t nExpectedAuthorityGeneration;
-} sirAnimationAuthorityRequest_t;
+};
 
 // Physics-owned asynchronous safe-point transaction. A nonterminal ticket
 // cannot be interpreted as exclusive bone ownership.
-typedef struct sirAnimationAuthorityTicket_s
+struct SIRAnimationAuthorityTicket
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
 	uint32_t nWorldGeneration;
 	uint32_t nReserved;
-} sirAnimationAuthorityTicket_t;
+};
 
-typedef struct sirAnimationAuthorityAck_s
+struct SIRAnimationAuthorityAck
 {
-	sirAnimationTick_t effectiveTick;
+	SIRAnimationTick effectiveTick;
 	SIRAnimationAuthority eOwner;
 	uint64_t nAuthorityGeneration;
-} sirAnimationAuthorityAck_t;
+};
 
 // Physics provider owns the source and retains its own snapshot lease until
 // animation finishes ingesting the completed fixed-tick transforms.
-typedef struct sirAnimationPhysicsPoseView_s
+struct SIRAnimationPhysicsPoseView
 {
 	const uint32_t *pBoneIndices;
-	const sirAnimationTransform_t *pModelTransforms;
+	const SIRAnimationTransform *pModelTransforms;
 	uint32_t nBoneCount;
 	uint64_t nPhysicsRevision;
 	uint64_t nProviderLease;
 	uint32_t nProviderLeaseGeneration;
 	uint32_t nReserved;
-	sirAnimationAuthorityAck_t authority;
-} sirAnimationPhysicsPoseView_t;
+	SIRAnimationAuthorityAck authority;
+};
 
-typedef struct sirAnimationResidencyChange_s
+struct SIRAnimationResidencyChange
 {
-	sirAnimationInstance_t instance;
+	SIRAnimationInstance instance;
 	SIRAnimationResidency eWorldResidency;
-	sirAnimationTick_t tick;
+	SIRAnimationTick tick;
 	uint32_t nWorldGeneration;
-} sirAnimationResidencyChange_t;
+};
 
-typedef struct sirAnimationStats_s
+struct SIRAnimationStats
 {
 	uint64_t nEvaluatedPoses;
 	uint64_t nSharedPoses;
@@ -413,11 +417,11 @@ typedef struct sirAnimationStats_s
 	uint64_t nPublishedEvents;
 	uint64_t nCpuScratchHighWaterBytes;
 	uint64_t nSkinningDerivedBytes;
-} sirAnimationStats_t;
+};
 
-static_assert( sizeof( sirAnimationContractVersion_t ) == 12, "Animation contract version ABI layout" );
+static_assert( sizeof( SIRAnimationContractVersion ) == 12, "Animation contract version ABI layout" );
 static_assert( sizeof( SIRResourceKey ) == 16, "Animation asset keys use canonical GRDG layout" );
-static_assert( sizeof( sirAnimationAssetRef_t ) == 32, "Animation assets carry a canonical 16-byte GRDG key and revision" );
-static_assert( sizeof( sirAnimationPoseHandle_t ) == 8, "Pose handles are generation tagged" );
+static_assert( sizeof( SIRAnimationAssetRef ) == 32, "Animation assets carry a canonical 16-byte GRDG key and revision" );
+static_assert( sizeof( SIRAnimationPoseHandle ) == 8, "Pose handles are generation tagged" );
 
-#endif // __SIR_ANIMATIONTYPES_H__
+#endif // __SIR_ANIMATION_TYPES_H__

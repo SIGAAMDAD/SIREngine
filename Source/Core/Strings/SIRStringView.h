@@ -16,7 +16,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_STRING_VIEW_H__
 #define __SIR_STRING_VIEW_H__
 
-#include "Core/Platform/SIRCompiler.h"
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -25,52 +24,81 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/SIRSpan.h>
-#include <string.h>
+#include <Core/Containers/Views/SIRSpan.h>
 
-class SIRStringView
+// Borrowed byte range. The length is bounded by the engine's string capacity.
+// Null plus zero denotes an empty, unassigned view.
+struct SIRStringView
 {
-public:
-	constexpr explicit SIRStringView( void ) noexcept = default;
-	constexpr explicit SIRStringView( const char *pszString, size_t nChars ) noexcept;
-	constexpr explicit SIRStringView( const SIRStringView& other ) noexcept = default;
-	~SIRStringView() noexcept = default;
+	SIRSpan<const char, uint32_t> bytes{};
 
-	constexpr char at( size_t nOffset ) const noexcept;
-	bool equals( const char *pszString ) const noexcept;
-	bool equals( const SIRStringView& other ) const noexcept;
-	bool contains( const char *pszString ) const noexcept;
-	bool contains( const SIRStringView& other ) const noexcept;
-	bool contains( char c ) const noexcept;
+	constexpr SIRStringView( void ) noexcept = default;
 
-	constexpr size_t getSize( void ) const noexcept;
-	constexpr bool isEmpty( void ) const noexcept;
+	constexpr SIRStringView( const char *pData, uint32_t nLength ) noexcept
+		: bytes( pData, nLength )
+	{
+	}
 
-	constexpr const char *getData( void ) const noexcept;
-	constexpr const SIRSpan<const char>& getSpan( void ) const noexcept;
+	constexpr explicit SIRStringView( SIRSpan<const char, uint32_t> rBytes ) noexcept
+		: bytes( rBytes )
+	{
+	}
 
-private:
-	SIRSpan<const char> m_View;
+	template <size_t N>
+	constexpr SIRStringView( const char ( &rText )[N] ) noexcept
+		: bytes( rText, static_cast<uint32_t>( N - 1 ) )
+	{
+		static_assert( N - 1 <= UINT32_MAX, "String literal exceeds view capacity" );
+	}
+
+	static SIRStringView fromBytes( const uint8_t *pData, uint32_t nLength ) noexcept
+	{
+		return { reinterpret_cast<const char *>( pData ), nLength };
+	}
+
+	static constexpr SIRStringView fromCString( const char *pText, uint32_t nLimit = UINT32_MAX ) noexcept
+	{
+		if ( pText == nullptr ) {
+			return {};
+		}
+		uint32_t nLength = 0;
+		while ( nLength < nLimit && pText[nLength] != '\0' ) {
+			++nLength;
+		}
+		return { pText, nLength };
+	}
+
+	constexpr const char *getData( void ) const noexcept
+	{
+		return bytes.data();
+	}
+
+	constexpr uint32_t getSize( void ) const noexcept
+	{
+		return bytes.size();
+	}
+
+	constexpr bool isEmpty( void ) const noexcept
+	{
+		return bytes.empty();
+	}
+
+	constexpr char at( size_t nOffset ) const noexcept
+	{
+		return bytes.data()[nOffset];
+	}
+
+	constexpr SIRStringView substr( uint32_t nOffset, uint32_t nCount = UINT32_MAX ) const noexcept
+	{
+		if ( bytes.data() == nullptr ) {
+			return {};
+		}
+		return SIRStringView( bytes.subspan( nOffset, nCount ) );
+	}
+
+	bool equals( SIRStringView other ) const noexcept;
+	bool contains( SIRStringView other ) const noexcept;
+	bool contains( char nByte ) const noexcept;
 };
-
-SIR_FORCEINLINE constexpr SIRStringView::SIRStringView( const char *pszString, size_t nChars ) noexcept
-	: m_View( pszString, nChars )
-{
-}
-
-SIR_FORCEINLINE constexpr char SIRStringView::at( size_t nOffset ) const noexcept
-{
-	return m_View[nOffset];
-}
-
-SIR_FORCEINLINE bool SIRStringView::equals( const char *pszString ) const noexcept
-{
-	return strncmp( m_View.getData(), pszString, m_View.getSize() ) == 0;
-}
-
-SIR_FORCEINLINE bool SIRStringView::equals( const SIRStringView& other ) const noexcept
-{
-	return strncmp( m_View.getData(), other.getData(), m_View.getSize() < other.getSize() ? m_View.getSize() : other.getSize() );
-}
 
 #endif // __SIR_STRING_VIEW_H__

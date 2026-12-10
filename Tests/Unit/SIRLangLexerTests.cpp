@@ -18,14 +18,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdio.h>
 #include <string.h>
 
-static sirLangSourceView_t sourceFromCString( const char *pszSource ) noexcept
+static SIRLangSourceView sourceFromCString( const char *pszSource ) noexcept
 {
 	return { ( const uint8_t * )pszSource, ( uint32_t )strlen( pszSource ) };
 }
 
-static sirLangToken_t expectToken( sirLangLexer_t *pLexer, sirLangTokenKind_t eExpected, const char *pszText ) noexcept
+static SIRLangToken expectToken( SIRLangLexer *pLexer, sirLangTokenKind_t eExpected, const char *pszText ) noexcept
 {
-	const sirLangToken_t token = SIRLangLexerNext( pLexer );
+	const SIRLangToken token = SIRLangLexerNext( pLexer );
 	if ( token.eKind != eExpected ) {
 		fprintf( stderr, "kind mismatch at %u:%u: expected %u, got %u (error %u)\n", token.nLine, token.nColumn, ( unsigned )eExpected,
 		         ( unsigned )token.eKind, ( unsigned )token.eError );
@@ -52,29 +52,29 @@ static void testModernTokens( void ) noexcept
 	                                   "        switch (next) { case 1u16: { break; } default: { break; } }\n"
 	                                   "    }\n"
 	                                   "}\n";
-	sirLangLexer_t lexer = {};
+	SIRLangLexer lexer = {};
 	SIRLangLexerInit( &lexer, sourceFromCString( szSource ) );
-	expectToken( &lexer, SIR_LANG_TOKEN_KEYWORD, "schema" );
-	expectToken( &lexer, SIR_LANG_TOKEN_IDENTIFIER, "PlayerState" );
-	expectToken( &lexer, SIR_LANG_TOKEN_PUNCTUATION, "{" );
-	expectToken( &lexer, SIR_LANG_TOKEN_KEYWORD, "condition" );
-	expectToken( &lexer, SIR_LANG_TOKEN_KEYWORD, "bank" );
+	expectToken( &lexer, LangTokenKeyword, "schema" );
+	expectToken( &lexer, LangTokenIdentifier, "PlayerState" );
+	expectToken( &lexer, LangTokenPunctuation, "{" );
+	expectToken( &lexer, LangTokenKeyword, "condition" );
+	expectToken( &lexer, LangTokenKeyword, "bank" );
 	bool bSawReturns = false;
 	bool bSawEvent = false;
 	bool bSawSwitch = false;
 	bool bSawThis = false;
 	uint32_t nBlocks = 1;
 	for ( uint32_t i = 0; i < 256; ++i ) {
-		const sirLangToken_t token = SIRLangLexerNext( &lexer );
-		assert( token.eKind != SIR_LANG_TOKEN_INDENT && token.eKind != SIR_LANG_TOKEN_DEDENT && token.eKind != SIR_LANG_TOKEN_NEWLINE &&
-		        token.eKind != SIR_LANG_TOKEN_ERROR );
-		if ( token.eKind == SIR_LANG_TOKEN_END ) {
+		const SIRLangToken token = SIRLangLexerNext( &lexer );
+		assert( token.eKind != LangTokenIndent && token.eKind != LangTokenDedent && token.eKind != LangTokenNewline &&
+		        token.eKind != LangTokenError );
+		if ( token.eKind == LangTokenEnd ) {
 			break;
 		}
-		if ( token.eKind == SIR_LANG_TOKEN_PUNCTUATION && token.nLength == 1 && lexer.source.pBytes[token.nOffset] == '{' ) {
+		if ( token.eKind == LangTokenPunctuation && token.nLength == 1 && lexer.source.pBytes[token.nOffset] == '{' ) {
 			++nBlocks;
 		}
-		if ( token.eKind == SIR_LANG_TOKEN_KEYWORD ) {
+		if ( token.eKind == LangTokenKeyword ) {
 			const char *pszStart = ( const char * )lexer.source.pBytes + token.nOffset;
 			bSawReturns |= token.nLength == 7 && memcmp( pszStart, "returns", 7 ) == 0;
 			bSawEvent |= token.nLength == 5 && memcmp( pszStart, "event", 5 ) == 0;
@@ -84,7 +84,7 @@ static void testModernTokens( void ) noexcept
 	}
 	assert( bSawReturns && bSawEvent && bSawSwitch && bSawThis );
 	assert( nBlocks == 8 );
-	assert( SIRLangLexerNext( &lexer ).eKind == SIR_LANG_TOKEN_END );
+	assert( SIRLangLexerNext( &lexer ).eKind == LangTokenEnd );
 	assert( SIRLangIsKeyword( ( const uint8_t * )"function", 8 ) );
 	assert( !SIRLangIsKeyword( ( const uint8_t * )"fn", 2 ) );
 	assert( !SIRLangIsKeyword( ( const uint8_t * )"self", 4 ) );
@@ -94,40 +94,40 @@ static void testStringsAndComments( void ) noexcept
 {
 	static constexpr char pszSource[] = "# header\r\nnum 0xFF 1.5e-2f32 5u16 // inline\r\n"
 	                                    "\ttext \"escaped \\\"quote\\\"\"\r\n";
-	sirLangLexer_t lexer = {};
+	SIRLangLexer lexer = {};
 	SIRLangLexerInit( &lexer, sourceFromCString( pszSource ) );
-	const sirLangToken_t first = expectToken( &lexer, SIR_LANG_TOKEN_IDENTIFIER, "num" );
+	const SIRLangToken first = expectToken( &lexer, LangTokenIdentifier, "num" );
 	assert( first.nLine == 2 && first.nColumn == 1 );
-	expectToken( &lexer, SIR_LANG_TOKEN_NUMBER, "0xFF" );
-	expectToken( &lexer, SIR_LANG_TOKEN_NUMBER, "1.5e-2f32" );
-	expectToken( &lexer, SIR_LANG_TOKEN_NUMBER, "5u16" );
-	const sirLangToken_t text = expectToken( &lexer, SIR_LANG_TOKEN_IDENTIFIER, "text" );
+	expectToken( &lexer, LangTokenNumber, "0xFF" );
+	expectToken( &lexer, LangTokenNumber, "1.5e-2f32" );
+	expectToken( &lexer, LangTokenNumber, "5u16" );
+	const SIRLangToken text = expectToken( &lexer, LangTokenIdentifier, "text" );
 	assert( text.nLine == 3 && text.nColumn == 2 );
-	expectToken( &lexer, SIR_LANG_TOKEN_STRING, "\"escaped \\\"quote\\\"\"" );
-	expectToken( &lexer, SIR_LANG_TOKEN_END, "" );
+	expectToken( &lexer, LangTokenString, "\"escaped \\\"quote\\\"\"" );
+	expectToken( &lexer, LangTokenEnd, "" );
 }
 
 static void testUTF8AndInvalidSource( void ) noexcept
 {
 	const uint8_t szValid[] = { 'a', 0xc3, 0xa9, '\r', '\n' };
-	sirLangLexer_t lexer = {};
+	SIRLangLexer lexer = {};
 	SIRLangLexerInit( &lexer, { szValid, sizeof( szValid ) } );
-	const sirLangToken_t unicode = expectToken( &lexer, SIR_LANG_TOKEN_IDENTIFIER, "a\xc3\xa9" );
+	const SIRLangToken unicode = expectToken( &lexer, LangTokenIdentifier, "a\xc3\xa9" );
 	assert( unicode.nLength == 3 && unicode.nColumn == 1 );
-	const sirLangToken_t end = expectToken( &lexer, SIR_LANG_TOKEN_END, "" );
+	const SIRLangToken end = expectToken( &lexer, LangTokenEnd, "" );
 	assert( end.nLine == 2 && end.nColumn == 1 );
 	const uint8_t szInvalid[] = { 0xed, 0xa0, 0x80 };
 	SIRLangLexerInit( &lexer, { szInvalid, sizeof( szInvalid ) } );
-	const sirLangToken_t bad = SIRLangLexerNext( &lexer );
-	assert( bad.eKind == SIR_LANG_TOKEN_ERROR && bad.eError == SIR_LANG_LEX_INVALID_UTF8 );
+	const SIRLangToken bad = SIRLangLexerNext( &lexer );
+	assert( bad.eKind == LangTokenError && bad.eError == LangLexInvalidUtf8 );
 	SIRLangLexerInit( &lexer, { nullptr, 1 } );
-	const sirLangToken_t nullSource = SIRLangLexerNext( &lexer );
-	assert( nullSource.eKind == SIR_LANG_TOKEN_ERROR && nullSource.eError == SIR_LANG_LEX_INVALID_SOURCE );
-	assert( SIRLangLexerNext( &lexer ).eKind == SIR_LANG_TOKEN_END );
+	const SIRLangToken nullSource = SIRLangLexerNext( &lexer );
+	assert( nullSource.eKind == LangTokenError && nullSource.eError == LangLexInvalidSource );
+	assert( SIRLangLexerNext( &lexer ).eKind == LangTokenEnd );
 	SIRLangLexerInit( &lexer, sourceFromCString( "\"unterminated\n" ) );
-	const sirLangToken_t unclosed = SIRLangLexerNext( &lexer );
-	assert( unclosed.eKind == SIR_LANG_TOKEN_ERROR && unclosed.eError == SIR_LANG_LEX_UNTERMINATED_STRING );
-	assert( SIRLangLexerNext( &lexer ).eKind == SIR_LANG_TOKEN_END );
+	const SIRLangToken unclosed = SIRLangLexerNext( &lexer );
+	assert( unclosed.eKind == LangTokenError && unclosed.eError == LangLexUnterminatedString );
+	assert( SIRLangLexerNext( &lexer ).eKind == LangTokenEnd );
 }
 
 int main( void )

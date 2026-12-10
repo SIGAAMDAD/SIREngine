@@ -15,18 +15,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Renderer/VirtualTexturing/SIRVirtualTextureFeedback.h>
 
-static bool sirVTFeedbackSelectLayout( uint64_t nMaxSlotBytes, uint32_t nRecordBytes, sirVirtualTextureFeedbackLayout_t *pLayout ) noexcept
+static bool sirVTFeedbackSelectLayout( uint64_t nMaxSlotBytes, uint32_t nRecordBytes, SIRVirtualTextureFeedbackLayout *pLayout ) noexcept
 {
 	if ( pLayout == nullptr ) {
 		return false;
 	}
 	static constexpr uint32_t SIR_VT_GRID_DIMENSIONS[4][2] = { { 240U, 136U }, { 160U, 90U }, { 128U, 72U }, { 32U, 24U } };
 	for ( uint32_t i = 0; i < 4; ++i ) {
-		const uint64_t nSlot = sizeof( sirVirtualTextureFeedbackHeader_t ) +
-		                       static_cast<uint64_t>(SIR_VT_GRID_DIMENSIONS[i][0]) * SIR_VT_GRID_DIMENSIONS[i][1] * nRecordBytes;
+		const uint64_t nSlot =
+			sizeof( SIRVirtualTextureFeedbackHeader ) + static_cast<uint64_t>( SIR_VT_GRID_DIMENSIONS[i][0] ) * SIR_VT_GRID_DIMENSIONS[i][1] * nRecordBytes;
 		if ( nSlot <= nMaxSlotBytes && nSlot <= UINT32_MAX / SIR_VT_FEEDBACK_SLOTS ) {
-			*pLayout = { SIR_VT_GRID_DIMENSIONS[i][0], SIR_VT_GRID_DIMENSIONS[i][1], static_cast<uint32_t>(nSlot),
-			             static_cast<uint32_t>( nSlot * SIR_VT_FEEDBACK_SLOTS ) };
+			*pLayout = { SIR_VT_GRID_DIMENSIONS[i][0],
+				SIR_VT_GRID_DIMENSIONS[i][1],
+				static_cast<uint32_t>( nSlot ),
+				static_cast<uint32_t>( nSlot * SIR_VT_FEEDBACK_SLOTS ) };
 			return true;
 		}
 	}
@@ -34,113 +36,119 @@ static bool sirVTFeedbackSelectLayout( uint64_t nMaxSlotBytes, uint32_t nRecordB
 	return false;
 }
 
-bool sirVTFeedbackGridLayout( uint64_t nMaxSlotBytes, sirVirtualTextureFeedbackLayout_t *pLayout ) noexcept
+bool sirVTFeedbackGridLayout( uint64_t nMaxSlotBytes, SIRVirtualTextureFeedbackLayout *pLayout ) noexcept
 {
 	return sirVTFeedbackSelectLayout( nMaxSlotBytes, sizeof( uint32_t ), pLayout );
 }
 
-bool sirVTFeedbackMultiLayout( uint64_t nMaxSlotBytes, sirVirtualTextureFeedbackLayout_t *pLayout ) noexcept
+bool sirVTFeedbackMultiLayout( uint64_t nMaxSlotBytes, SIRVirtualTextureFeedbackLayout *pLayout ) noexcept
 {
-	return sirVTFeedbackSelectLayout( nMaxSlotBytes, sizeof( sirVirtualTextureFeedbackMultiRecord_t ), pLayout );
+	return sirVTFeedbackSelectLayout( nMaxSlotBytes, sizeof( SIRVirtualTextureFeedbackMultiRecord ), pLayout );
 }
 
-bool sirVTFeedbackGridParams( const sirVirtualTextureFeedbackRequest_t& request, sirVirtualTextureFeedbackGridParams_t *pParams ) noexcept
+bool sirVTFeedbackGridParams( const SIRVirtualTextureFeedbackRequest& request, SIRVirtualTextureFeedbackGridParams *pParams ) noexcept
 {
-	const sirVirtualTextureFeedbackLayout_t& layout = request.layout;
-	const uint64_t nExpectedSlot = sizeof( sirVirtualTextureFeedbackHeader_t ) + static_cast<uint64_t>(layout.nWidth) * layout.nHeight * 4U;
+	const SIRVirtualTextureFeedbackLayout& layout = request.layout;
+	const uint64_t nExpectedSlot = sizeof( SIRVirtualTextureFeedbackHeader ) + static_cast<uint64_t>( layout.nWidth ) * layout.nHeight * 4U;
 	if ( pParams == nullptr || layout.nWidth == 0 || layout.nHeight == 0 || layout.nHeight > UINT16_MAX || request.nViewportWidth == 0 ||
-	     request.nViewportWidth > UINT16_MAX || request.nViewportHeight == 0 || request.nViewportHeight > UINT16_MAX ||
-	     request.nSlot >= SIR_VT_FEEDBACK_SLOTS || request.nAllocationCount == 0 || request.nPageCount == 0 ||
-	     nExpectedSlot != layout.nSlotBytes || static_cast<uint64_t>(layout.nTotalBytes) != static_cast<uint64_t>(layout.nSlotBytes) * SIR_VT_FEEDBACK_SLOTS ) {
+		 request.nViewportWidth > UINT16_MAX || request.nViewportHeight == 0 || request.nViewportHeight > UINT16_MAX ||
+		 request.nSlot >= SIR_VT_FEEDBACK_SLOTS || request.nAllocationCount == 0 || request.nPageCount == 0 || nExpectedSlot != layout.nSlotBytes ||
+		 static_cast<uint64_t>( layout.nTotalBytes ) != static_cast<uint64_t>( layout.nSlotBytes ) * SIR_VT_FEEDBACK_SLOTS ) {
 		return false;
 	}
 	*pParams = { layout.nWidth,
-	             request.nAllocationCount,
-	             request.nPageCount,
-	             1U,
-	             request.nMaterialMask,
-	             ( request.nViewportWidth << 16U ) | layout.nHeight,
-	             ( request.nViewportHeight << 16U ) | request.nSlot,
-	             layout.nSlotBytes / 4U };
+		request.nAllocationCount,
+		request.nPageCount,
+		1U,
+		request.nMaterialMask,
+		( request.nViewportWidth << 16U ) | layout.nHeight,
+		( request.nViewportHeight << 16U ) | request.nSlot,
+		layout.nSlotBytes / 4U };
 	return true;
 }
 
-bool sirVTFeedbackMultiParams( const sirVirtualTextureFeedbackRequest_t& request, sirVirtualTextureFeedbackMultiParams_t *pParams ) noexcept
+bool sirVTFeedbackMultiParams( const SIRVirtualTextureFeedbackRequest& request, SIRVirtualTextureFeedbackMultiParams *pParams ) noexcept
 {
-	const sirVirtualTextureFeedbackLayout_t& layout = request.layout;
-	const uint64_t nExpectedWords =
-	    static_cast<uint64_t>(layout.nWidth) * layout.nHeight * SIR_VT_FEEDBACK_MULTI_RECORD_WORDS + SIR_VT_FEEDBACK_HEADER_WORDS;
-	if ( pParams == nullptr || layout.nWidth == 0 || layout.nHeight == 0 || layout.nWidth > 240 || layout.nHeight > 136 ||
-	     request.nViewportWidth == 0 || request.nViewportHeight == 0 || request.nViewportWidth > UINT16_MAX ||
-	     request.nViewportHeight > UINT16_MAX || request.nSlot >= SIR_VT_FEEDBACK_SLOTS || request.nPageCount == 0 ||
-	     request.nSourceLayers == 0 || request.nSourceLayers > SIR_VT_FEEDBACK_MULTI_MAX_LAYERS ||
-	     static_cast<uint64_t>(  ( request.nViewportWidth + layout.nWidth - 1U ) / layout.nWidth  ) *
-	             ( ( request.nViewportHeight + layout.nHeight - 1U ) / layout.nHeight ) >
-	         SIR_VT_FEEDBACK_MULTI_MAX_PIXELS_PER_CELL ||
-	     nExpectedWords > UINT32_MAX || nExpectedWords * 4U != layout.nSlotBytes ||
-	     static_cast<uint64_t>(layout.nTotalBytes) != static_cast<uint64_t>(layout.nSlotBytes) * SIR_VT_FEEDBACK_SLOTS ) {
+	const SIRVirtualTextureFeedbackLayout& layout = request.layout;
+	const uint64_t nExpectedWords = static_cast<uint64_t>( layout.nWidth ) * layout.nHeight * SIR_VT_FEEDBACK_MULTI_RECORD_WORDS + SIR_VT_FEEDBACK_HEADER_WORDS;
+	if ( pParams == nullptr || layout.nWidth == 0 || layout.nHeight == 0 || layout.nWidth > 240 || layout.nHeight > 136 || request.nViewportWidth == 0 ||
+		 request.nViewportHeight == 0 || request.nViewportWidth > UINT16_MAX || request.nViewportHeight > UINT16_MAX ||
+		 request.nSlot >= SIR_VT_FEEDBACK_SLOTS || request.nPageCount == 0 || request.nSourceLayers == 0 ||
+		 request.nSourceLayers > SIR_VT_FEEDBACK_MULTI_MAX_LAYERS ||
+		 static_cast<uint64_t>( ( request.nViewportWidth + layout.nWidth - 1U ) / layout.nWidth ) *
+				 ( ( request.nViewportHeight + layout.nHeight - 1U ) / layout.nHeight ) >
+			 SIR_VT_FEEDBACK_MULTI_MAX_PIXELS_PER_CELL ||
+		 nExpectedWords > UINT32_MAX || nExpectedWords * 4U != layout.nSlotBytes ||
+		 static_cast<uint64_t>( layout.nTotalBytes ) != static_cast<uint64_t>( layout.nSlotBytes ) * SIR_VT_FEEDBACK_SLOTS ) {
 		return false;
 	}
 	*pParams = { layout.nWidth,
-	             layout.nHeight,
-	             request.nViewportWidth,
-	             request.nViewportHeight,
-	             request.nSlot,
-	             static_cast<uint32_t>(nExpectedWords),
-	             request.nPageCount,
-	             request.nSourceLayers,
-	             SIR_VT_FEEDBACK_MULTI_MAX_PIXELS_PER_CELL,
-	             SIR_VT_FEEDBACK_MULTI_RECORD_WORDS,
-	             static_cast<uint32_t>(nExpectedWords),
-	             0U };
+		layout.nHeight,
+		request.nViewportWidth,
+		request.nViewportHeight,
+		request.nSlot,
+		static_cast<uint32_t>( nExpectedWords ),
+		request.nPageCount,
+		request.nSourceLayers,
+		SIR_VT_FEEDBACK_MULTI_MAX_PIXELS_PER_CELL,
+		SIR_VT_FEEDBACK_MULTI_RECORD_WORDS,
+		static_cast<uint32_t>( nExpectedWords ),
+		0U };
 	return true;
 }
 
-bool sirVTFeedbackMakeHeader( const sirVirtualTextureFeedbackRequest_t& request, const sirVirtualTextureFeedbackStamp_t& stamp,
-                              sirVirtualTextureFeedbackHeader_t *pHeader ) noexcept
+bool sirVTFeedbackMakeHeader(
+	const SIRVirtualTextureFeedbackRequest& request,
+	const SIRVirtualTextureFeedbackStamp& stamp,
+	SIRVirtualTextureFeedbackHeader *pHeader
+) noexcept
 {
 	if ( pHeader == nullptr ) {
 		return false;
 	}
 	if ( request.nSourceLayers != 0 ) {
-		sirVirtualTextureFeedbackMultiParams_t params {};
+		SIRVirtualTextureFeedbackMultiParams params{};
 		if ( !sirVTFeedbackMultiParams( request, &params ) ) {
 			return false;
 		}
 		*pHeader = { SIR_VT_FEEDBACK_GRID_MAGIC,
-		             SIR_VT_FEEDBACK_MULTI_VERSION,
-		             request.nSlot,
-		             stamp.nFrame,
-		             stamp.nFeedbackEpoch,
-		             stamp.nDatabaseGeneration,
-		             stamp.nDeviceGeneration,
-		             ( uint32_t )( static_cast<uint64_t>(params.nGridWidth) * params.nGridHeight * SIR_VT_FEEDBACK_MULTI_RECORD_WORDS ),
-		             stamp.nViewportKey };
+			SIR_VT_FEEDBACK_MULTI_VERSION,
+			request.nSlot,
+			stamp.nFrame,
+			stamp.nFeedbackEpoch,
+			stamp.nDatabaseGeneration,
+			stamp.nDeviceGeneration,
+			( uint32_t )( static_cast<uint64_t>( params.nGridWidth ) * params.nGridHeight * SIR_VT_FEEDBACK_MULTI_RECORD_WORDS ),
+			stamp.nViewportKey };
 		return true;
 	}
-	sirVirtualTextureFeedbackGridParams_t params {};
+	SIRVirtualTextureFeedbackGridParams params{};
 	if ( !sirVTFeedbackGridParams( request, &params ) ) {
 		return false;
 	}
-	*pHeader = {
-	    SIR_VT_FEEDBACK_GRID_MAGIC, SIR_VT_FEEDBACK_GRID_VERSION, request.nSlot,           stamp.nFrame,
-	    stamp.nFeedbackEpoch,       stamp.nDatabaseGeneration,    stamp.nDeviceGeneration, request.layout.nWidth * request.layout.nHeight,
-	    stamp.nViewportKey };
+	*pHeader = { SIR_VT_FEEDBACK_GRID_MAGIC,
+		SIR_VT_FEEDBACK_GRID_VERSION,
+		request.nSlot,
+		stamp.nFrame,
+		stamp.nFeedbackEpoch,
+		stamp.nDatabaseGeneration,
+		stamp.nDeviceGeneration,
+		request.layout.nWidth * request.layout.nHeight,
+		stamp.nViewportKey };
 	return true;
 }
 
-bool sirVTFeedbackHeaderMatches( const sirVirtualTextureFeedbackHeader_t& expected,
-                                 const sirVirtualTextureFeedbackHeader_t& received ) noexcept
+bool sirVTFeedbackHeaderMatches( const SIRVirtualTextureFeedbackHeader& expected, const SIRVirtualTextureFeedbackHeader& received ) noexcept
 {
 	return expected.nMagic == SIR_VT_FEEDBACK_GRID_MAGIC && expected.nMagic == received.nMagic &&
-	       ( expected.nVersion == SIR_VT_FEEDBACK_GRID_VERSION || expected.nVersion == SIR_VT_FEEDBACK_MULTI_VERSION ) &&
-	       expected.nVersion == received.nVersion && expected.nSlot == received.nSlot && expected.nFrame == received.nFrame &&
-	       expected.nFeedbackEpoch == received.nFeedbackEpoch && expected.nDatabaseGeneration == received.nDatabaseGeneration &&
-	       expected.nDeviceGeneration == received.nDeviceGeneration && expected.nWordCount == received.nWordCount &&
-	       expected.nViewportKey == received.nViewportKey;
+		   ( expected.nVersion == SIR_VT_FEEDBACK_GRID_VERSION || expected.nVersion == SIR_VT_FEEDBACK_MULTI_VERSION ) &&
+		   expected.nVersion == received.nVersion && expected.nSlot == received.nSlot && expected.nFrame == received.nFrame &&
+		   expected.nFeedbackEpoch == received.nFeedbackEpoch && expected.nDatabaseGeneration == received.nDatabaseGeneration &&
+		   expected.nDeviceGeneration == received.nDeviceGeneration && expected.nWordCount == received.nWordCount &&
+		   expected.nViewportKey == received.nViewportKey;
 }
 
-void sirVTFeedbackResetSlot( sirVirtualTextureFeedbackSlot_t *pSlot ) noexcept
+void sirVTFeedbackResetSlot( SIRVirtualTextureFeedbackSlot *pSlot ) noexcept
 {
 	if ( pSlot == nullptr ) {
 		return;
@@ -148,63 +156,63 @@ void sirVTFeedbackResetSlot( sirVirtualTextureFeedbackSlot_t *pSlot ) noexcept
 	*pSlot = {};
 }
 
-void sirVTFeedbackInvalidateSlot( sirVirtualTextureFeedbackSlot_t *pSlot ) noexcept
+void sirVTFeedbackInvalidateSlot( SIRVirtualTextureFeedbackSlot *pSlot ) noexcept
 {
 	if ( pSlot == nullptr ) {
 		return;
 	}
-	if ( pSlot->eState == SIRVirtualTextureFeedbackSlotState::SIR_VT_FEEDBACK_SLOT_READBACK_SUBMITTED ) {
+	if ( pSlot->eState == SIRVirtualTextureFeedbackSlotState::VtFeedbackSlotReadbackSubmitted ) {
 		pSlot->bRetireOnCallback = true;
 	} else {
 		sirVTFeedbackResetSlot( pSlot );
 	}
 }
 
-bool sirVTFeedbackPrepareSlot( sirVirtualTextureFeedbackSlot_t *pSlot, const sirVirtualTextureFeedbackHeader_t& header ) noexcept
+bool sirVTFeedbackPrepareSlot( SIRVirtualTextureFeedbackSlot *pSlot, const SIRVirtualTextureFeedbackHeader& header ) noexcept
 {
-	if ( pSlot == nullptr || pSlot->eState != SIRVirtualTextureFeedbackSlotState::SIR_VT_FEEDBACK_SLOT_FREE || header.nMagic != SIR_VT_FEEDBACK_GRID_MAGIC ||
-	     ( header.nVersion != SIR_VT_FEEDBACK_GRID_VERSION && header.nVersion != SIR_VT_FEEDBACK_MULTI_VERSION ) ||
-	     header.nSlot >= SIR_VT_FEEDBACK_SLOTS || header.nWordCount == 0 ) {
+	if ( pSlot == nullptr || pSlot->eState != SIRVirtualTextureFeedbackSlotState::VtFeedbackSlotFree || header.nMagic != SIR_VT_FEEDBACK_GRID_MAGIC ||
+		 ( header.nVersion != SIR_VT_FEEDBACK_GRID_VERSION && header.nVersion != SIR_VT_FEEDBACK_MULTI_VERSION ) || header.nSlot >= SIR_VT_FEEDBACK_SLOTS ||
+		 header.nWordCount == 0 ) {
 		return false;
 	}
 	pSlot->header = header;
-	pSlot->eState = SIRVirtualTextureFeedbackSlotState::SIR_VT_FEEDBACK_SLOT_PREPARED;
+	pSlot->eState = SIRVirtualTextureFeedbackSlotState::VtFeedbackSlotPrepared;
 	pSlot->bRetireOnCallback = false;
 	return true;
 }
 
-bool sirVTFeedbackMarkDrawn( sirVirtualTextureFeedbackSlot_t *pSlot ) noexcept
+bool sirVTFeedbackMarkDrawn( SIRVirtualTextureFeedbackSlot *pSlot ) noexcept
 {
-	if ( pSlot == nullptr || pSlot->eState != SIRVirtualTextureFeedbackSlotState::SIR_VT_FEEDBACK_SLOT_PREPARED ) {
+	if ( pSlot == nullptr || pSlot->eState != SIRVirtualTextureFeedbackSlotState::VtFeedbackSlotPrepared ) {
 		return false;
 	}
-	pSlot->eState = SIRVirtualTextureFeedbackSlotState::SIR_VT_FEEDBACK_SLOT_DRAWN;
+	pSlot->eState = SIRVirtualTextureFeedbackSlotState::VtFeedbackSlotDrawn;
 	return true;
 }
 
-bool sirVTFeedbackSubmitSlot( sirVirtualTextureFeedbackSlot_t *pSlot, bool bAccepted ) noexcept
+bool sirVTFeedbackSubmitSlot( SIRVirtualTextureFeedbackSlot *pSlot, bool bAccepted ) noexcept
 {
-	if ( pSlot == nullptr || pSlot->eState != SIRVirtualTextureFeedbackSlotState::SIR_VT_FEEDBACK_SLOT_DRAWN ) {
+	if ( pSlot == nullptr || pSlot->eState != SIRVirtualTextureFeedbackSlotState::VtFeedbackSlotDrawn ) {
 		return false;
 	}
 	if ( !bAccepted ) {
 		sirVTFeedbackResetSlot( pSlot );
 		return false;
 	}
-	pSlot->eState = SIRVirtualTextureFeedbackSlotState::SIR_VT_FEEDBACK_SLOT_READBACK_SUBMITTED;
+	pSlot->eState = SIRVirtualTextureFeedbackSlotState::VtFeedbackSlotReadbackSubmitted;
 	return true;
 }
 
-bool sirVTFeedbackCompleteSlot( sirVirtualTextureFeedbackSlot_t *pSlot, const sirVirtualTextureFeedbackHeader_t& received ) noexcept
+bool sirVTFeedbackCompleteSlot( SIRVirtualTextureFeedbackSlot *pSlot, const SIRVirtualTextureFeedbackHeader& received ) noexcept
 {
-	if ( pSlot == nullptr || pSlot->eState != SIRVirtualTextureFeedbackSlotState::SIR_VT_FEEDBACK_SLOT_READBACK_SUBMITTED ||
-	     !sirVTFeedbackHeaderMatches( pSlot->header, received ) ) {
+	if ( pSlot == nullptr || pSlot->eState != SIRVirtualTextureFeedbackSlotState::VtFeedbackSlotReadbackSubmitted ||
+		 !sirVTFeedbackHeaderMatches( pSlot->header, received ) ) {
 		return false;
 	}
 	if ( pSlot->bRetireOnCallback ) {
 		sirVTFeedbackResetSlot( pSlot );
 		return false;
 	}
-	pSlot->eState = SIRVirtualTextureFeedbackSlotState::SIR_VT_FEEDBACK_SLOT_READY;
+	pSlot->eState = SIRVirtualTextureFeedbackSlotState::VtFeedbackSlotReady;
 	return true;
 }

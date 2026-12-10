@@ -52,14 +52,13 @@ public:
 private:
 	static bool ensureOnce( int32_t& nConditions, int32_t& nMessages, bool bPass ) noexcept;
 #if defined( __linux__ )
-	typedef struct sirClaimWork_s
-	{
+	struct SIRClaimWork
+{
 		std::atomic<uint32_t> nReady{ 0 };
 		std::atomic<uint32_t> nStarted{ 0 };
 		std::atomic<uint32_t> nClaim{ 0 };
 		std::atomic<uint32_t> nWinners{ 0 };
-	} sirClaimWork_t;
-
+	};
 	static void *runClaim( void *pContext ) noexcept;
 	static void runChild( const char *pszCase, bool bFatal, const char *pszExpected ) noexcept;
 	static void executeCase( const char *pszCase ) noexcept;
@@ -104,7 +103,7 @@ void SIRAssertTests::testEvaluation( void ) noexcept
 void SIRAssertTests::testSourceLocation( void ) noexcept
 {
 	const uint32_t nExpectedLine = __LINE__ + 1;
-	const sirDiagnosticSourceLocation_t location = SIR_DIAGNOSTIC_SOURCE_LOCATION;
+	const SIRDiagnosticSourceLocation location = SIR_DIAGNOSTIC_SOURCE_LOCATION;
 	SIR_TEST_REQUIRE( strcmp( location.pszFile, "Tests/Unit/SIRAssertTests.cpp" ) == 0 );
 	SIR_TEST_REQUIRE( strcmp( location.pszFunction, "testSourceLocation" ) == 0 );
 	SIR_TEST_REQUIRE( location.nLine == nExpectedLine );
@@ -116,7 +115,7 @@ void SIRAssertTests::testClaim( void ) noexcept
 	SIR_TEST_REQUIRE( SIRAssert::claimEnsure( nClaim ) );
 	SIR_TEST_REQUIRE( !SIRAssert::claimEnsure( nClaim ) );
 #if defined( __linux__ )
-	sirClaimWork_t work{};
+	SIRClaimWork work{};
 	pthread_t szWorkers[16]{};
 	for ( uint32_t i = 0; i < 16; ++i ) {
 		SIR_TEST_REQUIRE( pthread_create( &szWorkers[i], nullptr, runClaim, &work ) == 0 );
@@ -135,7 +134,7 @@ void SIRAssertTests::testClaim( void ) noexcept
 #if defined( __linux__ )
 void *SIRAssertTests::runClaim( void *pContext ) noexcept
 {
-	sirClaimWork_t& work = *static_cast<sirClaimWork_t *>( pContext );
+	SIRClaimWork& work = *static_cast<SIRClaimWork *>( pContext );
 	work.nReady.fetch_add( 1, std::memory_order_relaxed );
 	while ( work.nStarted.load( std::memory_order_relaxed ) == 0 ) {
 		sched_yield();
@@ -150,7 +149,7 @@ void SIRAssertTests::testNativeWriter( void ) noexcept
 {
 	const char szBytes[] = { 'A', '\0', 'B' };
 	uint32_t nWritten = 0;
-	SIR_TEST_REQUIRE( SIRPlatformDebug::writeEmergency( { nullptr, 1 }, &nWritten ) == sirDiagnosticResult::SIR_DIAGNOSTIC_INVALID_ARGUMENT );
+	SIR_TEST_REQUIRE( SIRPlatformDebug::writeEmergency( { nullptr, 1 }, &nWritten ) == SIRDiagnosticResult::DiagnosticInvalidArgument );
 	SIR_TEST_REQUIRE( nWritten == 0 );
 
 	int32_t szPipe[2]{};
@@ -159,16 +158,16 @@ void SIRAssertTests::testNativeWriter( void ) noexcept
 	SIR_TEST_REQUIRE( nStderr >= 0 );
 	SIR_TEST_REQUIRE( dup2( szPipe[1], STDERR_FILENO ) == STDERR_FILENO );
 	SIR_TEST_REQUIRE( close( szPipe[1] ) == 0 );
-	const sirDiagnosticResult eWritten = SIRPlatformDebug::writeEmergency( { szBytes, sizeof( szBytes ) }, &nWritten );
+	const SIRDiagnosticResult eWritten = SIRPlatformDebug::writeEmergency( { szBytes, sizeof( szBytes ) }, &nWritten );
 	char szReceived[3]{};
 	const ssize_t nReceived = read( szPipe[0], szReceived, sizeof( szReceived ) );
 	SIR_TEST_REQUIRE( close( szPipe[0] ) == 0 );
-	const sirDiagnosticResult eBrokenPipe = SIRPlatformDebug::writeEmergency( { szBytes, sizeof( szBytes ) }, nullptr );
+	const SIRDiagnosticResult eBrokenPipe = SIRPlatformDebug::writeEmergency( { szBytes, sizeof( szBytes ) }, nullptr );
 	SIR_TEST_REQUIRE( dup2( nStderr, STDERR_FILENO ) == STDERR_FILENO );
 	SIR_TEST_REQUIRE( close( nStderr ) == 0 );
-	SIR_TEST_REQUIRE( eWritten == sirDiagnosticResult::SIR_DIAGNOSTIC_OK && nWritten == sizeof( szBytes ) );
+	SIR_TEST_REQUIRE( eWritten == SIRDiagnosticResult::DiagnosticOk && nWritten == sizeof( szBytes ) );
 	SIR_TEST_REQUIRE( nReceived == sizeof( szBytes ) && memcmp( szBytes, szReceived, sizeof( szBytes ) ) == 0 );
-	SIR_TEST_REQUIRE( eBrokenPipe == sirDiagnosticResult::SIR_DIAGNOSTIC_OS_ERROR );
+	SIR_TEST_REQUIRE( eBrokenPipe == SIRDiagnosticResult::DiagnosticOsError );
 }
 
 const char *SIRAssertTests::failRecursively( void ) noexcept
@@ -198,7 +197,7 @@ void SIRAssertTests::executeCase( const char *pszCase ) noexcept
 	} else if ( strcmp( pszCase, "recursive" ) == 0 ) {
 		SIR_CHECK_MSG( false, "outer %s", failRecursively() );
 	} else if ( strcmp( pszCase, "record" ) == 0 ) {
-		sirEmergencyRecord_t record{};
+		SIREmergencyRecord record{};
 		memcpy( record.szMessage, "standalone record", sizeof( "standalone record" ) );
 		SIR_TEST_REQUIRE( SIREmergencyDiagnostics::record( record ) );
 	} else {

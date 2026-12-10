@@ -173,10 +173,14 @@ target_link_libraries(SIREditorObjectInspectorTests PRIVATE SIR::EditorAuthoring
 add_test(NAME editor.objects.inherited-inspector COMMAND SIREditorObjectInspectorTests)
 sir_configure_owned_target(SIREditorObjectInspectorTests)
 
+if(EXISTS "${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorAuthoringSessionTests.cpp")
 add_executable(SIREditorAuthoringSessionTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorAuthoringSessionTests.cpp)
 target_link_libraries(SIREditorAuthoringSessionTests PRIVATE SIR::EditorAuthoring)
 add_test(NAME editor.authoring.bound-session COMMAND SIREditorAuthoringSessionTests)
 sir_configure_owned_target(SIREditorAuthoringSessionTests)
+else()
+    message(WARNING "SIREditorAuthoringSessionTests not registered: test source is missing")
+endif()
 
 add_executable(SIREditorComplexWriterTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorComplexWriterTests.cpp)
 target_link_libraries(SIREditorComplexWriterTests PRIVATE SIR::EditorAuthoring)

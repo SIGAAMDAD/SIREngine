@@ -20,12 +20,17 @@ of merchantability, fitness for a particular purpose and noninfringement.
 static bool sirVTReadFull( const SIRPlatformFile& file, uint64_t nOffset, void *pDestination, uint64_t nBytes ) noexcept
 {
 	uint64_t nTransferred = 0;
-	return file.readAt( nOffset, pDestination, nBytes, &nTransferred ) == sirFileResult::SIR_FILE_OK && nTransferred == nBytes;
+	return file.readAt( nOffset, pDestination, nBytes, &nTransferred ) == SIRFileResult::FileOk && nTransferred == nBytes;
 }
 
 SIRVirtualTexturePackFileSource::SIRVirtualTexturePackFileSource( void ) noexcept
-    : m_File(), m_nFileBytes( 0 ), m_nPayloadOffset( 0 ), m_nPayloadBytes( 0 ), m_nReadCount( 0 ), m_nPackageGeneration( 0 ),
-      m_nPackageSignature( 0 )
+	: m_File(),
+	  m_nFileBytes( 0 ),
+	  m_nPayloadOffset( 0 ),
+	  m_nPayloadBytes( 0 ),
+	  m_nReadCount( 0 ),
+	  m_nPackageGeneration( 0 ),
+	  m_nPackageSignature( 0 )
 {
 }
 
@@ -72,32 +77,35 @@ void SIRVirtualTexturePackFileSource::close( void ) noexcept
 	m_nPackageSignature = 0;
 }
 
-bool SIRVirtualTexturePackFileSource::open( const char *pszPath, const sirVirtualTexturePackMetadataBuffer_t& buffer, bool bStrictHash,
-                                            sirVirtualTexturePackView_t *pView ) noexcept
+bool SIRVirtualTexturePackFileSource::open(
+	const char *pszPath,
+	const SIRVirtualTexturePackMetadataBuffer& buffer,
+	bool bStrictHash,
+	SIRVirtualTexturePackView *pView
+) noexcept
 {
 	close();
 	if ( pView != nullptr ) {
 		*pView = {};
 	}
-	if ( pView == nullptr || pszPath == nullptr || *pszPath == '\0' || buffer.pBytes == nullptr ||
-	     buffer.nCapacity < SIR_VT_PACK_HEADER_BYTES || m_File.open( pszPath, sirFileOpenFlag::SIR_FILE_OPEN_READ ) != sirFileResult::SIR_FILE_OK ) {
+	if ( pView == nullptr || pszPath == nullptr || *pszPath == '\0' || buffer.pBytes == nullptr || buffer.nCapacity < SIR_VT_PACK_HEADER_BYTES ||
+		 m_File.open( pszPath, SIRFileOpenFlag::FileOpenRead ) != SIRFileResult::FileOk ) {
 		return false;
 	}
 	bool bSuccess = false;
 	do {
 		uint64_t nLength = 0;
-		if ( m_File.getSize( &nLength ) != sirFileResult::SIR_FILE_OK || nLength < SIR_VT_PACK_HEADER_BYTES || nLength > INT64_MAX ) {
+		if ( m_File.getSize( &nLength ) != SIRFileResult::FileOk || nLength < SIR_VT_PACK_HEADER_BYTES || nLength > INT64_MAX ) {
 			break;
 		}
-		sirVirtualTexturePackHeader_t header {};
+		SIRVirtualTexturePackHeader header{};
 		if ( !sirVTReadFull( m_File, 0, &header, sizeof( header ) ) || header.nPackageBytes != nLength ||
-		     header.nPayloadDataOffset < SIR_VT_PACK_HEADER_BYTES || header.nPayloadDataOffset > nLength ||
-		     header.nPayloadDataOffset > 256U * 1024U * 1024U || header.nPayloadDataOffset > buffer.nCapacity ||
-		     !sirVTReadFull( m_File, 0, buffer.pBytes, header.nPayloadDataOffset ) ) {
+			 header.nPayloadDataOffset < SIR_VT_PACK_HEADER_BYTES || header.nPayloadDataOffset > nLength || header.nPayloadDataOffset > 256U * 1024U * 1024U ||
+			 header.nPayloadDataOffset > buffer.nCapacity || !sirVTReadFull( m_File, 0, buffer.pBytes, header.nPayloadDataOffset ) ) {
 			break;
 		}
-		sirVirtualTexturePackView_t candidate {};
-		const sirVirtualTexturePackInput_t input = { buffer.pBytes, header.nPayloadDataOffset, nLength, true };
+		SIRVirtualTexturePackView candidate{};
+		const SIRVirtualTexturePackInput input = { buffer.pBytes, header.nPayloadDataOffset, nLength, true };
 		if ( !sirVTPackOpenValidated( input, &candidate ) ) {
 			break;
 		}
@@ -138,7 +146,7 @@ bool SIRVirtualTexturePackFileSource::open( const char *pszPath, const sirVirtua
 bool SIRVirtualTexturePackFileSource::readPayload( uint64_t nOffset, void *pDestination, uint32_t nBytes ) noexcept
 {
 	if ( !m_File.isOpen() || pDestination == nullptr || nBytes == 0 || nOffset > m_nPayloadBytes || nBytes > m_nPayloadBytes - nOffset ||
-	     m_nPayloadOffset > static_cast<uint64_t>(INT64_MAX) - nOffset || nBytes > static_cast<uint64_t>(INT64_MAX) - m_nPayloadOffset - nOffset ) {
+		 m_nPayloadOffset > static_cast<uint64_t>( INT64_MAX ) - nOffset || nBytes > static_cast<uint64_t>( INT64_MAX ) - m_nPayloadOffset - nOffset ) {
 		return false;
 	}
 	if ( !sirVTReadFull( m_File, m_nPayloadOffset + nOffset, pDestination, nBytes ) ) {
@@ -150,19 +158,26 @@ bool SIRVirtualTexturePackFileSource::readPayload( uint64_t nOffset, void *pDest
 
 // Read exactly one persisted V1 cluster before decoding, so no unbounded
 // package payload can be mistaken for an individual GPU tile.
-bool SIRVirtualTexturePackFileSource::readCluster( const sirVirtualTexturePackView_t& view, uint32_t nClusterId,
-                                                   const sirVirtualTextureClusterBuffers_t& buffers,
-                                                   const sirVirtualTextureClusterCodec_t *pCodec ) noexcept
+bool SIRVirtualTexturePackFileSource::readCluster(
+	const SIRVirtualTexturePackView& view,
+	uint32_t nClusterId,
+	const SIRVirtualTextureClusterBuffers& buffers,
+	const SIRVirtualTextureClusterCodec *pCodec
+) noexcept
 {
-	if ( !isOpen() || !view.bMetadataOnly || view.header.nPackageGeneration != m_nPackageGeneration ||
-	     view.header.nPayloadDataBytes != m_nPayloadBytes || view.header.nContentSignature != m_nPackageSignature ||
-	     nClusterId >= view.header.nClusterCount || view.szDirectories[SIRVirtualTexturePackDirectory::SIR_VT_PACK_CLUSTERS].pData == nullptr ) {
+	if ( !isOpen() || !view.bMetadataOnly || view.header.nPackageGeneration != m_nPackageGeneration || view.header.nPayloadDataBytes != m_nPayloadBytes ||
+		 view.header.nContentSignature != m_nPackageSignature || nClusterId >= view.header.nClusterCount ||
+		 view.szDirectories[SIRVirtualTexturePackDirectory::VtPackClusters].pData == nullptr ) {
 		return false;
 	}
-	sirVirtualTexturePackClusterRecord_t cluster {};
-	memcpy( &cluster, view.szDirectories[SIRVirtualTexturePackDirectory::SIR_VT_PACK_CLUSTERS].pData + static_cast<uint64_t>(nClusterId * sizeof(  cluster  )), sizeof( cluster ) );
+	SIRVirtualTexturePackClusterRecord cluster{};
+	memcpy(
+		&cluster,
+		view.szDirectories[SIRVirtualTexturePackDirectory::VtPackClusters].pData + static_cast<uint64_t>( nClusterId * sizeof( cluster ) ),
+		sizeof( cluster )
+	);
 	if ( cluster.nStoredBytes == 0 || cluster.nStoredBytes > buffers.nStoredCapacity || buffers.pStoredBytes == nullptr ||
-	     !readPayload( cluster.nPayloadDataOffset, buffers.pStoredBytes, cluster.nStoredBytes ) ) {
+		 !readPayload( cluster.nPayloadDataOffset, buffers.pStoredBytes, cluster.nStoredBytes ) ) {
 		return false;
 	}
 	return sirVTDecodePackCluster( view, nClusterId, buffers, pCodec );

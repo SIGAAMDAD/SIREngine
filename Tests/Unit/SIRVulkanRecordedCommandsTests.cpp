@@ -18,17 +18,17 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 int main( void )
 {
-	sirVulkanBuffer_t source = {};
+	SIRVulkanBuffer source = {};
 	source.nSize = 4096;
 	source.nUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-	sirVulkanBuffer_t staging = {};
+	SIRVulkanBuffer staging = {};
 	staging.nSize = 4096;
 	staging.nUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-	sirVulkanBuffer_t readback = {};
+	SIRVulkanBuffer readback = {};
 	readback.nSize = 4096;
 	readback.nUsage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 
-	sirVulkanImage_t image = {};
+	SIRVulkanImage image = {};
 	image.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	image.eType = VK_IMAGE_TYPE_2D;
 	image.nWidth = 8;
@@ -37,7 +37,7 @@ int main( void )
 	image.nLayers = 1;
 	image.nUsage =
 	    VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
-	sirVulkanRecordedCommand_t commands[SIR_VULKAN_COPY_BATCH_CAPACITY + 1] = {};
+	SIRVulkanRecordedCommand commands[SIR_VULKAN_COPY_BATCH_CAPACITY + 1] = {};
 	commands[0].eKind = SIR_VULKAN_RECORDED_BUFFER_COPY;
 	commands[0].bufferCopy = { &source, &staging, 0, 0, 256 };
 	commands[1].eKind = SIR_VULKAN_RECORDED_TEXTURE_COPY;
@@ -113,8 +113,8 @@ int main( void )
 	if ( sirVulkanValidateRecordedCommands( commands, 7 ) != SIR_VULKAN_INVALID_ARGUMENT ) {
 		return 12;
 	}
-	sirVulkanComputePipeline_t compute = {};
-	sirVulkanRecordedCommand_t dispatch = {};
+	SIRVulkanComputePipeline compute = {};
+	SIRVulkanRecordedCommand dispatch = {};
 	dispatch.eKind = SIR_VULKAN_RECORDED_COMPUTE_DISPATCH;
 	dispatch.pPipeline = &compute;
 	dispatch.nGroupCountX = 1;
@@ -138,13 +138,13 @@ int main( void )
 		return 16;
 	}
 	// A multi-subresource barrier validates every member and preserves original state.
-	sirVulkanImage_t range = {};
+	SIRVulkanImage range = {};
 	range.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	range.eType = VK_IMAGE_TYPE_2D;
 	range.nMips = 2;
 	range.nLayers = 2;
 	range.nUsage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-	sirVulkanRecordedCommand_t rangeCommand = {};
+	SIRVulkanRecordedCommand rangeCommand = {};
 	rangeCommand.eKind = SIR_VULKAN_RECORDED_IMAGE_BARRIER;
 	rangeCommand.pImage = &range;
 	rangeCommand.imageBarrier = { VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, 0, 0, 2, 2, false };
@@ -169,14 +169,14 @@ int main( void )
 		return 21;
 	}
 	// Chained range barriers use shadow state without changing the original image.
-	sirVulkanImage_t orderedRange = {};
+	SIRVulkanImage orderedRange = {};
 	orderedRange.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	orderedRange.eType = VK_IMAGE_TYPE_2D;
 	orderedRange.nMips = 2;
 	orderedRange.nLayers = 2;
 	orderedRange.nUsage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 	orderedRange.szUploadedSubresources[0] = 0xFULL;
-	sirVulkanRecordedCommand_t szRangeSequence[2] = {};
+	SIRVulkanRecordedCommand szRangeSequence[2] = {};
 	szRangeSequence[0].eKind = SIR_VULKAN_RECORDED_IMAGE_BARRIER;
 	szRangeSequence[0].pImage = &orderedRange;
 	szRangeSequence[0].imageBarrier = { VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, 0, 0, 2, 2, false };
@@ -194,7 +194,7 @@ int main( void )
 	}
 
 	// Independent copies need no internal memory barrier; aliased read/write buffers do.
-	sirVulkanRecordedCommand_t hazards[7] = {};
+	SIRVulkanRecordedCommand hazards[7] = {};
 	hazards[0].eKind = SIR_VULKAN_RECORDED_BUFFER_COPY;
 	hazards[0].bufferCopy = { &source, &staging, 0, 0, 256 };
 	hazards[1].eKind = SIR_VULKAN_RECORDED_BUFFER_COPY;
@@ -219,7 +219,7 @@ int main( void )
 		return 22;
 	}
 	// Native buffer barriers are needed for overlapping byte ranges only.
-	sirVulkanRecordedCommand_t spans[4] = {};
+	SIRVulkanRecordedCommand spans[4] = {};
 	spans[0].eKind = SIR_VULKAN_RECORDED_BUFFER_COPY;
 	spans[0].bufferCopy = { &source, &staging, 0, 0, 128 };
 	spans[1].eKind = SIR_VULKAN_RECORDED_BUFFER_COPY;
@@ -262,7 +262,7 @@ int main( void )
 		return 34;
 	}
 	// A texture copy touches its computed footprint, not every byte to the end of staging.
-	sirVulkanImage_t pitchImage = {};
+	SIRVulkanImage pitchImage = {};
 	pitchImage.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	pitchImage.eType = VK_IMAGE_TYPE_2D;
 	pitchImage.nWidth = 8;
@@ -270,7 +270,7 @@ int main( void )
 	pitchImage.nDepth = 1;
 	pitchImage.nMips = 1;
 	pitchImage.nLayers = 1;
-	sirVulkanRecordedCommand_t footprintHazards[2] = {};
+	SIRVulkanRecordedCommand footprintHazards[2] = {};
 	footprintHazards[0].eKind = SIR_VULKAN_RECORDED_TEXTURE_COPY;
 	footprintHazards[0].pBuffer = &staging;
 	footprintHazards[0].pImage = &pitchImage;
@@ -309,7 +309,7 @@ int main( void )
 		return 41;
 	}
 	// Partial writes must not authorize readback or a shader-readable layout.
-	sirVulkanImage_t partiallyUploaded = {};
+	SIRVulkanImage partiallyUploaded = {};
 	partiallyUploaded.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	partiallyUploaded.eType = VK_IMAGE_TYPE_2D;
 	partiallyUploaded.nWidth = 8;
@@ -318,7 +318,7 @@ int main( void )
 	partiallyUploaded.nMips = 1;
 	partiallyUploaded.nLayers = 1;
 	partiallyUploaded.nUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-	sirVulkanRecordedCommand_t coverageCommands[3] = {};
+	SIRVulkanRecordedCommand coverageCommands[3] = {};
 	coverageCommands[0].eKind = SIR_VULKAN_RECORDED_TEXTURE_COPY;
 	coverageCommands[0].pBuffer = &staging;
 	coverageCommands[0].pImage = &partiallyUploaded;
@@ -350,13 +350,13 @@ int main( void )
 		return 27;
 	}
 	// Ordered native barriers retain transfer-source/destination layout and enforce initialization.
-	sirVulkanImage_t copyLayouts = {};
+	SIRVulkanImage copyLayouts = {};
 	copyLayouts.eType = VK_IMAGE_TYPE_2D;
 	copyLayouts.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	copyLayouts.nMips = 1;
 	copyLayouts.nLayers = 1;
 	copyLayouts.nUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-	sirVulkanRecordedCommand_t nativeCopyBarriers[2] = {};
+	SIRVulkanRecordedCommand nativeCopyBarriers[2] = {};
 	nativeCopyBarriers[0].eKind = SIR_VULKAN_RECORDED_IMAGE_BARRIER;
 	nativeCopyBarriers[0].pImage = &copyLayouts;
 	nativeCopyBarriers[0].imageBarrier = { VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, 0, 1, 1, false };
@@ -381,13 +381,13 @@ int main( void )
 	}
 
 	// Ordered barriers must simulate depth/stencil transitions on shadow state only.
-	sirVulkanImage_t depthSequence = {};
+	SIRVulkanImage depthSequence = {};
 	depthSequence.eType = VK_IMAGE_TYPE_2D;
 	depthSequence.eFormat = VK_FORMAT_D24_UNORM_S8_UINT;
 	depthSequence.nMips = 1;
 	depthSequence.nLayers = 1;
 	depthSequence.nUsage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-	sirVulkanRecordedCommand_t dsCommands[2] = {};
+	SIRVulkanRecordedCommand dsCommands[2] = {};
 	dsCommands[0].eKind = SIR_VULKAN_RECORDED_IMAGE_BARRIER;
 	dsCommands[0].pImage = &depthSequence;
 	dsCommands[0].imageBarrier = { VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 0, 0, 1, 1, false };

@@ -15,13 +15,13 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Scripting/Language/SIRLangSourceCompiler.h>
 
-bool SIRLangCompileSource( const sirLangSourceView_t& source, sirLangCompileWorkspace_t *pWorkspace ) noexcept
+bool SIRLangCompileSource( const SIRLangSourceView& source, SIRLangCompileWorkspace *pWorkspace ) noexcept
 {
 	if ( pWorkspace == nullptr ) {
 		return false;
 	}
 
-	pWorkspace->report = { SIRLangCompilePhase::SIR_LANG_COMPILE_INPUT, 0, SIR_LANG_INVALID_INDEX };
+	pWorkspace->report = { SIRLangCompilePhase::LangCompileInput, 0, SIR_LANG_INVALID_INDEX };
 	pWorkspace->cir.program = {};
 	pWorkspace->hir.nCount = 0;
 	pWorkspace->effects.nCount = 0;
@@ -32,55 +32,53 @@ bool SIRLangCompileSource( const sirLangSourceView_t& source, sirLangCompileWork
 		return false;
 	}
 
-	pWorkspace->report.ePhase = SIRLangCompilePhase::SIR_LANG_COMPILE_PARSE;
+	pWorkspace->report.ePhase = SIRLangCompilePhase::LangCompileParse;
 	const SIRLangParseError eParse = SIRLangParse( source, &pWorkspace->syntax );
-	if ( eParse != SIRLangParseError::SIR_LANG_PARSE_OK ) {
-		pWorkspace->report.nStageResult = static_cast<uint32_t>(eParse);
+	if ( eParse != SIRLangParseError::LangParseOk ) {
+		pWorkspace->report.nStageResult = static_cast<uint32_t>( eParse );
 		return false;
 	}
 
-	pWorkspace->report.ePhase = SIRLangCompilePhase::SIR_LANG_COMPILE_SEMANTIC;
+	pWorkspace->report.ePhase = SIRLangCompilePhase::LangCompileSemantic;
 	const SIRLangSemanticError eSemantic = SIRLangAnalyze( &pWorkspace->syntax, &pWorkspace->semantic );
-	if ( eSemantic != SIRLangSemanticError::SIR_LANG_SEMANTIC_OK ) {
-		pWorkspace->report.nStageResult = static_cast<uint32_t>(eSemantic);
+	if ( eSemantic != SIRLangSemanticError::LangSemanticOk ) {
+		pWorkspace->report.nStageResult = static_cast<uint32_t>( eSemantic );
 		return false;
 	}
 
-	pWorkspace->report.ePhase = SIRLangCompilePhase::SIR_LANG_COMPILE_SIGNATURES;
-	const SIRLangSignatureError eSignatures =
-	    SIRLangResolveSignatures( &pWorkspace->syntax, &pWorkspace->semantic, &pWorkspace->signatures );
-	if ( eSignatures != SIRLangSignatureError::SIR_LANG_SIGNATURE_OK ) {
-		pWorkspace->report.nStageResult = static_cast<uint32_t>(eSignatures);
+	pWorkspace->report.ePhase = SIRLangCompilePhase::LangCompileSignatures;
+	const SIRLangSignatureError eSignatures = SIRLangResolveSignatures( &pWorkspace->syntax, &pWorkspace->semantic, &pWorkspace->signatures );
+	if ( eSignatures != SIRLangSignatureError::LangSignatureOk ) {
+		pWorkspace->report.nStageResult = static_cast<uint32_t>( eSignatures );
 		return false;
 	}
 
-	pWorkspace->report.ePhase = SIRLangCompilePhase::SIR_LANG_COMPILE_HIR;
-	const SIRLangLowerError eHIR =
-	    SIRLangBuildHIR( &pWorkspace->syntax, &pWorkspace->semantic, &pWorkspace->signatures, &pWorkspace->hir );
-	if ( eHIR != SIRLangLowerError::SIR_LANG_LOWER_OK ) {
-		pWorkspace->report.nStageResult = static_cast<uint32_t>(eHIR);
+	pWorkspace->report.ePhase = SIRLangCompilePhase::LangCompileHir;
+	const SIRLangLowerError eHIR = SIRLangBuildHIR( &pWorkspace->syntax, &pWorkspace->semantic, &pWorkspace->signatures, &pWorkspace->hir );
+	if ( eHIR != SIRLangLowerError::LangLowerOk ) {
+		pWorkspace->report.nStageResult = static_cast<uint32_t>( eHIR );
 		return false;
 	}
 
-	pWorkspace->report.ePhase = SIRLangCompilePhase::SIR_LANG_COMPILE_CIR;
+	pWorkspace->report.ePhase = SIRLangCompilePhase::LangCompileCir;
 	const SIRLangLowerError eCIR = SIRLangBuildCIR( &pWorkspace->syntax, &pWorkspace->signatures, &pWorkspace->hir, &pWorkspace->cir );
-	if ( eCIR != SIRLangLowerError::SIR_LANG_LOWER_OK ) {
-		pWorkspace->report.nStageResult = static_cast<uint32_t>(eCIR);
+	if ( eCIR != SIRLangLowerError::LangLowerOk ) {
+		pWorkspace->report.nStageResult = static_cast<uint32_t>( eCIR );
 		pWorkspace->report.iErrorNode = pWorkspace->cir.iErrorNode;
 		pWorkspace->cir.program = {};
 		return false;
 	}
 
-	pWorkspace->report.ePhase = SIRLangCompilePhase::SIR_LANG_COMPILE_EFFECTS;
-	const sirLangEffectInputs_t inputs = { &pWorkspace->syntax, &pWorkspace->hir, &pWorkspace->signatures, &pWorkspace->cir.program };
+	pWorkspace->report.ePhase = SIRLangCompilePhase::LangCompileEffects;
+	const SIRLangEffectInputs inputs = { &pWorkspace->syntax, &pWorkspace->hir, &pWorkspace->signatures, &pWorkspace->cir.program };
 	const SIRLangEffectError eEffects = SIRLangAnalyzeEffects( inputs, &pWorkspace->effects );
-	if ( eEffects != SIRLangEffectError::SIR_LANG_EFFECT_OK ) {
+	if ( eEffects != SIRLangEffectError::LangEffectOk ) {
 		pWorkspace->cir.program = {};
-		pWorkspace->report.nStageResult = static_cast<uint32_t>(eEffects);
+		pWorkspace->report.nStageResult = static_cast<uint32_t>( eEffects );
 		pWorkspace->report.iErrorNode = pWorkspace->effects.iErrorNode;
 		return false;
 	}
 
-	pWorkspace->report.ePhase = SIRLangCompilePhase::SIR_LANG_COMPILE_COMPLETE;
+	pWorkspace->report.ePhase = SIRLangCompilePhase::LangCompileComplete;
 	return true;
 }

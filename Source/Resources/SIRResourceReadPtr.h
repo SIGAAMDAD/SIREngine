@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. If a copy of the MPL was not distributed with this
+License, v2. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -13,10 +13,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RESOURCEREADPTR_H__
-#define __SIR_RESOURCEREADPTR_H__
+#ifndef __SIR_RESOURCE_READ_PTR_H__
+#define __SIR_RESOURCE_READ_PTR_H__
 
 #include <Core/SIRPCH.h>
+#include <Resources/SIRResourceLease.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -24,52 +25,70 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Resources/SIRResourceGraph.h>
-
-// Borrowed, typed view of a single GRDG published revision. The read scope
-// must outlive this wrapper and every typed view returned from get().
-template <typename T>
+// Scoped immutable access to a published resource representation. Retains the
+// representation via a lease for the lifetime of the pointer.
+template <class T>
 class SIRResourceReadPtr
 {
 public:
 	SIRResourceReadPtr( void ) noexcept = default;
-	bool isValid( void ) const noexcept
+	SIRResourceReadPtr( const SIRResourceReadPtr& ) = delete;
+	SIRResourceReadPtr& operator=( const SIRResourceReadPtr& ) = delete;
+	SIRResourceReadPtr( SIRResourceReadPtr&& ) noexcept = default;
+	SIRResourceReadPtr& operator=( SIRResourceReadPtr&& ) noexcept = default;
+
+	const T *get( void ) const noexcept
 	{
-		return m_View.isValid() && m_View.getKind() == T::RESOURCE_KIND;
+		return m_lease ? m_data : nullptr;
 	}
-	SIRResourceHandle getHandle( void ) const noexcept
+
+	const T *operator->( void ) const noexcept
 	{
-		return m_View.getHandle();
+		return get();
 	}
-	uint64_t getRevision( void ) const noexcept
+
+	const T& operator*( void ) const noexcept
 	{
-		return isValid() ? m_View.getRevision() : 0;
+		return *get();
 	}
-	SIRResourceResult get( T *pOut ) const noexcept
+
+	explicit operator bool( void ) const noexcept
 	{
-		return tryCastResourceView( m_View, pOut );
+		return get() != nullptr;
 	}
+
+	uint64_t version( void ) const noexcept
+	{
+		return m_lease.version();
+	}
+
+	uint32_t slot( void ) const noexcept
+	{
+		return m_lease.slot();
+	}
+
+	SIRResourceHandle handle( void ) const noexcept
+	{
+		return m_lease.handle();
+	}
+
 	void reset( void ) noexcept
 	{
-		m_View = SIRResourceView();
+		m_lease.reset();
+		m_data = nullptr;
 	}
-	SIRResourceResult acquire( const SIRResourceGraph& rGraph, const SIRResourceReadScope& rScope, SIRResourceHandle hResource ) noexcept
+
+	SIRResourceLease takeLease( void ) noexcept
 	{
-		reset();
-		SIRResourceView view;
-		const SIRResourceResult eResult = rGraph.resolve( rScope, hResource, &view );
-		if ( eResult != SIRResourceResult::SIR_RESOURCE_RESULT_SUCCESS ) {
-			return eResult;
-		}
-		if ( view.getKind() != T::RESOURCE_KIND ) {
-			return SIRResourceResult::SIR_RESOURCE_RESULT_TYPE_MISMATCH;
-		}
-		m_View = view;
-		return SIRResourceResult::SIR_RESOURCE_RESULT_SUCCESS;
+		m_data = nullptr;
+		return std::move( m_lease );
 	}
 
 private:
-	SIRResourceView m_View;
+	template <class U>
+	friend class SIRResourcePtr;
+	SIRResourceLease m_lease;
+	const T *m_data = nullptr;
 };
 
-#endif // __SIR_RESOURCEREADPTR_H__
+#endif // __SIR_RESOURCE_READ_PTR_H__

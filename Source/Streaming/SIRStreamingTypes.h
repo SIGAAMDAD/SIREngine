@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STREAMINGTYPES_H__
-#define __SIR_STREAMINGTYPES_H__
+#ifndef __SIR_STREAMING_TYPES_H__
+#define __SIR_STREAMING_TYPES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,46 +26,50 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // These identify demand units, not GRDG resource IDs or physical allocations.
 // The GRDG resource owner resolves units through the cooked manifest.
-enum class SIRStreamingUnitKind : uint8_t {
-	SIR_STREAMING_UNIT_WORLD_CELL = 0,
-	SIR_STREAMING_UNIT_TERRAIN_REGION = 1,
-	SIR_STREAMING_UNIT_HLOD = 2,
-	SIR_STREAMING_UNIT_VIRTUAL_TEXTURE = 3,
-	SIR_STREAMING_UNIT_RESOURCE_BUNDLE = 4,
-	SIR_STREAMING_UNIT_NAVIGATION = 5,
-	SIR_STREAMING_UNIT_AUDIO = 6,
-	SIR_STREAMING_UNIT_ENTITY = 7,
-	SIR_STREAMING_UNIT_COUNT = 8
+enum class SIRStreamingUnitKind : uint8_t
+{
+	StreamingUnitWorldCell = 0,
+	StreamingUnitTerrainRegion = 1,
+	StreamingUnitHlod = 2,
+	StreamingUnitVirtualTexture = 3,
+	StreamingUnitResourceBundle = 4,
+	StreamingUnitNavigation = 5,
+	StreamingUnitAudio = 6,
+	StreamingUnitEntity = 7,
+	StreamingUnitCount = 8
 };
 
-enum class SIRStreamingTarget : uint8_t {
-	SIR_STREAMING_TARGET_PREPARED = 1,
-	SIR_STREAMING_TARGET_ACTIVE = 2
+enum class SIRStreamingTarget : uint8_t
+{
+	StreamingTargetPrepared = 1,
+	StreamingTargetActive = 2
 };
 
-enum class SIRStreamingStage : uint8_t {
-	SIR_STREAMING_STAGE_EMPTY = 0,
-	SIR_STREAMING_STAGE_QUEUED = 1,
-	SIR_STREAMING_STAGE_PREPARING = 2,
-	SIR_STREAMING_STAGE_PREPARED = 3,
-	SIR_STREAMING_STAGE_ACTIVE = 4,
-	SIR_STREAMING_STAGE_RETIRING = 5,
-	SIR_STREAMING_STAGE_FAILED = 6
+enum class SIRStreamingStage : uint8_t
+{
+	StreamingStageEmpty = 0,
+	StreamingStageQueued = 1,
+	StreamingStagePreparing = 2,
+	StreamingStagePrepared = 3,
+	StreamingStageActive = 4,
+	StreamingStageRetiring = 5,
+	StreamingStageFailed = 6
 };
 
-enum class SIRStreamingResult : uint8_t {
-	SIR_STREAMING_OK = 0,
-	SIR_STREAMING_INVALID_ARGUMENT = 1,
-	SIR_STREAMING_NOT_READY = 2,
-	SIR_STREAMING_OUT_OF_CAPACITY = 3,
-	SIR_STREAMING_DUPLICATE = 4,
-	SIR_STREAMING_STALE_TICKET = 5,
-	SIR_STREAMING_INVALID_TRANSITION = 6,
-	SIR_STREAMING_BUSY = 7
+enum class SIRStreamingResult : uint8_t
+{
+	StreamingOk = 0,
+	StreamingInvalidArgument = 1,
+	StreamingNotReady = 2,
+	StreamingOutOfCapacity = 3,
+	StreamingDuplicate = 4,
+	StreamingStaleTicket = 5,
+	StreamingInvalidTransition = 6,
+	StreamingBusy = 7
 };
 typedef SIRStreamingResult sirStreamingResult_t;
 
-typedef struct sirStreamingUnitKey_s
+struct SIRStreamingUnitKey
 {
 	uint64_t nContainerId;
 	uint64_t nUnitId;
@@ -73,11 +77,11 @@ typedef struct sirStreamingUnitKey_s
 	uint16_t nVariant;
 	SIRStreamingUnitKind eKind;
 	uint8_t nReserved;
-} sirStreamingUnitKey_t;
+};
 
-typedef struct sirStreamingDemand_s
+struct SIRStreamingDemand
 {
-	sirStreamingUnitKey_t keyUnit;
+	SIRStreamingUnitKey keyUnit;
 	uint64_t nConsumerId;
 	uint64_t nDeadlineTick;
 	uint32_t nConsumerGeneration;
@@ -85,22 +89,22 @@ typedef struct sirStreamingDemand_s
 	SIRStreamingTarget eTarget;
 	uint8_t nPriority;
 	uint16_t nReserved;
-} sirStreamingDemand_t;
+};
 
-typedef struct sirStreamingTicket_s
+struct SIRStreamingTicket
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
-} sirStreamingTicket_t;
+};
 
-typedef struct sirStreamingSnapshot_s
+struct SIRStreamingSnapshot
 {
-	sirStreamingDemand_t demand;
+	SIRStreamingDemand demand;
 	SIRStreamingStage eStage;
 	bool bCancellationRequested;
-} sirStreamingSnapshot_t;
+};
 
-typedef struct sirStreamingStats_s
+struct SIRStreamingStats
 {
 	uint32_t nCapacity;
 	uint32_t nOccupied;
@@ -111,8 +115,8 @@ typedef struct sirStreamingStats_s
 	uint32_t nRetiring;
 	uint32_t nFailed;
 	uint32_t nCancellationPending;
-} sirStreamingStats_t;
+};
 
-static_assert( sizeof( sirStreamingTicket_t ) == 8, "streaming tickets require slot and generation" );
+static_assert( sizeof( SIRStreamingTicket ) == 8, "streaming tickets require slot and generation" );
 
-#endif // __SIR_STREAMINGTYPES_H__
+#endif // __SIR_STREAMING_TYPES_H__

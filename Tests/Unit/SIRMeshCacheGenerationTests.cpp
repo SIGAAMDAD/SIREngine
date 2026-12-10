@@ -19,20 +19,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef struct sirMeshGenerationPin_s
+struct SIRMeshGenerationPin
 {
 	uint32_t nReleaseCount;
-} sirMeshGenerationPin_t;
-
+};
 static void onGenerationPinRetired( void *pPin ) noexcept
 {
-	++( ( sirMeshGenerationPin_t * )pPin )->nReleaseCount;
+	++( ( SIRMeshGenerationPin * )pPin )->nReleaseCount;
 }
 
 static void checkGeneration( bool bOk, const char *pszMessage ) noexcept
 {
 	if ( !bOk ) {
-		fprintf( stderr, "generation-exhaustion FAILED: %s\n", pszMessage );
+		fprintf( stderr, "generation-exhaustion Failed: %s\n", pszMessage );
 		abort();
 	}
 }
@@ -42,14 +41,14 @@ int main( void )
 	alignas( 64 ) uint8_t szStorage[4096] = {};
 	const float szVertices[9] = { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
 	const uint32_t szIndices[3] = { 0, 1, 2 };
-	sirMeshGenerationPin_t szPins[3] = {};
-	sirMeshHandle_t szHandles[3] = {};
+	SIRMeshGenerationPin szPins[3] = {};
+	SIRMeshHandle szHandles[3] = {};
 	SIRMeshCache cache;
 	checkGeneration( cache.initialize( szStorage, sizeof( szStorage ), 2 ) == SIR_MESH_OK, "initialize" );
 
-	sirMeshGeometrySource_t first = { { 10, 1, 0, 0 }, szVertices, szIndices, 3, 3, &szPins[0], onGenerationPinRetired };
-	sirMeshGeometrySource_t second = { { 11, 1, 0, 0 }, szVertices, szIndices, 3, 3, &szPins[1], onGenerationPinRetired };
-	sirMeshGeometrySource_t third = { { 12, 1, 0, 0 }, szVertices, szIndices, 3, 3, &szPins[2], onGenerationPinRetired };
+	SIRMeshGeometrySource first = { { 10, 1, 0, 0 }, szVertices, szIndices, 3, 3, &szPins[0], onGenerationPinRetired };
+	SIRMeshGeometrySource second = { { 11, 1, 0, 0 }, szVertices, szIndices, 3, 3, &szPins[1], onGenerationPinRetired };
+	SIRMeshGeometrySource third = { { 12, 1, 0, 0 }, szVertices, szIndices, 3, 3, &szPins[2], onGenerationPinRetired };
 
 	checkGeneration( cache.insert( &first, &szHandles[0] ) == SIR_MESH_OK, "penultimate generation" );
 	checkGeneration( szHandles[0].nGeneration == UINT32_MAX - 1U, "penultimate handle value" );
@@ -60,7 +59,7 @@ int main( void )
 	checkGeneration( cache.insert( &third, &szHandles[2] ) == SIR_MESH_OUT_OF_CAPACITY, "generation must not wrap" );
 	checkGeneration( cache.getResidentCount() == 1 && szPins[2].nReleaseCount == 0, "failed insert must preserve pin ownership" );
 
-	sirMeshGeometryRead_t read = {};
+	SIRMeshGeometryRead read = {};
 	checkGeneration( cache.acquire( szHandles[0], &read ) == SIR_MESH_STALE_HANDLE, "retired generation not reused" );
 	checkGeneration( cache.acquire( szHandles[1], &read ) == SIR_MESH_OK, "last generation remains valid" );
 	checkGeneration( cache.release( szHandles[1] ) == SIR_MESH_OK, "last generation release" );

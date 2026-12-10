@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_AUDIORESOURCES_H__
-#define __SIR_AUDIORESOURCES_H__
+#ifndef __SIR_AUDIO_RESOURCES_H__
+#define __SIR_AUDIO_RESOURCES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -35,38 +35,41 @@ constexpr uint32_t SIR_AUDIO_MANIFEST_MAGIC = 0x41524953U; // "SIRA" on little-e
 constexpr uint16_t SIR_AUDIO_MANIFEST_VERSION = 1;
 constexpr uint8_t SIR_AUDIO_MANIFEST_LITTLE_ENDIAN = 1;
 
-enum class SIRAudioProvider : uint8_t {
-	SIR_AUDIO_PROVIDER_NONE = 0,
-	SIR_AUDIO_PROVIDER_FMOD = 1,
-	SIR_AUDIO_PROVIDER_WWISE = 2,
-	SIR_AUDIO_PROVIDER_OPENAL = 3
+enum class SIRAudioProvider : uint8_t
+{
+	AudioProviderNone = 0,
+	AudioProviderFmod = 1,
+	AudioProviderWwise = 2,
+	AudioProviderOpenal = 3
 };
 
-enum class SIRAudioBindingMode : uint8_t {
-	SIR_AUDIO_BINDING_REJECT = 0,
-	SIR_AUDIO_BINDING_NATIVE = 1,
-	SIR_AUDIO_BINDING_EMULATED = 2
+enum class SIRAudioBindingMode : uint8_t
+{
+	AudioBindingReject = 0,
+	AudioBindingNative = 1,
+	AudioBindingEmulated = 2
 };
 
-enum class SIRAudioManifestResult : uint8_t {
-	SIR_AUDIO_MANIFEST_OK = 0,
-	SIR_AUDIO_MANIFEST_INVALID_ARGUMENT = 1,
-	SIR_AUDIO_MANIFEST_BAD_SCHEMA = 2,
-	SIR_AUDIO_MANIFEST_PROVIDER_MISMATCH = 3,
-	SIR_AUDIO_MANIFEST_HASH_MISMATCH = 4,
-	SIR_AUDIO_MANIFEST_INVALID_RECORD = 5,
-	SIR_AUDIO_MANIFEST_DUPLICATE_ID = 6,
-	SIR_AUDIO_MANIFEST_MISSING_DEPENDENCY = 7,
-	SIR_AUDIO_MANIFEST_MISSING_CAPABILITY = 8,
-	SIR_AUDIO_MANIFEST_OUT_OF_MEMORY = 9,
-	SIR_AUDIO_MANIFEST_EPOCH_EXHAUSTED = 10,
-	SIR_AUDIO_MANIFEST_CYCLIC_DEPENDENCY = 11
+enum class SIRAudioManifestResult : uint8_t
+{
+	AudioManifestOk = 0,
+	AudioManifestInvalidArgument = 1,
+	AudioManifestBadSchema = 2,
+	AudioManifestProviderMismatch = 3,
+	AudioManifestHashMismatch = 4,
+	AudioManifestInvalidRecord = 5,
+	AudioManifestDuplicateId = 6,
+	AudioManifestMissingDependency = 7,
+	AudioManifestMissingCapability = 8,
+	AudioManifestOutOfMemory = 9,
+	AudioManifestEpochExhausted = 10,
+	AudioManifestCyclicDependency = 11
 };
 
 // Little-endian cooked v1 header. Tables follow directly in this order:
 // packages, events, controls, then uint64_t package-dependency IDs.
 // The hash covers every byte after the nContentHash field, including header metadata.
-typedef struct sirAudioManifestHeader_s
+struct SIRAudioManifestHeader
 {
 	uint64_t nContentHash;
 	uint64_t nRequiredCapabilities;
@@ -83,26 +86,26 @@ typedef struct sirAudioManifestHeader_s
 	uint8_t nEndianness;
 	uint16_t nFlags;
 	uint64_t nReserved;
-} sirAudioManifestHeader_t;
+};
 
-typedef struct sirAudioPackageRecord_s
+struct SIRAudioPackageRecord
 {
 	uint64_t nPackageId;
 	uint64_t nProviderPackageKey;
 	uint64_t nRequiredCapabilities;
 	uint32_t iDependencyStart;
 	uint32_t nDependencyCount;
-} sirAudioPackageRecord_t;
+};
 
-typedef struct sirAudioEventRecord_s
+struct SIRAudioEventRecord
 {
 	uint64_t nEventId;
 	uint64_t nPackageId;
 	uint64_t nProviderEventKey;
 	uint64_t nRequiredCapabilities;
-} sirAudioEventRecord_t;
+};
 
-typedef struct sirAudioControlRecord_s
+struct SIRAudioControlRecord
 {
 	uint64_t nControlId;
 	uint64_t nProviderControlId;
@@ -114,36 +117,36 @@ typedef struct sirAudioControlRecord_s
 	SIRAudioControlType eType;
 	SIRAudioBindingMode eBindingMode;
 	uint8_t nReserved;
-} sirAudioControlRecord_t;
+};
 
-typedef struct sirAudioEventHandle_s
+struct SIRAudioEventHandle
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
 	uint64_t nEpoch;
-} sirAudioEventHandle_t;
+};
 
-typedef struct sirAudioPackageHandle_s
+struct SIRAudioPackageHandle
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
 	uint64_t nEpoch;
-} sirAudioPackageHandle_t;
+};
 
-static_assert( sizeof( sirAudioManifestHeader_t ) == 64, "Audio manifest header ABI changed" );
-static_assert( sizeof( sirAudioPackageRecord_t ) == 32, "Audio package record ABI changed" );
-static_assert( sizeof( sirAudioEventRecord_t ) == 32, "Audio event record ABI changed" );
-static_assert( sizeof( sirAudioControlRecord_t ) == 40, "Audio control record ABI changed" );
-static_assert( sizeof( sirAudioEventHandle_t ) == 16, "Audio event handle ABI changed" );
-static_assert( sizeof( sirAudioPackageHandle_t ) == 16, "Audio package handle ABI changed" );
+static_assert( sizeof( SIRAudioManifestHeader ) == 64, "Audio manifest header ABI changed" );
+static_assert( sizeof( SIRAudioPackageRecord ) == 32, "Audio package record ABI changed" );
+static_assert( sizeof( SIRAudioEventRecord ) == 32, "Audio event record ABI changed" );
+static_assert( sizeof( SIRAudioControlRecord ) == 40, "Audio control record ABI changed" );
+static_assert( sizeof( SIRAudioEventHandle ) == 16, "Audio event handle ABI changed" );
+static_assert( sizeof( SIRAudioPackageHandle ) == 16, "Audio package handle ABI changed" );
 
-typedef struct sirAudioManifestLoadOptions_s
+struct SIRAudioManifestLoadOptions
 {
-	const sirContainerAllocator_t *pAllocator;
+	const SIRContainerAllocator *pAllocator;
 	uint64_t nAvailableCapabilities;
 	SIRAudioProvider eExpectedProvider;
 	uint32_t nSourceProviderId;
-} sirAudioManifestLoadOptions_t;
+};
 
 // The store pins one exact GRDG revision for the lifetime of all its lookups.
 // An audio provider pin is independent of an active read scope: the audio
@@ -155,11 +158,11 @@ class SIRAudioResourceStore
 private:
 	const uint8_t *m_pBytes = nullptr;
 	SIRResourceGraph *m_pSourceGraph = nullptr;
-	SIRResourcePinHandle m_SourcePin {};
-	SIRResourceHandle m_SourceHandle {};
+	SIRResourcePinHandle m_SourcePin{};
+	SIRResourceHandle m_SourceHandle{};
 	uint64_t m_nSourceRevision = 0;
-	const sirContainerAllocator_t *m_pAllocator = nullptr;
-	sirAudioManifestHeader_t m_Header {};
+	const SIRContainerAllocator *m_pAllocator = nullptr;
+	SIRAudioManifestHeader m_Header{};
 	uint64_t m_nEpoch = 0;
 	size_t m_nPackageOffset = 0;
 	size_t m_nEventOffset = 0;
@@ -176,8 +179,12 @@ public:
 	SIRAudioResourceStore& operator=( const SIRAudioResourceStore& ) = delete;
 
 	static uint64_t hashPayload( const void *pBytes, size_t nBytes ) noexcept;
-	SIRAudioManifestResult load( SIRResourceGraph& rGraph, SIRResourceHandle hManifest, SIRResourceChunkId chunkId,
-	                               const sirAudioManifestLoadOptions_t& rOptions ) noexcept;
+	SIRAudioManifestResult load(
+		SIRResourceGraph& rGraph,
+		SIRResourceHandle hManifest,
+		SIRResourceChunkId chunkId,
+		const SIRAudioManifestLoadOptions& rOptions
+	) noexcept;
 	const uint8_t *getBorrowedManifestBytes( void ) const noexcept;
 	uint64_t getSourceRevision( void ) const noexcept;
 	void shutdown( void ) noexcept;
@@ -186,18 +193,18 @@ public:
 	SIRAudioProvider getProvider( void ) const noexcept;
 	uint64_t getBuildFingerprint( void ) const noexcept;
 	uint32_t getEventCount( void ) const noexcept;
-	bool getEventAt( uint32_t iEvent, sirAudioEventRecord_t& event ) const noexcept;
-	bool findEvent( uint64_t nEventId, sirAudioEventRecord_t& event, sirAudioEventHandle_t *pHandle = nullptr ) const noexcept;
-	bool resolveEvent( sirAudioEventHandle_t hEvent, sirAudioEventRecord_t& event ) const noexcept;
+	bool getEventAt( uint32_t iEvent, SIRAudioEventRecord& event ) const noexcept;
+	bool findEvent( uint64_t nEventId, SIRAudioEventRecord& event, SIRAudioEventHandle *pHandle = nullptr ) const noexcept;
+	bool resolveEvent( SIRAudioEventHandle hEvent, SIRAudioEventRecord& event ) const noexcept;
 	uint32_t getPackageCount( void ) const noexcept;
-	bool getPackageAt( uint32_t iPackage, sirAudioPackageRecord_t& package ) const noexcept;
+	bool getPackageAt( uint32_t iPackage, SIRAudioPackageRecord& package ) const noexcept;
 	bool getPackageDependency( uint64_t nPackageId, uint32_t iDependency, uint64_t& nDependencyId ) const noexcept;
-	bool findPackage( uint64_t nPackageId, sirAudioPackageRecord_t& package, sirAudioPackageHandle_t *pHandle = nullptr ) const noexcept;
-	bool resolvePackage( sirAudioPackageHandle_t hPackage, sirAudioPackageRecord_t& package ) const noexcept;
+	bool findPackage( uint64_t nPackageId, SIRAudioPackageRecord& package, SIRAudioPackageHandle *pHandle = nullptr ) const noexcept;
+	bool resolvePackage( SIRAudioPackageHandle hPackage, SIRAudioPackageRecord& package ) const noexcept;
 	uint32_t getControlCount( void ) const noexcept;
-	bool getControlAt( uint32_t iControl, sirAudioControlRecord_t& control ) const noexcept;
-	bool findControl( uint64_t nControlId, sirAudioControlRecord_t& control ) const noexcept;
+	bool getControlAt( uint32_t iControl, SIRAudioControlRecord& control ) const noexcept;
+	bool findControl( uint64_t nControlId, SIRAudioControlRecord& control ) const noexcept;
 	SIRAudioResult validateControl( uint64_t nControlId, SIRAudioControlScope eScope, float fValue ) const noexcept;
 };
 
-#endif // __SIR_AUDIORESOURCES_H__
+#endif // __SIR_AUDIO_RESOURCES_H__

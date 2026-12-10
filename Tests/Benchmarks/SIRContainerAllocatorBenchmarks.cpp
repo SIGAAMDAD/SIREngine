@@ -38,22 +38,22 @@ public:
 		if ( nPage == 0 ) {
 			return false;
 		}
-		const sirMemoryConfig_t config = { nPage * 4096, nPage * 3072, nPage * 384, 12 };
+		const SIRMemoryConfig config = { nPage * 4096, nPage * 3072, nPage * 384, 12 };
 		if ( !m_Memory.init( config ) ) {
 			return false;
 		}
-		SIRMemorySegment *pSmall = m_Memory.createSegment( "bench.small", nPage * 256, 0, SIR_MEMORY_DOMAIN_GAMEPLAY );
-		SIRMemorySegment *pMedium = m_Memory.createSegment( "bench.medium", nPage * 256, 0, SIR_MEMORY_DOMAIN_GAMEPLAY );
-		SIRMemorySegment *pLarge = m_Memory.createSegment( "bench.large", nPage * 1024, 0, SIR_MEMORY_DOMAIN_GAMEPLAY );
+		SIRMemorySegment *pSmall = m_Memory.createSegment( "bench.small", nPage * 256, 0, MemoryDomainGameplay );
+		SIRMemorySegment *pMedium = m_Memory.createSegment( "bench.medium", nPage * 256, 0, MemoryDomainGameplay );
+		SIRMemorySegment *pLarge = m_Memory.createSegment( "bench.large", nPage * 1024, 0, MemoryDomainGameplay );
 		if ( pSmall == nullptr || pMedium == nullptr || pLarge == nullptr ) {
 			return false;
 		}
-		const sirCompactBucketConfig_t bucketConfig = { 256, 16, 16384, 2, nWarmSlabsPerSeat, 0 };
+		const SIRCompactBucketConfig bucketConfig = { 256, 16, 16384, 2, nWarmSlabsPerSeat, 0 };
 		if ( !m_Small.init( pSmall, bucketConfig ) || !m_Medium.init( pMedium ) || !m_Large.init( pLarge ) ) {
 			return false;
 		}
-		const sirGeneralHeapConfig_t heapConfig = { &m_Small, &m_Medium, nullptr, &m_Large, pSmall, pMedium, pLarge, 256, 4096, false };
-		return m_Heap.init( heapConfig ) && m_Heap.attachThread() && m_Adapter.init( &m_Heap, SIR_MEMORY_DOMAIN_GAMEPLAY, 0x434F4E54u );
+		const SIRGeneralHeapConfig heapConfig = { &m_Small, &m_Medium, nullptr, &m_Large, pSmall, pMedium, pLarge, 256, 4096, false };
+		return m_Heap.init( heapConfig ) && m_Heap.attachThread() && m_Adapter.init( &m_Heap, MemoryDomainGameplay, 0x434F4E54u );
 	}
 
 	bool shutdown( void )
@@ -62,7 +62,7 @@ public:
 	}
 };
 
-static void SIRBenchmarkGeneralHeapDirect( benchmark::State& state )
+static void SIRBenchmarkGeneralHeapDirect( benchmark::SIRState& state )
 {
 	SIRBenchmarkContainerHeap heap;
 	if ( !heap.init( ( uint32_t )state.range( 1 ) ) ) {
@@ -88,14 +88,14 @@ static void SIRBenchmarkGeneralHeapDirect( benchmark::State& state )
 	}
 }
 
-static void SIRBenchmarkContainerAdapter( benchmark::State& state )
+static void SIRBenchmarkContainerAdapter( benchmark::SIRState& state )
 {
 	SIRBenchmarkContainerHeap heap;
 	if ( !heap.init( ( uint32_t )state.range( 1 ) ) ) {
 		state.SkipWithError( "Failed to initialize SIR benchmark heap" );
 		return;
 	}
-	const sirContainerAllocator_t *pAllocator = heap.m_Adapter.getAllocator();
+	const SIRContainerAllocator *pAllocator = heap.m_Adapter.getAllocator();
 	const size_t nBytes = ( size_t )state.range( 0 );
 	for ( auto _ : state ) {
 		( void )_;

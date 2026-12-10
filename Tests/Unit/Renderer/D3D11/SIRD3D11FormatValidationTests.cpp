@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D11/SIRD3D11Formats.h>
+#include <Renderer/Drivers/D3d11/SIRD3D11Formats.h>
 #include <stdio.h>
 
 static uint32_t s_nChecks = 0;
@@ -24,13 +24,13 @@ static void sirD3D11Check( bool bGood, const char *pszCase ) noexcept
 	++s_nChecks;
 	if ( !bGood ) {
 		++s_nFailures;
-		fprintf( stderr, "D3D11 format validation: %s\n", pszCase );
+		fprintf( stderr, "D3d11 format validation: %s\n", pszCase );
 	}
 }
 
 int main( void )
 {
-	sirD3D11FormatSupport_t support = {};
+	SIRD3D11FormatSupport support = {};
 	support.nSize = sizeof( support );
 	support.eFormat = SIR_GRAPHICS_FORMAT_RGBA8_UNORM;
 	support.nDimensionMask = 0xF;
@@ -188,6 +188,6 @@ int main( void )
 	support.nSampleCountMask = 1U << 5;
 	sirD3D11Check( sirD3D11GetMaxSampleCount( &support ) == 32, "32x sample limit" );
 
-	printf( "D3D11 format validation: %u assertions, %u failures\n", s_nChecks, s_nFailures );
+	printf( "D3d11 format validation: %u assertions, %u failures\n", s_nChecks, s_nFailures );
 	return s_nFailures == 0 ? 0 : 1;
 }

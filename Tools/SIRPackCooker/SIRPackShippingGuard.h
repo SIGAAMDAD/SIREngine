@@ -30,29 +30,27 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // Enumerate displacement input resource keys (including transitive sources),
 // original source-image bytes, source paths and authoring sampler/recipe tokens.
 // Runtime material textures that are not enumerated remain valid dependencies.
-typedef struct sirPackShippingPattern_s
+struct SIRPackShippingPattern
 {
 	const uint8_t *pBytes;
 	uint64_t nBytes;
-} sirPackShippingPattern_t;
-
-typedef struct sirPackShippingPolicy_s
+};
+struct SIRPackShippingPolicy
 {
 	const SIRResourceKey *pForbiddenKeys;
 	uint32_t nForbiddenKeys;
 	const uint32_t *pForbiddenTypeIds;
 	uint32_t nForbiddenTypeIds;
-	const sirPackShippingPattern_t *pForbiddenPatterns;
+	const SIRPackShippingPattern *pForbiddenPatterns;
 	uint32_t nForbiddenPatterns;
-} sirPackShippingPolicy_t;
-
+};
 // Enforces an immutable shipping boundary before the offline writer can
 // change the caller's catalog or shard output. No heap or global registry.
 class SIRPackShippingGuard
 {
 public:
-	static sirPackResult_t validate( const sirPackCookDesc_t& desc, const sirPackShippingPolicy_t& policy ) noexcept;
-	static sirPackResult_t build( const sirPackCookDesc_t& desc, const sirPackShippingPolicy_t& policy, uint8_t *pCatalog,
+	static sirPackResult_t validate( const SIRPackCookDesc& desc, const SIRPackShippingPolicy& policy ) noexcept;
+	static sirPackResult_t build( const SIRPackCookDesc& desc, const SIRPackShippingPolicy& policy, uint8_t *pCatalog,
 	                              uint64_t nCatalogCapacity ) noexcept;
 
 protected:

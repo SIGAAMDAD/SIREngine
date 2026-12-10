@@ -49,14 +49,21 @@ bool t3d_composed_surface_pack_find_material_allocation( const t3dVTPackBaseline
 	return true;
 }
 
-bool t3d_composed_surface_pack_open_source_pack( const void *pPackage, uint64_t nPackageBytes, t3dVTPackBaselineView_t& view,
-                                                 t3dComposedSurfacePackSampler_t& sampler, t3dComposedSurfacePackDecodeFn decode,
-                                                 void *decoder_user, uint8_t *scratch, uint32_t slots )
+bool t3d_composed_surface_pack_open_source_pack(
+	const void *pPackage,
+	uint64_t nPackageBytes,
+	t3dVTPackBaselineView_t& view,
+	t3dComposedSurfacePackSampler_t& sampler,
+	t3dComposedSurfacePackDecodeFn decode,
+	void *decoder_user,
+	uint8_t *scratch,
+	uint32_t slots
+)
 {
 	view = {};
 	sampler = {};
 	if ( !t3d_vt_pack_open_baseline_view( pPackage, nPackageBytes, view ) ||
-	     !t3d_composed_surface_pack_sampler_init( sampler, view, decode, decoder_user, scratch, slots ) ) {
+		 !t3d_composed_surface_pack_sampler_init( sampler, view, decode, decoder_user, scratch, slots ) ) {
 		view = {};
 		sampler = {};
 		return false;
@@ -64,13 +71,19 @@ bool t3d_composed_surface_pack_open_source_pack( const void *pPackage, uint64_t 
 	return true;
 }
 
-bool t3d_composed_surface_pack_sampler_init( t3dComposedSurfacePackSampler_t& r, const t3dVTPackBaselineView_t& pack,
-                                             t3dComposedSurfacePackDecodeFn decode, void *user, uint8_t *scratch, uint32_t slots )
+bool t3d_composed_surface_pack_sampler_init(
+	t3dComposedSurfacePackSampler_t& r,
+	const t3dVTPackBaselineView_t& pack,
+	t3dComposedSurfacePackDecodeFn decode,
+	void *user,
+	uint8_t *scratch,
+	uint32_t slots
+)
 {
 	r = {};
-	if ( !pack.m_pHeader.m_bValid || !pack.m_pPayloadData || !pack.m_pPages.m_pBytes || !pack.m_pChannelAllocations.m_pBytes ||
-	     !pack.m_pAllocations.m_pBytes || !pack.m_pPayloads.m_pBytes || !pack.m_pClusters.m_pBytes || !pack.m_pTails.m_pBytes || !decode ||
-	     !scratch || slots == 0u || slots > T3D_COMPOSED_SURFACE_PACK_CACHE_MAX_SLOTS )
+	if ( !pack.m_pHeader.m_bValid || !pack.m_pPayloadData || !pack.m_pPages.m_pBytes || !pack.m_pChannelAllocations.m_pBytes || !pack.m_pAllocations.m_pBytes ||
+		 !pack.m_pPayloads.m_pBytes || !pack.m_pClusters.m_pBytes || !pack.m_pTails.m_pBytes || !decode || !scratch || slots == 0u ||
+		 slots > T3D_COMPOSED_SURFACE_PACK_CACHE_MAX_SLOTS )
 		return false;
 	r.m_pPack = &pack;
 	r.m_pDecode = decode;
@@ -82,8 +95,7 @@ bool t3d_composed_surface_pack_sampler_init( t3dComposedSurfacePackSampler_t& r,
 	return true;
 }
 
-static bool t3d_composed_surface_pack_bridge_page( void *user, const t3dComposedSurfaceCookPage_t& page,
-                                                   t3dComposedStaticFootprint_t& foot )
+static bool t3d_composed_surface_pack_bridge_page( void *user, const t3dComposedSurfaceCookPage_t& page, t3dComposedStaticFootprint_t& foot )
 {
 	auto& bridge = *static_cast<t3dComposedSurfacePackProducerBridge_t *>( user );
 	return bridge.m_pOriginalPage( bridge.m_pOriginalUser, page, foot );
@@ -101,18 +113,29 @@ static bool t3d_composed_surface_pack_bridge_surface( void *user, uint32_t x, ui
 	return bridge.m_pOriginalSurface && bridge.m_pOriginalSurface( bridge.m_pOriginalUser, x, y, height, normal_y );
 }
 
-static bool t3d_composed_surface_pack_bridge_sample( void *user, uint32_t allocation, const float *uv, const float *dx, const float *dy,
-                                                     float bias, uint32_t filter, t3dComposedStaticSample_t& sample )
+static bool t3d_composed_surface_pack_bridge_sample(
+	void *user,
+	uint32_t allocation,
+	const float *uv,
+	const float *dx,
+	const float *dy,
+	float bias,
+	uint32_t filter,
+	t3dComposedStaticSample_t& sample
+)
 {
 	auto& bridge = *static_cast<t3dComposedSurfacePackProducerBridge_t *>( user );
 	return t3d_composed_surface_pack_sample_static( bridge.m_pSampler, allocation, uv, dx, dy, bias, filter, sample );
 }
 
-bool t3d_composed_surface_pack_bind_static_source( t3dComposedSurfacePackSampler_t& sampler, t3dComposedSurfacePackProducerBridge_t& bridge,
-                                                   t3dComposedStaticSource_t& source )
+bool t3d_composed_surface_pack_bind_static_source(
+	t3dComposedSurfacePackSampler_t& sampler,
+	t3dComposedSurfacePackProducerBridge_t& bridge,
+	t3dComposedStaticSource_t& source
+)
 {
 	if ( !sampler.m_pPack || !sampler.m_pDecode || !sampler.m_pCacheBytes || !source.m_pReadControl || !source.m_pResolvePage ||
-	     ( source.m_nVtFiltering != 1u && source.m_nVtFiltering != 3u ) )
+		 ( source.m_nVtFiltering != 1u && source.m_nVtFiltering != 3u ) )
 		return false;
 	bridge = {};
 	bridge.m_pSampler = &sampler;
@@ -146,13 +169,13 @@ static bool t3d_composed_surface_pack_tile( t3dComposedSurfacePackSampler_t& r, 
 		}
 	}
 	const auto p = pack.m_pPayloads[payload_id];
-	if ( p.m_nClusterId >= pack.m_nClusterCount || p.m_nCodec != T3D_VT_PACK_CODEC_NONE || p.m_nStoredBytes == 0u ||
-	     p.m_nStoredBytes != p.m_nDecodedBytes || p.m_nDecodedBytes != t3d_vt_pack_expected_physical_tile_bytes( p.m_nFormat ) )
+	if ( p.m_nClusterId >= pack.m_nClusterCount || p.m_nCodec != T3D_VT_PACK_CODEC_NONE || p.m_nStoredBytes == 0u || p.m_nStoredBytes != p.m_nDecodedBytes ||
+		 p.m_nDecodedBytes != t3d_vt_pack_expected_physical_tile_bytes( p.m_nFormat ) )
 		return false;
 	const auto c = pack.m_pClusters[p.m_nClusterId];
-	if ( c.m_nCodec != T3D_VT_PACK_CODEC_NONE || c.m_nStoredBytes != c.m_nDecodedBytes ||
-	     c.m_nPayloadDataOffset > pack.m_nPayloadDataBytes || c.m_nDecodedBytes > pack.m_nPayloadDataBytes - c.m_nPayloadDataOffset ||
-	     p.m_nClusterOffset > c.m_nDecodedBytes || p.m_nStoredBytes > c.m_nDecodedBytes - p.m_nClusterOffset )
+	if ( c.m_nCodec != T3D_VT_PACK_CODEC_NONE || c.m_nStoredBytes != c.m_nDecodedBytes || c.m_nPayloadDataOffset > pack.m_nPayloadDataBytes ||
+		 c.m_nDecodedBytes > pack.m_nPayloadDataBytes - c.m_nPayloadDataOffset || p.m_nClusterOffset > c.m_nDecodedBytes ||
+		 p.m_nStoredBytes > c.m_nDecodedBytes - p.m_nClusterOffset )
 		return false;
 	const uint8_t *cluster = pack.m_pPayloadData + c.m_nPayloadDataOffset;
 	// Cache cluster verification can be added at the cold open boundary; here
@@ -183,21 +206,24 @@ static bool t3d_composed_surface_pack_tile( t3dComposedSurfacePackSampler_t& r, 
 
 // Resolve the authored mip0 dimensions from the frozen tail chain, not merely
 // ceil(mip0/128) page counts (which overestimate 64x64 source textures).
-static bool t3d_composed_surface_pack_dimensions( const t3dVTPackBaselineView_t& pack, uint32_t allocation, uint32_t channel,
-                                                  uint32_t& width, uint32_t& height )
+static bool t3d_composed_surface_pack_dimensions(
+	const t3dVTPackBaselineView_t& pack,
+	uint32_t allocation,
+	uint32_t channel,
+	uint32_t& width,
+	uint32_t& height
+)
 {
 	width = height = 0u;
-	if ( allocation >= pack.m_nAllocationCount || channel >= T3D_VT_LOGICAL_CHANNEL_COUNT ||
-	     allocation > UINT32_MAX / T3D_VT_LOGICAL_CHANNEL_COUNT )
+	if ( allocation >= pack.m_nAllocationCount || channel >= T3D_VT_LOGICAL_CHANNEL_COUNT || allocation > UINT32_MAX / T3D_VT_LOGICAL_CHANNEL_COUNT )
 		return false;
 	const auto a = pack.m_pChannelAllocations[allocation * T3D_VT_LOGICAL_CHANNEL_COUNT + channel];
 	if ( a.m_nMipCount == 0u || a.m_nTailIndex >= pack.m_nTailCount )
 		return false;
 	const auto tail = pack.m_pTails[a.m_nTailIndex];
-	if ( tail.m_nChannel != channel || tail.m_nCanonicalAllocationId != allocation || tail.m_nFirstMip >= a.m_nMipCount ||
-	     tail.m_nFirstMip >= 31u || tail.m_nFirstMipWidth == 0u || tail.m_nFirstMipHeight == 0u ||
-	     uint32_t( tail.m_nFirstMipWidth ) > UINT32_MAX >> tail.m_nFirstMip ||
-	     uint32_t( tail.m_nFirstMipHeight ) > UINT32_MAX >> tail.m_nFirstMip )
+	if ( tail.m_nChannel != channel || tail.m_nCanonicalAllocationId != allocation || tail.m_nFirstMip >= a.m_nMipCount || tail.m_nFirstMip >= 31u ||
+		 tail.m_nFirstMipWidth == 0u || tail.m_nFirstMipHeight == 0u || uint32_t( tail.m_nFirstMipWidth ) > UINT32_MAX >> tail.m_nFirstMip ||
+		 uint32_t( tail.m_nFirstMipHeight ) > UINT32_MAX >> tail.m_nFirstMip )
 		return false;
 	width = uint32_t( tail.m_nFirstMipWidth ) << tail.m_nFirstMip;
 	height = uint32_t( tail.m_nFirstMipHeight ) << tail.m_nFirstMip;
@@ -207,12 +233,18 @@ static bool t3d_composed_surface_pack_dimensions( const t3dVTPackBaselineView_t&
 }
 
 // Resolve a logical channel and mip to a physical page or packed tail tile.
-static bool t3d_composed_surface_pack_texel( t3dComposedSurfacePackSampler_t& r, uint32_t allocation, uint32_t channel, uint32_t mip,
-                                             int64_t x, int64_t y, float *rgba )
+static bool t3d_composed_surface_pack_texel(
+	t3dComposedSurfacePackSampler_t& r,
+	uint32_t allocation,
+	uint32_t channel,
+	uint32_t mip,
+	int64_t x,
+	int64_t y,
+	float *rgba
+)
 {
 	const auto& pack = *r.m_pPack;
-	if ( allocation >= pack.m_nAllocationCount || channel >= T3D_VT_LOGICAL_CHANNEL_COUNT ||
-	     allocation > UINT32_MAX / T3D_VT_LOGICAL_CHANNEL_COUNT )
+	if ( allocation >= pack.m_nAllocationCount || channel >= T3D_VT_LOGICAL_CHANNEL_COUNT || allocation > UINT32_MAX / T3D_VT_LOGICAL_CHANNEL_COUNT )
 		return false;
 	const uint32_t index = allocation * T3D_VT_LOGICAL_CHANNEL_COUNT + channel;
 	const auto a = pack.m_pChannelAllocations[index];
@@ -244,8 +276,8 @@ static bool t3d_composed_surface_pack_texel( t3dComposedSurfacePackSampler_t& r,
 		if ( page_id >= pack.m_nPageCount || page_id >= uint64_t( a.m_nBaseVirtualPage ) + a.m_nPageCount )
 			return false;
 		const auto rec = pack.m_pPages[uint32_t( page_id )];
-		if ( rec.m_nVirtualPage != page_id || rec.m_nAllocationId != allocation || rec.m_nChannel != channel || rec.m_nMip != mip ||
-		     rec.m_nPageX != page_x || rec.m_nPageY != page_y )
+		if ( rec.m_nVirtualPage != page_id || rec.m_nAllocationId != allocation || rec.m_nChannel != channel || rec.m_nMip != mip || rec.m_nPageX != page_x ||
+			 rec.m_nPageY != page_y )
 			return false;
 		payload = rec.m_nPayloadId;
 		local_x = T3D_VT_PAGE_GUTTER + tx % T3D_VT_PAGE_INTERIOR;
@@ -271,8 +303,15 @@ static bool t3d_composed_surface_pack_texel( t3dComposedSurfacePackSampler_t& r,
 	return true;
 }
 
-static bool t3d_composed_surface_pack_channel_sample( t3dComposedSurfacePackSampler_t& r, uint32_t allocation, uint32_t channel,
-                                                      uint32_t mip, const float *uv, bool nearest, float *rgba )
+static bool t3d_composed_surface_pack_channel_sample(
+	t3dComposedSurfacePackSampler_t& r,
+	uint32_t allocation,
+	uint32_t channel,
+	uint32_t mip,
+	const float *uv,
+	bool nearest,
+	float *rgba
+)
 {
 	const auto& pack = *r.m_pPack;
 	if ( allocation >= pack.m_nAllocationCount )
@@ -289,13 +328,12 @@ static bool t3d_composed_surface_pack_channel_sample( t3dComposedSurfacePackSamp
 		return false;
 	const int64_t x = int64_t( floorf( px ) ), y = int64_t( floorf( py ) );
 	if ( nearest )
-		return t3d_composed_surface_pack_texel( r, allocation, channel, mip, int64_t( floorf( px + 0.5f ) ), int64_t( floorf( py + 0.5f ) ),
-		                                        rgba );
+		return t3d_composed_surface_pack_texel( r, allocation, channel, mip, int64_t( floorf( px + 0.5f ) ), int64_t( floorf( py + 0.5f ) ), rgba );
 	float s00[4], s10[4], s01[4], s11[4];
 	if ( !t3d_composed_surface_pack_texel( r, allocation, channel, mip, x, y, s00 ) ||
-	     !t3d_composed_surface_pack_texel( r, allocation, channel, mip, x + 1, y, s10 ) ||
-	     !t3d_composed_surface_pack_texel( r, allocation, channel, mip, x, y + 1, s01 ) ||
-	     !t3d_composed_surface_pack_texel( r, allocation, channel, mip, x + 1, y + 1, s11 ) )
+		 !t3d_composed_surface_pack_texel( r, allocation, channel, mip, x + 1, y, s10 ) ||
+		 !t3d_composed_surface_pack_texel( r, allocation, channel, mip, x, y + 1, s01 ) ||
+		 !t3d_composed_surface_pack_texel( r, allocation, channel, mip, x + 1, y + 1, s11 ) )
 		return false;
 	const float fx = px - floorf( px ), fy = py - floorf( py );
 	for ( uint32_t i = 0u; i < 4u; ++i )
@@ -303,8 +341,17 @@ static bool t3d_composed_surface_pack_channel_sample( t3dComposedSurfacePackSamp
 	return true;
 }
 
-static bool t3d_composed_surface_pack_filtered( t3dComposedSurfacePackSampler_t& r, uint32_t allocation, uint32_t channel, const float *uv,
-                                                const float *dx, const float *dy, float bias, uint32_t filtering, float *rgba )
+static bool t3d_composed_surface_pack_filtered(
+	t3dComposedSurfacePackSampler_t& r,
+	uint32_t allocation,
+	uint32_t channel,
+	const float *uv,
+	const float *dx,
+	const float *dy,
+	float bias,
+	uint32_t filtering,
+	float *rgba
+)
 {
 	const auto& pack = *r.m_pPack;
 	if ( allocation >= pack.m_nAllocationCount || channel >= T3D_VT_LOGICAL_CHANNEL_COUNT )
@@ -343,8 +390,16 @@ static float t3d_composed_surface_pack_srgb( float c )
 	return c <= 0.04045f ? c * ( 1.0f / 12.92f ) : powf( ( c + 0.055f ) * ( 1.0f / 1.055f ), 2.4f );
 }
 
-bool t3d_composed_surface_pack_sample_static( void *user, uint32_t allocation, const float *uv, const float *dx, const float *dy,
-                                              float bias, uint32_t filtering, t3dComposedStaticSample_t& result )
+bool t3d_composed_surface_pack_sample_static(
+	void *user,
+	uint32_t allocation,
+	const float *uv,
+	const float *dx,
+	const float *dy,
+	float bias,
+	uint32_t filtering,
+	t3dComposedStaticSample_t& result
+)
 {
 	if ( !user || !uv || !dx || !dy || !std::isfinite( bias ) || ( filtering != 1u && filtering != 3u ) )
 		return false;
@@ -360,11 +415,10 @@ bool t3d_composed_surface_pack_sample_static( void *user, uint32_t allocation, c
 		return false;
 	float albedo[4], surface[4], height[4] = { float( T3D_VT_NEUTRAL_HEIGHT8 ) / 255.0f, 0, 0, 1 };
 	if ( !t3d_composed_surface_pack_filtered( r, allocation, T3D_VT_LOGICAL_CHANNEL_ALBEDO, uv, dx, dy, bias, filtering, albedo ) ||
-	     !t3d_composed_surface_pack_filtered( r, allocation, T3D_VT_LOGICAL_CHANNEL_PBR, uv, dx, dy, bias, filtering, surface ) )
+		 !t3d_composed_surface_pack_filtered( r, allocation, T3D_VT_LOGICAL_CHANNEL_PBR, uv, dx, dy, bias, filtering, surface ) )
 		return false;
 	const auto h = pack.m_pChannelAllocations[allocation * T3D_VT_LOGICAL_CHANNEL_COUNT + T3D_VT_LOGICAL_CHANNEL_HEIGHT];
-	if ( h.m_nMipCount &&
-	     !t3d_composed_surface_pack_filtered( r, allocation, T3D_VT_LOGICAL_CHANNEL_HEIGHT, uv, dx, dy, bias, filtering, height ) )
+	if ( h.m_nMipCount && !t3d_composed_surface_pack_filtered( r, allocation, T3D_VT_LOGICAL_CHANNEL_HEIGHT, uv, dx, dy, bias, filtering, height ) )
 		return false;
 	for ( uint32_t i = 0u; i < 3u; ++i )
 		result.m_fAlbedo[i] = t3d_composed_surface_pack_srgb( albedo[i] );

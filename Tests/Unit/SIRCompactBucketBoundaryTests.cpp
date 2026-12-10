@@ -37,9 +37,9 @@ int main( void )
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
 	REQUIRE( nPage > 0 );
 	const uint64_t nSegmentBytes = nPage * 128;
-	sirCompactBucketConfig_t bucketConfig = { 2048, 16, 16384, 1, 0, 0 };
+	SIRCompactBucketConfig bucketConfig = { 2048, 16, 16384, 1, 0, 0 };
 	REQUIRE( SIRCompactBucketAllocator::getRequiredMetadataBytes( nSegmentBytes, bucketConfig ) != 0 );
-	sirCompactBucketConfig_t bad = bucketConfig;
+	SIRCompactBucketConfig bad = bucketConfig;
 	bad.nSlabBytes = 16383;
 	REQUIRE( SIRCompactBucketAllocator::getRequiredMetadataBytes( nSegmentBytes, bad ) == 0 );
 	bad = bucketConfig;
@@ -65,7 +65,7 @@ int main( void )
 	REQUIRE( SIRCompactBucketAllocator::getRequiredMetadataBytes( UINT64_MAX, bucketConfig ) == 0 );
 
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { nPage * 2048, nPage * 1024, nPage * 128, 8 };
+	const SIRMemoryConfig config = { nPage * 2048, nPage * 1024, nPage * 128, 8 };
 	REQUIRE( memory.init( config ) );
 	const uint32_t sizes[] = { 1, 16, 24, 32, 64, 128, 255, 256, 257, 512, 1024, 2048 };
 	for ( uint32_t profile = 0; profile < 4; ++profile ) {

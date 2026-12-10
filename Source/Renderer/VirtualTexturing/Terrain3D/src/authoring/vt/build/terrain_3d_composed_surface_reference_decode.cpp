@@ -140,8 +140,7 @@ bool t3d_comp_surf_decode_reference_tile( uint32_t family, const uint8_t *src, u
 		}
 		return true;
 	}
-	if ( family != T3D_VT_PHYSICAL_FORMAT_BC1_UNORM && family != T3D_VT_PHYSICAL_FORMAT_BC5_UNORM &&
-	     family != T3D_VT_PHYSICAL_FORMAT_BC7_UNORM )
+	if ( family != T3D_VT_PHYSICAL_FORMAT_BC1_UNORM && family != T3D_VT_PHYSICAL_FORMAT_BC5_UNORM && family != T3D_VT_PHYSICAL_FORMAT_BC7_UNORM )
 		return false;
 	const uint32_t stride = width * 4u;
 	const uint32_t blocks = width / 4u;

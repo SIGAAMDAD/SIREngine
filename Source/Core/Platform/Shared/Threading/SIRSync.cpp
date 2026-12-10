@@ -17,7 +17,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Platform/Shared/Threading/SIRThread.h>
 
 SIRSpinLock::SIRSpinLock( void ) noexcept
-    : m_Lock( false )
+	: m_Lock( false )
 {
 }
 

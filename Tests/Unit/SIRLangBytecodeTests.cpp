@@ -36,11 +36,11 @@ static void resign( uint8_t *pBytes, uint32_t nBytes ) noexcept
 
 static void testRoundTrip( void ) noexcept
 {
-	const sirLangCIRFunction_t function = { 123, 0, 2, 1, 0, 0, SIR_LANG_VALUE_U16 };
-	const sirLangCIRInstruction_t szCode[2] = { { SIR_LANG_OP_CONST, SIR_LANG_VALUE_U16, 0, 0, 0, 0, 0, 42, 1 },
-	                                            { SIR_LANG_OP_RETURN, SIR_LANG_VALUE_U16, 0, UINT32_MAX, 0, 0, 0, 0, 2 } };
+	const SIRLangCIRFunction function = { 123, 0, 2, 1, 0, 0, LangValueU16 };
+	const SIRLangCIRInstruction szCode[2] = { { LangOpConst, LangValueU16, 0, 0, 0, 0, 0, 42, 1 },
+	                                            { LangOpReturn, LangValueU16, 0, UINT32_MAX, 0, 0, 0, 0, 2 } };
 	const sirLangValueKind_t szEmpty[1] = {};
-	sirLangCIRProgram_t original = {};
+	SIRLangCIRProgram original = {};
 	original.pFunctions = &function;
 	original.nFunctionCount = 1;
 	original.pInstructions = szCode;
@@ -51,16 +51,16 @@ static void testRoundTrip( void ) noexcept
 	original.nLayoutDigest = 6;
 	original.nBindingDigest = 7;
 	original.nRevision = SIR_LANG_VM_VERSION;
-	assert( SIRLangVerifyCIR( &original ) == SIR_LANG_VM_OK );
+	assert( SIRLangVerifyCIR( &original ) == LangVmOk );
 	uint8_t szBytes[2048] = {};
 	uint32_t nUsed = 0;
-	assert( SIRLangEncodeGraphVM( &original, szBytes, sizeof( szBytes ), &nUsed ) == SIR_LANG_VM_OK );
+	assert( SIRLangEncodeGraphVM( &original, szBytes, sizeof( szBytes ), &nUsed ) == LangVmOk );
 	assert( nUsed == 96 + 32 + 2 * 32 );
-	sirLangCIRFunction_t szDecodedFunctions[2] = {};
-	sirLangCIRInstruction_t szDecodedInstructions[8] = {};
+	SIRLangCIRFunction szDecodedFunctions[2] = {};
+	SIRLangCIRInstruction szDecodedInstructions[8] = {};
 	sirLangValueKind_t szDecodedTypes[4] = {};
 	uint32_t szDecodedCalls[4] = {};
-	sirLangCIRStorage_t decoded = {};
+	SIRLangCIRStorage decoded = {};
 	decoded.pFunctions = szDecodedFunctions;
 	decoded.nFunctionCapacity = 2;
 	decoded.pInstructions = szDecodedInstructions;
@@ -69,38 +69,38 @@ static void testRoundTrip( void ) noexcept
 	decoded.nParameterTypeCapacity = 4;
 	decoded.pCallArguments = szDecodedCalls;
 	decoded.nCallArgumentCapacity = 4;
-	assert( SIRLangDecodeGraphVM( szBytes, nUsed, &decoded ) == SIR_LANG_VM_OK );
+	assert( SIRLangDecodeGraphVM( szBytes, nUsed, &decoded ) == LangVmOk );
 	assert( decoded.program.nFunctionCount == 1 );
 	assert( decoded.program.nInstructionCount == 2 );
 	assert( decoded.program.pInstructions[0].nImmediate == 42 );
-	sirLangVMInvocation_t invocation = {};
+	SIRLangVMInvocation invocation = {};
 	invocation.nFunctionId = 123;
 	invocation.nFuel = 16;
 	invocation.nExpectedLayoutDigest = 6;
 	invocation.nExpectedBindingDigest = 7;
-	const sirLangVMRunResult_t result = SIRLangRunGraphVM( &decoded.program, invocation );
-	assert( result.eError == SIR_LANG_VM_OK && result.result.nBits == 42 );
+	const SIRLangVMRunResult result = SIRLangRunGraphVM( &decoded.program, invocation );
+	assert( result.eError == LangVmOk && result.result.nBits == 42 );
 	uint8_t szAgain[2048] = {};
 	uint32_t nAgain = 0;
-	assert( SIRLangEncodeGraphVM( &decoded.program, szAgain, sizeof( szAgain ), &nAgain ) == SIR_LANG_VM_OK );
+	assert( SIRLangEncodeGraphVM( &decoded.program, szAgain, sizeof( szAgain ), &nAgain ) == LangVmOk );
 	assert( nAgain == nUsed && memcmp( szBytes, szAgain, nUsed ) == 0 );
 
 	szBytes[nUsed - 3] ^= 0x80;
-	assert( SIRLangDecodeGraphVM( szBytes, nUsed, &decoded ) == SIR_LANG_VM_INVALID_FORMAT );
+	assert( SIRLangDecodeGraphVM( szBytes, nUsed, &decoded ) == LangVmInvalidFormat );
 	assert( decoded.program.nFunctionCount == 0 );
 	szBytes[nUsed - 3] ^= 0x80;
 	const uint32_t nCodeOffset = 96 + 32;
 	szBytes[nCodeOffset] = 255;
 	resign( szBytes, nUsed );
-	assert( SIRLangDecodeGraphVM( szBytes, nUsed, &decoded ) == SIR_LANG_VM_INVALID_OPCODE );
-	szBytes[nCodeOffset] = SIR_LANG_OP_CONST;
+	assert( SIRLangDecodeGraphVM( szBytes, nUsed, &decoded ) == LangVmInvalidOpcode );
+	szBytes[nCodeOffset] = LangOpConst;
 	resign( szBytes, nUsed );
 	szBytes[0] = 'X';
-	assert( SIRLangDecodeGraphVM( szBytes, nUsed, &decoded ) == SIR_LANG_VM_INVALID_FORMAT );
+	assert( SIRLangDecodeGraphVM( szBytes, nUsed, &decoded ) == LangVmInvalidFormat );
 	szBytes[0] = 'S';
 	write32( szBytes + 40, UINT32_MAX );
-	assert( SIRLangDecodeGraphVM( szBytes, nUsed, &decoded ) == SIR_LANG_VM_CAPACITY );
-	assert( SIRLangEncodeGraphVM( &original, szAgain, 20, &nAgain ) == SIR_LANG_VM_CAPACITY );
+	assert( SIRLangDecodeGraphVM( szBytes, nUsed, &decoded ) == LangVmCapacity );
+	assert( SIRLangEncodeGraphVM( &original, szAgain, 20, &nAgain ) == LangVmCapacity );
 }
 
 int main( void )

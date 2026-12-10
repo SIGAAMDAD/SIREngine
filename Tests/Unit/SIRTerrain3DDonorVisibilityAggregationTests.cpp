@@ -6,7 +6,7 @@
 int main( void )
 {
 	const uint64_t keys[] = { 10u, 20u, 30u };
-	t3dVTVisibilityProbeResult_t probes[3]{};
+	SIRVTVisibilityProbeResult probes[3]{};
 	for ( uint32_t i = 0; i < 3; ++i ) {
 		auto& r = probes[i];
 		r.m_nCellX = i < 2 ? -1 : 4;
@@ -22,17 +22,17 @@ int main( void )
 		r.m_bHasVisibleSamples = true;
 	}
 	probes[1].m_counts[1] = 90;
-	std::vector<t3dVTDemandVisibilityCell_t> cells;
-	std::vector<t3dVTDemandBakedVisibilityRecord_t> records;
-	t3dVTVisibilityAggregateStats_t stats;
+	std::vector<SIRVTDemandVisibilityCell> cells;
+	std::vector<SIRVTDemandBakedVisibilityRecord> records;
+	SIRVTVisibilityAggregateStats stats;
 	assert( Terrain3DVTVisibilityAggregator::reduce( probes, 3, keys, 3, 2, false, cells, records, stats ) );
 	assert( cells.size() == 2 && records.size() == 4 );
 	assert( stats.m_nDroppedRecords == 2 && stats.m_nPartialCells == 2 );
 	assert( cells[0].m_nX == -1 && cells[0].m_nZ == -5 );
 	assert( records[0].m_nSourceRevision == 3 && records[0].m_nProbeCount == 2 );
-	std::vector<t3dVTDemandVisibilityCell_t> secondCells;
-	std::vector<t3dVTDemandBakedVisibilityRecord_t> secondRecords;
-	t3dVTVisibilityAggregateStats_t secondStats;
+	std::vector<SIRVTDemandVisibilityCell> secondCells;
+	std::vector<SIRVTDemandBakedVisibilityRecord> secondRecords;
+	SIRVTVisibilityAggregateStats secondStats;
 	assert( Terrain3DVTVisibilityAggregator::reduce( probes, 3, keys, 3, 2, false, secondCells, secondRecords, secondStats ) );
 	assert( secondCells.size() == cells.size() && secondRecords.size() == records.size() );
 	for ( size_t i = 0; i < cells.size(); ++i ) {

@@ -22,7 +22,7 @@ class SIRInputSnapshotTestBackend final : public SIRInputBackend
 public:
 	sirInputBackendId_t id( void ) const noexcept override
 	{
-		return SIR_INPUT_TEST;
+		return InputTest;
 	}
 	void sample( SIRInputService& service ) noexcept override
 	{
@@ -32,7 +32,7 @@ public:
 	{
 		( void )service;
 	}
-	bool vibrate( sirInputDeviceId_t id, uint16_t nLeft, uint16_t nRight ) noexcept override
+	bool vibrate( SIRInputDeviceId id, uint16_t nLeft, uint16_t nRight ) noexcept override
 	{
 		( void )id;
 		( void )nLeft;
@@ -60,12 +60,12 @@ static bool testSparseSnapshotAcrossBothBuffers( void ) noexcept
 	if ( !input.attach( backend ) || !input.begin( 1 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t szDevices[SIR_INPUT_DEVICE_CAPACITY] = {};
+	SIRInputDeviceId szDevices[SIR_INPUT_DEVICE_CAPACITY] = {};
 	uint32_t szUsers[SIR_INPUT_DEVICE_CAPACITY] = {};
-	sirInputDeviceState_t szReference[SIR_INPUT_DEVICE_CAPACITY] = {};
+	SIRInputDeviceState szReference[SIR_INPUT_DEVICE_CAPACITY] = {};
 	for ( uint32_t i = 0; i < SIR_INPUT_DEVICE_CAPACITY; ++i ) {
-		const sirInputDeviceClass_t eClass = i == SIR_INPUT_DEVICE_CAPACITY - 1 ? SIR_INPUT_POINTER : SIR_INPUT_CONTROLLER;
-		if ( !input.connect( { i + 100, i + 200, SIR_INPUT_TEST, eClass }, &szDevices[i] ) ||
+		const sirInputDeviceClass_t eClass = i == SIR_INPUT_DEVICE_CAPACITY - 1 ? InputPointer : InputController;
+		if ( !input.connect( { i + 100, i + 200, InputTest, eClass }, &szDevices[i] ) ||
 		     !input.pairUser( szDevices[i], i % SIR_INPUT_USER_CAPACITY ) ) {
 			return false;
 		}
@@ -77,7 +77,7 @@ static bool testSparseSnapshotAcrossBothBuffers( void ) noexcept
 	uint32_t nSeed = UINT32_C( 0x4b89df1e );
 	uint64_t nLastSequence = 0;
 	for ( uint64_t nTick = 2; nTick < 4002; ++nTick ) {
-		const sirInputFrame_t *pPrevious = input.frame();
+		const SIRInputFrame *pPrevious = input.frame();
 		const uint64_t nPreviousTick = pPrevious->nTick;
 		if ( !input.begin( nTick ) ) {
 			return false;
@@ -94,9 +94,9 @@ static bool testSparseSnapshotAcrossBothBuffers( void ) noexcept
 			const uint32_t nRandom = nextInputTestRandom( nSeed );
 			const uint32_t iDevice = nChanges == SIR_INPUT_DEVICE_CAPACITY - 1 ? i : ( nRandom % ( SIR_INPUT_DEVICE_CAPACITY - 1 ) );
 			const bool bAxis = ( nRandom & 7 ) == 0;
-			sirInputControlChange_t change = {};
+			SIRInputControlChange change = {};
 			if ( bAxis ) {
-				change.eSignal = SIR_INPUT_AXIS;
+				change.eSignal = InputAxis;
 				change.nControl = ( uint16_t )( ( nRandom >> 8 ) % SIR_INPUT_AXIS_COUNT );
 				change.nValue = ( int32_t )( ( nRandom >> 16 ) % 32767 );
 				if ( change.nControl < SIR_INPUT_AXIS_LT && ( ( nRandom >> 7 ) & 1 ) != 0 ) {
@@ -107,7 +107,7 @@ static bool testSparseSnapshotAcrossBothBuffers( void ) noexcept
 				}
 				szReference[iDevice].nAxes[change.nControl] = change.nValue;
 			} else {
-				change.eSignal = SIR_INPUT_BUTTON;
+				change.eSignal = InputButton;
 				change.nControl = ( uint16_t )( ( nRandom >> 8 ) % SIR_INPUT_BUTTON_CAPACITY );
 				const uint32_t iWord = change.nControl / 32;
 				const uint32_t nBit = UINT32_C( 1 ) << ( change.nControl % 32 );
@@ -124,13 +124,13 @@ static bool testSparseSnapshotAcrossBothBuffers( void ) noexcept
 					}
 				}
 			}
-			if ( !input.emitControls( SIR_INPUT_TEST, szDevices[iDevice], &change, 1, nTick * 100 + i ) ) {
+			if ( !input.emitControls( InputTest, szDevices[iDevice], &change, 1, nTick * 100 + i ) ) {
 				return false;
 			}
 		}
 		if ( nTick % 3 == 0 ) {
 			const uint32_t iPointer = SIR_INPUT_DEVICE_CAPACITY - 1;
-			if ( !input.emitPointer( SIR_INPUT_TEST, szDevices[iPointer], SIR_INPUT_MOTION, 0, 3, -5, nTick * 100 + 99 ) ) {
+			if ( !input.emitPointer( InputTest, szDevices[iPointer], InputMotion, 0, 3, -5, nTick * 100 + 99 ) ) {
 				return false;
 			}
 			++nExpectedEvents;
@@ -147,7 +147,7 @@ static bool testSparseSnapshotAcrossBothBuffers( void ) noexcept
 		if ( pPrevious->nTick != nPreviousTick || !input.publish() ) {
 			return false;
 		}
-		const sirInputFrame_t *pFrame = input.frame();
+		const SIRInputFrame *pFrame = input.frame();
 		if ( pFrame == nullptr || pFrame->nCount != nExpectedEvents || pFrame->nTick != nTick || pFrame->nResyncCount != 0 ) {
 			fprintf( stderr, "input delta: mismatch tick=%llu actual events=%u expected=%u\n", ( unsigned long long )nTick,
 			         pFrame != nullptr ? pFrame->nCount : 0, nExpectedEvents );
@@ -178,8 +178,8 @@ static bool testHighRatePointerPublication( void ) noexcept
 	if ( !input.attach( backend ) || !input.begin( 1 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t id = {};
-	if ( !input.connect( { 1, 31337, SIR_INPUT_TEST, SIR_INPUT_POINTER }, &id ) || !input.publish() ) {
+	SIRInputDeviceId id = {};
+	if ( !input.connect( { 1, 31337, InputTest, InputPointer }, &id ) || !input.publish() ) {
 		return false;
 	}
 	for ( uint64_t nTick = 2; nTick < 20; ++nTick ) {
@@ -187,14 +187,14 @@ static bool testHighRatePointerPublication( void ) noexcept
 			return false;
 		}
 		for ( uint32_t i = 0; i < 2000; ++i ) {
-			if ( !input.emitPointer( SIR_INPUT_TEST, id, SIR_INPUT_MOTION, 0, 1, -1, nTick * 10000 + i ) ) {
+			if ( !input.emitPointer( InputTest, id, InputMotion, 0, 1, -1, nTick * 10000 + i ) ) {
 				return false;
 			}
 		}
 		if ( !input.publish() ) {
 			return false;
 		}
-		const sirInputFrame_t *pFrame = input.frame();
+		const SIRInputFrame *pFrame = input.frame();
 		if ( pFrame == nullptr || pFrame->nCount != 2000 || pFrame->state[id.nSlot].nMotionX != 2000 ||
 		     pFrame->state[id.nSlot].nMotionY != -2000 ) {
 			return false;

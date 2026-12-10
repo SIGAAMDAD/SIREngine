@@ -32,15 +32,14 @@ static bool t3d_comp_surf_finite( const float x )
 bool t3d_comp_surf_static_baseline_eligible( const t3dComposedStaticSource_t& s )
 {
 	if ( !s.m_pResolvePage || !s.m_pReadControl || !s.m_pSampleSource || !s.m_pLayers || s.m_nLayerCount == 0u ||
-	     s.m_nLayerCount > T3D_COMP_SURF_STATIC_MAX_LAYERS ||
-	     ( s.m_nSamplingMode != T3D_COMP_SURF_STATIC_SAMPLE_NEAREST && s.m_nSamplingMode != T3D_COMP_SURF_STATIC_SAMPLE_BILINEAR &&
-	       s.m_nSamplingMode != T3D_COMP_SURF_STATIC_SAMPLE_TOP_TWO ) ||
-	     ( s.m_bAutoShader &&
-	       ( !s.m_pReadTerrainSurface || s.m_nAutoBaseTexture >= s.m_nLayerCount || s.m_nAutoOverlayTexture >= s.m_nLayerCount ||
-	         !t3d_comp_surf_finite( s.m_fAutoSlope ) || !t3d_comp_surf_finite( s.m_fAutoHeightReduction ) ) ) ||
-	     ( s.m_bDetiling && ( s.m_nDetilingMode == 2u || s.m_nDetilingMode > 5u ) ) || s.m_bDualScale || s.m_bSideProjection ||
-	     s.m_bAdaptiveSampling || s.m_bImplicitControls || s.m_bViewDependentMipBias || !t3d_comp_surf_finite( s.m_fStaticMipBias ) ||
-	     !t3d_comp_surf_finite( s.m_fBlendSharpness ) || s.m_fBlendSharpness < 0.0f || s.m_fBlendSharpness > 1.0f )
+		 s.m_nLayerCount > T3D_COMP_SURF_STATIC_MAX_LAYERS ||
+		 ( s.m_nSamplingMode != T3D_COMP_SURF_STATIC_SAMPLE_NEAREST && s.m_nSamplingMode != T3D_COMP_SURF_STATIC_SAMPLE_BILINEAR &&
+			 s.m_nSamplingMode != T3D_COMP_SURF_STATIC_SAMPLE_TOP_TWO ) ||
+		 ( s.m_bAutoShader && ( !s.m_pReadTerrainSurface || s.m_nAutoBaseTexture >= s.m_nLayerCount || s.m_nAutoOverlayTexture >= s.m_nLayerCount ||
+								  !t3d_comp_surf_finite( s.m_fAutoSlope ) || !t3d_comp_surf_finite( s.m_fAutoHeightReduction ) ) ) ||
+		 ( s.m_bDetiling && ( s.m_nDetilingMode == 2u || s.m_nDetilingMode > 5u ) ) || s.m_bDualScale || s.m_bSideProjection || s.m_bAdaptiveSampling ||
+		 s.m_bImplicitControls || s.m_bViewDependentMipBias || !t3d_comp_surf_finite( s.m_fStaticMipBias ) || !t3d_comp_surf_finite( s.m_fBlendSharpness ) ||
+		 s.m_fBlendSharpness < 0.0f || s.m_fBlendSharpness > 1.0f )
 		return false;
 	for ( uint32_t i = 0u; i < s.m_nLayerCount; ++i ) {
 		const auto& layer = s.m_pLayers[i];
@@ -99,6 +98,7 @@ static float t3d_comp_surf_fract( const float x )
 {
 	return x - floorf( x );
 }
+
 static float t3d_comp_surf_hash21( const float x, const float y )
 {
 	float a = t3d_comp_surf_fract( x * 0.1031f );
@@ -111,9 +111,17 @@ static float t3d_comp_surf_hash21( const float x, const float y )
 	return t3d_comp_surf_fract( ( a + b ) * c );
 }
 
-// GLSL mat2(c, -s, s, c) rotates the UV and tangent frame by -angle.
-static void t3d_comp_surf_detile( const t3dComposedStaticSource_t& s, const t3dComposedStaticLayer_t& layer, uint32_t id,
-                                  const float *world, float *uv, float *dx, float *dy, float& rRotation )
+// Glsl mat2(c, -s, s, c) rotates the UV and tangent frame by -angle.
+static void t3d_comp_surf_detile(
+	const t3dComposedStaticSource_t& s,
+	const t3dComposedStaticLayer_t& layer,
+	uint32_t id,
+	const float *world,
+	float *uv,
+	float *dx,
+	float *dy,
+	float& rRotation
+)
 {
 	rRotation = 0.0f;
 	if ( !s.m_bDetiling || s.m_nDetilingMode == 2u )
@@ -140,8 +148,16 @@ static void t3d_comp_surf_detile( const t3dComposedStaticSource_t& s, const t3dC
 	uv[1] += ( t3d_comp_surf_fract( hash * 13.71f ) - 0.5f ) * shift;
 }
 
-static bool t3d_comp_surf_material( const t3dComposedStaticSource_t& s, const uint32_t id, const float *world, const float *grad_x,
-                                    const float *grad_y, float scale, uint32_t rotation, t3dCompSurfMaterial_t& dst )
+static bool t3d_comp_surf_material(
+	const t3dComposedStaticSource_t& s,
+	const uint32_t id,
+	const float *world,
+	const float *grad_x,
+	const float *grad_y,
+	float scale,
+	uint32_t rotation,
+	t3dCompSurfMaterial_t& dst
+)
 {
 	if ( id >= s.m_nLayerCount )
 		return false;
@@ -193,8 +209,14 @@ static bool t3d_comp_surf_material( const t3dComposedStaticSource_t& s, const ui
 	return true;
 }
 
-static bool t3d_comp_surf_control_pair( const t3dComposedStaticSource_t& s, const uint32_t control, const float *world, const float *dx,
-                                        const float *dy, t3dCompSurfMaterial_t& dst )
+static bool t3d_comp_surf_control_pair(
+	const t3dComposedStaticSource_t& s,
+	const uint32_t control,
+	const float *world,
+	const float *dx,
+	const float *dy,
+	t3dCompSurfMaterial_t& dst
+)
 {
 	const uint32_t base = ( control >> 27u ) & 31u;
 	const uint32_t overlay = ( control >> 22u ) & 31u;
@@ -222,7 +244,7 @@ static bool t3d_comp_surf_control_pair( const t3dComposedStaticSource_t& s, cons
 	return true;
 }
 
-// GLSL auto_control: the authored auto bit is resolved per output pixel,
+// Glsl auto_control: the authored auto bit is resolved per output pixel,
 // using the same sampled terrain height/normal for all four control corners.
 static bool t3d_comp_surf_resolve_auto( const t3dComposedStaticSource_t& s, uint32_t *pControls, uint32_t count, uint32_t px, uint32_t py )
 {
@@ -234,11 +256,10 @@ static bool t3d_comp_surf_resolve_auto( const t3dComposedStaticSource_t& s, uint
 	if ( !needed )
 		return true;
 	float height = 0.0f, normal_y = 1.0f;
-	if ( !s.m_pReadTerrainSurface( s.m_pUser, px, py, height, normal_y ) || !t3d_comp_surf_finite( height ) ||
-	     !t3d_comp_surf_finite( normal_y ) || normal_y < -1.0f || normal_y > 1.0f )
+	if ( !s.m_pReadTerrainSurface( s.m_pUser, px, py, height, normal_y ) || !t3d_comp_surf_finite( height ) || !t3d_comp_surf_finite( normal_y ) ||
+		 normal_y < -1.0f || normal_y > 1.0f )
 		return false;
-	const float blend =
-	    t3d_comp_surf_limit( fmaf( s.m_fAutoSlope * 2.0f, normal_y - 1.0f, 1.0f ) - s.m_fAutoHeightReduction * 0.01f * height, 0.0f, 1.0f );
+	const float blend = t3d_comp_surf_limit( fmaf( s.m_fAutoSlope * 2.0f, normal_y - 1.0f, 1.0f ) - s.m_fAutoHeightReduction * 0.01f * height, 0.0f, 1.0f );
 	const uint32_t base = s.m_nAutoBaseTexture;
 	const uint32_t overlay = s.m_nAutoOverlayTexture;
 	const bool swap = base > overlay;
@@ -250,18 +271,23 @@ static bool t3d_comp_surf_resolve_auto( const t3dComposedStaticSource_t& s, uint
 	return true;
 }
 
-static bool t3d_comp_surf_pixel( const t3dComposedStaticSource_t& s, const t3dComposedStaticFootprint_t& foot, const uint32_t x,
-                                 const uint32_t y, t3dCompSurfMaterial_t& rResult )
+static bool t3d_comp_surf_pixel(
+	const t3dComposedStaticSource_t& s,
+	const t3dComposedStaticFootprint_t& foot,
+	const uint32_t x,
+	const uint32_t y,
+	t3dCompSurfMaterial_t& rResult
+)
 {
 	const float fx = float( int32_t( x ) - int32_t( T3D_COMP_SURF_PAGE_GUTTER ) ) + 0.5f;
 	const float fy = float( int32_t( y ) - int32_t( T3D_COMP_SURF_PAGE_GUTTER ) ) + 0.5f;
 	float world[2] = { foot.m_fWorldOrigin[0] + fx * foot.m_fWorldStepX[0] + fy * foot.m_fWorldStepY[0],
-	                   foot.m_fWorldOrigin[1] + fx * foot.m_fWorldStepX[1] + fy * foot.m_fWorldStepY[1] };
+		foot.m_fWorldOrigin[1] + fx * foot.m_fWorldStepX[1] + fy * foot.m_fWorldStepY[1] };
 	float ct[2] = { foot.m_fControlOrigin[0] + fx * foot.m_fControlStepX[0] + fy * foot.m_fControlStepY[0],
-	                foot.m_fControlOrigin[1] + fx * foot.m_fControlStepX[1] + fy * foot.m_fControlStepY[1] };
+		foot.m_fControlOrigin[1] + fx * foot.m_fControlStepX[1] + fy * foot.m_fControlStepY[1] };
 	// Guard float->integer conversion and +1 neighboring-control indexing.
-	if ( !t3d_comp_surf_finite( ct[0] ) || !t3d_comp_surf_finite( ct[1] ) || ct[0] < -2147483000.0f || ct[0] > 2147483000.0f ||
-	     ct[1] < -2147483000.0f || ct[1] > 2147483000.0f )
+	if ( !t3d_comp_surf_finite( ct[0] ) || !t3d_comp_surf_finite( ct[1] ) || ct[0] < -2147483000.0f || ct[0] > 2147483000.0f || ct[1] < -2147483000.0f ||
+		 ct[1] > 2147483000.0f )
 		return false;
 	int32_t cell_x = int32_t( floorf( ct[0] ) ), cell_y = int32_t( floorf( ct[1] ) );
 	uint32_t controls[4]{};
@@ -272,9 +298,8 @@ static bool t3d_comp_surf_pixel( const t3dComposedStaticSource_t& s, const t3dCo
 			return false;
 		return t3d_comp_surf_control_pair( s, controls[0], world, foot.m_fWorldStepX, foot.m_fWorldStepY, rResult );
 	}
-	if ( !s.m_pReadControl( s.m_pUser, cell_x + 1, cell_y, controls[1] ) ||
-	     !s.m_pReadControl( s.m_pUser, cell_x, cell_y + 1, controls[2] ) ||
-	     !s.m_pReadControl( s.m_pUser, cell_x + 1, cell_y + 1, controls[3] ) || !t3d_comp_surf_resolve_auto( s, controls, 4u, x, y ) )
+	if ( !s.m_pReadControl( s.m_pUser, cell_x + 1, cell_y, controls[1] ) || !s.m_pReadControl( s.m_pUser, cell_x, cell_y + 1, controls[2] ) ||
+		 !s.m_pReadControl( s.m_pUser, cell_x + 1, cell_y + 1, controls[3] ) || !t3d_comp_surf_resolve_auto( s, controls, 4u, x, y ) )
 		return false;
 	if ( controls[0] == controls[1] && controls[0] == controls[2] && controls[0] == controls[3] ) {
 		return t3d_comp_surf_control_pair( s, controls[0], world, foot.m_fWorldStepX, foot.m_fWorldStepY, rResult );
@@ -336,6 +361,7 @@ static uint8_t t3d_comp_surf_byte( const float x )
 {
 	return uint8_t( t3d_comp_surf_limit( floorf( x * 255.0f + 0.5f ), 0.0f, 255.0f ) );
 }
+
 static float t3d_comp_surf_linear_to_srgb( const float x )
 {
 	float linear = t3d_comp_surf_limit( x, 0.0f, 1.0f );
@@ -344,8 +370,7 @@ static float t3d_comp_surf_linear_to_srgb( const float x )
 
 // Exact byte packing shared by the single-channel reference and the
 // fused three-channel cooker. Preserve the canonical output ordering.
-static void t3d_comp_surf_pack_channel_bytes( t3dCompSurfMaterial_t& material, const uint32_t nChannel, uint8_t *pRgba,
-                                              const uint32_t index )
+static void t3d_comp_surf_pack_channel_bytes( t3dCompSurfMaterial_t& material, const uint32_t nChannel, uint8_t *pRgba, const uint32_t index )
 {
 	if ( nChannel == T3D_COMP_SURF_CHANNEL_ALBEDO ) {
 		for ( uint32_t c = 0u; c < 3u; ++c )
@@ -369,11 +394,16 @@ static void t3d_comp_surf_pack_channel_bytes( t3dCompSurfMaterial_t& material, c
 // legacy byte/BC sidecar cooking and a pre-encoding float reference. The float
 // path does not set or require the authoritative visual-parity approval bit.
 // It is an R&D capture endpoint, never a runtime surface publication path.
-static bool t3d_comp_surf_static_baseline_evaluate_shared( void *pUser, const t3dComposedSurfaceCookPage_t& page, const uint32_t nChannel,
-                                                           uint8_t *pRgba, float *pLinear, const uint32_t nOutputElements )
+static bool t3d_comp_surf_static_baseline_evaluate_shared(
+	void *pUser,
+	const t3dComposedSurfaceCookPage_t& page,
+	const uint32_t nChannel,
+	uint8_t *pRgba,
+	float *pLinear,
+	const uint32_t nOutputElements
+)
 {
-	if ( !pUser || ( pRgba == NULL ) == ( pLinear == NULL ) || nOutputElements != T3D_COMP_SURF_RGBA_SCRATCH_BYTES ||
-	     nChannel >= T3D_COMP_SURF_CHANNEL_COUNT )
+	if ( !pUser || ( pRgba == NULL ) == ( pLinear == NULL ) || nOutputElements != T3D_COMP_SURF_RGBA_SCRATCH_BYTES || nChannel >= T3D_COMP_SURF_CHANNEL_COUNT )
 		return false;
 	auto& adapter = *static_cast<t3dComposedStaticCookAdapter_t *>( pUser );
 	const auto& s = adapter.m_source;
@@ -426,8 +456,7 @@ static bool t3d_comp_surf_static_baseline_evaluate_shared( void *pUser, const t3
 	return true;
 }
 
-bool t3d_comp_surf_static_baseline_evaluate_all( void *pUser, const t3dComposedSurfaceCookPage_t& page, uint8_t *pRgbaAll,
-                                                 const uint32_t nRgbaBytes )
+bool t3d_comp_surf_static_baseline_evaluate_all( void *pUser, const t3dComposedSurfaceCookPage_t& page, uint8_t *pRgbaAll, const uint32_t nRgbaBytes )
 {
 	if ( !pUser || !pRgbaAll || nRgbaBytes != T3D_COMP_SURF_RGBA_SCRATCH_BYTES )
 		return false;
@@ -455,34 +484,53 @@ bool t3d_comp_surf_static_baseline_evaluate_all( void *pUser, const t3dComposedS
 	return true;
 }
 
-bool t3d_comp_surf_static_baseline_evaluate( void *pUser, const t3dComposedSurfaceCookPage_t& page, const uint32_t nChannel, uint8_t *pRgba,
-                                             const uint32_t nBytes )
+bool t3d_comp_surf_static_baseline_evaluate(
+	void *pUser,
+	const t3dComposedSurfaceCookPage_t& page,
+	const uint32_t nChannel,
+	uint8_t *pRgba,
+	const uint32_t nBytes
+)
 {
 	return t3d_comp_surf_static_baseline_evaluate_shared( pUser, page, nChannel, pRgba, NULL, nBytes );
 }
 
-bool t3d_comp_surf_static_baseline_evaluate_linear( void *pUser, const t3dComposedSurfaceCookPage_t& page, const uint32_t nChannel,
-                                                    float *pLinear, const uint32_t nFloatCount )
+bool t3d_comp_surf_static_baseline_evaluate_linear(
+	void *pUser,
+	const t3dComposedSurfaceCookPage_t& page,
+	const uint32_t nChannel,
+	float *pLinear,
+	const uint32_t nFloatCount
+)
 {
 	return t3d_comp_surf_static_baseline_evaluate_shared( pUser, page, nChannel, NULL, pLinear, nFloatCount );
 }
 
-bool t3d_comp_surf_static_baseline_encode( void *pUser, const uint32_t nChannel, const uint8_t *pRgba, const uint32_t nRgbaBytes,
-                                           uint8_t *pCompressed, const uint32_t nCapacity, uint32_t& rWritten )
+bool t3d_comp_surf_static_baseline_encode(
+	void *pUser,
+	const uint32_t nChannel,
+	const uint8_t *pRgba,
+	const uint32_t nRgbaBytes,
+	uint8_t *pCompressed,
+	const uint32_t nCapacity,
+	uint32_t& rWritten
+)
 {
 	if ( !pUser )
 		return false;
 	auto& adapter = *static_cast<t3dComposedStaticCookAdapter_t *>( pUser );
-	return adapter.m_pEncoder &&
-	       adapter.m_pEncoder( adapter.m_pEncoderUser, nChannel, pRgba, nRgbaBytes, pCompressed, nCapacity, rWritten );
+	return adapter.m_pEncoder && adapter.m_pEncoder( adapter.m_pEncoderUser, nChannel, pRgba, nRgbaBytes, pCompressed, nCapacity, rWritten );
 }
 
-bool t3d_comp_surf_static_baseline_make_cook_source( t3dComposedStaticCookAdapter_t& adapter, const uint64_t nFingerprint,
-                                                     t3dComposedSurfaceCookSource_t& rCook )
+bool t3d_comp_surf_static_baseline_make_cook_source(
+	t3dComposedStaticCookAdapter_t& adapter,
+	const uint64_t nFingerprint,
+	t3dComposedSurfaceCookSource_t& rCook
+)
 {
 	rCook = {};
 	if ( !nFingerprint || !adapter.m_pEncoder || !t3d_comp_surf_static_baseline_eligible( adapter.m_source ) ||
-	     !( adapter.m_source.m_bCanonicalMaterialParityAccepted || adapter.m_source.m_bReferenceOnly ) )
+		 !( adapter.m_source.m_bCanonicalMaterialParityAccepted || adapter.m_source.m_bReferenceOnly ) )
 		return false;
 	rCook.m_pUser = &adapter;
 	rCook.m_pEvaluate = t3d_comp_surf_static_baseline_evaluate;

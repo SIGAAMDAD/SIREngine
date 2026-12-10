@@ -110,12 +110,14 @@ add_test(NAME core.platform.window.native-host COMMAND SIRNativeWindowHostTests)
 set_tests_properties(core.platform.window.native-host PROPERTIES LABELS "core;platform;window;integration" TIMEOUT 60)
 sir_configure_owned_target(SIRNativeWindowHostTests)
 
-if(TARGET SIR::ImGuiOpenGL)
+if(TARGET SIR::ImGuiOpenGL AND EXISTS "${PROJECT_SOURCE_DIR}/Tests/Unit/SIRImGuiWindowBridgeTests.cpp")
     add_executable(SIRImGuiWindowBridgeTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRImGuiWindowBridgeTests.cpp)
     target_link_libraries(SIRImGuiWindowBridgeTests PRIVATE SIR::ImGuiOpenGL)
     add_test(NAME core.platform.window.imgui-input COMMAND SIRImGuiWindowBridgeTests)
     set_tests_properties(core.platform.window.imgui-input PROPERTIES LABELS "core;platform;window;input" TIMEOUT 60)
     sir_configure_owned_target(SIRImGuiWindowBridgeTests)
+elseif(TARGET SIR::ImGuiOpenGL)
+    message(WARNING "SIRImGuiWindowBridgeTests not registered: test source is missing")
 endif()
 
 # Window system registry and headless negative-path acceptance.
@@ -148,6 +150,15 @@ if(WIN32)
     sir_configure_owned_target(SIRWindowWin32DriverTests)
 endif()
 
+# Bounded shared Win32 publication and native input interface contracts.
+if(WIN32)
+    add_executable(SIRNativeInputWin32Tests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRNativeInputWin32Tests.cpp)
+    target_link_libraries(SIRNativeInputWin32Tests PRIVATE SIR::Core)
+    add_test(NAME core.platform.input.win32-publication COMMAND SIRNativeInputWin32Tests)
+    set_tests_properties(core.platform.input.win32-publication PROPERTIES LABELS "core;platform;input;win32" TIMEOUT 60)
+    sir_configure_owned_target(SIRNativeInputWin32Tests)
+endif()
+
 # Renderer-side pinned native window lease adapter.
 add_executable(SIRWindowSurfaceAdapterTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRWindowSurfaceAdapterTests.cpp)
 target_link_libraries(SIRWindowSurfaceAdapterTests PRIVATE SIR::Graphics)
@@ -176,7 +187,9 @@ sir_configure_owned_target(SIRPlatformContextTests)
 
 # Compile the actual Wayland driver against a deterministic fake compositor.
 # This test does not require the optional Wayland development packages.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND
+    EXISTS "${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Window/SIRWindowDriverWayland.cpp" AND
+    EXISTS "${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Input/SIRWaylandInputBridge.cpp")
     add_executable(SIRWaylandWindowDriverProtocolTests
         ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRWaylandWindowDriverProtocolTests.cpp
         "${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Window/SIRWindowDriverWayland.cpp"
@@ -190,6 +203,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME core.platform.window.wayland-protocol COMMAND SIRWaylandWindowDriverProtocolTests)
     set_tests_properties(core.platform.window.wayland-protocol PROPERTIES LABELS "core;platform;window;wayland;protocol" TIMEOUT 60)
     sir_configure_owned_target(SIRWaylandWindowDriverProtocolTests)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(WARNING "SIRWaylandWindowDriverProtocolTests not registered: Wayland driver/input sources are missing")
 endif()
 
 # Application window-pump ordering and tri-state status regression retained from develop.

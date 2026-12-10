@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PACKRUNTIMETYPES_H__
-#define __SIR_PACKRUNTIMETYPES_H__
+#ifndef __SIR_PACK_RUNTIME_TYPES_H__
+#define __SIR_PACK_RUNTIME_TYPES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,46 +25,45 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Streaming/Pack/SIRPackFormat.h>
-#include <Core/VFS/SIRVFSMountTable.h>
+#include <Core/VFS/Mounts/SIRVFSMountTable.h>
 
-typedef struct sirPackSourceId_s
+struct SIRPackSourceId
 {
 	uint64_t nPackageId;
 	uint64_t nPackageGeneration;
 	uint64_t nSourceRevision;
-	sirVFSMountHandle_t mount;
-} sirPackSourceId_t;
+	SIRVFSMountHandle mount;
+};
 
-typedef struct sirPackChunkSource_s
+struct SIRPackChunkSource
 {
-	sirPackSourceId_t source;
+	SIRPackSourceId source;
 	SIRResourceKey key;
 	uint64_t nCookedRevision;
 	uint32_t iCatalogChunk;
-	sirPackChunk_t chunk;
+	SIRPackChunk chunk;
 	uint32_t nFormatId;
 	uint16_t nSchemaVersion;
 	uint8_t nKind;
-} sirPackChunkSource_t;
-
-typedef enum sirPackRuntimeResult_e : uint8_t
+};
+enum class SIRPackRuntimeResult : uint8_t
 {
-	SIR_PACK_RUNTIME_OK = 0,
-	SIR_PACK_RUNTIME_INVALID_ARGUMENT,
-	SIR_PACK_RUNTIME_BUSY,
-	SIR_PACK_RUNTIME_IO_ERROR,
-	SIR_PACK_RUNTIME_CANCELLED,
-	SIR_PACK_RUNTIME_NOT_READY,
-	SIR_PACK_RUNTIME_FORBIDDEN,
-	SIR_PACK_RUNTIME_STALE_SOURCE,
-	SIR_PACK_RUNTIME_OUT_OF_CAPACITY,
-	SIR_PACK_RUNTIME_NOT_FOUND
-} sirPackRuntimeResult_t;
+	Ok = 0,
+	InvalidArgument,
+	Busy,
+	IoError,
+	Cancelled,
+	NotReady,
+	Forbidden,
+	StaleSource,
+	OutOfCapacity,
+	NotFound
+};
 
-typedef struct sirPackLookup_s
+struct SIRPackLookup
 {
-	sirVFSPath_t nameSpace;
+	SIRVFSPathData nameSpace;
 	SIRResourceKey key;
-} sirPackLookup_t;
+};
 
-#endif // __SIR_PACKRUNTIMETYPES_H__
+#endif // __SIR_PACK_RUNTIME_TYPES_H__

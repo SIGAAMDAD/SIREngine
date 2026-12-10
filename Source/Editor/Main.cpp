@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Platform/Shared/Window/SIRNativeWindowHost.h>
+#include <Core/Platform/Shared/SIRNativeWindowHost.h>
 #include <Editor/Host/SIREditorApplication.h>
 #include <Editor/Host/SIREditorSceneWorkspace.h>
 #include <Editor/Host/SIREditorWorkflow.h>
@@ -43,11 +43,11 @@ static void sirEditorPrintHelp( void ) noexcept
 
 static void sirEditorPrintSceneNodes( const SIREditorSceneWorkspace& workspace ) noexcept
 {
-	const sirEditorTextSceneIndex_t& index = workspace.getSceneIndex();
+	const SIREditorTextSceneIndex& index = workspace.getSceneIndex();
 	const char *pszSource = workspace.getSource();
 	puts( "Hierarchy:" );
 	for ( uint32_t iNode = 0; iNode < index.nNodeCount; ++iNode ) {
-		const sirEditorTextSceneNode_t& entry = index.storage.pNodes[iNode];
+		const SIREditorTextSceneNode& entry = index.storage.pNodes[iNode];
 		const char *pszPath = index.storage.pszPaths + entry.nPathOffset;
 		uint32_t nDepth = 0;
 		if ( entry.node.nParentId != 0 ) {
@@ -59,23 +59,36 @@ static void sirEditorPrintSceneNodes( const SIREditorSceneWorkspace& workspace )
 			}
 		}
 		const uint32_t nIndent = nDepth < 32 ? nDepth : 32;
-		printf( "%*s%.*s (line %u, id %llu)\n", static_cast<int>( nIndent * 2 ), "", static_cast<int>(entry.nNameLength), pszSource + entry.nNameOffset,
-		        entry.nSourceLine, ( unsigned long long )entry.node.nId );
+		printf(
+			"%*s%.*s (line %u, id %llu)\n",
+			static_cast<int>( nIndent * 2 ),
+			"",
+			static_cast<int>( entry.nNameLength ),
+			pszSource + entry.nNameOffset,
+			entry.nSourceLine,
+			( unsigned long long )entry.node.nId
+		);
 	}
 }
 
 static void sirEditorPrintResources( const SIREditorSceneWorkspace& workspace ) noexcept
 {
-	const sirEditorTextResourceIndex_t& index = workspace.getResourceIndex();
+	const SIREditorTextResourceIndex& index = workspace.getResourceIndex();
 	const char *pszSource = workspace.getSource();
 	puts( "Resources:" );
 	for ( uint32_t iResource = 0; iResource < index.nCount; ++iResource ) {
-		const sirEditorTextResource_t& resource = index.pResources[iResource];
-		const char *pszKind = resource.eKind == SIREditorTextResourceKind::SIR_EDITOR_RESOURCE_EXTERNAL ? "external" : "embedded";
-		printf( "  [%s] %.*s : %.*s", pszKind, static_cast<int>(resource.nIdLength), pszSource + resource.nIdOffset, static_cast<int>(resource.nTypeLength),
-		        pszSource + resource.nTypeOffset );
+		const SIREditorTextResource& resource = index.pResources[iResource];
+		const char *pszKind = resource.eKind == SIREditorTextResourceKind::EditorResourceExternal ? "external" : "embedded";
+		printf(
+			"  [%s] %.*s : %.*s",
+			pszKind,
+			static_cast<int>( resource.nIdLength ),
+			pszSource + resource.nIdOffset,
+			static_cast<int>( resource.nTypeLength ),
+			pszSource + resource.nTypeOffset
+		);
 		if ( resource.nPathLength != 0 ) {
-			printf( " -> %.*s", static_cast<int>(resource.nPathLength), pszSource + resource.nPathOffset );
+			printf( " -> %.*s", static_cast<int>( resource.nPathLength ), pszSource + resource.nPathOffset );
 		}
 		printf( " (line %u)\n", resource.nSourceLine );
 	}
@@ -85,12 +98,12 @@ static int sirEditorInspectScene( const char *pszPath ) noexcept
 {
 	constexpr uint64_t N_MIB = UINT64_C( 1024 ) * 1024;
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { 512 * N_MIB, 256 * N_MIB, 4 * N_MIB, 2 };
+	const SIRMemoryConfig config = { 512 * N_MIB, 256 * N_MIB, 4 * N_MIB, 2 };
 	if ( !memory.init( config ) ) {
 		fputs( "SIREditor: cannot initialize editor memory domain\n", stderr );
 		return 3;
 	}
-	SIRMemorySegment *pSegment = memory.createSegment( "EditorScene", 384 * N_MIB, 240 * N_MIB, SIRMemoryDomain::SIR_MEMORY_DOMAIN_EDITOR );
+	SIRMemorySegment *pSegment = memory.createSegment( "EditorScene", 384 * N_MIB, 240 * N_MIB, SIRMemoryDomain::MemoryDomainEditor );
 	if ( pSegment == nullptr ) {
 		fputs( "SIREditor: cannot reserve editor workspace segment\n", stderr );
 		return 3;
@@ -102,8 +115,8 @@ static int sirEditorInspectScene( const char *pszPath ) noexcept
 		return 3;
 	}
 	const SIREditorWorkspaceResult eResult = workspace.openTextFile( pszPath );
-	if ( eResult != SIREditorWorkspaceResult::SIR_EDITOR_WORKSPACE_OK ) {
-		fprintf( stderr, "SIREditor: cannot inspect scene (code %u, line %u)\n", static_cast<unsigned>(eResult), workspace.getErrorLine() );
+	if ( eResult != SIREditorWorkspaceResult::EditorWorkspaceOk ) {
+		fprintf( stderr, "SIREditor: cannot inspect scene (code %u, line %u)\n", static_cast<unsigned>( eResult ), workspace.getErrorLine() );
 		return 2;
 	}
 
@@ -119,8 +132,8 @@ static int sirEditorInspectScene( const char *pszPath ) noexcept
 
 static bool sirEditorHeadlessFrame( uint64_t nFrame, void *pContext ) noexcept
 {
-	static_cast<void>(nFrame);
-	static_cast<void>(pContext);
+	static_cast<void>( nFrame );
+	static_cast<void>( pContext );
 	return true;
 }
 
@@ -150,11 +163,11 @@ static int sirEditorRunHeadless( const char *pszCount ) noexcept
 		return 2;
 	}
 	SIREditorApplication app;
-	if ( app.initialize( sirEditorHeadlessFrame, nullptr ) != SIREditorApplicationResult::SIR_EDITOR_APP_OK ) {
+	if ( app.initialize( sirEditorHeadlessFrame, nullptr ) != SIREditorApplicationResult::EditorAppOk ) {
 		return 3;
 	}
 	const SIREditorApplicationResult eResult = app.run( nFrames );
-	if ( eResult != SIREditorApplicationResult::SIR_EDITOR_APP_OK ) {
+	if ( eResult != SIREditorApplicationResult::EditorAppOk ) {
 		app.shutdown();
 		return 3;
 	}
@@ -163,22 +176,22 @@ static int sirEditorRunHeadless( const char *pszCount ) noexcept
 	return 0;
 }
 
-typedef struct sirEditorSceneRunContext_s
+struct SIREditorSceneRunContext
 {
 	SIREditorSceneWorkspace *pWorkspace;
 	SIREditorWorkflow *pWorkflow;
-} sirEditorSceneRunContext_t;
+};
 
 static bool sirEditorSceneFrame( uint64_t nFrame, void *pContext ) noexcept
 {
-	static_cast<void>(nFrame);
-	sirEditorSceneRunContext_t *pState = static_cast<sirEditorSceneRunContext_t *>(pContext);
+	static_cast<void>( nFrame );
+	SIREditorSceneRunContext *pState = static_cast<SIREditorSceneRunContext *>( pContext );
 	if ( !pState->pWorkspace->isOpen() ) {
 		return false;
 	}
 	const SIREditorSceneDocument& document = pState->pWorkspace->getDocument();
 	if ( pState->pWorkflow->getLastKnownRevision() != document.getRevision() ) {
-		return pState->pWorkflow->synchronize() == SIREditorResult::SIR_EDITOR_OK;
+		return pState->pWorkflow->synchronize() == SIREditorResult::EditorOk;
 	}
 	return pState->pWorkspace->getHierarchy().isCurrent( document );
 }
@@ -191,11 +204,11 @@ static int sirEditorRunHeadlessScene( const char *pszPath, const char *pszCount 
 	}
 	constexpr uint64_t N_MIB = UINT64_C( 1024 ) * 1024;
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { 512 * N_MIB, 256 * N_MIB, 4 * N_MIB, 2 };
+	const SIRMemoryConfig config = { 512 * N_MIB, 256 * N_MIB, 4 * N_MIB, 2 };
 	if ( !memory.init( config ) ) {
 		return 3;
 	}
-	SIRMemorySegment *pSegment = memory.createSegment( "EditorScene", 384 * N_MIB, 240 * N_MIB, SIRMemoryDomain::SIR_MEMORY_DOMAIN_EDITOR );
+	SIRMemorySegment *pSegment = memory.createSegment( "EditorScene", 384 * N_MIB, 240 * N_MIB, SIRMemoryDomain::MemoryDomainEditor );
 	if ( pSegment == nullptr ) {
 		memory.shutdown();
 		return 3;
@@ -205,35 +218,39 @@ static int sirEditorRunHeadlessScene( const char *pszPath, const char *pszCount 
 		memory.shutdown();
 		return 3;
 	}
-	if ( workspace.openTextFile( pszPath ) != SIREditorWorkspaceResult::SIR_EDITOR_WORKSPACE_OK ) {
+	if ( workspace.openTextFile( pszPath ) != SIREditorWorkspaceResult::EditorWorkspaceOk ) {
 		workspace.shutdown();
 		memory.shutdown();
 		return 2;
 	}
 	SIREditorWorkflow workflow;
-	if ( workflow.initialize( &workspace.getDocument(), &workspace.getHierarchy() ) != SIREditorResult::SIR_EDITOR_OK ) {
+	if ( workflow.initialize( &workspace.getDocument(), &workspace.getHierarchy() ) != SIREditorResult::EditorOk ) {
 		workspace.shutdown();
 		memory.shutdown();
 		return 3;
 	}
 	SIREditorApplication app;
-	sirEditorSceneRunContext_t context = { &workspace, &workflow };
-	if ( app.initialize( sirEditorSceneFrame, &context ) != SIREditorApplicationResult::SIR_EDITOR_APP_OK ) {
+	SIREditorSceneRunContext context = { &workspace, &workflow };
+	if ( app.initialize( sirEditorSceneFrame, &context ) != SIREditorApplicationResult::EditorAppOk ) {
 		workflow.shutdown();
 		workspace.shutdown();
 		memory.shutdown();
 		return 3;
 	}
 	const SIREditorApplicationResult eResult = app.run( nFrames );
-	if ( eResult == SIREditorApplicationResult::SIR_EDITOR_APP_OK ) {
-		printf( "SIREditor scene frames: %llu, nodes: %u, resources: %u\n", ( unsigned long long )app.getFrameCount(),
-		        workspace.getSceneIndex().nNodeCount, workspace.getResourceIndex().nCount );
+	if ( eResult == SIREditorApplicationResult::EditorAppOk ) {
+		printf(
+			"SIREditor scene frames: %llu, nodes: %u, resources: %u\n",
+			( unsigned long long )app.getFrameCount(),
+			workspace.getSceneIndex().nNodeCount,
+			workspace.getResourceIndex().nCount
+		);
 	}
 	app.shutdown();
 	workflow.shutdown();
 	workspace.shutdown();
 	memory.shutdown();
-	return eResult == SIREditorApplicationResult::SIR_EDITOR_APP_OK ? 0 : 3;
+	return eResult == SIREditorApplicationResult::EditorAppOk ? 0 : 3;
 }
 
 int main( int nArgs, char **pszArgs )

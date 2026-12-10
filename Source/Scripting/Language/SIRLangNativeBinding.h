@@ -13,28 +13,30 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LANGNATIVEBINDING_H__
-#define __SIR_LANGNATIVEBINDING_H__
+#ifndef __SIR_LANG_NATIVE_BINDING_H__
+#define __SIR_LANG_NATIVE_BINDING_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Scripting/Core/SIRScriptBindingRegistry.h>
 #include <Scripting/Language/SIRLangGraphVM.h>
 
-typedef struct sirLangNativeBindingContext_s
+struct SIRLangNativeBindingContext
 {
 	const SIRScriptBindingRegistry *pRegistry;
 	uint64_t nBindingDigest;
 	uint32_t nOwnerLane;
-} sirLangNativeBindingContext_t;
+};
 
-// This callback can be passed directly to sirLangGraphVMBackend_t::pNativeCall.
+// This callback can be passed directly to SIRLangGraphVMBackend::pNativeCall.
 // The immutable published registry remains the sole native binding authority.
 // Invocation uses canonical value frames; no VM pointers enter the host ABI.
-SIRLangVMError SIRLangInvokeNativeBinding( const sirLangVMCall_t& call, sirLangVMValue_t *pResult, void *pUser ) noexcept;
+SIRLangVMError SIRLangInvokeNativeBinding( const SIRLangVMCall& call, SIRLangVMValue *pResult, void *pUser ) noexcept;
 
-#endif // __SIR_LANGNATIVEBINDING_H__
+#endif // __SIR_LANG_NATIVE_BINDING_H__

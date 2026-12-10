@@ -13,10 +13,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_INTRUSIVEPTR_H__
-#define __SIR_INTRUSIVEPTR_H__
+#ifndef __SIR_INTRUSIVE_PTR_H__
+#define __SIR_INTRUSIVE_PTR_H__
 
 #include <Core/SIRPCH.h>
+#include <Core/Algorithms/SIRAlgorithms.h>
+#include <Core/Memory/Pointers/SIRPointerAccess.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -29,28 +31,37 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // SIRIntrusiveRelease( T *pObject ) noexcept;
 // A pointer stores only T*; its object owns the reference count.
 template <typename T>
-class SIRIntrusivePtr
+class SIRIntrusivePtr : public SIRPointerAccess<SIRIntrusivePtr<T>, T>
 {
 public:
-	SIRIntrusivePtr( void ) noexcept : m_pObject( nullptr )
+	SIRIntrusivePtr( void ) noexcept
+		: m_pObject( nullptr )
 	{
 	}
-	explicit SIRIntrusivePtr( T *pObject ) noexcept : m_pObject( pObject )
+
+	explicit SIRIntrusivePtr( T *pObject ) noexcept
+		: m_pObject( pObject )
 	{
 		if ( m_pObject != nullptr ) {
 			SIRIntrusiveAddRef( m_pObject );
 		}
 	}
+
 	~SIRIntrusivePtr( void ) noexcept
 	{
 		reset();
 	}
-	SIRIntrusivePtr( const SIRIntrusivePtr& rOther ) noexcept : SIRIntrusivePtr( rOther.m_pObject )
+
+	SIRIntrusivePtr( const SIRIntrusivePtr& rOther ) noexcept
+		: SIRIntrusivePtr( rOther.m_pObject )
 	{
 	}
-	SIRIntrusivePtr( SIRIntrusivePtr&& rOther ) noexcept : m_pObject( rOther.detach() )
+
+	SIRIntrusivePtr( SIRIntrusivePtr&& rOther ) noexcept
+		: m_pObject( rOther.detach() )
 	{
 	}
+
 	SIRIntrusivePtr& operator=( const SIRIntrusivePtr& rOther ) noexcept
 	{
 		if ( this == &rOther ) {
@@ -60,6 +71,7 @@ public:
 		swap( copy );
 		return *this;
 	}
+
 	SIRIntrusivePtr& operator=( SIRIntrusivePtr&& rOther ) noexcept
 	{
 		if ( this == &rOther ) {
@@ -74,24 +86,19 @@ public:
 	{
 		return m_pObject;
 	}
-	T *operator->( void ) const noexcept
-	{
-		return m_pObject;
-	}
-	T& operator*( void ) const noexcept
-	{
-		return *m_pObject;
-	}
+
 	bool isValid( void ) const noexcept
 	{
 		return m_pObject != nullptr;
 	}
+
 	T *detach( void ) noexcept
 	{
 		T *pObject = m_pObject;
 		m_pObject = nullptr;
 		return pObject;
 	}
+
 	void reset( void ) noexcept
 	{
 		if ( m_pObject != nullptr ) {
@@ -99,15 +106,14 @@ public:
 		}
 		m_pObject = nullptr;
 	}
+
 	void swap( SIRIntrusivePtr& rOther ) noexcept
 	{
-		T *pObject = m_pObject;
-		m_pObject = rOther.m_pObject;
-		rOther.m_pObject = pObject;
+		SIRAlgorithms::swap( m_pObject, rOther.m_pObject );
 	}
 
 private:
 	T *m_pObject;
 };
 
-#endif // __SIR_INTRUSIVEPTR_H__
+#endif // __SIR_INTRUSIVE_PTR_H__

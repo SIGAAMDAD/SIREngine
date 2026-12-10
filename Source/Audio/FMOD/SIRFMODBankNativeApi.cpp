@@ -14,26 +14,25 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Audio/FMOD/SIRFMODBankStore.h>
-#include <Core/Containers/SIRRawStorage.h>
+#include <Core/Containers/Detail/SIRRawStorage.h>
 #include <fmod_studio.hpp>
 
 static int32_t fmodLoadBankFile( void *, void *pStudio, const char *szPath, void **ppBank ) noexcept
 {
 	FMOD::Studio::Bank *pBank = nullptr;
-	const FMOD_RESULT eResult =
-	    static_cast<FMOD::Studio::System *>( pStudio )->loadBankFile( szPath, FMOD_STUDIO_LOAD_BANK_NORMAL, &pBank );
+	const FMOD_RESULT eResult = static_cast<FMOD::Studio::System *>( pStudio )->loadBankFile( szPath, FMOD_STUDIO_LOAD_BANK_NORMAL, &pBank );
 	*ppBank = pBank;
 	return static_cast<int32_t>( eResult );
 }
 
 static int32_t fmodUnloadBank( void *, void *pBank ) noexcept
 {
-	return ( int32_t ) static_cast<FMOD::Studio::Bank *>( pBank )->unload();
+	return ( int32_t )static_cast<FMOD::Studio::Bank *>( pBank )->unload();
 }
 
 static int32_t fmodPreloadBankSamples( void *, void *pBank ) noexcept
 {
-	return ( int32_t ) static_cast<FMOD::Studio::Bank *>( pBank )->loadSampleData();
+	return ( int32_t )static_cast<FMOD::Studio::Bank *>( pBank )->loadSampleData();
 }
 
 static int32_t fmodGetBankSampleState( void *, void *pBank, SIRFMODSampleState *pState ) noexcept
@@ -44,19 +43,18 @@ static int32_t fmodGetBankSampleState( void *, void *pBank, SIRFMODSampleState *
 		return static_cast<int32_t>( eResult );
 	}
 	if ( eNativeState == FMOD_STUDIO_LOADING_STATE_LOADED ) {
-		*pState = SIRFMODSampleState::SIR_FMOD_SAMPLE_READY;
+		*pState = SIRFMODSampleState::FmodSampleReady;
 	} else if ( eNativeState == FMOD_STUDIO_LOADING_STATE_LOADING ) {
-		*pState = SIRFMODSampleState::SIR_FMOD_SAMPLE_LOADING;
+		*pState = SIRFMODSampleState::FmodSampleLoading;
 	} else if ( eNativeState == FMOD_STUDIO_LOADING_STATE_ERROR ) {
-		*pState = SIRFMODSampleState::SIR_FMOD_SAMPLE_ERROR;
+		*pState = SIRFMODSampleState::FmodSampleError;
 	} else {
-		*pState = SIRFMODSampleState::SIR_FMOD_SAMPLE_UNLOADED;
+		*pState = SIRFMODSampleState::FmodSampleUnloaded;
 	}
 	return static_cast<int32_t>( FMOD_OK );
 }
 
-static int32_t fmodCheckBankEvent(
-    void *, void *pStudio, void *pBank, const char *szPath, const sirContainerAllocator_t *pAllocator, uint8_t *pbFound ) noexcept
+static int32_t fmodCheckBankEvent( void *, void *pStudio, void *pBank, const char *szPath, const SIRContainerAllocator *pAllocator, uint8_t *pbFound ) noexcept
 {
 	*pbFound = 0;
 	FMOD::Studio::EventDescription *pTarget = nullptr;
@@ -78,14 +76,12 @@ static int32_t fmodCheckBankEvent(
 		return static_cast<int32_t>( FMOD_ERR_MEMORY );
 	}
 	void *pMemory = nullptr;
-	if ( SIRRawStorage::tryAllocate( pAllocator, nBytes, alignof( FMOD::Studio::EventDescription * ), &pMemory ) !=
-	     SIRContainerResult::SIR_CONTAINER_OK ) {
+	if ( SIRRawStorage::tryAllocate( pAllocator, nBytes, alignof( FMOD::Studio::EventDescription * ), &pMemory ) != SIRContainerResult::Ok ) {
 		return static_cast<int32_t>( FMOD_ERR_MEMORY );
 	}
 
 	int nActualCount = 0;
-	eResult = static_cast<FMOD::Studio::Bank *>( pBank )->getEventList(
-	    ( FMOD::Studio::EventDescription ** )pMemory, nEventCount, &nActualCount );
+	eResult = static_cast<FMOD::Studio::Bank *>( pBank )->getEventList( ( FMOD::Studio::EventDescription ** )pMemory, nEventCount, &nActualCount );
 	if ( eResult == FMOD_OK ) {
 		FMOD::Studio::EventDescription **ppEvents = ( FMOD::Studio::EventDescription ** )pMemory;
 		for ( int iEvent = 0; iEvent < nActualCount && iEvent < nEventCount; ++iEvent ) {
@@ -99,13 +95,15 @@ static int32_t fmodCheckBankEvent(
 	return static_cast<int32_t>( eResult );
 }
 
-static int32_t fmodCheckBankObject( void *,
-                                    void *pStudio,
-                                    void *pBank,
-                                    SIRFMODBankObjectKind eKind,
-                                    const char *szPath,
-                                    const sirContainerAllocator_t *pAllocator,
-                                    uint8_t *pbFound ) noexcept
+static int32_t fmodCheckBankObject(
+	void *,
+	void *pStudio,
+	void *pBank,
+	SIRFMODBankObjectKind eKind,
+	const char *szPath,
+	const SIRContainerAllocator *pAllocator,
+	uint8_t *pbFound
+) noexcept
 {
 	*pbFound = 0;
 	FMOD::Studio::System *pSystem = static_cast<FMOD::Studio::System *>( pStudio );
@@ -113,7 +111,7 @@ static int32_t fmodCheckBankObject( void *,
 	void *pTarget = nullptr;
 	int nCount = 0;
 	FMOD_RESULT eResult = FMOD_OK;
-	if ( eKind == SIRFMODBankObjectKind::SIR_FMOD_BANK_OBJECT_BUS ) {
+	if ( eKind == SIRFMODBankObjectKind::FmodBankObjectBus ) {
 		FMOD::Studio::Bus *pBus = nullptr;
 		eResult = pSystem->getBus( szPath, &pBus );
 		if ( eResult != FMOD_OK ) {
@@ -121,7 +119,7 @@ static int32_t fmodCheckBankObject( void *,
 		}
 		pTarget = pBus;
 		eResult = pNativeBank->getBusCount( &nCount );
-	} else if ( eKind == SIRFMODBankObjectKind::SIR_FMOD_BANK_OBJECT_VCA ) {
+	} else if ( eKind == SIRFMODBankObjectKind::FmodBankObjectVca ) {
 		FMOD::Studio::VCA *pVCA = nullptr;
 		eResult = pSystem->getVCA( szPath, &pVCA );
 		if ( eResult != FMOD_OK ) {
@@ -129,7 +127,7 @@ static int32_t fmodCheckBankObject( void *,
 		}
 		pTarget = pVCA;
 		eResult = pNativeBank->getVCACount( &nCount );
-	} else if ( eKind == SIRFMODBankObjectKind::SIR_FMOD_BANK_OBJECT_SNAPSHOT ) {
+	} else if ( eKind == SIRFMODBankObjectKind::FmodBankObjectSnapshot ) {
 		FMOD::Studio::EventDescription *pEvent = nullptr;
 		eResult = pSystem->getEvent( szPath, &pEvent );
 		if ( eResult != FMOD_OK ) {
@@ -148,11 +146,11 @@ static int32_t fmodCheckBankObject( void *,
 		return static_cast<int32_t>( FMOD_ERR_MEMORY );
 	}
 	void *pMemory = nullptr;
-	if ( SIRRawStorage::tryAllocate( pAllocator, nBytes, alignof( void * ), &pMemory ) != SIRContainerResult::SIR_CONTAINER_OK ) {
+	if ( SIRRawStorage::tryAllocate( pAllocator, nBytes, alignof( void * ), &pMemory ) != SIRContainerResult::Ok ) {
 		return static_cast<int32_t>( FMOD_ERR_MEMORY );
 	}
 	int nActual = 0;
-	if ( eKind == SIRFMODBankObjectKind::SIR_FMOD_BANK_OBJECT_BUS ) {
+	if ( eKind == SIRFMODBankObjectKind::FmodBankObjectBus ) {
 		FMOD::Studio::Bus **ppObjects = ( FMOD::Studio::Bus ** )pMemory;
 		eResult = pNativeBank->getBusList( ppObjects, nCount, &nActual );
 		if ( eResult == FMOD_OK ) {
@@ -163,7 +161,7 @@ static int32_t fmodCheckBankObject( void *,
 				}
 			}
 		}
-	} else if ( eKind == SIRFMODBankObjectKind::SIR_FMOD_BANK_OBJECT_VCA ) {
+	} else if ( eKind == SIRFMODBankObjectKind::FmodBankObjectVca ) {
 		FMOD::Studio::VCA **ppObjects = ( FMOD::Studio::VCA ** )pMemory;
 		eResult = pNativeBank->getVCAList( ppObjects, nCount, &nActual );
 		if ( eResult == FMOD_OK ) {
@@ -206,27 +204,27 @@ static int32_t fmodGetBankLoadingState( void *, void *pBank, SIRFMODSampleState 
 		return static_cast<int32_t>( eResult );
 	}
 	if ( eNativeState == FMOD_STUDIO_LOADING_STATE_LOADED ) {
-		*pState = SIRFMODSampleState::SIR_FMOD_SAMPLE_READY;
+		*pState = SIRFMODSampleState::FmodSampleReady;
 	} else if ( eNativeState == FMOD_STUDIO_LOADING_STATE_LOADING ) {
-		*pState = SIRFMODSampleState::SIR_FMOD_SAMPLE_LOADING;
+		*pState = SIRFMODSampleState::FmodSampleLoading;
 	} else if ( eNativeState == FMOD_STUDIO_LOADING_STATE_ERROR ) {
-		*pState = SIRFMODSampleState::SIR_FMOD_SAMPLE_ERROR;
+		*pState = SIRFMODSampleState::FmodSampleError;
 	} else {
-		*pState = SIRFMODSampleState::SIR_FMOD_SAMPLE_UNLOADED;
+		*pState = SIRFMODSampleState::FmodSampleUnloaded;
 	}
 	return static_cast<int32_t>( FMOD_OK );
 }
 
-sirFMODBankNativeOps_t sirGetFMODBankNativeOps( void ) noexcept
+SIRFMODBankNativeOps sirGetFMODBankNativeOps( void ) noexcept
 {
 	return { 3,
-	         nullptr,
-	         fmodLoadBankFile,
-	         fmodUnloadBank,
-	         fmodPreloadBankSamples,
-	         fmodGetBankSampleState,
-	         fmodCheckBankEvent,
-	         fmodCheckBankObject,
-	         fmodLoadBankFileAsync,
-	         fmodGetBankLoadingState };
+		nullptr,
+		fmodLoadBankFile,
+		fmodUnloadBank,
+		fmodPreloadBankSamples,
+		fmodGetBankSampleState,
+		fmodCheckBankEvent,
+		fmodCheckBankObject,
+		fmodLoadBankFileAsync,
+		fmodGetBankLoadingState };
 }

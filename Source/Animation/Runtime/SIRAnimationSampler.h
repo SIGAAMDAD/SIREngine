@@ -13,10 +13,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ANIMATIONSAMPLER_H__
-#define __SIR_ANIMATIONSAMPLER_H__
+#ifndef __SIR_ANIMATION_SAMPLER_H__
+#define __SIR_ANIMATION_SAMPLER_H__
 
 #include <Core/SIRPCH.h>
+
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
@@ -25,18 +26,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Animation/Cooked/SIRAnimationCooked.h>
 
-enum class SIRAnimationPlaybackMode : uint8_t {
-	SIR_ANIMATION_PLAY_CLAMP = 0,
-	SIR_ANIMATION_PLAY_LOOP = 1,
-	SIR_ANIMATION_PLAY_PINGPONG = 2
+enum class SIRAnimationPlaybackMode : uint8_t
+{
+	AnimationPlayClamp = 0,
+	AnimationPlayLoop = 1,
+	AnimationPlayPingpong = 2
 };
 
-enum class SIRAnimationInterpolation : uint8_t {
-	SIR_ANIMATION_INTERPOLATION_STEP = 0,
-	SIR_ANIMATION_INTERPOLATION_LINEAR = 1
+enum class SIRAnimationInterpolation : uint8_t
+{
+	AnimationInterpolationStep = 0,
+	AnimationInterpolationLinear = 1
 };
 
-typedef struct sirAnimationSampleOptions_s
+struct SIRAnimationSampleOptions
 {
 	int64_t iTick;
 	int64_t iStartTick;
@@ -45,51 +48,60 @@ typedef struct sirAnimationSampleOptions_s
 	SIRAnimationInterpolation eInterpolation;
 	bool bReverse;
 	bool bPreferFine;
-	const sirAnimationTransform_t *pDefaultTransforms;
-} sirAnimationSampleOptions_t;
+	const SIRAnimationTransform *pDefaultTransforms;
+};
 
-typedef struct sirAnimationSampleScratch_s
+struct SIRAnimationSampleScratch
 {
-	sirAnimationCookKey_t *pKeys;
+	SIRAnimationCookKey *pKeys;
 	uint32_t nKeyCapacity;
 	uint32_t *pCursorByBone;
 	uint32_t nCursorCapacity;
 	uint64_t nLastSampleTime;
 	bool bCursorValid;
-} sirAnimationSampleScratch_t;
+};
 
-typedef struct sirAnimationBlendOptions_s
+struct SIRAnimationBlendOptions
 {
-	const sirAnimationTransform_t *pSource;
+	const SIRAnimationTransform *pSource;
 	float fWeight;
 	const uint8_t *pMask;
 	uint32_t nBoneCount;
 	bool bAdditive;
-} sirAnimationBlendOptions_t;
+};
 
-typedef struct sirAnimationHierarchyOptions_s
+struct SIRAnimationHierarchyOptions
 {
 	const int32_t *pParents;
-	const sirAnimationTransform_t *pLocal;
-	sirAnimationTransform_t *pModel;
+	const SIRAnimationTransform *pLocal;
+	SIRAnimationTransform *pModel;
 	uint32_t nBoneCount;
-} sirAnimationHierarchyOptions_t;
+};
 
 class SIRAnimationSampler
 {
 public:
 	SIRAnimationSampler( void ) noexcept = delete;
 
-	static SIRAnimationCookResult sample( sirAnimationCookSpan_t clip, const sirAnimationSampleOptions_t& options,
-	                                        sirAnimationSampleScratch_t *pScratch, sirAnimationMutablePose_t *pPose ) noexcept;
-	static SIRAnimationCookResult sampleBone( sirAnimationCookSpan_t clip, uint32_t nBoneIndex, uint32_t nTime,
-	                                            sirAnimationSampleScratch_t *pScratch, sirAnimationTransform_t *pTransform ) noexcept;
-	static SIRAnimationCookResult blend( sirAnimationMutablePose_t *pDestination, const sirAnimationBlendOptions_t& options ) noexcept;
-	static SIRAnimationCookResult evaluateHierarchy( const sirAnimationHierarchyOptions_t& options ) noexcept;
+	static SIRAnimationCookResult sample(
+		SIRAnimationCookSpan clip,
+		const SIRAnimationSampleOptions& options,
+		SIRAnimationSampleScratch *pScratch,
+		SIRAnimationMutablePose *pPose
+	) noexcept;
+	static SIRAnimationCookResult sampleBone(
+		SIRAnimationCookSpan clip,
+		uint32_t nBoneIndex,
+		uint32_t nTime,
+		SIRAnimationSampleScratch *pScratch,
+		SIRAnimationTransform *pTransform
+	) noexcept;
+	static SIRAnimationCookResult blend( SIRAnimationMutablePose *pDestination, const SIRAnimationBlendOptions& options ) noexcept;
+	static SIRAnimationCookResult evaluateHierarchy( const SIRAnimationHierarchyOptions& options ) noexcept;
 	static uint32_t normalizeTick( int64_t iTick, int64_t iStartTick, uint32_t nDuration, SIRAnimationPlaybackMode ePlayback ) noexcept;
 
 protected:
 private:
 };
 
-#endif // __SIR_ANIMATIONSAMPLER_H__
+#endif // __SIR_ANIMATION_SAMPLER_H__

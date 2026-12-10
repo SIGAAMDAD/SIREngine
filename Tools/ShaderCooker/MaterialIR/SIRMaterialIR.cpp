@@ -24,54 +24,54 @@ static uint64_t sirMaterialIRHash( uint64_t nHash, uint64_t nValue ) noexcept
 	return nHash;
 }
 
-static bool sirMaterialIRNumeric( sirMaterialIRType_t eType ) noexcept
+static bool sirMaterialIRNumeric( SIRMaterialIRType eType ) noexcept
 {
-	return eType >= SIR_MATERIAL_IR_FLOAT && eType <= SIR_MATERIAL_IR_FLOAT4;
+	return eType >= SIRMaterialIRType::Float && eType <= SIRMaterialIRType::Float4;
 }
 
-static bool sirMaterialIRInput( const sirMaterialIRGraph_t& graph, uint32_t iNode, uint16_t iInput, sirMaterialIRType_t eType ) noexcept
+static bool sirMaterialIRInput( const SIRMaterialIRGraph& graph, uint32_t iNode, uint16_t iInput, SIRMaterialIRType eType ) noexcept
 {
 	return iInput != SIR_MATERIAL_IR_NO_INPUT && iInput < iNode && graph.pNodes[iInput].eType == eType;
 }
 
-static bool sirMaterialIRValidateNode( const sirMaterialIRGraph_t& graph, uint32_t iNode, uint32_t nStaticBits,
+static bool sirMaterialIRValidateNode( const SIRMaterialIRGraph& graph, uint32_t iNode, uint32_t nStaticBits,
                                        uint32_t *pSwitchMask ) noexcept
 {
-	const sirMaterialIRNode_t& node = graph.pNodes[iNode];
-	if ( node.eType < SIR_MATERIAL_IR_FLOAT || node.eType > SIR_MATERIAL_IR_SAMPLER ) {
+	const SIRMaterialIRNode& node = graph.pNodes[iNode];
+	if ( node.eType < SIRMaterialIRType::Float || node.eType > SIRMaterialIRType::Sampler ) {
 		return false;
 	}
 	uint32_t nUsed = 0;
 	switch ( node.eOp ) {
-	case SIR_MATERIAL_IR_CONSTANT:
-	case SIR_MATERIAL_IR_PARAMETER:
+	case SIRMaterialIROp::Constant:
+	case SIRMaterialIROp::Parameter:
 		if ( node.iA != SIR_MATERIAL_IR_NO_INPUT || node.iB != SIR_MATERIAL_IR_NO_INPUT || node.iC != SIR_MATERIAL_IR_NO_INPUT ) {
 			return false;
 		}
 		break;
-	case SIR_MATERIAL_IR_ADD:
-	case SIR_MATERIAL_IR_MULTIPLY:
+	case SIRMaterialIROp::Add:
+	case SIRMaterialIROp::Multiply:
 		if ( !sirMaterialIRNumeric( node.eType ) || !sirMaterialIRInput( graph, iNode, node.iA, node.eType ) ||
 		     !sirMaterialIRInput( graph, iNode, node.iB, node.eType ) || node.iC != SIR_MATERIAL_IR_NO_INPUT ) {
 			return false;
 		}
 		nUsed = pSwitchMask[node.iA] | pSwitchMask[node.iB];
 		break;
-	case SIR_MATERIAL_IR_SAMPLE_2D:
-		if ( node.eType != SIR_MATERIAL_IR_FLOAT4 || !sirMaterialIRInput( graph, iNode, node.iA, SIR_MATERIAL_IR_TEXTURE2D ) ||
-		     !sirMaterialIRInput( graph, iNode, node.iB, SIR_MATERIAL_IR_FLOAT2 ) || node.iC != SIR_MATERIAL_IR_NO_INPUT ) {
+	case SIRMaterialIROp::Sample2D:
+		if ( node.eType != SIRMaterialIRType::Float4 || !sirMaterialIRInput( graph, iNode, node.iA, SIRMaterialIRType::Texture2D ) ||
+		     !sirMaterialIRInput( graph, iNode, node.iB, SIRMaterialIRType::Float2 ) || node.iC != SIR_MATERIAL_IR_NO_INPUT ) {
 			return false;
 		}
 		nUsed = pSwitchMask[node.iA] | pSwitchMask[node.iB];
 		break;
-	case SIR_MATERIAL_IR_SELECT:
-		if ( !sirMaterialIRInput( graph, iNode, node.iA, SIR_MATERIAL_IR_BOOL ) ||
+	case SIRMaterialIROp::Select:
+		if ( !sirMaterialIRInput( graph, iNode, node.iA, SIRMaterialIRType::Bool ) ||
 		     !sirMaterialIRInput( graph, iNode, node.iB, node.eType ) || !sirMaterialIRInput( graph, iNode, node.iC, node.eType ) ) {
 			return false;
 		}
 		nUsed = pSwitchMask[node.iA] | pSwitchMask[node.iB] | pSwitchMask[node.iC];
 		break;
-	case SIR_MATERIAL_IR_STATIC_SWITCH:
+	case SIRMaterialIROp::StaticSwitch:
 		if ( node.nSwitchBit == 0 || ( node.nSwitchBit & nStaticBits ) != node.nSwitchBit ||
 		     ( node.nSwitchBit & ( node.nSwitchBit - 1 ) ) != 0 || !sirMaterialIRInput( graph, iNode, node.iA, node.eType ) ||
 		     !sirMaterialIRInput( graph, iNode, node.iB, node.eType ) || node.iC != SIR_MATERIAL_IR_NO_INPUT ) {
@@ -79,7 +79,7 @@ static bool sirMaterialIRValidateNode( const sirMaterialIRGraph_t& graph, uint32
 		}
 		nUsed = pSwitchMask[node.iA] | pSwitchMask[node.iB] | node.nSwitchBit;
 		break;
-	case SIR_MATERIAL_IR_OUTPUT:
+	case SIRMaterialIROp::Output:
 		if ( !sirMaterialIRInput( graph, iNode, node.iA, node.eType ) || node.iB != SIR_MATERIAL_IR_NO_INPUT ||
 		     node.iC != SIR_MATERIAL_IR_NO_INPUT ) {
 			return false;
@@ -93,11 +93,11 @@ static bool sirMaterialIRValidateNode( const sirMaterialIRGraph_t& graph, uint32
 	return true;
 }
 
-static uint64_t sirMaterialIRGraphHash( const sirMaterialIRGraph_t& graph ) noexcept
+static uint64_t sirMaterialIRGraphHash( const SIRMaterialIRGraph& graph ) noexcept
 {
 	uint64_t nHash = sirMaterialIRHash( 14695981039346656037ULL, graph.nSourceHash );
 	for ( uint32_t iNode = 0; iNode < graph.nNodeCount; ++iNode ) {
-		const sirMaterialIRNode_t& node = graph.pNodes[iNode];
+		const SIRMaterialIRNode& node = graph.pNodes[iNode];
 		nHash = sirMaterialIRHash( nHash, node.eOp );
 		nHash = sirMaterialIRHash( nHash, node.eType );
 		nHash = sirMaterialIRHash( nHash, node.iA );
@@ -110,10 +110,10 @@ static uint64_t sirMaterialIRGraphHash( const sirMaterialIRGraph_t& graph ) noex
 	return nHash;
 }
 
-static bool sirMaterialIRPermutationValid( const sirMaterialIRGraph_t& graph, uint32_t nMask, uint64_t nFeatures ) noexcept
+static bool sirMaterialIRPermutationValid( const SIRMaterialIRGraph& graph, uint32_t nMask, uint64_t nFeatures ) noexcept
 {
 	for ( uint32_t iSwitch = 0; iSwitch < graph.nSwitchCount; ++iSwitch ) {
-		const sirMaterialIRSwitch_t& item = graph.pSwitches[iSwitch];
+		const SIRMaterialIRSwitch& item = graph.pSwitches[iSwitch];
 		if ( item.bDynamic || ( nMask & item.nBit ) == 0 ) {
 			continue;
 		}
@@ -144,9 +144,9 @@ static bool sirMaterialIRStageTopologyValid( uint32_t nStages ) noexcept
 	return true;
 }
 
-static bool sirMaterialIRStageFeaturesValid( const sirMaterialIRPass_t& pass ) noexcept
+static bool sirMaterialIRStageFeaturesValid( const SIRMaterialIRPass& pass ) noexcept
 {
-	uint64_t nStageFeatures = pass.ePass == SIR_SHADER_PASS_COMPUTE ? SIR_GRAPHICS_FEATURE_COMPUTE : SIR_GRAPHICS_FEATURE_GRAPHICS;
+	uint64_t nStageFeatures = pass.ePass == ShaderPassCompute ? SIR_GRAPHICS_FEATURE_COMPUTE : SIR_GRAPHICS_FEATURE_GRAPHICS;
 	if ( ( pass.nStageMask & SIR_GRAPHICS_STAGE_GEOMETRY ) != 0 ) {
 		nStageFeatures |= SIR_GRAPHICS_FEATURE_GEOMETRY_SHADER;
 	}
@@ -171,7 +171,7 @@ static uint32_t sirMaterialIRRead32( const uint8_t *pBytes ) noexcept
 
 // Verify the canonical 24-byte little-endian reflection records before
 // deriving the same signature consumed by native shader-package validation.
-static bool sirMaterialIRBindingsValid( const sirMaterialIRGraph_t& graph, uint32_t nStages ) noexcept
+static bool sirMaterialIRBindingsValid( const SIRMaterialIRGraph& graph, uint32_t nStages ) noexcept
 {
 	uint16_t nPreviousSet = 0;
 	uint16_t nPreviousSpace = 0;
@@ -190,7 +190,7 @@ static bool sirMaterialIRBindingsValid( const sirMaterialIRGraph_t& graph, uint3
 		for ( uint32_t iByte = 0; iByte < 8; ++iByte ) {
 			nNameHash |= ( uint64_t )pRecord[16 + iByte] << ( 8 * iByte );
 		}
-		if ( nType > SIR_GRAPHICS_BINDING_SAMPLER || nFrequency > SIR_SHADER_BINDING_DRAW || nVisibility == 0 ||
+		if ( nType > SIR_GRAPHICS_BINDING_SAMPLER || nFrequency > ShaderBindingDraw || nVisibility == 0 ||
 		     ( nVisibility & ~nStages ) != 0 || nCount == 0 || nFlags != 0 || nNameHash == 0 ) {
 			return false;
 		}
@@ -205,7 +205,7 @@ static bool sirMaterialIRBindingsValid( const sirMaterialIRGraph_t& graph, uint3
 	return true;
 }
 
-static uint64_t sirMaterialIRReflectionHash( const sirMaterialIRGraph_t& graph ) noexcept
+static uint64_t sirMaterialIRReflectionHash( const SIRMaterialIRGraph& graph ) noexcept
 {
 	uint64_t nHash = sirMaterialIRHash( 14695981039346656037ULL, graph.nBindingCount );
 	for ( uint32_t iByte = 0; iByte < graph.nBindingCount * SIR_SHADER_PACKAGE_BINDING_BYTES; ++iByte ) {
@@ -215,11 +215,11 @@ static uint64_t sirMaterialIRReflectionHash( const sirMaterialIRGraph_t& graph )
 	return nHash;
 }
 
-sirShaderCookResult_t sirMaterialIRCompile( const sirMaterialIRGraph_t& graph, const sirMaterialIRCompileOptions_t& options,
-                                            sirMaterialIRCompileOutput_t *pOutput ) noexcept
+SIRShaderCookResult sirMaterialIRCompile( const SIRMaterialIRGraph& graph, const SIRMaterialIRCompileOptions& options,
+                                            SIRMaterialIRCompileOutput *pOutput ) noexcept
 {
 	if ( pOutput == nullptr ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	pOutput->nRequiredCount = 0;
 	pOutput->nProducedCount = 0;
@@ -227,16 +227,16 @@ sirShaderCookResult_t sirMaterialIRCompile( const sirMaterialIRGraph_t& graph, c
 	     graph.nPassCount == 0 || graph.nPassCount > SIR_MATERIAL_IR_MAX_PASSES || graph.nSwitchCount > SIR_MATERIAL_IR_MAX_SWITCHES ||
 	     graph.nBindingCount > SIR_MATERIAL_IR_MAX_BINDINGS || graph.pNodes == nullptr || graph.pPasses == nullptr ||
 	     ( graph.nSwitchCount != 0 && graph.pSwitches == nullptr ) || ( graph.nBindingCount != 0 && graph.pEncodedBindings == nullptr ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	uint32_t nDeclaredBits = 0;
 	uint32_t nStaticBits = 0;
 	uint32_t nStaticCount = 0;
 	for ( uint32_t iSwitch = 0; iSwitch < graph.nSwitchCount; ++iSwitch ) {
-		const sirMaterialIRSwitch_t& item = graph.pSwitches[iSwitch];
+		const SIRMaterialIRSwitch& item = graph.pSwitches[iSwitch];
 		if ( item.nBit == 0 || ( item.nBit & ( item.nBit - 1 ) ) != 0 || ( ( nDeclaredBits & item.nBit ) != 0 ) ||
 		     ( item.nRequires & item.nExcludes ) != 0 || item.nBit > ( 1U << 15 ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		nDeclaredBits |= item.nBit;
 		if ( !item.bDynamic ) {
@@ -245,41 +245,41 @@ sirShaderCookResult_t sirMaterialIRCompile( const sirMaterialIRGraph_t& graph, c
 		}
 	}
 	for ( uint32_t iSwitch = 0; iSwitch < graph.nSwitchCount; ++iSwitch ) {
-		const sirMaterialIRSwitch_t& item = graph.pSwitches[iSwitch];
+		const SIRMaterialIRSwitch& item = graph.pSwitches[iSwitch];
 		if ( ( ( item.nRequires | item.nExcludes ) & ~nStaticBits ) != 0 ||
 		     ( item.bDynamic && ( item.nRequires | item.nExcludes ) != 0 ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 	}
 	uint32_t szNodeMasks[SIR_MATERIAL_IR_MAX_NODES] = {};
 	for ( uint32_t iNode = 0; iNode < graph.nNodeCount; ++iNode ) {
 		if ( !sirMaterialIRValidateNode( graph, iNode, nStaticBits, szNodeMasks ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 	}
 	uint32_t nPreviousPass = 0;
 	uint32_t nStages = 0;
 	for ( uint32_t iPass = 0; iPass < graph.nPassCount; ++iPass ) {
-		const sirMaterialIRPass_t& pass = graph.pPasses[iPass];
-		if ( pass.ePass <= nPreviousPass || pass.ePass > SIR_SHADER_PASS_COMPUTE || pass.iOutput >= graph.nNodeCount ||
-		     graph.pNodes[pass.iOutput].eOp != SIR_MATERIAL_IR_OUTPUT || pass.nStageMask == 0 ||
+		const SIRMaterialIRPass& pass = graph.pPasses[iPass];
+		if ( pass.ePass <= nPreviousPass || pass.ePass > ShaderPassCompute || pass.iOutput >= graph.nNodeCount ||
+		     graph.pNodes[pass.iOutput].eOp != SIRMaterialIROp::Output || pass.nStageMask == 0 ||
 		     ( pass.nStageMask & ~( ( SIR_GRAPHICS_STAGE_TASK << 1 ) - 1U ) ) != 0 ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
-		if ( ( pass.ePass == SIR_SHADER_PASS_COMPUTE ) != ( pass.nStageMask == SIR_GRAPHICS_STAGE_COMPUTE ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		if ( ( pass.ePass == ShaderPassCompute ) != ( pass.nStageMask == SIR_GRAPHICS_STAGE_COMPUTE ) ) {
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		if ( ( pass.nStageMask & SIR_GRAPHICS_STAGE_COMPUTE ) != 0 && pass.nStageMask != SIR_GRAPHICS_STAGE_COMPUTE ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		if ( !sirMaterialIRStageTopologyValid( pass.nStageMask ) || !sirMaterialIRStageFeaturesValid( pass ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		nPreviousPass = pass.ePass;
 		nStages |= pass.nStageMask;
 	}
 	if ( !sirMaterialIRBindingsValid( graph, nStages ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	// Enumerate semantic static bits in bit order, independent of switch
 	// descriptor order. Up to eight static choices, with bounded CPU work.
@@ -295,7 +295,7 @@ sirShaderCookResult_t sirMaterialIRCompile( const sirMaterialIRGraph_t& graph, c
 	const uint32_t nCombinations = 1U << nStaticCount;
 	uint32_t nRequired = 0;
 	for ( uint32_t iPass = 0; iPass < graph.nPassCount; ++iPass ) {
-		const sirMaterialIRPass_t& pass = graph.pPasses[iPass];
+		const SIRMaterialIRPass& pass = graph.pPasses[iPass];
 		if ( ( pass.nRequiredFeatures & options.nAvailableFeatures ) != pass.nRequiredFeatures ) {
 			continue;
 		}
@@ -316,16 +316,16 @@ sirShaderCookResult_t sirMaterialIRCompile( const sirMaterialIRGraph_t& graph, c
 	}
 	pOutput->nRequiredCount = nRequired;
 	if ( nRequired == 0 ) {
-		return SIR_SHADER_COOK_UNSUPPORTED;
+		return SIRShaderCookResult::Unsupported;
 	}
 	if ( nRequired > pOutput->nCapacity || pOutput->pEntries == nullptr ) {
-		return SIR_SHADER_COOK_CAPACITY_EXCEEDED;
+		return SIRShaderCookResult::CapacityExceeded;
 	}
 	const uint64_t nGraphHash = sirMaterialIRGraphHash( graph );
 	const uint64_t nReflection = sirMaterialIRReflectionHash( graph );
 	uint32_t iOutput = 0;
 	for ( uint32_t iPass = 0; iPass < graph.nPassCount; ++iPass ) {
-		const sirMaterialIRPass_t& pass = graph.pPasses[iPass];
+		const SIRMaterialIRPass& pass = graph.pPasses[iPass];
 		if ( ( pass.nRequiredFeatures & options.nAvailableFeatures ) != pass.nRequiredFeatures ) {
 			continue;
 		}
@@ -343,7 +343,7 @@ sirShaderCookResult_t sirMaterialIRCompile( const sirMaterialIRGraph_t& graph, c
 				continue;
 			}
 			for ( uint32_t iSwitch = 0; iSwitch < graph.nSwitchCount; ++iSwitch ) {
-				const sirMaterialIRSwitch_t& item = graph.pSwitches[iSwitch];
+				const SIRMaterialIRSwitch& item = graph.pSwitches[iSwitch];
 				if ( !item.bDynamic && ( nMask & item.nBit ) != 0 ) {
 					nRequiredFeatures |= item.nRequiredFeatures;
 				}
@@ -359,24 +359,24 @@ sirShaderCookResult_t sirMaterialIRCompile( const sirMaterialIRGraph_t& graph, c
 		}
 	}
 	pOutput->nProducedCount = iOutput;
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }
 
-sirShaderCookResult_t sirMaterialIRBuildPipelineRecipe( const sirMaterialIRGraph_t& graph, const sirMaterialShaderMapEntry_t& entry,
-                                                        const sirMaterialIRPipelineSettings_t& settings,
-                                                        sirShaderPipelineRecipe_t *pRecipe ) noexcept
+SIRShaderCookResult sirMaterialIRBuildPipelineRecipe( const SIRMaterialIRGraph& graph, const SIRMaterialShaderMapEntry& entry,
+                                                        const SIRMaterialIRPipelineSettings& settings,
+                                                        SIRShaderPipelineRecipe *pRecipe ) noexcept
 {
 	if ( pRecipe == nullptr || settings.nPackageManifestHash == 0 || settings.nSampleCount == 0 ||
 	     ( settings.nSampleCount & ( settings.nSampleCount - 1 ) ) != 0 || entry.nCodeHash == 0 || entry.nReflectionSignature == 0 ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
-	const sirMaterialIRCompileOptions_t options = { entry.nRequiredFeatures, false };
-	sirMaterialIRCompileOutput_t check = {};
-	const sirShaderCookResult_t eValidation = sirMaterialIRCompile( graph, options, &check );
-	if ( eValidation != SIR_SHADER_COOK_CAPACITY_EXCEEDED ) {
-		return eValidation == SIR_SHADER_COOK_UNSUPPORTED ? SIR_SHADER_COOK_INVALID_ARGUMENT : eValidation;
+	const SIRMaterialIRCompileOptions options = { entry.nRequiredFeatures, false };
+	SIRMaterialIRCompileOutput check = {};
+	const SIRShaderCookResult eValidation = sirMaterialIRCompile( graph, options, &check );
+	if ( eValidation != SIRShaderCookResult::CapacityExceeded ) {
+		return eValidation == SIRShaderCookResult::Unsupported ? SIRShaderCookResult::InvalidArgument : eValidation;
 	}
-	const sirMaterialIRPass_t *pPass = nullptr;
+	const SIRMaterialIRPass *pPass = nullptr;
 	for ( uint32_t iPass = 0; iPass < graph.nPassCount; ++iPass ) {
 		if ( graph.pPasses[iPass].ePass == entry.ePass ) {
 			pPass = &graph.pPasses[iPass];
@@ -384,7 +384,7 @@ sirShaderCookResult_t sirMaterialIRBuildPipelineRecipe( const sirMaterialIRGraph
 		}
 	}
 	if ( pPass == nullptr || pPass->nStageMask != entry.nStageMask ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	uint32_t nStaticBits = 0;
 	uint64_t nRequiredFeatures = pPass->nRequiredFeatures;
@@ -396,26 +396,26 @@ sirShaderCookResult_t sirMaterialIRBuildPipelineRecipe( const sirMaterialIRGraph
 	const uint32_t nMask = entry.nPermutationMask;
 	if ( entry.bUberFallback ) {
 		if ( nMask != UINT32_MAX ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 	} else {
 		if ( ( nMask & ~nStaticBits ) != 0 || !sirMaterialIRPermutationValid( graph, nMask, entry.nRequiredFeatures ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		for ( uint32_t iSwitch = 0; iSwitch < graph.nSwitchCount; ++iSwitch ) {
-			const sirMaterialIRSwitch_t& item = graph.pSwitches[iSwitch];
+			const SIRMaterialIRSwitch& item = graph.pSwitches[iSwitch];
 			if ( !item.bDynamic && ( nMask & item.nBit ) != 0 ) {
 				nRequiredFeatures |= item.nRequiredFeatures;
 			}
 		}
 	}
-	if ( nRequiredFeatures != entry.nRequiredFeatures || ( entry.ePass == SIR_SHADER_PASS_COMPUTE && settings.nSampleCount != 1 ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+	if ( nRequiredFeatures != entry.nRequiredFeatures || ( entry.ePass == ShaderPassCompute && settings.nSampleCount != 1 ) ) {
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	uint32_t szNodeMasks[SIR_MATERIAL_IR_MAX_NODES] = {};
 	for ( uint32_t iNode = 0; iNode < graph.nNodeCount; ++iNode ) {
 		if ( !sirMaterialIRValidateNode( graph, iNode, nStaticBits, szNodeMasks ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 	}
 	const uint64_t nGraphHash = sirMaterialIRGraphHash( graph );
@@ -423,9 +423,9 @@ sirShaderCookResult_t sirMaterialIRBuildPipelineRecipe( const sirMaterialIRGraph
 	const uint32_t nCodeMask = entry.bUberFallback ? UINT32_MAX : nMask & szNodeMasks[pPass->iOutput];
 	if ( entry.nCodeHash != sirMaterialIRHash( nBaseHash, nCodeMask ) ||
 	     entry.nReflectionSignature != sirMaterialIRReflectionHash( graph ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
-	sirShaderPipelineRecipe_t recipe = {};
+	SIRShaderPipelineRecipe recipe = {};
 	recipe.pass.ePass = entry.ePass;
 	recipe.pass.eDepthFormat = settings.eDepthFormat;
 	recipe.pass.nColorFormatsHash = settings.nColorFormatsHash;
@@ -443,32 +443,32 @@ sirShaderCookResult_t sirMaterialIRBuildPipelineRecipe( const sirMaterialIRGraph
 	recipe.nRenderStateHash = settings.nRenderStateHash;
 	recipe.nRequiredFeatures = entry.nRequiredFeatures;
 	*pRecipe = recipe;
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }
 
-sirShaderCookResult_t sirMaterialIRBuildCookedPass( const sirMaterialIRGraph_t& graph, const sirMaterialShaderMapEntry_t& entry,
-                                                    const sirMaterialIRCookedPassSettings_t& settings,
-                                                    sirShaderMaterialPassRecord_t *pPass ) noexcept
+SIRShaderCookResult sirMaterialIRBuildCookedPass( const SIRMaterialIRGraph& graph, const SIRMaterialShaderMapEntry& entry,
+                                                    const SIRMaterialIRCookedPassSettings& settings,
+                                                    SIRShaderMaterialPassRecord *pPass ) noexcept
 {
 	if ( pPass == nullptr || settings.nDependencyCount == 0 || settings.nDependencyCount > SIR_SHADER_MATERIAL_MAX_DEPENDENCIES ||
 	     settings.iShaderDependency >= settings.nDependencyCount ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	constexpr uint64_t VALID_FEATURES = ( SIR_GRAPHICS_FEATURE_PRESENT << 1 ) - 1ULL;
 	if ( ( entry.nRequiredFeatures & ~VALID_FEATURES ) != 0 || ( entry.nRequiredFeatures & SIR_GRAPHICS_FEATURE_FIXED_FUNCTION ) != 0 ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
-	sirShaderPipelineRecipe_t recipe = {};
-	const sirShaderCookResult_t eResult = sirMaterialIRBuildPipelineRecipe( graph, entry, settings.pipeline, &recipe );
-	if ( eResult != SIR_SHADER_COOK_OK ) {
+	SIRShaderPipelineRecipe recipe = {};
+	const SIRShaderCookResult eResult = sirMaterialIRBuildPipelineRecipe( graph, entry, settings.pipeline, &recipe );
+	if ( eResult != SIRShaderCookResult::Ok ) {
 		return eResult;
 	}
-	sirShaderMaterialPassRecord_t pass = {};
+	SIRShaderMaterialPassRecord pass = {};
 	pass.nPass = ( uint32_t )recipe.pass.ePass;
 	pass.iShaderDependency = settings.iShaderDependency;
 	pass.nRequiredFeatures = recipe.nRequiredFeatures;
 	pass.nPermutationKey = recipe.nPermutationKey;
 	pass.nRenderStateHash = recipe.nRenderStateHash;
 	*pPass = pass;
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }

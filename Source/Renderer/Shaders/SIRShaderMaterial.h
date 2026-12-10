@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SHADERMATERIAL_H__
-#define __SIR_SHADERMATERIAL_H__
+#ifndef __SIR_SHADER_MATERIAL_H__
+#define __SIR_SHADER_MATERIAL_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,7 +24,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Renderer/Shaders/SIRShaderContracts.h>
+#include <slang.h>
+#include <Core/Containers/Sequences/SIRArray.h>
+#include <Renderer/RHI/SIRRenderTexture.h>
+#include <Resources/SIRResourcePtr.h>
 
 // The material wire format is independent of graphics ABI v1. All multibyte
 // wire fields are explicitly little-endian, not in-memory C++ structs.
@@ -36,7 +39,7 @@ constexpr uint32_t SIR_SHADER_MATERIAL_MAX_PASSES = 16;
 constexpr uint32_t SIR_SHADER_MATERIAL_MAX_DEPENDENCIES = 64;
 constexpr uint32_t SIR_SHADER_MATERIAL_NO_SHADER = UINT32_MAX;
 
-typedef struct sirShaderMaterialHeader_s
+struct SIRShaderMaterialHeader
 {
 	uint32_t nMagic;
 	uint16_t nSchema;
@@ -48,26 +51,131 @@ typedef struct sirShaderMaterialHeader_s
 	uint64_t nSourceRevision;
 	uint64_t nManifestHash;
 	uint32_t nReserved;
-} sirShaderMaterialHeader_t;
+};
 
-typedef struct sirShaderMaterialPassRecord_s
+struct SIRShaderMaterialPassRecord
 {
 	uint32_t nPass;
 	uint32_t iShaderDependency;
 	uint64_t nRequiredFeatures;
 	uint64_t nPermutationKey;
 	uint64_t nRenderStateHash;
-} sirShaderMaterialPassRecord_t;
+};
 
-static_assert( sizeof( sirShaderMaterialHeader_t ) == 56, "Material header memory layout changed; wire header remains 48 bytes" );
-static_assert( sizeof( sirShaderMaterialPassRecord_t ) == 32, "Material pass memory layout changed" );
+static_assert( sizeof( SIRShaderMaterialHeader ) == 56, "Material header memory layout changed; wire header remains 48 bytes" );
+static_assert( sizeof( SIRShaderMaterialPassRecord ) == 32, "Material pass memory layout changed" );
 
-SIRGraphicsResult sirShaderEncodeMaterialHeader( const sirShaderMaterialHeader_t& header, void *pBytes, uint64_t nCapacity ) noexcept;
-SIRGraphicsResult sirShaderDecodeMaterialHeader( const void *pBytes, uint64_t nLength, sirShaderMaterialHeader_t *pHeader ) noexcept;
-SIRGraphicsResult sirShaderEncodeMaterialPass( const sirShaderMaterialPassRecord_t& pass, void *pBytes, uint64_t nCapacity ) noexcept;
-SIRGraphicsResult sirShaderDecodeMaterialPass( const void *pBytes, uint64_t nLength, sirShaderMaterialPassRecord_t *pPass ) noexcept;
-SIRGraphicsResult sirShaderBuildMaterialHash( const sirShaderMaterialHeader_t& header, const void *pPassBytes, uint64_t nLength,
-                                                uint64_t *pHash ) noexcept;
-SIRGraphicsResult sirShaderValidateMaterial( const void *pBytes, uint64_t nLength ) noexcept;
+// NOTE: these are experimental capabilities that have yet to be implemented, some of these values may not make it into
+// the final cut.
+enum class SIRShaderMaterialCapability : uint64_t
+{
+	TwoSidedShading = 1ULL << 0U,
+	VertexLighting = 1ULL << 1U,
+	FlatShading = 1ULL << 2U,
+	DetailShading = 1ULL << 3U,
+	DepthTesting = 1ULL << 4U,
+	DepthWriting = 1ULL << 5U,
+	AlphaTesting = 1ULL << 6U,
+	AlphaToCoverage = 1ULL << 7U,
+	DitheredTransparency = 1ULL << 8U,
+	ConservativeRasterization = 1ULL << 9U,
+	StencilTesting = 1ULL << 10U,
 
-#endif // __SIR_SHADERMATERIAL_H__
+	NormalMapping = 1ULL << 11U,
+	DetailMapping = 1ULL << 12U,
+	TriplanarMapping = 1ULL << 13U,
+	VirtualTexturing = 1ULL << 14U,
+	TextureAnimation = 1ULL << 15U,
+	TextureAtlasUsage = 1ULL << 16U,
+
+	ComparisonSampling = 1ULL << 17U,
+
+	VertexDisplacement = 1ULL << 18U,
+	Tessellation = 1ULL << 19U,
+	WindDeformation = 1ULL << 20U,
+	DistanceFading = 1ULL << 21U,
+	ProximityFading = 1ULL << 22U,
+	VertexSnapping = 1ULL << 23U,
+	DitheredLODTransition = 1ULL << 24U,
+	PixelDepthOffset = 1ULL << 25U,
+
+	DepthPrepass = 1ULL << 26U,
+	ShadowCaster = 1ULL << 27U,
+	ForwardSHading = 1ULL << 28U,
+	DeferredGBuffer = 1ULL << 29U,
+	MotionVectors = 1ULL << 30U,
+	ReflectionCapture = 1ULL << 31U,
+	GICapture = 1ULL << 32U,
+	CustomDepth = 1ULL << 33U,
+};
+
+enum class SIRShaderMaterialLightingCapability : uint32_t
+{
+	ReceiveLighting,
+	ReceiveShadows,
+	CastShadows,
+	TwoSidedShadows,
+	AmbientLighting,
+	DiffuseLighting,
+	SpecularLighting,
+	GlobalIlluminationContribution,
+	ReceiveGlobalIllumination,
+	ReflectionProbes,
+	LightmapUsage,
+	AmbientOcclusion,
+	ScreenSpaceReflections,
+	SubsurfaceScattering,
+	ClearCoat,
+	AnisotropicReflections,
+	Transmission,
+	Refraction,
+	RimLighting,
+	Emission,
+};
+
+enum class SIRShaderMaterialLightingType : uint8_t
+{
+	BlinnPhong,
+	SpecularGGX,
+};
+
+enum class SIRShaderMaterialTexture : uint8_t
+{
+	Albedo,
+	Normal,
+
+	AmbientOcclusion,
+	Roughness,
+	Metallic,
+
+	Displacement,
+	Emissive,
+
+	//
+	// Specialized textures
+	//
+
+	Orm,
+
+	Count
+};
+
+class SIRShaderMaterial
+{
+public:
+	explicit SIRShaderMaterial() noexcept;
+	~SIRShaderMaterial();
+
+	const SIRResourcePtr<SIRRenderTexture>& getTexture( SIRShaderMaterialTexture eTexture ) const noexcept;
+	SIRShaderMaterialCapability getCapabilities( void ) const noexcept;
+
+	void setCapability( SIRShaderMaterialCapability eCapability, bool bEnabled ) noexcept;
+	bool getCapability( SIRShaderMaterialCapability eCapability ) const noexcept;
+
+protected:
+	SIRArray<SIRResourcePtr<SIRRenderTexture>, SIRShaderMaterialTexture::Count> m_Textures;
+
+	SIRShaderMaterialCapability m_eCapabilities;
+};
+
+#endif // __SIR_SHADER_MATERIAL_H__

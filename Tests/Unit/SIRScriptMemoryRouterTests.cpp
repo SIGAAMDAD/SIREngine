@@ -35,20 +35,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static bool testInvalidRouterInputs( void ) noexcept
 {
-	const sirScriptPayloadAllocatorAPI_t unavailable = SIRScriptMemoryRouter::makeAPI( nullptr, 128, 16 );
+	const SIRScriptPayloadAllocatorAPI unavailable = SIRScriptMemoryRouter::makeAPI( nullptr, 128, 16 );
 	SIR_TEST_CHECK( unavailable.nABIRevision == 0 && unavailable.pAllocate == nullptr && unavailable.pRelease == nullptr );
 
 	SIRAllocationRouter router;
-	const sirScriptPayloadAllocatorAPI_t api = SIRScriptMemoryRouter::makeAPI( &router, 128, 16 );
+	const SIRScriptPayloadAllocatorAPI api = SIRScriptMemoryRouter::makeAPI( &router, 128, 16 );
 	SIR_TEST_CHECK( api.nABIRevision == SIR_SCRIPT_PAYLOAD_ALLOCATOR_ABI_REVISION );
 	SIR_TEST_CHECK( api.pUser == &router && api.nMaximumBytes == 128 && api.nMaximumAlignment == 16 );
 	SIR_TEST_CHECK( api.pAllocate != nullptr && api.pRelease != nullptr );
 
-	sirScriptPayloadAllocation_t allocation = {};
-	SIR_TEST_CHECK( api.pAllocate( nullptr, 64, 16, &allocation ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( api.pAllocate( &router, 64, 16, nullptr ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( api.pAllocate( &router, 0, 16, &allocation ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( api.pAllocate( &router, 64, 16, &allocation ) == SIR_SCRIPT_CAPACITY_EXCEEDED );
+	SIRScriptPayloadAllocation allocation = {};
+	SIR_TEST_CHECK( api.pAllocate( nullptr, 64, 16, &allocation ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( api.pAllocate( &router, 64, 16, nullptr ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( api.pAllocate( &router, 0, 16, &allocation ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( api.pAllocate( &router, 64, 16, &allocation ) == ScriptCapacityExceeded );
 	SIR_TEST_CHECK( allocation.pData == nullptr && allocation.nToken == 0 );
 	api.pRelease( nullptr, allocation );
 	api.pRelease( &router, allocation );
@@ -60,7 +60,7 @@ static bool testRoutedPayloadLease( void ) noexcept
 	const uint64_t nPageSize = SIRVirtualMemory::getPageSize();
 	SIR_TEST_CHECK( nPageSize != 0 );
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t memoryConfig = { nPageSize * 8192, nPageSize * 4096, nPageSize * 256, 16 };
+	const SIRMemoryConfig memoryConfig = { nPageSize * 8192, nPageSize * 4096, nPageSize * 256, 16 };
 	SIR_TEST_CHECK( memory.init( memoryConfig ) );
 	SIRMemorySegment *pMedium = memory.createSegment( "script-payload", nPageSize * 512 );
 	SIR_TEST_CHECK( pMedium != nullptr );
@@ -69,26 +69,26 @@ static bool testRoutedPayloadLease( void ) noexcept
 	SIR_TEST_CHECK( medium.init( pMedium ) );
 	SIRSizeClassAllocator unusedClasses;
 	SIRBuddyAllocator unusedLarge;
-	const sirAllocationRouterConfig_t config = { &unusedClasses, nullptr, &medium, nullptr, &unusedLarge, nullptr,
+	const SIRAllocationRouterConfig config = { &unusedClasses, nullptr, &medium, nullptr, &unusedLarge, nullptr,
 	                                             nullptr,        1,       4096,    false,   false };
 	SIRAllocationRouter router;
 	SIR_TEST_CHECK( router.init( config ) );
-	const sirScriptPayloadAllocatorAPI_t api = SIRScriptMemoryRouter::makeAPI( &router, 512, 64 );
+	const SIRScriptPayloadAllocatorAPI api = SIRScriptMemoryRouter::makeAPI( &router, 512, 64 );
 
-	sirScriptPayloadAllocation_t allocation = {};
-	SIR_TEST_CHECK( api.pAllocate( api.pUser, 128, 16, &allocation ) == SIR_SCRIPT_OK );
+	SIRScriptPayloadAllocation allocation = {};
+	SIR_TEST_CHECK( api.pAllocate( api.pUser, 128, 16, &allocation ) == ScriptOk );
 	SIR_TEST_CHECK( allocation.pData != nullptr );
 	SIR_TEST_CHECK( ( ( uintptr_t )allocation.pData & 15 ) == 0 );
 	SIR_TEST_CHECK( ( uint32_t )allocation.nToken == 128 );
-	SIR_TEST_CHECK( ( uint32_t )( allocation.nToken >> 32 ) == SIR_ROUTE_FREE_LIST );
+	SIR_TEST_CHECK( ( uint32_t )( allocation.nToken >> 32 ) == RouteFreeList );
 	SIR_TEST_CHECK( medium.getAllocationCount() == 1 );
 	memset( allocation.pData, 0x5a, 128 );
 	SIR_TEST_CHECK( ( ( const uint8_t * )allocation.pData )[127] == 0x5a );
 	api.pRelease( api.pUser, allocation );
 	SIR_TEST_CHECK( medium.getAllocationCount() == 0 );
-	SIR_TEST_CHECK( router.getRoutedCount( SIR_ROUTE_FREE_LIST ) == 1 );
+	SIR_TEST_CHECK( router.getRoutedCount( RouteFreeList ) == 1 );
 
-	SIR_TEST_CHECK( api.pAllocate( api.pUser, 128, 3, &allocation ) == SIR_SCRIPT_CAPACITY_EXCEEDED );
+	SIR_TEST_CHECK( api.pAllocate( api.pUser, 128, 3, &allocation ) == ScriptCapacityExceeded );
 	SIR_TEST_CHECK( allocation.pData == nullptr && allocation.nToken == 0 );
 	SIR_TEST_CHECK( medium.shutdown() );
 	memory.shutdown();

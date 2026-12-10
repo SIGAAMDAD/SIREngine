@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_MEMORYPRESSURECOORDINATOR_H__
-#define __SIR_MEMORYPRESSURECOORDINATOR_H__
+#ifndef __SIR_MEMORY_PRESSURE_COORDINATOR_H__
+#define __SIR_MEMORY_PRESSURE_COORDINATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -30,24 +30,25 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRMemoryManager;
 class SIRMemorySegment;
 
-enum class SIRReclaimOwnerType : uint8_t {
-	SIR_RECLAIM_SLAB,
-	SIR_RECLAIM_SIZE_CLASSES,
-	SIR_RECLAIM_THREAD_SEAT,
-	SIR_RECLAIM_BUDDY,
-	SIR_RECLAIM_CACHE,
-	SIR_RECLAIM_HANDLE,
-	SIR_RECLAIM_FREE_LIST,
-	SIR_RECLAIM_TLSF,
-	SIR_RECLAIM_POOL,
-	SIR_RECLAIM_FRAME,
-	SIR_RECLAIM_RING,
-	SIR_RECLAIM_CACHE_EVICT,
-	SIR_RECLAIM_SIZE_CLASSES_PRESSURE,
-	SIR_RECLAIM_COMPACT_BUCKET
+enum class SIRReclaimOwnerType : uint8_t
+{
+	ReclaimSlab,
+	ReclaimSizeClasses,
+	ReclaimThreadSeat,
+	ReclaimBuddy,
+	ReclaimCache,
+	ReclaimHandle,
+	ReclaimFreeList,
+	ReclaimTlsf,
+	ReclaimPool,
+	ReclaimFrame,
+	ReclaimRing,
+	ReclaimCacheEvict,
+	ReclaimSizeClassesPressure,
+	ReclaimCompactBucket
 };
 
-typedef struct sirReclaimOwnerConfig_s
+struct SIRReclaimOwnerConfig
 {
 	void *pAllocator;
 	SIRMemorySegment *const *ppSegments;
@@ -57,9 +58,9 @@ typedef struct sirReclaimOwnerConfig_s
 	uint32_t nSeat;
 	uint32_t nWarmSlabs;
 	uint32_t nMaximumVictims;
-} sirReclaimOwnerConfig_t;
+};
 
-typedef struct sirPressureStats_s
+struct SIRPressureStats
 {
 	uint64_t nRequestedBytes;
 	uint64_t nReclaimedBytes;
@@ -67,12 +68,12 @@ typedef struct sirPressureStats_s
 	uint64_t nCanceledBytes;
 	uint32_t nPendingOwners;
 	uint32_t nOwnerCount;
-} sirPressureStats_t;
+};
 
 // Cold coordinator: requests are atomic and never invoke allocator functions.
 // ONLY the allocator-owning thread calls serviceOwner at a quiescent safepoint.
 // All storage comes from the manager's permanent metadata reservation.
-typedef struct sirOwner_s
+struct SIROwner
 {
 	void *pAllocator;
 	SIRMemorySegment **ppSegments;
@@ -84,8 +85,8 @@ typedef struct sirOwner_s
 	uint32_t nPriority;
 	std::atomic<uint64_t> nPendingBytes;
 	std::atomic<uint32_t> nServicing;
-	sirOwner_s( void );
-} sirOwner_t;
+	SIROwner( void );
+};
 
 class SIRMemoryPressureCoordinator
 {
@@ -93,20 +94,20 @@ public:
 	SIRMemoryPressureCoordinator( void );
 
 	bool init( SIRMemoryManager *pManager, uint32_t nOwnerCapacity );
-	bool registerOwner( const sirReclaimOwnerConfig_t& config, uint32_t *pIndex );
+	bool registerOwner( const SIRReclaimOwnerConfig& config, uint32_t *pIndex );
 	bool requestReclaim( uint64_t nTargetBytes );
 	uint64_t serviceOwner( uint32_t nIndex );
 	uint32_t findNextPendingOwner( uint32_t nMaxPriority = UINT32_MAX ) const;
-	sirPressureStats_t getStats( void ) const;
+	SIRPressureStats getStats( void ) const;
 	bool cancelPending( void );
 	bool shutdown( void );
 
 private:
-	bool trimOwner( sirOwner_t& owner, uint64_t nTargetBytes );
-	uint64_t countOwnerCommitted( const sirOwner_t& owner ) const;
+	bool trimOwner( SIROwner& owner, uint64_t nTargetBytes );
+	uint64_t countOwnerCommitted( const SIROwner& owner ) const;
 
 	SIRMemoryManager *m_pManager;
-	sirOwner_t *m_pOwners;
+	SIROwner *m_pOwners;
 	uint32_t m_nOwnerCapacity;
 	std::atomic<uint32_t> m_nOwnerCount;
 	std::atomic<uint64_t> m_nRequestedBytes;
@@ -115,4 +116,4 @@ private:
 	mutable SIRMutex m_RequestMutex;
 };
 
-#endif // __SIR_MEMORYPRESSURECOORDINATOR_H__
+#endif // __SIR_MEMORY_PRESSURE_COORDINATOR_H__

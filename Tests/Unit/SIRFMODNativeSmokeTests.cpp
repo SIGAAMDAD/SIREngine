@@ -18,22 +18,22 @@ of merchantability, fitness for a particular purpose and noninfringement.
 int main( void )
 {
 	SIRFMODContext context;
-	const sirFMODContextConfig_t config = { 64, -1, 1, 0, 0, 0 };
-	const sirFMODNativeOps_t ops = sirGetFMODNativeOps();
-	if ( context.initialize( config, ops ) != SIR_FMOD_OK ) {
+	const SIRFMODContextConfig config = { 64, -1, 1, 0, 0, 0 };
+	const SIRFMODNativeOps ops = sirGetFMODNativeOps();
+	if ( context.initialize( config, ops ) != FmodOk ) {
 		return 1;
 	}
-	if ( context.update() != SIR_FMOD_OK ) {
+	if ( context.update() != FmodOk ) {
 		context.shutdown();
 		return 2;
 	}
-	if ( context.shutdown() != SIR_FMOD_OK ) {
+	if ( context.shutdown() != FmodOk ) {
 		return 3;
 	}
-	if ( context.initialize( config, ops ) != SIR_FMOD_OK ) {
+	if ( context.initialize( config, ops ) != FmodOk ) {
 		return 4;
 	}
-	if ( context.shutdown() != SIR_FMOD_OK ) {
+	if ( context.shutdown() != FmodOk ) {
 		return 5;
 	}
 	return 0;

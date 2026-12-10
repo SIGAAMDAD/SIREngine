@@ -84,19 +84,19 @@ static void testCookLoadAndArchive( void ) noexcept
 	uint32_t nRequired = 0;
 	uint8_t szBinary[SIR_FIXED_RECIPE_MAX_BYTES] = {};
 	uint8_t szRepeat[SIR_FIXED_RECIPE_MAX_BYTES] = {};
-	REQUIRE( sirShaderFixedCook( recipe, nullptr, 0, &nRequired ) == SIR_SHADER_COOK_CAPACITY_EXCEEDED );
+	REQUIRE( sirShaderFixedCook( recipe, nullptr, 0, &nRequired ) == SIRShaderCookResult::CapacityExceeded );
 	REQUIRE( nRequired == SIR_FIXED_RECIPE_BASE_BYTES + 2 * SIR_FIXED_RECIPE_STAGE_BYTES + SIR_FIXED_RECIPE_LIGHT_BYTES );
 	memset( szBinary, 0xA5, sizeof( szBinary ) );
-	REQUIRE( sirShaderFixedCook( recipe, szBinary, nRequired - 1, &nRequired ) == SIR_SHADER_COOK_CAPACITY_EXCEEDED );
+	REQUIRE( sirShaderFixedCook( recipe, szBinary, nRequired - 1, &nRequired ) == SIRShaderCookResult::CapacityExceeded );
 	for ( uint32_t i = 0; i < nRequired; ++i ) {
 		REQUIRE( szBinary[i] == 0xA5 );
 	}
-	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIR_SHADER_COOK_OK );
-	REQUIRE( sirShaderFixedCook( recipe, szRepeat, sizeof( szRepeat ), &nRequired ) == SIR_SHADER_COOK_OK );
+	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIRShaderCookResult::Ok );
+	REQUIRE( sirShaderFixedCook( recipe, szRepeat, sizeof( szRepeat ), &nRequired ) == SIRShaderCookResult::Ok );
 	REQUIRE( memcmp( szRepeat, szBinary, nRequired ) == 0 );
-	REQUIRE( sirShaderFixedValidate( szBinary, nRequired ) == SIR_SHADER_COOK_OK );
-	sirShaderFixedDecoded_t decoded = {};
-	REQUIRE( sirShaderFixedLoad( szBinary, nRequired, &decoded ) == SIR_SHADER_COOK_OK );
+	REQUIRE( sirShaderFixedValidate( szBinary, nRequired ) == SIRShaderCookResult::Ok );
+	SIRShaderFixedDecoded decoded = {};
+	REQUIRE( sirShaderFixedLoad( szBinary, nRequired, &decoded ) == SIRShaderCookResult::Ok );
 	REQUIRE( decoded.recipe.pStages == decoded.szStages && decoded.recipe.pLights == decoded.szLights );
 	REQUIRE( decoded.recipe.nTextureStageCount == 2 && decoded.recipe.nLightCount == 1 );
 	REQUIRE( decoded.szStages[1].szConstantColor[0] == 0.75f );
@@ -105,32 +105,32 @@ static void testCookLoadAndArchive( void ) noexcept
 	REQUIRE( decoded.recipe.nFogMode == SIR_GRAPHICS_FIXED_FOG_LINEAR );
 	REQUIRE( decoded.recipe.material.fPower == 16.0f );
 	const uint8_t szSpirv[8] = { 3, 2, 35, 7, 1, 2, 3, 4 };
-	const sirShaderArchiveStageInput_t szInputs[3] = { { SIR_GRAPHICS_SHADER_FIXED_FUNCTION, 0, 100, szBinary, nRequired },
+	const SIRShaderArchiveStageInput szInputs[3] = { { SIR_GRAPHICS_SHADER_FIXED_FUNCTION, 0, 100, szBinary, nRequired },
 	                                                   { SIR_GRAPHICS_SHADER_SPIRV, SIR_GRAPHICS_STAGE_VERTEX, 101, szSpirv, 8 },
 	                                                   { SIR_GRAPHICS_SHADER_FIXED_FUNCTION, 0, 102, szBinary, nRequired } };
-	const sirShaderArchiveBuildDesc_t archiveDesc = { 1234, SIR_SHADER_ARCHIVE_TARGET_ABI_V1, szInputs, 3 };
-	sirShaderArchiveBuildResult_t built = {};
-	REQUIRE( sirShaderArchiveBuild( archiveDesc, nullptr, 0, &built ) == SIR_SHADER_COOK_CAPACITY_EXCEEDED );
+	const SIRShaderArchiveBuildDesc archiveDesc = { 1234, SIR_SHADER_ARCHIVE_TARGET_ABI_V1, szInputs, 3 };
+	SIRShaderArchiveBuildResult built = {};
+	REQUIRE( sirShaderArchiveBuild( archiveDesc, nullptr, 0, &built ) == SIRShaderCookResult::CapacityExceeded );
 	REQUIRE( built.nUniqueCount == 2 );
 	uint8_t szArchive[8192] = {};
-	REQUIRE( sirShaderArchiveBuild( archiveDesc, szArchive, sizeof( szArchive ), &built ) == SIR_SHADER_COOK_OK );
-	REQUIRE( sirShaderArchiveValidate( szArchive, built.nRequiredBytes ) == SIR_SHADER_COOK_OK );
-	sirShaderArchiveStageView_t fixedView = {};
-	sirShaderArchiveStageView_t vertexView = {};
-	sirShaderArchiveStageView_t duplicateView = {};
-	REQUIRE( sirShaderArchiveResolve( szArchive, built.nRequiredBytes, 0, &fixedView ) == SIR_SHADER_COOK_OK );
-	REQUIRE( sirShaderArchiveResolve( szArchive, built.nRequiredBytes, 1, &vertexView ) == SIR_SHADER_COOK_OK );
-	REQUIRE( sirShaderArchiveResolve( szArchive, built.nRequiredBytes, 2, &duplicateView ) == SIR_SHADER_COOK_OK );
+	REQUIRE( sirShaderArchiveBuild( archiveDesc, szArchive, sizeof( szArchive ), &built ) == SIRShaderCookResult::Ok );
+	REQUIRE( sirShaderArchiveValidate( szArchive, built.nRequiredBytes ) == SIRShaderCookResult::Ok );
+	SIRShaderArchiveStageView fixedView = {};
+	SIRShaderArchiveStageView vertexView = {};
+	SIRShaderArchiveStageView duplicateView = {};
+	REQUIRE( sirShaderArchiveResolve( szArchive, built.nRequiredBytes, 0, &fixedView ) == SIRShaderCookResult::Ok );
+	REQUIRE( sirShaderArchiveResolve( szArchive, built.nRequiredBytes, 1, &vertexView ) == SIRShaderCookResult::Ok );
+	REQUIRE( sirShaderArchiveResolve( szArchive, built.nRequiredBytes, 2, &duplicateView ) == SIRShaderCookResult::Ok );
 	REQUIRE( fixedView.eFormat == SIR_GRAPHICS_SHADER_FIXED_FUNCTION && fixedView.nStageMask == 0 );
 	REQUIRE( duplicateView.pBytes == fixedView.pBytes && fixedView.nByteCount == nRequired );
 	REQUIRE( vertexView.nStageMask == SIR_GRAPHICS_STAGE_VERTEX && vertexView.eFormat == SIR_GRAPHICS_SHADER_SPIRV );
-	sirShaderFixedDecoded_t archived = {};
-	REQUIRE( sirShaderFixedLoad( fixedView.pBytes, fixedView.nByteCount, &archived ) == SIR_SHADER_COOK_OK );
+	SIRShaderFixedDecoded archived = {};
+	REQUIRE( sirShaderFixedLoad( fixedView.pBytes, fixedView.nByteCount, &archived ) == SIRShaderCookResult::Ok );
 	REQUIRE( archived.recipe.nLightCount == 1 && archived.szLights[0].fRange == 32.0f );
-	const sirShaderArchiveStageInput_t badFixed = { SIR_GRAPHICS_SHADER_FIXED_FUNCTION, SIR_GRAPHICS_STAGE_VERTEX, 100, szBinary,
+	const SIRShaderArchiveStageInput badFixed = { SIR_GRAPHICS_SHADER_FIXED_FUNCTION, SIR_GRAPHICS_STAGE_VERTEX, 100, szBinary,
 	                                                nRequired };
-	const sirShaderArchiveBuildDesc_t badDesc = { 1234, SIR_SHADER_ARCHIVE_TARGET_ABI_V1, &badFixed, 1 };
-	REQUIRE( sirShaderArchiveBuild( badDesc, szArchive, sizeof( szArchive ), &built ) == SIR_SHADER_COOK_INVALID_ARGUMENT );
+	const SIRShaderArchiveBuildDesc badDesc = { 1234, SIR_SHADER_ARCHIVE_TARGET_ABI_V1, &badFixed, 1 };
+	REQUIRE( sirShaderArchiveBuild( badDesc, szArchive, sizeof( szArchive ), &built ) == SIRShaderCookResult::InvalidArgument );
 }
 
 static void testMalformedAndLimits( void ) noexcept
@@ -140,28 +140,28 @@ static void testMalformedAndLimits( void ) noexcept
 	sirGraphicsABIFixedRecipe_t recipe = makeFixed( szStages, &light );
 	uint8_t szBinary[SIR_FIXED_RECIPE_MAX_BYTES] = {};
 	uint32_t nRequired = 0;
-	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIR_SHADER_COOK_OK );
+	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIRShaderCookResult::Ok );
 	uint8_t szCorrupt[SIR_FIXED_RECIPE_MAX_BYTES] = {};
 	memcpy( szCorrupt, szBinary, nRequired );
 	szCorrupt[nRequired - 1] ^= 1;
-	REQUIRE( sirShaderFixedValidate( szCorrupt, nRequired ) == SIR_SHADER_COOK_INVALID_ARGUMENT );
-	REQUIRE( sirShaderFixedValidate( szBinary, nRequired - 1 ) == SIR_SHADER_COOK_INVALID_ARGUMENT );
-	REQUIRE( sirShaderFixedLoad( szBinary, nRequired, nullptr ) == SIR_SHADER_COOK_INVALID_ARGUMENT );
-	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), nullptr ) == SIR_SHADER_COOK_INVALID_ARGUMENT );
+	REQUIRE( sirShaderFixedValidate( szCorrupt, nRequired ) == SIRShaderCookResult::InvalidArgument );
+	REQUIRE( sirShaderFixedValidate( szBinary, nRequired - 1 ) == SIRShaderCookResult::InvalidArgument );
+	REQUIRE( sirShaderFixedLoad( szBinary, nRequired, nullptr ) == SIRShaderCookResult::InvalidArgument );
+	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), nullptr ) == SIRShaderCookResult::InvalidArgument );
 	szStages[1].nTextureUnit = 0;
-	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIR_SHADER_COOK_INVALID_ARGUMENT );
+	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIRShaderCookResult::InvalidArgument );
 	szStages[1].nTextureUnit = 1;
 	szStages[0].szConstantColor[0] = NAN;
-	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIR_SHADER_COOK_INVALID_ARGUMENT );
+	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIRShaderCookResult::InvalidArgument );
 	szStages[0].szConstantColor[0] = 0;
 	recipe.nTextureStageCount = SIR_FIXED_RECIPE_MAX_STAGES + 1;
-	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIR_SHADER_COOK_INVALID_ARGUMENT );
+	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIRShaderCookResult::InvalidArgument );
 	recipe.nTextureStageCount = 2;
 	recipe.fFogDensity = -1;
-	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIR_SHADER_COOK_INVALID_ARGUMENT );
+	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIRShaderCookResult::InvalidArgument );
 	recipe.fFogDensity = 0.125f;
 	recipe.szWorld[5] = INFINITY;
-	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIR_SHADER_COOK_INVALID_ARGUMENT );
+	REQUIRE( sirShaderFixedCook( recipe, szBinary, sizeof( szBinary ), &nRequired ) == SIRShaderCookResult::InvalidArgument );
 }
 
 int main( void )

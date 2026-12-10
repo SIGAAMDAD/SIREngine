@@ -19,7 +19,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct sirFMODMixerFixture_s
+struct SIRFMODMixerFixture
 {
 	uint32_t nBus = 11;
 	uint32_t nVCA = 22;
@@ -34,8 +34,7 @@ typedef struct sirFMODMixerFixture_s
 	float fBusVolume = 1.0f;
 	float fVCAVolume = 1.0f;
 	bool bStudioAlive = false;
-} sirFMODMixerFixture_t;
-
+};
 static uint32_t s_nMixerAllocations = 0;
 static bool s_bMixerFailAllocation = false;
 
@@ -68,7 +67,7 @@ static void mixerDeallocate( void *, void *pMemory, size_t, size_t ) noexcept
 
 static int32_t mixerStudioCreate( void *pData, void **ppStudio ) noexcept
 {
-	sirFMODMixerFixture_t *pFixture = ( sirFMODMixerFixture_t * )pData;
+	SIRFMODMixerFixture *pFixture = ( SIRFMODMixerFixture * )pData;
 	pFixture->bStudioAlive = true;
 	*ppStudio = pFixture;
 	return 0;
@@ -103,7 +102,7 @@ static int32_t mixerSetNoSound( void *, void * ) noexcept
 	return 0;
 }
 
-static int32_t mixerStudioInitialize( void *, void *, const sirFMODContextConfig_t * ) noexcept
+static int32_t mixerStudioInitialize( void *, void *, const SIRFMODContextConfig * ) noexcept
 {
 	return 0;
 }
@@ -116,7 +115,7 @@ static int32_t mixerStudioUpdate( void *, void * ) noexcept
 static int32_t mixerStudioRelease( void *pData, void *pStudio ) noexcept
 {
 	checkMixer( pData == pStudio );
-	( ( sirFMODMixerFixture_t * )pData )->bStudioAlive = false;
+	( ( SIRFMODMixerFixture * )pData )->bStudioAlive = false;
 	return 0;
 }
 
@@ -133,7 +132,7 @@ static int32_t fakeQueryOutputDevice( void *pUserData, void *, int32_t *pDriver,
 	return 0;
 }
 
-static sirFMODNativeOps_t makeMixerStudioOps( sirFMODMixerFixture_t *pFixture ) noexcept
+static SIRFMODNativeOps makeMixerStudioOps( SIRFMODMixerFixture *pFixture ) noexcept
 {
 	return { 3,
 	         0x00020400,
@@ -153,7 +152,7 @@ static sirFMODNativeOps_t makeMixerStudioOps( sirFMODMixerFixture_t *pFixture ) 
 
 static int32_t mixerResolveBus( void *pData, void *pStudio, const char *szPath, void **ppBus ) noexcept
 {
-	sirFMODMixerFixture_t *pFixture = ( sirFMODMixerFixture_t * )pData;
+	SIRFMODMixerFixture *pFixture = ( SIRFMODMixerFixture * )pData;
 	checkMixer( pStudio == pFixture );
 	++pFixture->nResolveBusCalls;
 	if ( pFixture->nFailResolve != 0 ) {
@@ -169,7 +168,7 @@ static int32_t mixerResolveBus( void *pData, void *pStudio, const char *szPath, 
 
 static int32_t mixerResolveVCA( void *pData, void *pStudio, const char *szPath, void **ppVCA ) noexcept
 {
-	sirFMODMixerFixture_t *pFixture = ( sirFMODMixerFixture_t * )pData;
+	SIRFMODMixerFixture *pFixture = ( SIRFMODMixerFixture * )pData;
 	checkMixer( pStudio == pFixture );
 	++pFixture->nResolveVCACalls;
 	if ( strcmp( szPath, "vca:/Music" ) != 0 ) {
@@ -181,7 +180,7 @@ static int32_t mixerResolveVCA( void *pData, void *pStudio, const char *szPath, 
 
 static int32_t mixerSetBusVolume( void *pData, void *pBus, float fVolume ) noexcept
 {
-	sirFMODMixerFixture_t *pFixture = ( sirFMODMixerFixture_t * )pData;
+	SIRFMODMixerFixture *pFixture = ( SIRFMODMixerFixture * )pData;
 	checkMixer( pBus == &pFixture->nBus );
 	++pFixture->nBusVolumeCalls;
 	if ( pFixture->nFailUpdate != 0 ) {
@@ -194,7 +193,7 @@ static int32_t mixerSetBusVolume( void *pData, void *pBus, float fVolume ) noexc
 
 static int32_t mixerSetBusMute( void *pData, void *pBus, uint8_t bMute ) noexcept
 {
-	sirFMODMixerFixture_t *pFixture = ( sirFMODMixerFixture_t * )pData;
+	SIRFMODMixerFixture *pFixture = ( SIRFMODMixerFixture * )pData;
 	checkMixer( pBus == &pFixture->nBus );
 	++pFixture->nBusMuteCalls;
 	pFixture->bBusMute = bMute;
@@ -203,108 +202,108 @@ static int32_t mixerSetBusMute( void *pData, void *pBus, uint8_t bMute ) noexcep
 
 static int32_t mixerSetVCAVolume( void *pData, void *pVCA, float fVolume ) noexcept
 {
-	sirFMODMixerFixture_t *pFixture = ( sirFMODMixerFixture_t * )pData;
+	SIRFMODMixerFixture *pFixture = ( SIRFMODMixerFixture * )pData;
 	checkMixer( pVCA == &pFixture->nVCA );
 	++pFixture->nVCAVolumeCalls;
 	pFixture->fVCAVolume = fVolume;
 	return 0;
 }
 
-static sirFMODMixerNativeOps_t makeMixerOps( sirFMODMixerFixture_t *pFixture ) noexcept
+static SIRFMODMixerNativeOps makeMixerOps( SIRFMODMixerFixture *pFixture ) noexcept
 {
 	return { 1, pFixture, mixerResolveBus, mixerResolveVCA, mixerSetBusVolume, mixerSetBusMute, mixerSetVCAVolume };
 }
 
-static void testMixerControls( const sirContainerAllocator_t *pAllocator )
+static void testMixerControls( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODMixerFixture_t fixture = {};
+	SIRFMODMixerFixture fixture = {};
 	SIRFMODContext context;
-	const sirFMODContextConfig_t config = { 16, -1, 1, 1, 0, 0 };
-	checkMixer( context.initialize( config, makeMixerStudioOps( &fixture ) ) == SIR_FMOD_OK );
+	const SIRFMODContextConfig config = { 16, -1, 1, 1, 0, 0 };
+	checkMixer( context.initialize( config, makeMixerStudioOps( &fixture ) ) == FmodOk );
 
 	SIRFMODMixerBackend mixer;
-	checkMixer( mixer.configure( &context, pAllocator, makeMixerOps( &fixture ), 0 ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkMixer( mixer.configure( &context, pAllocator, makeMixerOps( &fixture ), 2 ) == SIR_AUDIO_OK );
-	checkMixer( mixer.initialize() == SIR_AUDIO_OK );
-	checkMixer( mixer.initialize() == SIR_AUDIO_NOT_INITIALIZED );
-	checkMixer( mixer.registerBus( 0, "bus:/Master" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkMixer( mixer.registerBus( 10, nullptr ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkMixer( mixer.registerBus( 10, "" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkMixer( mixer.registerBus( 10, "bus:/Missing" ) == SIR_AUDIO_BACKEND_ERROR );
+	checkMixer( mixer.configure( &context, pAllocator, makeMixerOps( &fixture ), 0 ) == AudioInvalidArgument );
+	checkMixer( mixer.configure( &context, pAllocator, makeMixerOps( &fixture ), 2 ) == AudioOk );
+	checkMixer( mixer.initialize() == AudioOk );
+	checkMixer( mixer.initialize() == AudioNotInitialized );
+	checkMixer( mixer.registerBus( 0, "bus:/Master" ) == AudioInvalidArgument );
+	checkMixer( mixer.registerBus( 10, nullptr ) == AudioInvalidArgument );
+	checkMixer( mixer.registerBus( 10, "" ) == AudioInvalidArgument );
+	checkMixer( mixer.registerBus( 10, "bus:/Missing" ) == AudioBackendError );
 	checkMixer( mixer.getControlCount() == 0 );
 
 	fixture.nFailResolve = 1;
-	checkMixer( mixer.registerBus( 10, "bus:/Master" ) == SIR_AUDIO_BACKEND_ERROR );
+	checkMixer( mixer.registerBus( 10, "bus:/Master" ) == AudioBackendError );
 	checkMixer( mixer.getLastNativeResult() == -41 );
-	checkMixer( mixer.registerBus( 10, "bus:/Master" ) == SIR_AUDIO_OK );
-	checkMixer( mixer.registerVCA( 5, "vca:/Music" ) == SIR_AUDIO_OK );
-	checkMixer( mixer.registerVCA( 5, "vca:/Music" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkMixer( mixer.registerBus( 11, "bus:/Master" ) == SIR_AUDIO_CAPACITY );
+	checkMixer( mixer.registerBus( 10, "bus:/Master" ) == AudioOk );
+	checkMixer( mixer.registerVCA( 5, "vca:/Music" ) == AudioOk );
+	checkMixer( mixer.registerVCA( 5, "vca:/Music" ) == AudioInvalidArgument );
+	checkMixer( mixer.registerBus( 11, "bus:/Master" ) == AudioCapacity );
 	checkMixer( mixer.getControlCount() == 2 );
 	checkMixer( context.getBorrowedBankObjectCount() == 2 );
 
-	checkMixer( mixer.setBusVolume( 10, 0.75f ) == SIR_AUDIO_OK );
+	checkMixer( mixer.setBusVolume( 10, 0.75f ) == AudioOk );
 	checkMixer( fixture.fBusVolume == 0.75f && fixture.nBusVolumeCalls == 1 );
-	checkMixer( mixer.setVCAVolume( 5, 0.25f ) == SIR_AUDIO_OK );
+	checkMixer( mixer.setVCAVolume( 5, 0.25f ) == AudioOk );
 	checkMixer( fixture.fVCAVolume == 0.25f && fixture.nVCAVolumeCalls == 1 );
-	checkMixer( mixer.setBusMute( 10, true ) == SIR_AUDIO_OK );
+	checkMixer( mixer.setBusMute( 10, true ) == AudioOk );
 	checkMixer( fixture.bBusMute == 1 && fixture.nBusMuteCalls == 1 );
 
-	checkMixer( mixer.setBusVolume( 5, 0.5f ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkMixer( mixer.setVCAVolume( 10, 0.5f ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkMixer( mixer.setBusMute( 5, true ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkMixer( mixer.setBusVolume( 10, std::numeric_limits<float>::quiet_NaN() ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkMixer( mixer.setBusVolume( 10, std::numeric_limits<float>::infinity() ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkMixer( mixer.setBusVolume( 10, -0.1f ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkMixer( mixer.setBusVolume( 10, 1.1f ) == SIR_AUDIO_INVALID_ARGUMENT );
+	checkMixer( mixer.setBusVolume( 5, 0.5f ) == AudioInvalidArgument );
+	checkMixer( mixer.setVCAVolume( 10, 0.5f ) == AudioInvalidArgument );
+	checkMixer( mixer.setBusMute( 5, true ) == AudioInvalidArgument );
+	checkMixer( mixer.setBusVolume( 10, std::numeric_limits<float>::quiet_NaN() ) == AudioInvalidArgument );
+	checkMixer( mixer.setBusVolume( 10, std::numeric_limits<float>::infinity() ) == AudioInvalidArgument );
+	checkMixer( mixer.setBusVolume( 10, -0.1f ) == AudioInvalidArgument );
+	checkMixer( mixer.setBusVolume( 10, 1.1f ) == AudioInvalidArgument );
 
 	fixture.nFailUpdate = 1;
-	checkMixer( mixer.setBusVolume( 10, 0.5f ) == SIR_AUDIO_BACKEND_ERROR );
+	checkMixer( mixer.setBusVolume( 10, 0.5f ) == AudioBackendError );
 	checkMixer( mixer.getLastNativeResult() == -52 && fixture.fBusVolume == 0.75f );
-	checkMixer( mixer.setBusVolume( 10, 0.5f ) == SIR_AUDIO_OK && fixture.fBusVolume == 0.5f );
+	checkMixer( mixer.setBusVolume( 10, 0.5f ) == AudioOk && fixture.fBusVolume == 0.5f );
 
-	checkMixer( mixer.unregisterControl( 10 ) == SIR_AUDIO_OK );
+	checkMixer( mixer.unregisterControl( 10 ) == AudioOk );
 	checkMixer( context.getBorrowedBankObjectCount() == 1 );
-	checkMixer( mixer.unregisterControl( 10 ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkMixer( mixer.registerBus( 2, "bus:/Master" ) == SIR_AUDIO_OK );
-	checkMixer( mixer.setBusVolume( 2, 0.1f ) == SIR_AUDIO_OK );
-	checkMixer( mixer.setVCAVolume( 5, 0.9f ) == SIR_AUDIO_OK );
+	checkMixer( mixer.unregisterControl( 10 ) == AudioInvalidArgument );
+	checkMixer( mixer.registerBus( 2, "bus:/Master" ) == AudioOk );
+	checkMixer( mixer.setBusVolume( 2, 0.1f ) == AudioOk );
+	checkMixer( mixer.setVCAVolume( 5, 0.9f ) == AudioOk );
 	checkMixer( mixer.getControlCount() == 2 );
 	mixer.shutdown();
 	checkMixer( mixer.getControlCount() == 0 );
 	checkMixer( context.getBorrowedBankObjectCount() == 0 );
-	checkMixer( mixer.setBusMute( 2, true ) == SIR_AUDIO_NOT_INITIALIZED );
-	checkMixer( context.shutdown() == SIR_FMOD_OK );
+	checkMixer( mixer.setBusMute( 2, true ) == AudioNotInitialized );
+	checkMixer( context.shutdown() == FmodOk );
 }
 
-static void testMixerAllocationAndEpoch( const sirContainerAllocator_t *pAllocator )
+static void testMixerAllocationAndEpoch( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODMixerFixture_t fixture = {};
+	SIRFMODMixerFixture fixture = {};
 	SIRFMODContext context;
-	const sirFMODContextConfig_t config = { 16, -1, 1, 1, 0, 0 };
-	checkMixer( context.initialize( config, makeMixerStudioOps( &fixture ) ) == SIR_FMOD_OK );
+	const SIRFMODContextConfig config = { 16, -1, 1, 1, 0, 0 };
+	checkMixer( context.initialize( config, makeMixerStudioOps( &fixture ) ) == FmodOk );
 	SIRFMODMixerBackend mixer;
-	checkMixer( mixer.configure( &context, pAllocator, makeMixerOps( &fixture ), 1 ) == SIR_AUDIO_OK );
+	checkMixer( mixer.configure( &context, pAllocator, makeMixerOps( &fixture ), 1 ) == AudioOk );
 	s_bMixerFailAllocation = true;
-	checkMixer( mixer.initialize() == SIR_AUDIO_CAPACITY );
+	checkMixer( mixer.initialize() == AudioCapacity );
 	s_bMixerFailAllocation = false;
-	checkMixer( mixer.initialize() == SIR_AUDIO_OK );
-	checkMixer( mixer.registerBus( 7, "bus:/Master" ) == SIR_AUDIO_OK );
+	checkMixer( mixer.initialize() == AudioOk );
+	checkMixer( mixer.registerBus( 7, "bus:/Master" ) == AudioOk );
 	checkMixer( context.getBorrowedBankObjectCount() == 1 );
-	checkMixer( context.shutdown() == SIR_FMOD_BAD_STATE );
+	checkMixer( context.shutdown() == FmodBadState );
 	checkMixer( context.isReady() );
-	checkMixer( mixer.setBusMute( 7, true ) == SIR_AUDIO_OK );
+	checkMixer( mixer.setBusMute( 7, true ) == AudioOk );
 	mixer.shutdown();
 	checkMixer( context.getBorrowedBankObjectCount() == 0 );
-	checkMixer( context.shutdown() == SIR_FMOD_OK );
-	checkMixer( context.initialize( config, makeMixerStudioOps( &fixture ) ) == SIR_FMOD_OK );
-	checkMixer( mixer.setBusVolume( 7, 0.4f ) == SIR_AUDIO_NOT_INITIALIZED );
-	checkMixer( context.shutdown() == SIR_FMOD_OK );
+	checkMixer( context.shutdown() == FmodOk );
+	checkMixer( context.initialize( config, makeMixerStudioOps( &fixture ) ) == FmodOk );
+	checkMixer( mixer.setBusVolume( 7, 0.4f ) == AudioNotInitialized );
+	checkMixer( context.shutdown() == FmodOk );
 }
 
 int main( void )
 {
-	const sirContainerAllocator_t allocator = { nullptr, mixerAllocate, mixerDeallocate, 0, 0 };
+	const SIRContainerAllocator allocator = { nullptr, mixerAllocate, mixerDeallocate, 0, 0 };
 	testMixerControls( &allocator );
 	testMixerAllocationAndEpoch( &allocator );
 	checkMixer( s_nMixerAllocations == 0 );

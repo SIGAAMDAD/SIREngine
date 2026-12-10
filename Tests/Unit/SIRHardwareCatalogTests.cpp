@@ -28,8 +28,8 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 		} \
 	} while ( 0 )
 
-static_assert( std::is_trivial_v<sirHardwareSnapshot_t> && std::is_standard_layout_v<sirHardwareSnapshot_t> );
-static_assert( std::is_trivial_v<sirStorageDescriptor_t> && std::is_standard_layout_v<sirStorageDescriptor_t> );
+static_assert( std::is_trivial_v<SIRHardwareSnapshot> && std::is_standard_layout_v<SIRHardwareSnapshot> );
+static_assert( std::is_trivial_v<SIRStorageDescriptor> && std::is_standard_layout_v<SIRStorageDescriptor> );
 
 class SIRHardwareCatalogTests final
 {
@@ -51,49 +51,49 @@ public:
 void SIRHardwareCatalogTests::testCatalog( void )
 {
 	SIRHardwareCatalog catalog;
-	sirHardwareSnapshot_t first{};
+	SIRHardwareSnapshot first{};
 	first.nGeneration = 99;
-	SIR_REQUIRE( catalog.copySnapshot( &first ) == sirHardwareResult::SIR_HARDWARE_INVALID );
+	SIR_REQUIRE( catalog.copySnapshot( &first ) == sirHardwareResult::HardwareInvalid );
 	SIR_REQUIRE( first.nGeneration == 0 );
-	SIR_REQUIRE( catalog.refresh() == sirHardwareResult::SIR_HARDWARE_INVALID );
+	SIR_REQUIRE( catalog.refresh() == sirHardwareResult::HardwareInvalid );
 
-	sirCPUInfo_t cpu{};
-	sirSystemMemoryStats_t memory{};
+	SIRCPUInfoData cpu{};
+	SIRSystemMemoryStats memory{};
 	SIR_REQUIRE( SIRCPUInfo::query( &cpu ) );
 	SIR_REQUIRE( SIRPlatformMemory::querySystem( &memory ) );
 	const sirHardwareResult eInitial = catalog.initialize();
-	SIR_REQUIRE( eInitial == sirHardwareResult::SIR_HARDWARE_OK || eInitial == sirHardwareResult::SIR_HARDWARE_PARTIAL );
-	SIR_REQUIRE( catalog.initialize() == sirHardwareResult::SIR_HARDWARE_INVALID );
+	SIR_REQUIRE( eInitial == sirHardwareResult::HardwareOk || eInitial == sirHardwareResult::HardwarePartial );
+	SIR_REQUIRE( catalog.initialize() == sirHardwareResult::HardwareInvalid );
 	SIR_REQUIRE( catalog.copySnapshot( &first ) == eInitial );
 	SIR_REQUIRE( first.nGeneration != 0 );
 	SIR_REQUIRE( first.cpu.info.nLogicalProcessorCount == cpu.nLogicalProcessorCount );
 	SIR_REQUIRE( first.cpu.info.nFeatures == cpu.nFeatures );
-	SIR_REQUIRE( first.cpu.nValidFields & static_cast<uint32_t>( sirCPUDescriptorField::SIR_CPU_DESCRIPTOR_LOGICAL_COUNT ) );
-	SIR_REQUIRE( ( ( first.cpu.nValidFields & static_cast<uint32_t>( sirCPUDescriptorField::SIR_CPU_DESCRIPTOR_PHYSICAL_COUNT ) ) != 0 ) ==
+	SIR_REQUIRE( first.cpu.nValidFields & static_cast<uint32_t>( sirCPUDescriptorField::CpuDescriptorLogicalCount ) );
+	SIR_REQUIRE( ( ( first.cpu.nValidFields & static_cast<uint32_t>( sirCPUDescriptorField::CpuDescriptorPhysicalCount ) ) != 0 ) ==
 	             ( cpu.nPhysicalCoreCount != 0 ) );
 	SIR_REQUIRE( first.memory.system.nTotalPhysicalBytes == memory.nTotalPhysicalBytes );
-	SIR_REQUIRE( first.memory.nValidFields & static_cast<uint32_t>( sirMemoryDescriptorField::SIR_MEMORY_DESCRIPTOR_TOTAL_PHYSICAL ) );
+	SIR_REQUIRE( first.memory.nValidFields & static_cast<uint32_t>( sirMemoryDescriptorField::MemoryDescriptorTotalPhysical ) );
 
-	const sirStorageQuery_t oldQuery{ ".", first.nGeneration };
+	const SIRStorageQuery oldQuery{ ".", first.nGeneration };
 	const sirHardwareResult eRefresh = catalog.refresh();
-	sirHardwareSnapshot_t second{};
-	SIR_REQUIRE( eRefresh == sirHardwareResult::SIR_HARDWARE_OK || eRefresh == sirHardwareResult::SIR_HARDWARE_PARTIAL );
+	SIRHardwareSnapshot second{};
+	SIR_REQUIRE( eRefresh == sirHardwareResult::HardwareOk || eRefresh == sirHardwareResult::HardwarePartial );
 	SIR_REQUIRE( catalog.copySnapshot( &second ) == eRefresh );
 	SIR_REQUIRE( second.nGeneration > first.nGeneration );
-	sirStorageDescriptor_t storage{};
-	SIR_REQUIRE( catalog.queryStorage( oldQuery, &storage ) == sirHardwareResult::SIR_HARDWARE_STALE );
+	SIRStorageDescriptor storage{};
+	SIR_REQUIRE( catalog.queryStorage( oldQuery, &storage ) == sirHardwareResult::HardwareStale );
 	SIR_REQUIRE( storage.nGeneration == 0 );
 
 	catalog.shutdown();
-	SIR_REQUIRE( catalog.copySnapshot( &first ) == sirHardwareResult::SIR_HARDWARE_INVALID );
+	SIR_REQUIRE( catalog.copySnapshot( &first ) == sirHardwareResult::HardwareInvalid );
 	const sirHardwareResult eRestart = catalog.initialize();
-	SIR_REQUIRE( eRestart == sirHardwareResult::SIR_HARDWARE_OK || eRestart == sirHardwareResult::SIR_HARDWARE_PARTIAL );
+	SIR_REQUIRE( eRestart == sirHardwareResult::HardwareOk || eRestart == sirHardwareResult::HardwarePartial );
 	SIR_REQUIRE( catalog.copySnapshot( &first ) == eRestart );
 	SIR_REQUIRE( first.nGeneration > second.nGeneration );
-	const sirStorageQuery_t currentQuery{ ".", first.nGeneration };
-	SIR_REQUIRE( catalog.queryStorage( currentQuery, &storage ) == sirHardwareResult::SIR_HARDWARE_PARTIAL );
+	const SIRStorageQuery currentQuery{ ".", first.nGeneration };
+	SIR_REQUIRE( catalog.queryStorage( currentQuery, &storage ) == sirHardwareResult::HardwarePartial );
 	SIR_REQUIRE( storage.nGeneration == first.nGeneration );
-	SIR_REQUIRE( storage.volume.nSourceFlags & static_cast<uint32_t>( sirStorageSource::SIR_STORAGE_SOURCE_ADVISORY_PATH ) );
+	SIR_REQUIRE( storage.volume.nSourceFlags & static_cast<uint32_t>( SIRStorageSource::StorageSourceAdvisoryPath ) );
 	SIR_REQUIRE( storage.device.nValidFields == 0 );
 }
 
@@ -115,44 +115,44 @@ void SIRHardwareCatalogTests::testStorage( void )
 	SIR_REQUIRE( fstat( nFile, &native ) == 0 );
 	SIR_REQUIRE( fstatvfs( nFile, &space ) == 0 );
 
-	sirPlatformStorageObservation_t path{};
-	SIR_REQUIRE( SIRPlatformStorageQuery::queryPath( szPath, &path ) == sirPlatformStorageResult::SIR_PLATFORM_STORAGE_OK );
-	SIR_REQUIRE( path.nSourceFlags & static_cast<uint32_t>( sirStorageSource::SIR_STORAGE_SOURCE_ADVISORY_PATH ) );
-	SIR_REQUIRE( path.nValidFields & static_cast<uint32_t>( sirStorageField::SIR_STORAGE_FILE_SYSTEM_DEVICE ) );
+	SIRPlatformStorageObservation path{};
+	SIR_REQUIRE( SIRPlatformStorageQuery::queryPath( szPath, &path ) == SIRPlatformStorageResult::PlatformStorageOk );
+	SIR_REQUIRE( path.nSourceFlags & static_cast<uint32_t>( SIRStorageSource::StorageSourceAdvisoryPath ) );
+	SIR_REQUIRE( path.nValidFields & static_cast<uint32_t>( SIRStorageField::StorageFileSystemDevice ) );
 	SIR_REQUIRE( path.nDeviceMajor == major( native.st_dev ) );
 	SIR_REQUIRE( path.nDeviceMinor == minor( native.st_dev ) );
-	SIR_REQUIRE( path.nValidFields & static_cast<uint32_t>( sirStorageField::SIR_STORAGE_ALLOCATION_UNIT ) );
+	SIR_REQUIRE( path.nValidFields & static_cast<uint32_t>( SIRStorageField::StorageAllocationUnit ) );
 	SIR_REQUIRE( path.nAllocationUnitBytes == space.f_frsize );
-	SIR_REQUIRE( path.nValidFields & static_cast<uint32_t>( sirStorageField::SIR_STORAGE_TOTAL_BYTES ) );
+	SIR_REQUIRE( path.nValidFields & static_cast<uint32_t>( SIRStorageField::StorageTotalBytes ) );
 	SIR_REQUIRE( path.nTotalBytes == space.f_blocks * space.f_frsize );
 
 	SIR_REQUIRE( unlink( szPath ) == 0 );
-	sirPlatformStorageObservation_t opened{};
-	SIR_REQUIRE( SIRPlatformStorageQuery::queryNativeFile( static_cast<uintptr_t>( nFile ), &opened ) == sirPlatformStorageResult::SIR_PLATFORM_STORAGE_OK );
-	SIR_REQUIRE( opened.nSourceFlags & static_cast<uint32_t>( sirStorageSource::SIR_STORAGE_SOURCE_OPEN_HANDLE ) );
-	SIR_REQUIRE( !( opened.nSourceFlags & static_cast<uint32_t>( sirStorageSource::SIR_STORAGE_SOURCE_ADVISORY_PATH ) ) );
+	SIRPlatformStorageObservation opened{};
+	SIR_REQUIRE( SIRPlatformStorageQuery::queryNativeFile( nFile, &opened ) == SIRPlatformStorageResult::PlatformStorageOk );
+	SIR_REQUIRE( opened.nSourceFlags & static_cast<uint32_t>( SIRStorageSource::StorageSourceOpenHandle ) );
+	SIR_REQUIRE( !( opened.nSourceFlags & static_cast<uint32_t>( SIRStorageSource::StorageSourceAdvisoryPath ) ) );
 	SIR_REQUIRE( opened.nDeviceMajor == path.nDeviceMajor );
 	SIR_REQUIRE( opened.nDeviceMinor == path.nDeviceMinor );
 	SIR_REQUIRE( opened.nMountId == path.nMountId );
 	SIR_REQUIRE( fcntl( nFile, F_GETFD ) != -1 );
 	SIR_REQUIRE( close( nFile ) == 0 );
 
-	SIR_REQUIRE( SIRPlatformStorageQuery::queryPath( szPath, &path ) == sirPlatformStorageResult::SIR_PLATFORM_STORAGE_UNKNOWN );
+	SIR_REQUIRE( SIRPlatformStorageQuery::queryPath( szPath, &path ) == SIRPlatformStorageResult::PlatformStorageUnknown );
 	SIR_REQUIRE( path.nValidFields == 0 );
 	SIR_REQUIRE( path.nNativeError == ENOENT );
-	SIR_REQUIRE( SIRPlatformStorageQuery::queryNativeFile( UINTPTR_MAX, &opened ) == sirPlatformStorageResult::SIR_PLATFORM_STORAGE_INVALID );
+	SIR_REQUIRE( SIRPlatformStorageQuery::queryNativeFile( -1, &opened ) == SIRPlatformStorageResult::PlatformStorageInvalid );
 	SIR_REQUIRE( opened.nValidFields == 0 );
-	SIR_REQUIRE( SIRPlatformStorageQuery::queryPath( "", &path ) == sirPlatformStorageResult::SIR_PLATFORM_STORAGE_INVALID );
+	SIR_REQUIRE( SIRPlatformStorageQuery::queryPath( "", &path ) == SIRPlatformStorageResult::PlatformStorageInvalid );
 	SIR_REQUIRE( path.nNativeError == 0 );
-	SIR_REQUIRE( SIRPlatformStorageQuery::queryPath( ".", nullptr ) == sirPlatformStorageResult::SIR_PLATFORM_STORAGE_INVALID );
+	SIR_REQUIRE( SIRPlatformStorageQuery::queryPath( ".", nullptr ) == SIRPlatformStorageResult::PlatformStorageInvalid );
 
-	SIR_REQUIRE( SIRPlatformStorageQuery::queryPath( "/proc/self/status", &path ) == sirPlatformStorageResult::SIR_PLATFORM_STORAGE_OK );
-	SIR_REQUIRE( path.nValidFields & static_cast<uint32_t>( sirStorageField::SIR_STORAGE_MOUNT_ID ) );
-	SIR_REQUIRE( path.nValidFields & static_cast<uint32_t>( sirStorageField::SIR_STORAGE_FILE_SYSTEM_TYPE ) );
+	SIR_REQUIRE( SIRPlatformStorageQuery::queryPath( "/proc/self/status", &path ) == SIRPlatformStorageResult::PlatformStorageOk );
+	SIR_REQUIRE( path.nValidFields & static_cast<uint32_t>( SIRStorageField::StorageMountId ) );
+	SIR_REQUIRE( path.nValidFields & static_cast<uint32_t>( SIRStorageField::StorageFileSystemType ) );
 	SIR_REQUIRE( strcmp( path.szFileSystemType, "proc" ) == 0 );
-	SIR_REQUIRE( path.nValidFields & static_cast<uint32_t>( sirStorageField::SIR_STORAGE_TOTAL_BYTES ) );
+	SIR_REQUIRE( path.nValidFields & static_cast<uint32_t>( SIRStorageField::StorageTotalBytes ) );
 	SIR_REQUIRE( path.nTotalBytes == 0 );
-	SIR_REQUIRE( SIRPlatformStorageQuery::queryPath( "/dev/null", &path ) == sirPlatformStorageResult::SIR_PLATFORM_STORAGE_UNSUPPORTED );
+	SIR_REQUIRE( SIRPlatformStorageQuery::queryPath( "/dev/null", &path ) == SIRPlatformStorageResult::PlatformStorageUnsupported );
 	SIR_REQUIRE( path.nValidFields == 0 );
 }
 #endif

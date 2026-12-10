@@ -13,9 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_COMPOSED_SURFACE_EDITOR_COOK_H__
+#define __SIR_TERRAIN_3D_COMPOSED_SURFACE_EDITOR_COOK_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // CS14: editor-owner publication transaction for a validated V1 composed cook.
-#ifndef TERRAIN3D_COMPOSED_SURFACE_EDITOR_COOK_H
-#define TERRAIN3D_COMPOSED_SURFACE_EDITOR_COOK_H
 
 #include "authoring/vt/build/terrain_3d_composed_surface_cold_pipeline.h"
 #include "authoring/vt/integration/terrain_3d_composed_surface_edit_journal.h"
@@ -26,7 +35,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 typedef bool ( *t3dComposedSurfaceEditorCookBeginCommitFn )( void *pUser );
 typedef void ( *t3dComposedSurfaceEditorCookEndCommitFn )( void *pUser );
 
-struct t3dComposedSurfaceEditorCookRequest_t
+struct SIRComposedSurfaceEditorCookRequest
 {
 	t3dComposedSurfaceColdCookRequest_t m_cook;
 	uint32_t m_nRegionIndex;
@@ -42,16 +51,17 @@ struct t3dComposedSurfaceEditorCookRequest_t
 	void *m_pCommitUser;
 };
 
-enum class SIRComposedSurfaceEditorCookStatus : int32_t {
-	T3D_COMPOSED_SURFACE_EDITOR_COOK_SUCCESS = 0,
-	T3D_COMPOSED_SURFACE_EDITOR_COOK_INVALID_INPUT,
-	T3D_COMPOSED_SURFACE_EDITOR_COOK_NOT_DIRTY,
-	T3D_COMPOSED_SURFACE_EDITOR_COOK_STALE,
-	T3D_COMPOSED_SURFACE_EDITOR_COOK_COOK_FAILED,
-	T3D_COMPOSED_SURFACE_EDITOR_COOK_COMMIT_FAILED
+enum class SIRComposedSurfaceEditorCookStatus : int32_t
+{
+	T3dComposedSurfaceEditorCookSuccess = 0,
+	T3dComposedSurfaceEditorCookInvalidInput,
+	T3dComposedSurfaceEditorCookNotDirty,
+	T3dComposedSurfaceEditorCookStale,
+	T3dComposedSurfaceEditorCookCookFailed,
+	T3dComposedSurfaceEditorCookCommitFailed
 };
 
-struct t3dComposedSurfaceEditorCookResult_t
+struct SIRComposedSurfaceEditorCookResult
 {
 	SIRComposedSurfaceEditorCookStatus m_status;
 	t3dComposedSurfaceColdCookResult_t m_cook;
@@ -62,7 +72,10 @@ struct t3dComposedSurfaceEditorCookResult_t
 // decoder/encoder and bounded scratch for the entire synchronous cold call.
 // Never invoked from an edit callback, render thread or frame service.
 // On failure, dirty journal state remains eligible for retry.
-bool t3d_composed_surface_editor_cook_cold( Terrain3DComposedSurfaceEditJournal& rJournal,
-                                            const t3dComposedSurfaceEditorCookRequest_t& rRequest,
-                                            t3dComposedSurfaceEditorCookResult_t& rResult );
-#endif
+bool t3d_composed_surface_editor_cook_cold(
+	Terrain3DComposedSurfaceEditJournal& rJournal,
+	const SIRComposedSurfaceEditorCookRequest& rRequest,
+	SIRComposedSurfaceEditorCookResult& rResult
+);
+
+#endif // __SIR_TERRAIN_3D_COMPOSED_SURFACE_EDITOR_COOK_H__

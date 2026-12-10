@@ -13,13 +13,21 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_IMGUI_WINDOW_BRIDGE_H__
-#define __SIR_IMGUI_WINDOW_BRIDGE_H__
+#ifndef __SIR_IM_GUI_WINDOW_BRIDGE_H__
+#define __SIR_IM_GUI_WINDOW_BRIDGE_H__
 
-#include <Core/Platform/Shared/Window/SIRWindowTypes.h>
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+#include <Core/Platform/Shared/SIRWindowTypes.h>
 #include <Core/Input/SIRInputUIDispatch.h>
 
-struct sirImGuiInputState_t
+struct SIRImGuiInputState
 {
 	SIRInputUIDispatch dispatch;
 	float nMouseX{};
@@ -30,6 +38,6 @@ struct sirImGuiInputState_t
 // before ImGui::NewFrame(). These functions do not own a native window.
 bool sirImGuiApplyWindowSnapshot( const sirWindowSnapshot_t *pSnapshot, float nDeltaSeconds ) noexcept;
 bool sirImGuiApplyWindowEvent( const sirWindowEvent_t *pEvent ) noexcept;
-bool sirImGuiConsumeInput( const SIRInputService& input, sirImGuiInputState_t *pState ) noexcept;
+bool sirImGuiConsumeInput( const SIRInputService& input, SIRImGuiInputState *pState ) noexcept;
 
-#endif // __SIR_IMGUI_WINDOW_BRIDGE_H__
+#endif // __SIR_IM_GUI_WINDOW_BRIDGE_H__

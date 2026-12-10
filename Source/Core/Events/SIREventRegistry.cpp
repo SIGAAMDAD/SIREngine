@@ -16,60 +16,112 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Events/SIREventRegistry.h>
 #include <string.h>
 
-SIREventRegistry::SIREventRegistry( void ) noexcept : m_Slots{}, m_nCount( 0 )
+SIREventRegistry::SIREventRegistry( void ) noexcept
+	: m_Slots( nullptr ),
+	  m_TypeIndex( nullptr ),
+	  m_NameIndex( nullptr ),
+	  m_nCount( 0 )
 {
-	for ( uint32_t i = 0; i < MAX_EVENTS; ++i ) {
-		m_Slots[i].descriptor.nGeneration = 1;
-	}
 }
 
-bool SIREventRegistry::registerEvent( uint32_t nTypeId, const char *pszName, uint32_t nBytes, uint32_t nAlignment,
-                                      sirEventHandle_t& handle ) noexcept
+bool SIREventRegistry::initialize( const SIRContainerAllocator& rAllocator, uint32_t nRegistrationCapacity ) noexcept
 {
-	handle = {};
-	if ( nTypeId == 0 || pszName == nullptr || nBytes == 0 || nAlignment == 0 || ( nAlignment & ( nAlignment - 1 ) ) != 0 ) {
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
+	if ( !m_Slots.empty() || nRegistrationCapacity == 0 || nRegistrationCapacity == UINT32_MAX ) {
 		return false;
 	}
-	const size_t nLength = strlen( pszName );
-	if ( nLength == 0 || nLength >= sizeof( m_Slots[0].descriptor.szName ) ) {
+	SIRVector<SIREventRegistrationSlot> slots( &rAllocator );
+	if ( !m_TypeIndex.bind_allocator( rAllocator ) || !m_NameIndex.bind_allocator( rAllocator ) ) {
+		return false;
+	}
+	if ( slots.reserve( nRegistrationCapacity ) != true || slots.resize( nRegistrationCapacity ) != true ||
+		 m_TypeIndex.reserve( nRegistrationCapacity ) != true || m_NameIndex.reserve( nRegistrationCapacity ) != true ) {
+		static_cast<void>( m_TypeIndex.shrink_to_fit() );
+		static_cast<void>( m_NameIndex.shrink_to_fit() );
+		return false;
+	}
+	for ( uint32_t i = 0; i < nRegistrationCapacity; ++i ) {
+		slots[i] = {};
+		slots[i].descriptor.nGeneration = 1;
+		slots[i].nNextFree = i + 1 < nRegistrationCapacity ? i + 1 : UINT32_MAX;
+	}
+	m_Slots = static_cast<SIRVector<SIREventRegistrationSlot>&&>( slots );
+	m_nFree = 0;
+	return true;
+}
+
+bool SIREventRegistry::rebuildIndexes( void ) noexcept
+{
+	m_TypeIndex.clear();
+	m_NameIndex.clear();
+	for ( uint32_t i = 0; i < m_Slots.size(); ++i ) {
+		const SIREventRegistrationSlot& rSlot = m_Slots[i];
+		if ( !rSlot.bUsed ) {
+			continue;
+		}
+		if ( m_TypeIndex.try_insert_or_assign_prepared( rSlot.descriptor.nTypeId, i ) != true ||
+			 m_NameIndex.try_insert_or_assign_prepared( rSlot.descriptor.Name.getView(), i ) != true ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool SIREventRegistry::registerEvent( uint32_t nTypeId, SIRStringView name, uint32_t nBytes, uint32_t nAlignment, SIREventHandle& handle ) noexcept
+{
+	handle = {};
+	if ( nTypeId == 0 || name.getData() == nullptr || nBytes == 0 || nAlignment == 0 || ( nAlignment & ( nAlignment - 1 ) ) != 0 ) {
+		return false;
+	}
+	const uint32_t nLength = name.getSize();
+	if ( nLength == 0 || nLength > 47 || name.contains( '\0' ) ) {
 		return false;
 	}
 	SIRScopedLock<SIRMutex> lock( m_Mutex );
-	uint32_t nFree = MAX_EVENTS;
-	for ( uint32_t i = 0; i < MAX_EVENTS; ++i ) {
-		if ( m_Slots[i].bUsed ) {
-			if ( m_Slots[i].descriptor.nTypeId == nTypeId || strcmp( m_Slots[i].descriptor.szName, pszName ) == 0 ) {
-				return false;
-			}
-		} else if ( nFree == MAX_EVENTS ) {
-			nFree = i;
-		}
-	}
-	if ( nFree == MAX_EVENTS ) {
+	if ( m_nFree == UINT32_MAX || m_TypeIndex.find( nTypeId ) != nullptr ) {
 		return false;
 	}
-	sirEventRegistrationSlot_t& slot = m_Slots[nFree];
+	if ( m_NameIndex.find( name ) != nullptr ) {
+		return false;
+	}
+	const uint32_t nFree = m_nFree;
+	SIREventRegistrationSlot& slot = m_Slots[nFree];
+	static_cast<void>( slot.descriptor.Name.tryAssign( name ) );
+	const SIRStringView storedName = slot.descriptor.Name.getView();
+	if ( m_TypeIndex.try_insert_or_assign_prepared( nTypeId, nFree ) != true || m_NameIndex.try_insert_or_assign_prepared( storedName, nFree ) != true ) {
+		// Reclaim tombstones without allocating replacement tables.
+		if ( !rebuildIndexes() || m_TypeIndex.try_insert_or_assign_prepared( nTypeId, nFree ) != true ||
+			 m_NameIndex.try_insert_or_assign_prepared( storedName, nFree ) != true ) {
+			m_TypeIndex.erase( nTypeId );
+			m_NameIndex.erase( storedName );
+			return false;
+		}
+	}
+	m_nFree = slot.nNextFree;
 	slot.descriptor.nTypeId = nTypeId;
 	slot.descriptor.nPayloadBytes = nBytes;
 	slot.descriptor.nPayloadAlignment = nAlignment;
-	memcpy( slot.descriptor.szName, pszName, nLength + 1 );
 	slot.bUsed = true;
 	handle = { nFree + 1, slot.descriptor.nGeneration };
 	++m_nCount;
 	return true;
 }
 
-bool SIREventRegistry::unregisterEvent( sirEventHandle_t handle ) noexcept
+bool SIREventRegistry::unregisterEvent( SIREventHandle handle ) noexcept
 {
-	if ( handle.nSlot == 0 || handle.nSlot > MAX_EVENTS ) {
+	if ( handle.nSlot == 0 || handle.nSlot > m_Slots.size() ) {
 		return false;
 	}
 	SIRScopedLock<SIRMutex> lock( m_Mutex );
-	sirEventRegistrationSlot_t& slot = m_Slots[handle.nSlot - 1];
+	SIREventRegistrationSlot& slot = m_Slots[handle.nSlot - 1];
 	if ( !slot.bUsed || slot.descriptor.nGeneration != handle.nGeneration ) {
 		return false;
 	}
+	m_TypeIndex.erase( slot.descriptor.nTypeId );
+	m_NameIndex.erase( slot.descriptor.Name.getView() );
 	slot.bUsed = false;
+	slot.nNextFree = m_nFree;
+	m_nFree = handle.nSlot - 1;
 	if ( ++slot.descriptor.nGeneration == 0 ) {
 		++slot.descriptor.nGeneration;
 	}
@@ -77,26 +129,25 @@ bool SIREventRegistry::unregisterEvent( sirEventHandle_t handle ) noexcept
 	return true;
 }
 
-bool SIREventRegistry::findByType( uint32_t nTypeId, sirEventHandle_t& handle ) const noexcept
+bool SIREventRegistry::findByType( uint32_t nTypeId, SIREventHandle& handle ) const noexcept
 {
 	handle = {};
 	SIRScopedLock<SIRMutex> lock( m_Mutex );
-	for ( uint32_t i = 0; i < MAX_EVENTS; ++i ) {
-		if ( m_Slots[i].bUsed && m_Slots[i].descriptor.nTypeId == nTypeId ) {
-			handle = { i + 1, m_Slots[i].descriptor.nGeneration };
-			return true;
-		}
+	const uint32_t *pIndex = m_TypeIndex.find( nTypeId );
+	if ( pIndex == nullptr ) {
+		return false;
 	}
-	return false;
+	handle = { *pIndex + 1, m_Slots[*pIndex].descriptor.nGeneration };
+	return true;
 }
 
-bool SIREventRegistry::getDescriptor( sirEventHandle_t handle, sirRegisteredEvent_t& descriptor ) const noexcept
+bool SIREventRegistry::getDescriptor( SIREventHandle handle, SIRRegisteredEvent& descriptor ) const noexcept
 {
-	if ( handle.nSlot == 0 || handle.nSlot > MAX_EVENTS ) {
+	if ( handle.nSlot == 0 || handle.nSlot > m_Slots.size() ) {
 		return false;
 	}
 	SIRScopedLock<SIRMutex> lock( m_Mutex );
-	const sirEventRegistrationSlot_t& slot = m_Slots[handle.nSlot - 1];
+	const SIREventRegistrationSlot& slot = m_Slots[handle.nSlot - 1];
 	if ( !slot.bUsed || slot.descriptor.nGeneration != handle.nGeneration ) {
 		return false;
 	}
@@ -107,11 +158,17 @@ bool SIREventRegistry::getDescriptor( sirEventHandle_t handle, sirRegisteredEven
 void SIREventRegistry::clear( void ) noexcept
 {
 	SIRScopedLock<SIRMutex> lock( m_Mutex );
-	for ( uint32_t i = 0; i < MAX_EVENTS; ++i ) {
+	for ( uint32_t i = 0; i < m_Slots.size(); ++i ) {
 		m_Slots[i].bUsed = false;
 		if ( ++m_Slots[i].descriptor.nGeneration == 0 ) {
 			++m_Slots[i].descriptor.nGeneration;
 		}
+	}
+	m_TypeIndex.clear();
+	m_NameIndex.clear();
+	m_nFree = m_Slots.empty() ? UINT32_MAX : 0;
+	for ( uint32_t i = 0; i < m_Slots.size(); ++i ) {
+		m_Slots[i].nNextFree = i + 1 < m_Slots.size() ? i + 1 : UINT32_MAX;
 	}
 	m_nCount = 0;
 }

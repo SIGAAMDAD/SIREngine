@@ -56,30 +56,30 @@ int main( void )
 	const char szData[] = { 'A', '\0', '\n', 'B', '\0', 'C' };
 	sirTestWrite( szPath, szData, sizeof( szData ) );
 	size_t nBytes = 99;
-	assert( SIRPlatformFileSystem::readFile( szPath, nullptr, 0, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_OK );
+	assert( SIRPlatformFileSystem::readFile( szPath, nullptr, 0, &nBytes ) == SIRFileSystemResult::FilesystemOk );
 	assert( nBytes == sizeof( szData ) );
 	char szSmall[5] = { 'X', 'X', 'X', 'X', 'X' };
-	assert( SIRPlatformFileSystem::readFile( szPath, szSmall, sizeof( szSmall ), &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_OUT_OF_CAPACITY );
+	assert( SIRPlatformFileSystem::readFile( szPath, szSmall, sizeof( szSmall ), &nBytes ) == SIRFileSystemResult::FilesystemOutOfCapacity );
 	assert( nBytes == sizeof( szData ) );
 	for ( size_t i = 0; i < sizeof( szSmall ); ++i ) {
 		assert( szSmall[i] == 'X' );
 	}
 	char szOutput[16] = {};
-	assert( SIRPlatformFileSystem::readFile( szPath, szOutput, sizeof( szData ), &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_OK );
+	assert( SIRPlatformFileSystem::readFile( szPath, szOutput, sizeof( szData ), &nBytes ) == SIRFileSystemResult::FilesystemOk );
 	assert( nBytes == sizeof( szData ) );
 	assert( memcmp( szOutput, szData, nBytes ) == 0 );
 
 	// Invalid inputs fail without writing a caller's existing buffer.
-	assert( SIRPlatformFileSystem::readFile( nullptr, nullptr, 0, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_INVALID_PATH );
-	assert( SIRPlatformFileSystem::readFile( szPath, nullptr, 1, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_INVALID_ARGUMENT );
-	assert( SIRPlatformFileSystem::readFile( szPath, szOutput, 0, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_INVALID_ARGUMENT );
-	assert( SIRPlatformFileSystem::readFile( szPath, szOutput, sizeof( szOutput ), nullptr ) == sirFileSystemResult::SIR_FILESYSTEM_INVALID_ARGUMENT );
-	assert( SIRPlatformFileSystem::readFile( szMissing, nullptr, 0, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_IO_ERROR );
-	assert( SIRPlatformFileSystem::readFile( szDirectory, nullptr, 0, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_INVALID_PATH );
-	assert( SIRPlatformFileSystem::readFile( "", nullptr, 0, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_INVALID_PATH );
+	assert( SIRPlatformFileSystem::readFile( nullptr, nullptr, 0, &nBytes ) == SIRFileSystemResult::FilesystemInvalidPath );
+	assert( SIRPlatformFileSystem::readFile( szPath, nullptr, 1, &nBytes ) == SIRFileSystemResult::FilesystemInvalidArgument );
+	assert( SIRPlatformFileSystem::readFile( szPath, szOutput, 0, &nBytes ) == SIRFileSystemResult::FilesystemInvalidArgument );
+	assert( SIRPlatformFileSystem::readFile( szPath, szOutput, sizeof( szOutput ), nullptr ) == SIRFileSystemResult::FilesystemInvalidArgument );
+	assert( SIRPlatformFileSystem::readFile( szMissing, nullptr, 0, &nBytes ) == SIRFileSystemResult::FilesystemIoError );
+	assert( SIRPlatformFileSystem::readFile( szDirectory, nullptr, 0, &nBytes ) == SIRFileSystemResult::FilesystemInvalidPath );
+	assert( SIRPlatformFileSystem::readFile( "", nullptr, 0, &nBytes ) == SIRFileSystemResult::FilesystemInvalidPath );
 	char szTooLong[SIR_FILESYSTEM_MAX_PATH_BYTES + 1] = {};
 	memset( szTooLong, 'z', SIR_FILESYSTEM_MAX_PATH_BYTES );
-	assert( SIRPlatformFileSystem::readFile( szTooLong, nullptr, 0, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_INVALID_PATH );
+	assert( SIRPlatformFileSystem::readFile( szTooLong, nullptr, 0, &nBytes ) == SIRFileSystemResult::FilesystemInvalidPath );
 
 #if !defined( _WIN32 )
 	char szLink[640] = {};
@@ -87,18 +87,18 @@ int main( void )
 	assert( snprintf( szLink, sizeof( szLink ), "%s/data.link", szDirectory ) > 0 );
 	assert( snprintf( szFifo, sizeof( szFifo ), "%s/data.fifo", szDirectory ) > 0 );
 	assert( symlink( szPath, szLink ) == 0 );
-	assert( SIRPlatformFileSystem::readFile( szLink, nullptr, 0, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_INVALID_PATH );
+	assert( SIRPlatformFileSystem::readFile( szLink, nullptr, 0, &nBytes ) == SIRFileSystemResult::FilesystemInvalidPath );
 	assert( unlink( szLink ) == 0 );
 	assert( mkfifo( szFifo, 0600 ) == 0 );
-	assert( SIRPlatformFileSystem::readFile( szFifo, nullptr, 0, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_INVALID_PATH );
+	assert( SIRPlatformFileSystem::readFile( szFifo, nullptr, 0, &nBytes ) == SIRFileSystemResult::FilesystemInvalidPath );
 	assert( unlink( szFifo ) == 0 );
 #endif
 
 	// Empty source files measure as zero; higher-level scene validation rejects them.
 	sirTestWrite( szPath, "", 0 );
-	assert( SIRPlatformFileSystem::readFile( szPath, nullptr, 0, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_OK );
+	assert( SIRPlatformFileSystem::readFile( szPath, nullptr, 0, &nBytes ) == SIRFileSystemResult::FilesystemOk );
 	assert( nBytes == 0 );
-	assert( SIRPlatformFileSystem::readFile( szPath, szOutput, sizeof( szOutput ), &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_OK );
+	assert( SIRPlatformFileSystem::readFile( szPath, szOutput, sizeof( szOutput ), &nBytes ) == SIRFileSystemResult::FilesystemOk );
 
 	// Exercise reads spanning Windows 1 MiB I/O chunks and Linux short-read loops.
 	const size_t nLarge = 1024 * 1024 + 29;
@@ -109,9 +109,9 @@ int main( void )
 		pLarge[i] = ( char )( i * 13u );
 	}
 	sirTestWrite( szPath, pLarge, nLarge );
-	assert( SIRPlatformFileSystem::readFile( szPath, nullptr, 0, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_OK );
+	assert( SIRPlatformFileSystem::readFile( szPath, nullptr, 0, &nBytes ) == SIRFileSystemResult::FilesystemOk );
 	assert( nBytes == nLarge );
-	assert( SIRPlatformFileSystem::readFile( szPath, pRead, nLarge, &nBytes ) == sirFileSystemResult::SIR_FILESYSTEM_OK );
+	assert( SIRPlatformFileSystem::readFile( szPath, pRead, nLarge, &nBytes ) == SIRFileSystemResult::FilesystemOk );
 	assert( nBytes == nLarge && memcmp( pRead, pLarge, nLarge ) == 0 );
 	free( pRead );
 	free( pLarge );

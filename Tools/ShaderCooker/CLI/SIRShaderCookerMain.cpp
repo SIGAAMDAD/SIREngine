@@ -121,7 +121,7 @@ static bool sirCookValidateBinary( const std::filesystem::path& sBinary, sirGrap
 		stream.read( source.data(), static_cast<std::streamsize>( nBytes ) );
 		return stream.good() && source.find( "#version 330" ) != std::string::npos && source.find( "void main" ) != std::string::npos && sProfile == "glsl_330";
 	}
-	return ( eFormat == SIR_GRAPHICS_SHADER_DXBC || eFormat == SIR_GRAPHICS_SHADER_DXIL ) && std::memcmp( szMagic, "DXBC", 4 ) == 0;
+	return ( eFormat == SIR_GRAPHICS_SHADER_DXBC || eFormat == SIR_GRAPHICS_SHADER_DXIL ) && std::memcmp( szMagic, "Dxbc", 4 ) == 0;
 }
 
 static bool sirCookValidateReflection( const std::filesystem::path& sReflection )
@@ -141,9 +141,9 @@ static bool sirCookValidateReflection( const std::filesystem::path& sReflection 
 	return stream.good() && nFirst == '{';
 }
 
-static bool sirCookNormalizeOpenGL330( const std::filesystem::path& sOutput )
+static bool sirCookNormalizeOpenGL330( const std::filesystem::path& SIRSOutput )
 {
-	std::ifstream input( sOutput, std::ios::binary );
+	std::ifstream input( SIRSOutput, std::ios::binary );
 	if ( !input ) return false;
 	std::string source( ( std::istreambuf_iterator<char>( input ) ), std::istreambuf_iterator<char>() );
 	if ( source.empty() ) return false;
@@ -161,7 +161,7 @@ static bool sirCookNormalizeOpenGL330( const std::filesystem::path& sOutput )
 	replaceAll( "layout(row_major) uniform;\n", "" );
 	replaceAll( "layout(row_major) buffer;\n", "" );
 	replaceAll( "layout(binding = 0)\n", "" );
-	std::ofstream output( sOutput, std::ios::binary | std::ios::trunc );
+	std::ofstream output( SIRSOutput, std::ios::binary | std::ios::trunc );
 	output.write( source.data(), static_cast<std::streamsize>( source.size() ) );
 	return static_cast<bool>( output );
 }
@@ -181,7 +181,7 @@ static const char *sirCookSlangStage( uint32_t nStage ) noexcept
 	}
 }
 
-static bool sirCookParseCommand( int nArgs, const char *const *pszArgs, sirShaderCookRequest_t *pRequest, std::filesystem::path *pCompiler,
+static bool sirCookParseCommand( int nArgs, const char *const *pszArgs, SIRShaderCookRequest *pRequest, std::filesystem::path *pCompiler,
                                  std::filesystem::path *pOutput )
 {
 	for ( int iArg = 1; iArg < nArgs; ++iArg ) {
@@ -240,10 +240,10 @@ static bool sirCookParseCommand( int nArgs, const char *const *pszArgs, sirShade
 
 int main( int nArgs, const char *const *pszArgs )
 {
-	sirShaderCookRequest_t request = {};
+	SIRShaderCookRequest request = {};
 	std::filesystem::path sCompiler;
-	std::filesystem::path sOutput;
-	if ( !sirCookParseCommand( nArgs, pszArgs, &request, &sCompiler, &sOutput ) ) {
+	std::filesystem::path SIRSOutput;
+	if ( !sirCookParseCommand( nArgs, pszArgs, &request, &sCompiler, &SIRSOutput ) ) {
 		std::fprintf( stderr,
 		              "Usage: SIRShaderCooker --root dir --source relative.hlsl --entry name --backend vulkan|d3d12|d3d11|d3d10|d3d9|d3d8|opengl "
 		              "--stage compute|vertex|fragment|geometry|hull|domain|mesh|task --compiler /abs/path/slangc-dxc-or-fxc "
@@ -261,24 +261,24 @@ int main( int nArgs, const char *const *pszArgs )
 		std::fprintf( stderr, "ShaderCooker: cannot fingerprint offline compiler\n" );
 		return 3;
 	}
-	sirShaderCookManifest_t manifest = {};
+	SIRShaderCookManifest manifest = {};
 	std::string sDiagnostic;
-	const sirShaderCookResult_t eResult = sirShaderCookPreprocess( request, &manifest, &sDiagnostic );
-	if ( eResult != SIR_SHADER_COOK_OK ) {
+	const SIRShaderCookResult eResult = sirShaderCookPreprocess( request, &manifest, &sDiagnostic );
+	if ( eResult != SIRShaderCookResult::Ok ) {
 		std::fprintf( stderr, "ShaderCooker: %s (error %u)\n", sDiagnostic.c_str(), ( uint32_t )eResult );
 		return 4;
 	}
-	std::filesystem::create_directories( sOutput.parent_path().empty() ? "." : sOutput.parent_path(), eError );
+	std::filesystem::create_directories( SIRSOutput.parent_path().empty() ? "." : SIRSOutput.parent_path(), eError );
 	if ( eError ) {
 		std::fprintf( stderr, "ShaderCooker: cannot create output directory\n" );
 		return 5;
 	}
-	const std::filesystem::path sManifest = sOutput.string() + ".manifest";
-	const std::filesystem::path sReflection = sOutput.string() + ".reflection.json";
+	const std::filesystem::path sManifest = SIRSOutput.string() + ".manifest";
+	const std::filesystem::path sReflection = SIRSOutput.string() + ".reflection.json";
 	std::filesystem::remove( sManifest, eError );
-	std::filesystem::remove( sOutput, eError );
+	std::filesystem::remove( SIRSOutput, eError );
 	std::filesystem::remove( sReflection, eError );
-	const std::filesystem::path sInput = sOutput.string() + ".input.hlsl";
+	const std::filesystem::path sInput = SIRSOutput.string() + ".input.hlsl";
 	{
 		std::ofstream input( sInput, std::ios::binary | std::ios::trunc );
 		input.write( manifest.sExpandedSource.data(), ( std::streamsize )manifest.sExpandedSource.size() );
@@ -288,24 +288,24 @@ int main( int nArgs, const char *const *pszArgs )
 		}
 	}
 	std::vector<std::string> szArgs;
-	if ( manifest.nCompilerKind == SIR_SHADER_COMPILER_DXC ) {
+	if ( manifest.nCompilerKind == SIRShaderCompiler::Dxc ) {
 		szArgs = { sCompiler.string(),   "-nologo", "-HV",           "2021", "-O3", "-T", manifest.sProfile, "-E",
-		           manifest.sEntryPoint, "-Fo",     sOutput.string() };
+		           manifest.sEntryPoint, "-Fo",     SIRSOutput.string() };
 		if ( manifest.bSpirv ) {
 			szArgs.push_back( "-spirv" );
 			szArgs.push_back( "-fspv-target-env=vulkan1.3" );
 		}
-		for ( const sirShaderCookDefine_t& definition : manifest.szDefines ) {
+		for ( const SIRShaderCookDefine& definition : manifest.szDefines ) {
 			szArgs.push_back( "-D" );
 			szArgs.push_back( definition.sName + "=" + definition.sValue );
 		}
-	} else if ( manifest.nCompilerKind == SIR_SHADER_COMPILER_FXC ) {
-		szArgs = { sCompiler.string(), "/nologo", "/O3", "/T", manifest.sProfile, "/E", manifest.sEntryPoint, "/Fo", sOutput.string() };
-		for ( const sirShaderCookDefine_t& definition : manifest.szDefines ) {
+	} else if ( manifest.nCompilerKind == SIRShaderCompiler::Fxc ) {
+		szArgs = { sCompiler.string(), "/nologo", "/O3", "/T", manifest.sProfile, "/E", manifest.sEntryPoint, "/Fo", SIRSOutput.string() };
+		for ( const SIRShaderCookDefine& definition : manifest.szDefines ) {
 			szArgs.push_back( "/D" );
 			szArgs.push_back( definition.sName + "=" + definition.sValue );
 		}
-	} else if ( manifest.nCompilerKind == SIR_SHADER_COMPILER_SLANG ) {
+	} else if ( manifest.nCompilerKind == SIRShaderCompiler::Slang ) {
 		const char *pszStage = sirCookSlangStage( request.nStage );
 		if ( pszStage == nullptr ) {
 			std::filesystem::remove( sInput, eError );
@@ -313,8 +313,8 @@ int main( int nArgs, const char *const *pszArgs )
 		}
 		const bool bGlsl = request.eBackend == SIR_GRAPHICS_BACKEND_OPENGL;
 		szArgs = { sCompiler.string(), "-target", bGlsl ? "glsl" : "spirv", "-profile", bGlsl ? "glsl_330" : "sm_6_6", "-entry", manifest.sEntryPoint,
-		           "-stage", pszStage, "-O3", "-o", sOutput.string(), "-reflection-json", sReflection.string() };
-		for ( const sirShaderCookDefine_t& definition : manifest.szDefines ) {
+		           "-stage", pszStage, "-O3", "-o", SIRSOutput.string(), "-reflection-json", sReflection.string() };
+		for ( const SIRShaderCookDefine& definition : manifest.szDefines ) {
 			szArgs.push_back( "-D" + definition.sName + "=" + definition.sValue );
 		}
 	} else {
@@ -325,22 +325,22 @@ int main( int nArgs, const char *const *pszArgs )
 	const int nCompilerResult = sirCookRunCompiler( szArgs );
 	std::filesystem::remove( sInput, eError );
 	if ( nCompilerResult != 0 ) {
-		std::filesystem::remove( sOutput, eError );
+		std::filesystem::remove( SIRSOutput, eError );
 		std::filesystem::remove( sReflection, eError );
 		std::fprintf( stderr, "ShaderCooker: offline compiler exited with %d\n", nCompilerResult );
 		return 6;
 	}
-	if ( request.eBackend == SIR_GRAPHICS_BACKEND_OPENGL && manifest.nCompilerKind == SIR_SHADER_COMPILER_SLANG &&
-	     !sirCookNormalizeOpenGL330( sOutput ) ) {
-		std::filesystem::remove( sOutput, eError );
+	if ( request.eBackend == SIR_GRAPHICS_BACKEND_OPENGL && manifest.nCompilerKind == SIRShaderCompiler::Slang &&
+	     !sirCookNormalizeOpenGL330( SIRSOutput ) ) {
+		std::filesystem::remove( SIRSOutput, eError );
 		std::filesystem::remove( sReflection, eError );
-		std::fprintf( stderr, "ShaderCooker: failed to normalize GLSL 330 output\n" );
+		std::fprintf( stderr, "ShaderCooker: failed to normalize Glsl 330 output\n" );
 		return 7;
 	}
-	const uint64_t nBinaryHash = sirCookFileFingerprint( sOutput );
-	if ( nBinaryHash == 0 || !sirCookValidateBinary( sOutput, manifest.eFormat, manifest.sProfile ) ||
-	     ( manifest.nCompilerKind == SIR_SHADER_COMPILER_SLANG && !sirCookValidateReflection( sReflection ) ) ) {
-		std::filesystem::remove( sOutput, eError );
+	const uint64_t nBinaryHash = sirCookFileFingerprint( SIRSOutput );
+	if ( nBinaryHash == 0 || !sirCookValidateBinary( SIRSOutput, manifest.eFormat, manifest.sProfile ) ||
+	     ( manifest.nCompilerKind == SIRShaderCompiler::Slang && !sirCookValidateReflection( sReflection ) ) ) {
+		std::filesystem::remove( SIRSOutput, eError );
 		std::filesystem::remove( sReflection, eError );
 		std::fprintf( stderr, "ShaderCooker: offline compiler did not emit a valid target binary\n" );
 		return 7;
@@ -354,22 +354,22 @@ int main( int nArgs, const char *const *pszArgs )
 	     << "PROFILE=" << manifest.sProfile << '\n'
 	     << "BINARY_FORMAT="
 	     << ( manifest.eFormat == SIR_GRAPHICS_SHADER_D3D_LEGACY_TOKENS ? "D3D9_TOKENS"
-	          : manifest.eFormat == SIR_GRAPHICS_SHADER_SPIRV           ? "SPIRV"
-	          : manifest.eFormat == SIR_GRAPHICS_SHADER_DXIL            ? "DXIL"
-	          : manifest.eFormat == SIR_GRAPHICS_SHADER_GLSL            ? "GLSL"
-	                                                                    : "DXBC" )
+	          : manifest.eFormat == SIR_GRAPHICS_SHADER_SPIRV           ? "Spirv"
+	          : manifest.eFormat == SIR_GRAPHICS_SHADER_DXIL            ? "Dxil"
+	          : manifest.eFormat == SIR_GRAPHICS_SHADER_GLSL            ? "Glsl"
+	                                                                    : "Dxbc" )
 	     << '\n'
 	     << "ENTRY=" << manifest.sEntryPoint << '\n'
 	     << "SOURCE=" << manifest.nSourceHash << '\n'
 	     << "INCLUDES=" << manifest.nClosureHash << '\n'
 	     << "DEFINES=" << manifest.nDefinesHash << '\n'
 	     << "COMPILER=" << nCompilerFingerprint << '\n'
-	     << "REFLECTION=" << ( manifest.nCompilerKind == SIR_SHADER_COMPILER_SLANG ? sirCookFileFingerprint( sReflection ) : 0 ) << '\n'
+	     << "REFLECTION=" << ( manifest.nCompilerKind == SIRShaderCompiler::Slang ? sirCookFileFingerprint( sReflection ) : 0 ) << '\n'
 	     << "BINARY=" << nBinaryHash << '\n';
 	if ( !meta ) {
 		meta.close();
 		std::filesystem::remove( sManifest, eError );
-		std::filesystem::remove( sOutput, eError );
+		std::filesystem::remove( SIRSOutput, eError );
 		std::filesystem::remove( sReflection, eError );
 		std::fprintf( stderr, "ShaderCooker: cannot write source-bound compiler manifest\n" );
 		return 8;

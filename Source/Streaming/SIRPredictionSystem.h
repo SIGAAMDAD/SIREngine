@@ -13,21 +13,64 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PREDICTIONSYSTEM_H__
-#define __SIR_PREDICTIONSYSTEM_H__
+#ifndef __SIR_PREDICTION_SYSTEM_H__
+#define __SIR_PREDICTION_SYSTEM_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 #include <Streaming/SIRStreamingTypes.h>
-typedef struct sirPredictionCandidate_s { sirStreamingUnitKey_t key; uint8_t nConfidence; uint64_t nDeadlineTick; uint32_t nBytes; } sirPredictionCandidate_t;
-typedef struct sirPredictionConfig_s { sirPredictionCandidate_t *pCandidates; uint32_t nCapacity; uint32_t nMaxPrefetchBytes; uint64_t nConsumerId; } sirPredictionConfig_t;
-typedef struct sirPredictionContext_s { const sirPredictionCandidate_t *pCandidates; uint32_t nCount; uint64_t nTick; uint32_t nEpoch; } sirPredictionContext_t;
-typedef struct sirPredictionFeedback_s { sirStreamingUnitKey_t key; uint32_t nUsefulBytes; uint32_t nWastedBytes; } sirPredictionFeedback_t;
+
+struct SIRPredictionCandidate
+{
+	SIRStreamingUnitKey key;
+	uint8_t nConfidence;
+	uint64_t nDeadlineTick;
+	uint32_t nBytes;
+};
+
+struct SIRPredictionConfig
+{
+	SIRPredictionCandidate *pCandidates;
+	uint32_t nCapacity;
+	uint32_t nMaxPrefetchBytes;
+	uint64_t nConsumerId;
+};
+
+struct SIRPredictionContext
+{
+	const SIRPredictionCandidate *pCandidates;
+	uint32_t nCount;
+	uint64_t nTick;
+	uint32_t nEpoch;
+};
+
+struct SIRPredictionFeedback
+{
+	SIRStreamingUnitKey key;
+	uint32_t nUsefulBytes;
+	uint32_t nWastedBytes;
+};
+
 class SIRPredictionSystem final
 {
 public:
-	sirStreamingResult_t initialize( const sirPredictionConfig_t& ) noexcept;
-	sirStreamingResult_t update( const sirPredictionContext_t& ) noexcept;
-	sirStreamingResult_t submitFeedback( const sirPredictionFeedback_t& ) noexcept;
-	uint32_t collectDemands( sirStreamingDemand_t*, uint32_t ) noexcept;
+	sirStreamingResult_t initialize( const SIRPredictionConfig& ) noexcept;
+	sirStreamingResult_t update( const SIRPredictionContext& ) noexcept;
+	sirStreamingResult_t submitFeedback( const SIRPredictionFeedback& ) noexcept;
+	uint32_t collectDemands( SIRStreamingDemand *, uint32_t ) noexcept;
 	void reset( void ) noexcept;
-private: sirPredictionCandidate_t *m_pCandidates = nullptr; uint32_t m_nCapacity = 0, m_nCount = 0, m_nBudget = 0; uint64_t m_nConsumer = 0; bool m_bInitialized = false;
+
+private:
+	SIRPredictionCandidate *m_pCandidates = nullptr;
+	uint32_t m_nCapacity = 0, m_nCount = 0, m_nBudget = 0;
+	uint64_t m_nConsumer = 0;
+	bool m_bInitialized = false;
 };
-#endif
+
+#endif // __SIR_PREDICTION_SYSTEM_H__

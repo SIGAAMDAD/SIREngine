@@ -27,15 +27,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( 0 )
 
-typedef struct sirLangAdversarialWorkspace_s
+struct SIRLangAdversarialWorkspace
 {
-	sirLangToken_t szTokens[1024];
-	sirLangSyntaxNode_t szNodes[1024];
-	sirLangParseDiagnostic_t szDiagnostics[128];
-	sirLangSyntaxTree_t tree;
-} sirLangAdversarialWorkspace_t;
-
-static void initializeWorkspace( sirLangAdversarialWorkspace_t *pWorkspace ) noexcept
+	SIRLangToken szTokens[1024];
+	SIRLangSyntaxNode szNodes[1024];
+	SIRLangParseDiagnostic szDiagnostics[128];
+	SIRLangSyntaxTree tree;
+};
+static void initializeWorkspace( SIRLangAdversarialWorkspace *pWorkspace ) noexcept
 {
 	*pWorkspace = {};
 	pWorkspace->tree.pTokens = pWorkspace->szTokens;
@@ -48,11 +47,11 @@ static void initializeWorkspace( sirLangAdversarialWorkspace_t *pWorkspace ) noe
 
 static bool checkParserDeterminism( const uint8_t *pBytes, uint32_t nBytes ) noexcept
 {
-	sirLangAdversarialWorkspace_t first = {};
-	sirLangAdversarialWorkspace_t second = {};
+	SIRLangAdversarialWorkspace first = {};
+	SIRLangAdversarialWorkspace second = {};
 	initializeWorkspace( &first );
 	initializeWorkspace( &second );
-	const sirLangSourceView_t source = { pBytes, nBytes };
+	const SIRLangSourceView source = { pBytes, nBytes };
 	const sirLangParseError_t eFirst = SIRLangParse( source, &first.tree );
 	const sirLangParseError_t eSecond = SIRLangParse( source, &second.tree );
 	SIR_TEST_CHECK( eFirst == eSecond );
@@ -62,24 +61,24 @@ static bool checkParserDeterminism( const uint8_t *pBytes, uint32_t nBytes ) noe
 	SIR_TEST_CHECK( first.tree.bTruncated == second.tree.bTruncated );
 	SIR_TEST_CHECK( first.tree.nTokenCount <= 1024 && first.tree.nNodeCount <= 1024 && first.tree.nDiagnosticCount <= 128 );
 	for ( uint32_t i = 0; i < first.tree.nTokenCount; ++i ) {
-		const sirLangToken_t& a = first.szTokens[i];
-		const sirLangToken_t& b = second.szTokens[i];
+		const SIRLangToken& a = first.szTokens[i];
+		const SIRLangToken& b = second.szTokens[i];
 		SIR_TEST_CHECK( a.eKind == b.eKind && a.eError == b.eError && a.nOffset == b.nOffset && a.nLength == b.nLength &&
 		                a.nLine == b.nLine && a.nColumn == b.nColumn );
 		SIR_TEST_CHECK( a.nOffset <= nBytes && a.nLength <= nBytes - a.nOffset );
 	}
 	for ( uint32_t i = 0; i < first.tree.nDiagnosticCount; ++i ) {
-		const sirLangParseDiagnostic_t& a = first.szDiagnostics[i];
-		const sirLangParseDiagnostic_t& b = second.szDiagnostics[i];
+		const SIRLangParseDiagnostic& a = first.szDiagnostics[i];
+		const SIRLangParseDiagnostic& b = second.szDiagnostics[i];
 		SIR_TEST_CHECK( a.eError == b.eError && a.eLexError == b.eLexError && a.nOffset == b.nOffset && a.nLength == b.nLength &&
 		                a.nLine == b.nLine && a.nColumn == b.nColumn );
 		SIR_TEST_CHECK( a.nOffset <= nBytes && a.nLength <= nBytes - a.nOffset );
 	}
-	if ( eFirst == SIR_LANG_PARSE_OK ) {
+	if ( eFirst == LangParseOk ) {
 		SIR_TEST_CHECK( first.tree.nNodeCount > 0 && first.tree.nRoot < first.tree.nNodeCount );
-		SIR_TEST_CHECK( first.szNodes[first.tree.nRoot].eKind == SIR_LANG_SYNTAX_MODULE );
+		SIR_TEST_CHECK( first.szNodes[first.tree.nRoot].eKind == LangSyntaxModule );
 		for ( uint32_t i = 0; i < first.tree.nNodeCount; ++i ) {
-			const sirLangSyntaxNode_t& node = first.szNodes[i];
+			const SIRLangSyntaxNode& node = first.szNodes[i];
 			SIR_TEST_CHECK( node.nStartToken <= node.nEndToken && node.nEndToken <= first.tree.nTokenCount );
 			SIR_TEST_CHECK( node.nFirstChild == UINT32_MAX || node.nFirstChild < first.tree.nNodeCount );
 			SIR_TEST_CHECK( node.nNextSibling == UINT32_MAX || node.nNextSibling < first.tree.nNodeCount );
@@ -128,21 +127,21 @@ static bool testMutatedGrammarInputs( void ) noexcept
 
 static bool testLexerInvalidSource( void ) noexcept
 {
-	sirLangLexer_t lexer = {};
+	SIRLangLexer lexer = {};
 	SIRLangLexerInit( &lexer, { nullptr, 1 } );
-	const sirLangToken_t first = SIRLangLexerNext( &lexer );
-	SIR_TEST_CHECK( first.eKind == SIR_LANG_TOKEN_ERROR && first.eError == SIR_LANG_LEX_INVALID_SOURCE );
-	SIR_TEST_CHECK( SIRLangLexerNext( &lexer ).eKind == SIR_LANG_TOKEN_END );
+	const SIRLangToken first = SIRLangLexerNext( &lexer );
+	SIR_TEST_CHECK( first.eKind == LangTokenError && first.eError == LangLexInvalidSource );
+	SIR_TEST_CHECK( SIRLangLexerNext( &lexer ).eKind == LangTokenEnd );
 
 	// No terminating NUL is required. Bytes after the declared span must
 	// never influence tokenization, including binary zero and high UTF-8.
 	const uint8_t szInput[] = { 'v', 'a', 'r', ' ', 'x', ' ', '=', ' ', '1', ';', '\n', 0xff, 0 };
 	SIRLangLexerInit( &lexer, { szInput, 11 } );
 	for ( uint32_t iToken = 0; iToken < 20; ++iToken ) {
-		const sirLangToken_t token = SIRLangLexerNext( &lexer );
+		const SIRLangToken token = SIRLangLexerNext( &lexer );
 		SIR_TEST_CHECK( token.nOffset <= 11 && token.nLength <= 11 - token.nOffset );
-		SIR_TEST_CHECK( token.eError != SIR_LANG_LEX_INVALID_UTF8 );
-		if ( token.eKind == SIR_LANG_TOKEN_END ) {
+		SIR_TEST_CHECK( token.eError != LangLexInvalidUtf8 );
+		if ( token.eKind == LangTokenEnd ) {
 			return true;
 		}
 	}
@@ -152,23 +151,23 @@ static bool testLexerInvalidSource( void ) noexcept
 static bool testTamperedSyntaxSpans( void ) noexcept
 {
 	static constexpr uint8_t szSource[] = "0123456789";
-	sirLangToken_t szTokens[3] = {};
+	SIRLangToken szTokens[3] = {};
 	szTokens[1].nOffset = 2;
 	szTokens[1].nLength = 1;
 	szTokens[2].nOffset = 7;
 	szTokens[2].nLength = 2;
-	sirLangSyntaxNode_t szNodes[2] = {};
-	szNodes[1].eKind = SIR_LANG_SYNTAX_NAME;
+	SIRLangSyntaxNode szNodes[2] = {};
+	szNodes[1].eKind = LangSyntaxName;
 	szNodes[1].nStartToken = 1;
 	szNodes[1].nEndToken = 3;
-	sirLangSyntaxTree_t tree = {};
+	SIRLangSyntaxTree tree = {};
 	tree.source = { szSource, 10 };
 	tree.pTokens = szTokens;
 	tree.nTokenCount = 3;
 	tree.pNodes = szNodes;
 	tree.nNodeCount = 2;
 	tree.nRoot = 0;
-	sirLangSourceSpan_t span = { 100, 200 };
+	SIRLangSourceSpan span = { 100, 200 };
 	SIR_TEST_CHECK( SIRLangSyntaxSpan( &tree, 1, &span ) );
 	SIR_TEST_CHECK( span.nOffset == 2 && span.nLength == 7 );
 

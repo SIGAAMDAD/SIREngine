@@ -13,19 +13,28 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_DIAGNOSTICBUILDPOLICY_H__
-#define __SIR_DIAGNOSTICBUILDPOLICY_H__
-
-#if defined( SIR_PRAGMA_ONCE_SUPPORTED ) && SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
-#endif
+#ifndef __SIR_DIAGNOSTIC_BUILD_POLICY_H__
+#define __SIR_DIAGNOSTIC_BUILD_POLICY_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+#if defined( SIR_PRAGMA_ONCE_SUPPORTED ) && SIR_PRAGMA_ONCE_SUPPORTED
+#endif
 
 // The target must select 1 for debug/development or 0 for shipping.
 // This decision is independent of the CRT assertion configuration.
 #ifndef SIR_DIAGNOSTIC_ASSERT_ENABLED
-#error "Define SIR_DIAGNOSTIC_ASSERT_ENABLED to 0 or 1 for this target"
+#ifdef NDEBUG
+#define SIR_DIAGNOSTIC_ASSERT_ENABLED 0
+#else
+#define SIR_DIAGNOSTIC_ASSERT_ENABLED 1
+#endif
 #endif
 
 #define SIR_DIAGNOSTIC_POLICY_VALUE_0 1
@@ -40,4 +49,4 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #undef SIR_DIAGNOSTIC_POLICY_VALUE_1
 #undef SIR_DIAGNOSTIC_POLICY_VALUE_0
 
-#endif // __SIR_DIAGNOSTICBUILDPOLICY_H__
+#endif // __SIR_DIAGNOSTIC_BUILD_POLICY_H__

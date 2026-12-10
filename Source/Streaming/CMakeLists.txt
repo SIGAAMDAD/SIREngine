@@ -12,11 +12,10 @@
 # ===========================================================================
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../Build/CMake/SIRBuildTreeGuard.cmake")
+include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRSourceDiscovery.cmake")
 # Demand and lifecycle authority only. Physical payloads remain in GRDG.
-add_library(SIRStreaming STATIC
-    SIRStreamingCoordinator.cpp
-    SIRStreamingDemandReconciler.cpp SIRStreamingProviderBridge.cpp
-    SIRStreamingUnitResolver.cpp SIRPredictionSystem.cpp SIRResourceStreamingCoordinator.cpp SIRStreamingRuntime.cpp)
+sir_discover_cpp(_sir_streaming ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.")
+add_library(SIRStreaming STATIC ${_sir_streaming})
 add_library(SIR::Streaming ALIAS SIRStreaming)
 target_include_directories(SIRStreaming PUBLIC
     "${PROJECT_SOURCE_DIR}/Source"
@@ -26,3 +25,5 @@ target_link_libraries(SIRStreaming PUBLIC SIR::Core SIR::Resources)
 sir_configure_owned_target(SIRStreaming)
 add_subdirectory(Pack)
 target_link_libraries(SIRStreaming PUBLIC SIR::Pack)
+
+set_target_properties(SIRStreaming PROPERTIES FOLDER "SIREngine/Streaming")

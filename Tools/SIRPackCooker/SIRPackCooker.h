@@ -26,7 +26,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Streaming/Pack/SIRPackFormat.h>
 
-typedef struct sirPackCookResource_s
+struct SIRPackCookResource
 {
 	SIRResourceKey key;
 	uint64_t nRevision;
@@ -37,47 +37,43 @@ typedef struct sirPackCookResource_s
 	uint32_t nDependencyCount;
 	uint16_t nSchemaVersion;
 	uint8_t nKind;
-} sirPackCookResource_t;
-
-typedef struct sirPackCookChunk_s
+};
+struct SIRPackCookChunk
 {
 	uint32_t nChunkId;
 	uint32_t nShardIndex;
 	const uint8_t *pBytes;
 	uint64_t nBytes;
 	uint32_t nAlignment;
-} sirPackCookChunk_t;
-
-typedef struct sirPackCookShard_s
+};
+struct SIRPackCookShard
 {
 	uint8_t *pBytes;
 	uint64_t nCapacity;
-} sirPackCookShard_t;
-
-typedef struct sirPackCookDesc_s
+};
+struct SIRPackCookDesc
 {
 	uint64_t nPackageId;
 	uint64_t nGeneration;
-	const sirPackCookResource_t *pResources;
+	const SIRPackCookResource *pResources;
 	uint32_t nResourceCount;
-	const sirPackCookChunk_t *pChunks;
+	const SIRPackCookChunk *pChunks;
 	uint32_t nChunkCount;
-	const sirPackDependency_t *pDependencies;
+	const SIRPackDependency *pDependencies;
 	uint32_t nDependencyCount;
-	const sirPackCookShard_t *pShards;
+	const SIRPackCookShard *pShards;
 	uint32_t nShardCount;
 	void *pScratch;
 	uint64_t nScratchBytes;
-} sirPackCookDesc_t;
-
+};
 // Offline-only deterministic writer. Does not open files or allocate memory;
 // caller atomically installs completed .sirm and .sirp outputs after verification.
 class SIRPackCooker
 {
 public:
-	static uint64_t requiredCatalogBytes( const sirPackCookDesc_t& desc ) noexcept;
-	static uint64_t requiredScratch( const sirPackCookDesc_t& desc ) noexcept;
-	static sirPackResult_t build( const sirPackCookDesc_t& desc, uint8_t *pCatalog, uint64_t nCatalogCapacity ) noexcept;
+	static uint64_t requiredCatalogBytes( const SIRPackCookDesc& desc ) noexcept;
+	static uint64_t requiredScratch( const SIRPackCookDesc& desc ) noexcept;
+	static sirPackResult_t build( const SIRPackCookDesc& desc, uint8_t *pCatalog, uint64_t nCatalogCapacity ) noexcept;
 
 protected:
 private:

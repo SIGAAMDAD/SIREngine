@@ -15,8 +15,8 @@ expected_negative = {"SIR001", "SIR002", "SIR003", "SIR007", "SIR008", "SIR010",
                      "SIR021", "SIR024", "SIR025", "SIR030", "SIR032", "SIR034", "SIR037"}
 expected_extra = {"SIR004", "SIR005", "SIR006", "SIR007", "SIR009", "SIR010",
                   "SIR011", "SIR012", "SIR013", "SIR015", "SIR016", "SIR017",
-                  "SIR018", "SIR019", "SIR022", "SIR023", "SIR024", "SIR026",
-                  "SIR027", "SIR028", "SIR029", "SIR031", "SIR032", "SIR033", "SIR035"}
+                  "SIR018", "SIR019", "SIR022", "SIR023", "SIR024", "SIR026", "SIR042",
+                  "SIR027", "SIR028", "SIR029", "SIR031", "SIR032", "SIR033", "SIR035", "SIR043"}
 covered = set()
 with tempfile.TemporaryDirectory(prefix="sir-policy-fixtures-") as directory:
     for standard in ("c++17", "c++23"):

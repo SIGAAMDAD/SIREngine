@@ -35,18 +35,17 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdio.h>
 #include <string.h>
 
-typedef struct sirTestWorker_s
+struct SIRTestWorker
 {
 	SIRMutex mutex;
 	SIRConditionVariable ready;
 	bool bRelease = false;
 	bool bStarted = false;
 	std::atomic<uint32_t> nRuns{ 0 };
-} sirTestWorker_t;
-
+};
 static void runWorker( void *pUserData )
 {
-	sirTestWorker_t *pWorker = ( sirTestWorker_t * )pUserData;
+	SIRTestWorker *pWorker = ( SIRTestWorker * )pUserData;
 	pWorker->mutex.lock();
 	pWorker->bStarted = true;
 	pWorker->ready.notifyOne();
@@ -73,10 +72,10 @@ static bool testVirtualMemory( void )
 		bSuccess = ( ( uint8_t * )pAddress )[0] == 0x5a;
 	}
 	if ( bSuccess ) {
-		bSuccess = SIRVirtualMemory::protect( pAddress, nPage, sirMemoryProtection::SIR_MEMORY_READ_ONLY );
+		bSuccess = SIRVirtualMemory::protect( pAddress, nPage, SIRMemoryProtection::MemoryReadOnly );
 	}
 	if ( bSuccess ) {
-		bSuccess = SIRVirtualMemory::protect( pAddress, nPage, sirMemoryProtection::SIR_MEMORY_READ_WRITE );
+		bSuccess = SIRVirtualMemory::protect( pAddress, nPage, SIRMemoryProtection::MemoryReadWrite );
 	}
 	if ( bSuccess ) {
 		bSuccess = SIRVirtualMemory::decommit( pAddress, nPage );
@@ -111,7 +110,7 @@ static bool testDynamicLibrary( void )
 
 static bool testThreading( void )
 {
-	sirTestWorker_t worker;
+	SIRTestWorker worker;
 	SIRThread thread;
 	if ( thread.start( nullptr, nullptr ) || !thread.start( &runWorker, &worker ) ) {
 		return false;
@@ -167,7 +166,7 @@ static bool testSeparatedServices( void )
 		return false;
 	}
 	if ( SIRVirtualMemory::reserve( 0 ) != nullptr || SIRVirtualMemory::commit( nullptr, nPage ) ||
-	     SIRVirtualMemory::protect( nullptr, nPage, sirMemoryProtection::SIR_MEMORY_READ_ONLY ) ) {
+	     SIRVirtualMemory::protect( nullptr, nPage, SIRMemoryProtection::MemoryReadOnly ) ) {
 		return false;
 	}
 	void *pAddress = SIRVirtualMemory::reserve( nPage * 2 );
@@ -180,7 +179,7 @@ static bool testSeparatedServices( void )
 		bSuccess = ( ( uint8_t * )pAddress )[0] == 0x48;
 	}
 	if ( bSuccess ) {
-		bSuccess = !SIRVirtualMemory::protect( pAddress, nPage, ( sirMemoryProtection )255 );
+		bSuccess = !SIRVirtualMemory::protect( pAddress, nPage, ( SIRMemoryProtection )255 );
 	}
 	if ( bSuccess ) {
 		bSuccess = SIRVirtualMemory::decommit( pAddress, nPage );
@@ -211,27 +210,27 @@ static bool testOperatingSystemMemory( void )
 	if ( SIRPlatformMemory::querySystem( nullptr ) || SIRPlatformMemory::queryProcess( nullptr ) ) {
 		return false;
 	}
-	sirSystemMemoryStats_t system = {};
-	sirProcessMemoryStats_t process = {};
+	SIRSystemMemoryStats system = {};
+	SIRProcessMemoryStats process = {};
 	if ( !SIRPlatformMemory::querySystem( &system ) || !SIRPlatformMemory::queryProcess( &process ) ) {
 		return false;
 	}
 	if ( system.nTotalPhysicalBytes == 0 || system.nAvailablePhysicalBytes > system.nTotalPhysicalBytes ) {
 		return false;
 	}
-	if ( ( system.nValidFields & static_cast<uint64_t>( sirSystemMemoryField::SIR_SYSTEM_MEMORY_SWAP ) ) != 0 && system.nAvailableSwapBytes > system.nTotalSwapBytes ) {
+	if ( ( system.nValidFields & static_cast<uint64_t>( SIRSystemMemoryField::SystemMemorySwap ) ) != 0 && system.nAvailableSwapBytes > system.nTotalSwapBytes ) {
 		return false;
 	}
-	if ( ( system.nValidFields & static_cast<uint64_t>( sirSystemMemoryField::SIR_SYSTEM_MEMORY_GROUP_LIMIT ) ) != 0 && system.nGroupMemoryLimitBytes == 0 ) {
+	if ( ( system.nValidFields & static_cast<uint64_t>( SIRSystemMemoryField::SystemMemoryGroupLimit ) ) != 0 && system.nGroupMemoryLimitBytes == 0 ) {
 		return false;
 	}
-	if ( ( process.nValidFields & static_cast<uint64_t>( sirProcessMemoryField::SIR_PROCESS_MEMORY_RESIDENT ) ) == 0 || process.nResidentBytes == 0 ) {
+	if ( ( process.nValidFields & static_cast<uint64_t>( SIRProcessMemoryField::ProcessMemoryResident ) ) == 0 || process.nResidentBytes == 0 ) {
 		return false;
 	}
-	if ( ( process.nValidFields & static_cast<uint64_t>( sirProcessMemoryField::SIR_PROCESS_MEMORY_PEAK_RESIDENT ) ) != 0 && process.nPeakResidentBytes < process.nResidentBytes ) {
+	if ( ( process.nValidFields & static_cast<uint64_t>( SIRProcessMemoryField::ProcessMemoryPeakResident ) ) != 0 && process.nPeakResidentBytes < process.nResidentBytes ) {
 		return false;
 	}
-	if ( ( process.nValidFields & static_cast<uint64_t>( sirProcessMemoryField::SIR_PROCESS_MEMORY_VIRTUAL_ADDRESS ) ) != 0 && process.nVirtualAddressBytes < process.nResidentBytes ) {
+	if ( ( process.nValidFields & static_cast<uint64_t>( SIRProcessMemoryField::ProcessMemoryVirtualAddress ) ) != 0 && process.nVirtualAddressBytes < process.nResidentBytes ) {
 		return false;
 	}
 	// A live process can grow between snapshots; do not assert an allocation-sized RSS delta.
@@ -241,7 +240,7 @@ static bool testOperatingSystemMemory( void )
 		return false;
 	}
 	( ( volatile uint8_t * )pMemory )[0] = 0x42;
-	sirProcessMemoryStats_t later = {};
+	SIRProcessMemoryStats later = {};
 	const bool bObserved = SIRPlatformMemory::queryProcess( &later );
 	const bool bReleased = SIRVirtualMemory::freePages( pMemory, nPage );
 	return bObserved && bReleased && later.nResidentBytes > 0;
@@ -252,17 +251,17 @@ static bool testCPUInformation( void )
 	if ( SIRCPUInfo::query( nullptr ) ) {
 		return false;
 	}
-	sirCPUInfo_t cpu = {};
+	SIRCPUInfoData cpu = {};
 	if ( !SIRCPUInfo::query( &cpu ) || cpu.nLogicalProcessorCount == 0 ) {
 		return false;
 	}
 	if ( cpu.nPhysicalCoreCount > cpu.nLogicalProcessorCount ) {
 		return false;
 	}
-	if ( ( cpu.nFeatures & static_cast<uint64_t>( sirCPUFeature::SIR_CPU_FEATURE_AVX2 ) ) != 0 && ( cpu.nFeatures & static_cast<uint64_t>( sirCPUFeature::SIR_CPU_FEATURE_AVX ) ) == 0 ) {
+	if ( ( cpu.nFeatures & static_cast<uint64_t>( SIRCPUFeature::CpuFeatureAvx2 ) ) != 0 && ( cpu.nFeatures & static_cast<uint64_t>( SIRCPUFeature::CpuFeatureAvx ) ) == 0 ) {
 		return false;
 	}
-	if ( ( cpu.nFeatures & static_cast<uint64_t>( sirCPUFeature::SIR_CPU_FEATURE_FMA ) ) != 0 && ( cpu.nFeatures & static_cast<uint64_t>( sirCPUFeature::SIR_CPU_FEATURE_AVX ) ) == 0 ) {
+	if ( ( cpu.nFeatures & static_cast<uint64_t>( SIRCPUFeature::CpuFeatureFma ) ) != 0 && ( cpu.nFeatures & static_cast<uint64_t>( SIRCPUFeature::CpuFeatureAvx ) ) == 0 ) {
 		return false;
 	}
 #if defined( __x86_64__ ) || defined( _M_X64 )
@@ -278,20 +277,20 @@ static bool testSystemInformation( void )
 	if ( SIRSystemInfo::query( nullptr ) ) {
 		return false;
 	}
-	sirSystemInfo_t info = {};
+	SIRSystemInfoData info = {};
 	if ( !SIRSystemInfo::query( &info ) ) {
 		return false;
 	}
 	if ( info.nProcessId == 0 || info.nPageSize != SIRVirtualMemory::getPageSize() || info.nAllocationGranularity < info.nPageSize ) {
 		return false;
 	}
-	if ( info.szOSName[0] == '\0' || info.szHostName[0] == '\0' || info.eArchitecture == sirCPUArchitecture::SIR_ARCH_UNKNOWN ) {
+	if ( info.szOSName[0] == '\0' || info.szHostName[0] == '\0' || info.eArchitecture == SIRCPUArchitecture::ArchUnknown ) {
 		return false;
 	}
 #if defined( _WIN32 )
-	return info.eOS == sirOperatingSystem::SIR_OS_WINDOWS;
+	return info.eOS == SIROperatingSystem::OsWindows;
 #else
-	return info.eOS == sirOperatingSystem::SIR_OS_LINUX && info.szOSRelease[0] != '\0';
+	return info.eOS == SIROperatingSystem::OsLinux && info.szOSRelease[0] != '\0';
 #endif
 }
 

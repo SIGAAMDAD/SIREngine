@@ -13,8 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef TERRAIN3D_VT_VISIBILITY_SCENE_COOKER_H
-#define TERRAIN3D_VT_VISIBILITY_SCENE_COOKER_H
+#ifndef __SIR_TERRAIN_3D_VT_VISIBILITY_SCENE_COOKER_H__
+#define __SIR_TERRAIN_3D_VT_VISIBILITY_SCENE_COOKER_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include "authoring/vt/visibility/terrain_3d_vt_visibility_aggregator.h"
 #include <godot_cpp/variant/packed_byte_array.hpp>
@@ -25,8 +33,15 @@ class Terrain3DData;
 // T03 authoring-only entry. Builds conservative PARTIAL sampled terrain from
 // authored height/control; HLOD meshes and exact UV occupancy arrive in T05/6.
 // GPU unavailability is a benign cold failure; the v2 index stays authoritative.
-bool t3d_vt_visibility_cook_cold( const Terrain3DData& rData, const uint64_t *pStableKeys, uint32_t nKeys, uint64_t nPackageSignature,
-                                  uint64_t nAssetHash, godot::PackedByteArray& rV1, t3dVTVisibilityAggregateStats_t& rStats,
-                                  godot::String& rError );
+bool t3d_vt_visibility_cook_cold(
+	const Terrain3DData& rData,
+	const uint64_t *pStableKeys,
+	uint32_t nKeys,
+	uint64_t nPackageSignature,
+	uint64_t nAssetHash,
+	godot::PackedByteArray& rV1,
+	SIRVTVisibilityAggregateStats& rStats,
+	godot::String& rError
+);
 
-#endif
+#endif // __SIR_TERRAIN_3D_VT_VISIBILITY_SCENE_COOKER_H__

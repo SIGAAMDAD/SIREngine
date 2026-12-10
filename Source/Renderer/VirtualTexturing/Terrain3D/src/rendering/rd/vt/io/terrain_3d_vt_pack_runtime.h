@@ -13,10 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
+#ifndef __SIR_TERRAIN_3D_VT_PACK_RUNTIME_H__
+#define __SIR_TERRAIN_3D_VT_PACK_RUNTIME_H__
 
-#ifndef TERRAIN3D_VT_PACK_RUNTIME_H
-#define TERRAIN3D_VT_PACK_RUNTIME_H
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
 
 #include "Terrain3DTypes.h"
 
@@ -32,18 +40,30 @@ typedef void ( *t3dVTPackRuntimeFreeFn_t )( void *pUser, void *pMemory );
 void t3d_vt_pack_runtime_clear( t3dVTPackRuntimeStorage_t& rStorage );
 // Transfers the single owned package block into an empty destination, without allocation.
 bool t3d_vt_pack_runtime_transfer( t3dVTPackRuntimeStorage_t& rDestination, t3dVTPackRuntimeStorage_t& rSource );
-bool t3d_vt_pack_runtime_open_file_cold( const godot::String& rPath, const t3dVTPackRuntimeAllocator_t& rAllocator,
-                                         t3dVTPackRuntimeStorage_t& rStorage );
-bool t3d_vt_pack_runtime_open_cold( const void *pPackage, uint64_t nPackageBytes, const t3dVTPackRuntimeAllocator_t& rAllocator,
-                                    t3dVTPackRuntimeStorage_t& rStorage );
+bool t3d_vt_pack_runtime_open_file_cold( const godot::String& rPath, const t3dVTPackRuntimeAllocator_t& rAllocator, t3dVTPackRuntimeStorage_t& rStorage );
+bool t3d_vt_pack_runtime_open_cold(
+	const void *pPackage,
+	uint64_t nPackageBytes,
+	const t3dVTPackRuntimeAllocator_t& rAllocator,
+	t3dVTPackRuntimeStorage_t& rStorage
+);
 void t3d_vt_pack_runtime_release_cold( const t3dVTPackRuntimeAllocator_t& rAllocator, t3dVTPackRuntimeStorage_t& rStorage );
-bool t3d_vt_pack_runtime_find_allocation_by_stable_key( const t3dVTPackRuntimeStorage_t& rStorage, uint64_t nStableKey,
-                                                        uint32_t& rAllocationId );
-bool t3d_vt_pack_runtime_apply_quality_profile( const t3dVTDatabaseView_t& rDatabase, t3dVTAllocation_t *pRuntimeAllocations,
-                                                uint32_t nRuntimeAllocationCount, uint32_t nRequestedProfile,
-                                                t3dVTQualityRuntimeStats_t& rStats );
-bool t3d_vt_pack_runtime_copy_tail_mip_chain( const t3dVTDatabaseView_t& rDatabase, uint32_t nRuntimeTailIndex, uint32_t nChannel,
-                                              uint8_t *pDestination, uint64_t nDestinationBytes, uint32_t nDestinationWidth,
-                                              uint32_t nDestinationHeight );
+bool t3d_vt_pack_runtime_find_allocation_by_stable_key( const t3dVTPackRuntimeStorage_t& rStorage, uint64_t nStableKey, uint32_t& rAllocationId );
+bool t3d_vt_pack_runtime_apply_quality_profile(
+	const t3dVTDatabaseView_t& rDatabase,
+	t3dVTAllocation_t *pRuntimeAllocations,
+	uint32_t nRuntimeAllocationCount,
+	uint32_t nRequestedProfile,
+	t3dVTQualityRuntimeStats_t& rStats
+);
+bool t3d_vt_pack_runtime_copy_tail_mip_chain(
+	const t3dVTDatabaseView_t& rDatabase,
+	uint32_t nRuntimeTailIndex,
+	uint32_t nChannel,
+	uint8_t *pDestination,
+	uint64_t nDestinationBytes,
+	uint32_t nDestinationWidth,
+	uint32_t nDestinationHeight
+);
 
-#endif // TERRAIN3D_VT_PACK_RUNTIME_H
+#endif // __SIR_TERRAIN_3D_VT_PACK_RUNTIME_H__

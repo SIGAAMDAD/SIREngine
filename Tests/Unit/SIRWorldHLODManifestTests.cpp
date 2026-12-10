@@ -46,7 +46,7 @@ static void sirHLODTestRepairChecksum( uint8_t *pData, uint64_t nBytes ) noexcep
 
 int main( void )
 {
-	sirWorldHLODManifestNode_t szSource[3] = {};
+	SIRWorldHLODManifestNode szSource[3] = {};
 	szSource[0].node = { { 11, 3, 1 }, 21, 1, 2 };
 	szSource[1].node = { { 12, 3, 1 }, 22, 0, 0 };
 	szSource[2].node = { { 13, 3, 2 }, 23, 0, 0 };
@@ -57,36 +57,36 @@ int main( void )
 		}
 		szSource[iNode].fGeometricError = iNode == 0 ? 4.0f : 1.0f;
 	}
-	const sirWorldHLODManifestIdentity_t identity = { 100, 101, 102 };
-	const sirWorldHLODManifestWrite_t write = { szSource, 3, identity };
+	const SIRWorldHLODManifestIdentity identity = { 100, 101, 102 };
+	const SIRWorldHLODManifestWrite write = { szSource, 3, identity };
 	uint8_t szWire[256] = {};
-	sirWorldHLODScratch_t szScratch[3] = {};
+	SIRWorldHLODScratch szScratch[3] = {};
 	uint64_t nWritten = 9;
-	sirWorldHLODManifestEncode_t encoded = { szWire, sizeof( szWire ), szScratch, 3, &nWritten };
+	SIRWorldHLODManifestEncode encoded = { szWire, sizeof( szWire ), szScratch, 3, &nWritten };
 	SIR_HLOD_CHECK( sirWorldHLODWriteManifest( write, encoded ) == SIR_WORLD_HLOD_MANIFEST_OK );
 	SIR_HLOD_CHECK( nWritten == 48 + 3 * 64 && szWire[0] == 'H' && szWire[1] == 'L' && szWire[2] == 'O' && szWire[3] == 'D' );
 	const uint64_t nValidBytes = nWritten;
 
-	sirWorldHLODNode_t szNodes[3] = {};
-	sirWorldHLODManifestBounds_t szBounds[3] = {};
+	SIRWorldHLODNode szNodes[3] = {};
+	SIRWorldHLODManifestBounds szBounds[3] = {};
 	float szErrors[3] = {};
 	uint32_t nDecoded = 13;
-	sirWorldHLODManifestDecode_t decoded = { szNodes, szBounds, szErrors, 3, szScratch, 3, &nDecoded };
-	sirWorldHLODManifestRead_t read = { szWire, nWritten, identity, 3 };
+	SIRWorldHLODManifestDecode decoded = { szNodes, szBounds, szErrors, 3, szScratch, 3, &nDecoded };
+	SIRWorldHLODManifestRead read = { szWire, nWritten, identity, 3 };
 	SIR_HLOD_CHECK( sirWorldHLODReadManifest( read, decoded ) == SIR_WORLD_HLOD_MANIFEST_OK );
 	SIR_HLOD_CHECK( nDecoded == 3 && szNodes[0].nFirstChild == 1 && szNodes[0].nChildCount == 2 );
 	SIR_HLOD_CHECK( szNodes[2].keyGeometry.m_nVariantId == 2 && szNodes[2].nSourceRevision == 23 );
 	SIR_HLOD_CHECK( szBounds[0].fMaximum[1] == 10.0f && szErrors[0] == 4.0f );
 
 	// Decoded nodes are the exact flat-array representation used by the CPU cut planner.
-	sirWorldHLODResidency_t szResident[] = { { 21, 3, true }, { 22, 3, true }, { 23, 3, true } };
-	sirWorldHLODScratch_t szCutScratch[3] = {};
+	SIRWorldHLODResidency szResident[] = { { 21, 3, true }, { 22, 3, true }, { 23, 3, true } };
+	SIRWorldHLODScratch szCutScratch[3] = {};
 	uint32_t szSelected[3] = {};
-	sirWorldHLODDemand_t szDemands[3] = {};
+	SIRWorldHLODDemand szDemands[3] = {};
 	uint32_t nSelected = 0;
 	uint32_t nDemands = 0;
-	sirWorldHLODInput_t cutInput = { szNodes, szResident, szErrors, 3, 3, 2.0f };
-	sirWorldHLODOutput_t cutOutput = { szCutScratch, 3, szSelected, 3, &nSelected, szDemands, 3, &nDemands };
+	SIRWorldHLODInput cutInput = { szNodes, szResident, szErrors, 3, 3, 2.0f };
+	SIRWorldHLODOutput cutOutput = { szCutScratch, 3, szSelected, 3, &nSelected, szDemands, 3, &nDemands };
 	SIR_HLOD_CHECK( sirWorldHLODPlan( cutInput, cutOutput ) == SIRWorldHLODResult::SIR_WORLD_HLOD_OK );
 	SIR_HLOD_CHECK( nSelected == 2 && szSelected[0] == 1 && szSelected[1] == 2 && nDemands == 0 );
 	szResident[1].bReady = false;
@@ -96,7 +96,7 @@ int main( void )
 	// Wire format is deterministic and independent of in-memory struct padding.
 	uint8_t szSecond[256] = {};
 	uint64_t nSecond = 0;
-	sirWorldHLODManifestEncode_t second = { szSecond, sizeof( szSecond ), szScratch, 3, &nSecond };
+	SIRWorldHLODManifestEncode second = { szSecond, sizeof( szSecond ), szScratch, 3, &nSecond };
 	SIR_HLOD_CHECK( sirWorldHLODWriteManifest( write, second ) == SIR_WORLD_HLOD_MANIFEST_OK );
 	SIR_HLOD_CHECK( nSecond == nWritten && memcmp( szWire, szSecond, ( size_t )nWritten ) == 0 );
 

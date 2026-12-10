@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_BITMAPALLOCATOR_H__
-#define __SIR_BITMAPALLOCATOR_H__
+#ifndef __SIR_BITMAP_ALLOCATOR_H__
+#define __SIR_BITMAP_ALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -41,6 +41,8 @@ public:
 	static uint64_t getRequiredMetadataBytes( uint64_t nSegmentBytes, uint32_t nObjectBytes, uint32_t nAlignment = 16 );
 	bool init( SIRMemorySegment *pSegment, uint32_t nObjectBytes, uint32_t nAlignment = 16, uint64_t nCommitIncrementBytes = 0 );
 	void *alloc( void );
+	uint32_t allocMany( void **ppOutput, uint32_t nCount );
+	uint32_t freeMany( void *const *ppMemory, uint32_t nCount );
 	bool free( void *pMemory );
 	bool precommitSlots( uint32_t nSlots );
 	bool trimUnusedPages( void );
@@ -53,12 +55,9 @@ public:
 
 private:
 	static constexpr uint32_t SIR_BITMAP_LEVELS = 6;
-	static uint32_t findSetBit( uint64_t nWord );
-	static uint32_t highestSetBit( uint64_t nWord );
+
 	void updateWordSummary( uint32_t nWordIndex, bool bAvailable );
 	void changeFreeRange( uint32_t nBegin, uint32_t nEnd, bool bSetFree );
-	void setFree( uint32_t nSlot );
-	bool isFree( uint32_t nSlot ) const;
 	bool grow( uint32_t nMinimumSlots );
 
 	SIRMemorySegment *m_pSegment;
@@ -69,6 +68,7 @@ private:
 	uint64_t m_nCommitIncrementBytes;
 	uint32_t m_nLevels;
 	uint32_t m_nStride;
+	uint32_t m_nStrideShift = 0;
 	uint32_t m_nCapacitySlots;
 	uint32_t m_nActiveSlots;
 	uint32_t m_nFreeSlots;
@@ -76,4 +76,4 @@ private:
 	uint32_t m_nHotWord;
 };
 
-#endif // __SIR_BITMAPALLOCATOR_H__
+#endif // __SIR_BITMAP_ALLOCATOR_H__

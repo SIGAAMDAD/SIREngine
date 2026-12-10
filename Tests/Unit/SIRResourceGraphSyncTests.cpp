@@ -124,7 +124,7 @@ struct SIRReentryAllocator
 	SIRResourceGraphWriter *m_pWriter = nullptr;
 	bool m_bTrigger = false;
 	bool m_bObserved = false;
-	SIRResourceResult m_eNestedResult = SIR_RESOURCE_RESULT_SUCCESS;
+	SIRResourceResult m_eNestedResult = ResourceResultSuccess;
 };
 
 static void *reentryAllocate( void *pContext, uint64_t nBytes, uint32_t nAlignment, uint32_t nDomain ) noexcept
@@ -184,13 +184,13 @@ static bool testGraphWriterReentry( void ) noexcept
 	SIRResourceStagingHandle hStaging = {};
 	SIRResourceMutableBytes bytes = {};
 	const SIRResourceResult eStaged = allocator.m_pWriter->allocateStaging( 8, 8, 3, &hStaging, &bytes );
-	if ( eStaged != SIR_RESOURCE_RESULT_SUCCESS || !allocator.m_bObserved ) {
+	if ( eStaged != ResourceResultSuccess || !allocator.m_bObserved ) {
 		return false;
 	}
-	if ( allocator.m_eNestedResult != SIR_RESOURCE_RESULT_WRITER_VIOLATION ) {
+	if ( allocator.m_eNestedResult != ResourceResultWriterViolation ) {
 		return false;
 	}
-	return allocator.m_pWriter->cancelStaging( hStaging ) == SIR_RESOURCE_RESULT_SUCCESS;
+	return allocator.m_pWriter->cancelStaging( hStaging ) == ResourceResultSuccess;
 }
 
 static bool testConcurrentPublication( void ) noexcept

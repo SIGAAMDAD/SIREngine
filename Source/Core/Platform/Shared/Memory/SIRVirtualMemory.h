@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VIRTUALMEMORY_H__
-#define __SIR_VIRTUALMEMORY_H__
+#ifndef __SIR_VIRTUAL_MEMORY_H__
+#define __SIR_VIRTUAL_MEMORY_H__
 
 #include <Core/SIRPCH.h>
 
@@ -27,14 +27,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stddef.h>
 #include <stdint.h>
 
-enum class sirMemoryProtection : uint8_t {
-	SIR_MEMORY_NO_ACCESS = 0,
-	SIR_MEMORY_READ_ONLY = 1,
-	SIR_MEMORY_READ_WRITE = 2,
-	SIR_MEMORY_READ_EXECUTE = 3
+enum class SIRMemoryProtection : uint8_t
+{
+	MemoryNoAccess = 0,
+	MemoryReadOnly = 1,
+	MemoryReadWrite = 2,
+	MemoryReadExecute = 3
 };
 
-// OS page allocator. Reservation ownership and byte accounting belong to the memory manager.
+// OS page allocator. SIRReservation ownership and byte accounting belong to the memory manager.
 class SIRVirtualMemory
 {
 public:
@@ -50,11 +51,13 @@ public:
 	static size_t getAllocationGranularity( void ) noexcept;
 	static void *reserve( size_t nBytes ) noexcept;
 	static bool commit( void *pAddress, size_t nBytes ) noexcept;
+	// Optional advisory transparent huge pages; never changes commit accounting.
+	static bool adviseHugePages( void *pAddress, size_t nBytes ) noexcept;
 	static bool decommit( void *pAddress, size_t nBytes ) noexcept;
 	static bool release( void *pAddress, size_t nBytes ) noexcept;
-	static bool protect( void *pAddress, size_t nBytes, sirMemoryProtection eProtection ) noexcept;
+	static bool protect( void *pAddress, size_t nBytes, SIRMemoryProtection eProtection ) noexcept;
 	static void *allocatePages( size_t nBytes ) noexcept;
 	static bool freePages( void *pAddress, size_t nBytes ) noexcept;
 };
 
-#endif // __SIR_VIRTUALMEMORY_H__
+#endif // __SIR_VIRTUAL_MEMORY_H__

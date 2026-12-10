@@ -18,53 +18,62 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <limits.h>
 #include <new>
 
-typedef struct sirStreamingBridgeSlot_s
+struct SIRStreamingBridgeSlot
 {
 	uint32_t nTicketGeneration;
 	bool bPrepareOutstanding;
 	bool bCancelSent;
 	bool bActivateOutstanding;
 	bool bRetireOutstanding;
-} sirStreamingBridgeSlot_t;
+};
 
 SIRStreamingProviderBridge::SIRStreamingProviderBridge( void ) noexcept
-    : m_pCoordinator( nullptr ), m_pSlots( nullptr ), m_Callbacks{}, m_nCapacity( 0 ), m_iNextSlot( 0 ), m_bInitialized( false )
+	: m_pCoordinator( nullptr ),
+	  m_pSlots( nullptr ),
+	  m_Callbacks{},
+	  m_nCapacity( 0 ),
+	  m_iNextSlot( 0 ),
+	  m_bInitialized( false )
 {
 }
 
 uint64_t SIRStreamingProviderBridge::requiredBytes( uint32_t nCapacity ) noexcept
 {
-	return static_cast<uint64_t>(nCapacity) * sizeof( sirStreamingBridgeSlot_t );
+	return static_cast<uint64_t>( nCapacity ) * sizeof( SIRStreamingBridgeSlot );
 }
 
-SIRStreamingResult SIRStreamingProviderBridge::initialize( SIRStreamingCoordinator *pCoordinator, void *pStorage, uint64_t nStorageBytes,
-                                                             const sirStreamingProviderCallbacks_t& callbacks ) noexcept
+SIRStreamingResult SIRStreamingProviderBridge::initialize(
+	SIRStreamingCoordinator *pCoordinator,
+	void *pStorage,
+	uint64_t nStorageBytes,
+	const SIRStreamingProviderCallbacks& callbacks
+) noexcept
 {
 	if ( m_bInitialized || pCoordinator == nullptr || pStorage == nullptr ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 	if ( callbacks.pBeginPrepare == nullptr || callbacks.pCancelPrepare == nullptr ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 	if ( callbacks.pBeginActivate == nullptr || callbacks.pBeginRetire == nullptr ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 
-	const sirStreamingStats_t stats = pCoordinator->getStats();
+	const SIRStreamingStats stats = pCoordinator->getStats();
 	const bool bRunning = stats.nPreparing != 0 || stats.nPrepared != 0 || stats.nActive != 0;
 	const bool bRetiring = stats.nRetiring != 0 || stats.nFailed != 0;
 	if ( stats.nCapacity == 0 || bRunning || bRetiring ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 
 	const uint64_t nRequired = requiredBytes( stats.nCapacity );
-	if ( nRequired > SIZE_MAX || nStorageBytes < nRequired || ( reinterpret_cast<uintptr_t>(pStorage) % alignof( sirStreamingBridgeSlot_t ) ) != 0 ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+	if ( nRequired > SIZE_MAX || nStorageBytes < nRequired || ( reinterpret_cast<uintptr_t>( pStorage ) % alignof( SIRStreamingBridgeSlot ) ) != 0 ) {
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 
-	m_pSlots = static_cast<sirStreamingBridgeSlot_t *>(pStorage);
+	m_pSlots = static_cast<SIRStreamingBridgeSlot *>( pStorage );
 	for ( uint32_t iSlot = 0; iSlot < stats.nCapacity; ++iSlot ) {
-		new ( m_pSlots + iSlot ) sirStreamingBridgeSlot_t{};
+		new ( m_pSlots + iSlot ) SIRStreamingBridgeSlot{};
 	}
 
 	m_pCoordinator = pCoordinator;
@@ -72,21 +81,21 @@ SIRStreamingResult SIRStreamingProviderBridge::initialize( SIRStreamingCoordinat
 	m_nCapacity = stats.nCapacity;
 	m_iNextSlot = 0;
 	m_bInitialized = true;
-	return SIRStreamingResult::SIR_STREAMING_OK;
+	return SIRStreamingResult::StreamingOk;
 }
 
 SIRStreamingResult SIRStreamingProviderBridge::shutdown( void ) noexcept
 {
 	if ( !m_bInitialized ) {
-		return SIRStreamingResult::SIR_STREAMING_NOT_READY;
+		return SIRStreamingResult::StreamingNotReady;
 	}
 	if ( m_pCoordinator->getStats().nOccupied != 0 ) {
-		return SIRStreamingResult::SIR_STREAMING_BUSY;
+		return SIRStreamingResult::StreamingBusy;
 	}
 	for ( uint32_t iSlot = 0; iSlot < m_nCapacity; ++iSlot ) {
-		const sirStreamingBridgeSlot_t& slot = m_pSlots[iSlot];
+		const SIRStreamingBridgeSlot& slot = m_pSlots[iSlot];
 		if ( slot.bPrepareOutstanding || slot.bActivateOutstanding || slot.bRetireOutstanding ) {
-			return SIRStreamingResult::SIR_STREAMING_BUSY;
+			return SIRStreamingResult::StreamingBusy;
 		}
 	}
 
@@ -96,10 +105,10 @@ SIRStreamingResult SIRStreamingProviderBridge::shutdown( void ) noexcept
 	m_nCapacity = 0;
 	m_iNextSlot = 0;
 	m_bInitialized = false;
-	return SIRStreamingResult::SIR_STREAMING_OK;
+	return SIRStreamingResult::StreamingOk;
 }
 
-bool SIRStreamingProviderBridge::hasValidEntry( sirStreamingTicket_t ticket ) const noexcept
+bool SIRStreamingProviderBridge::hasValidEntry( SIRStreamingTicket ticket ) const noexcept
 {
 	if ( !m_bInitialized || ticket.nSlot >= m_nCapacity ) {
 		return false;
@@ -107,30 +116,32 @@ bool SIRStreamingProviderBridge::hasValidEntry( sirStreamingTicket_t ticket ) co
 	return m_pSlots[ticket.nSlot].nTicketGeneration == ticket.nGeneration && ticket.nGeneration != 0;
 }
 
-SIRStreamingResult SIRStreamingProviderBridge::beginRetirement( sirStreamingTicket_t ticket, sirStreamingBridgeSlot_t& slot,
-                                                                  sirStreamingBridgeStats_t& stats ) noexcept
+SIRStreamingResult SIRStreamingProviderBridge::beginRetirement(
+	SIRStreamingTicket ticket,
+	SIRStreamingBridgeSlot& slot,
+	SIRStreamingBridgeStats& stats
+) noexcept
 {
 	if ( slot.bActivateOutstanding || slot.bPrepareOutstanding ) {
 		++stats.nDeferred;
-		return SIRStreamingResult::SIR_STREAMING_BUSY;
+		return SIRStreamingResult::StreamingBusy;
 	}
 	if ( !m_Callbacks.pBeginRetire( m_Callbacks.pContext, ticket ) ) {
 		++stats.nDeferred;
-		return SIRStreamingResult::SIR_STREAMING_BUSY;
+		return SIRStreamingResult::StreamingBusy;
 	}
 
-	const SIRStreamingResult eResult = m_pCoordinator->advance( ticket, SIRStreamingStage::SIR_STREAMING_STAGE_RETIRING );
-	if ( eResult == SIRStreamingResult::SIR_STREAMING_OK ) {
+	const SIRStreamingResult eResult = m_pCoordinator->advance( ticket, SIRStreamingStage::StreamingStageRetiring );
+	if ( eResult == SIRStreamingResult::StreamingOk ) {
 		slot.bRetireOutstanding = true;
 		++stats.nRetirementDispatched;
 	}
 	return eResult;
 }
 
-void SIRStreamingProviderBridge::processSlot( sirStreamingTicket_t ticket, const sirStreamingSnapshot_t& snapshot,
-                                              sirStreamingBridgeStats_t& stats ) noexcept
+void SIRStreamingProviderBridge::processSlot( SIRStreamingTicket ticket, const SIRStreamingSnapshot& snapshot, SIRStreamingBridgeStats& stats ) noexcept
 {
-	sirStreamingBridgeSlot_t& slot = m_pSlots[ticket.nSlot];
+	SIRStreamingBridgeSlot& slot = m_pSlots[ticket.nSlot];
 	if ( slot.nTicketGeneration != ticket.nGeneration ) {
 		// A caller that bypasses this bridge cannot erase outstanding provider
 		// ownership merely by recycling a coordinator ticket.
@@ -142,19 +153,19 @@ void SIRStreamingProviderBridge::processSlot( sirStreamingTicket_t ticket, const
 		slot.nTicketGeneration = ticket.nGeneration;
 	}
 
-	if ( snapshot.eStage == SIRStreamingStage::SIR_STREAMING_STAGE_QUEUED ) {
+	if ( snapshot.eStage == SIRStreamingStage::StreamingStageQueued ) {
 		if ( !m_Callbacks.pBeginPrepare( m_Callbacks.pContext, ticket, &snapshot.demand ) ) {
 			++stats.nDeferred;
 			return;
 		}
-		if ( m_pCoordinator->advance( ticket, SIRStreamingStage::SIR_STREAMING_STAGE_PREPARING ) == SIRStreamingResult::SIR_STREAMING_OK ) {
+		if ( m_pCoordinator->advance( ticket, SIRStreamingStage::StreamingStagePreparing ) == SIRStreamingResult::StreamingOk ) {
 			slot.bPrepareOutstanding = true;
 			++stats.nPrepareDispatched;
 		}
 		return;
 	}
 
-	if ( snapshot.eStage == SIRStreamingStage::SIR_STREAMING_STAGE_PREPARING ) {
+	if ( snapshot.eStage == SIRStreamingStage::StreamingStagePreparing ) {
 		if ( snapshot.bCancellationRequested && !slot.bCancelSent ) {
 			if ( m_Callbacks.pCancelPrepare( m_Callbacks.pContext, ticket ) ) {
 				slot.bCancelSent = true;
@@ -166,12 +177,12 @@ void SIRStreamingProviderBridge::processSlot( sirStreamingTicket_t ticket, const
 		return;
 	}
 
-	if ( snapshot.eStage == SIRStreamingStage::SIR_STREAMING_STAGE_PREPARED ) {
+	if ( snapshot.eStage == SIRStreamingStage::StreamingStagePrepared ) {
 		if ( snapshot.bCancellationRequested ) {
 			beginRetirement( ticket, slot, stats );
 			return;
 		}
-		if ( snapshot.demand.eTarget == SIRStreamingTarget::SIR_STREAMING_TARGET_ACTIVE && !slot.bActivateOutstanding ) {
+		if ( snapshot.demand.eTarget == SIRStreamingTarget::StreamingTargetActive && !slot.bActivateOutstanding ) {
 			if ( m_Callbacks.pBeginActivate( m_Callbacks.pContext, ticket ) ) {
 				slot.bActivateOutstanding = true;
 				++stats.nActivationDispatched;
@@ -182,128 +193,128 @@ void SIRStreamingProviderBridge::processSlot( sirStreamingTicket_t ticket, const
 		return;
 	}
 
-	if ( snapshot.eStage == SIRStreamingStage::SIR_STREAMING_STAGE_ACTIVE && snapshot.bCancellationRequested ) {
+	if ( snapshot.eStage == SIRStreamingStage::StreamingStageActive && snapshot.bCancellationRequested ) {
 		beginRetirement( ticket, slot, stats );
 		return;
 	}
-	if ( snapshot.eStage == SIRStreamingStage::SIR_STREAMING_STAGE_FAILED ) {
+	if ( snapshot.eStage == SIRStreamingStage::StreamingStageFailed ) {
 		beginRetirement( ticket, slot, stats );
 	}
 }
 
-SIRStreamingResult SIRStreamingProviderBridge::pump( uint32_t nMaximumSlots, sirStreamingBridgeStats_t *pStats ) noexcept
+SIRStreamingResult SIRStreamingProviderBridge::pump( uint32_t nMaximumSlots, SIRStreamingBridgeStats *pStats ) noexcept
 {
 	if ( !m_bInitialized ) {
-		return SIRStreamingResult::SIR_STREAMING_NOT_READY;
+		return SIRStreamingResult::StreamingNotReady;
 	}
 	if ( nMaximumSlots == 0 || pStats == nullptr ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 
-	sirStreamingBridgeStats_t stats {};
+	SIRStreamingBridgeStats stats{};
 	const uint32_t nVisits = nMaximumSlots < m_nCapacity ? nMaximumSlots : m_nCapacity;
 	for ( uint32_t iVisit = 0; iVisit < nVisits; ++iVisit ) {
-		sirStreamingTicket_t ticket {};
-		sirStreamingSnapshot_t snapshot {};
+		SIRStreamingTicket ticket{};
+		SIRStreamingSnapshot snapshot{};
 		const SIRStreamingResult eQuery = m_pCoordinator->querySlot( m_iNextSlot, &ticket, &snapshot );
 		m_iNextSlot = m_iNextSlot + 1U == m_nCapacity ? 0U : m_iNextSlot + 1U;
 		++stats.nVisited;
-		if ( eQuery == SIRStreamingResult::SIR_STREAMING_OK ) {
+		if ( eQuery == SIRStreamingResult::StreamingOk ) {
 			processSlot( ticket, snapshot, stats );
 		}
 	}
 
 	*pStats = stats;
-	return SIRStreamingResult::SIR_STREAMING_OK;
+	return SIRStreamingResult::StreamingOk;
 }
 
-SIRStreamingResult SIRStreamingProviderBridge::acknowledgePrepared( sirStreamingTicket_t ticket, bool bSucceeded ) noexcept
+SIRStreamingResult SIRStreamingProviderBridge::acknowledgePrepared( SIRStreamingTicket ticket, bool bSucceeded ) noexcept
 {
 	if ( !hasValidEntry( ticket ) ) {
-		return SIRStreamingResult::SIR_STREAMING_STALE_TICKET;
+		return SIRStreamingResult::StreamingStaleTicket;
 	}
-	sirStreamingBridgeSlot_t& slot = m_pSlots[ticket.nSlot];
+	SIRStreamingBridgeSlot& slot = m_pSlots[ticket.nSlot];
 	if ( !slot.bPrepareOutstanding ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_TRANSITION;
+		return SIRStreamingResult::StreamingInvalidTransition;
 	}
 
-	sirStreamingSnapshot_t snapshot {};
-	if ( m_pCoordinator->query( ticket, &snapshot ) != SIRStreamingResult::SIR_STREAMING_OK ) {
-		return SIRStreamingResult::SIR_STREAMING_STALE_TICKET;
+	SIRStreamingSnapshot snapshot{};
+	if ( m_pCoordinator->query( ticket, &snapshot ) != SIRStreamingResult::StreamingOk ) {
+		return SIRStreamingResult::StreamingStaleTicket;
 	}
-	if ( snapshot.eStage != SIRStreamingStage::SIR_STREAMING_STAGE_PREPARING ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_TRANSITION;
+	if ( snapshot.eStage != SIRStreamingStage::StreamingStagePreparing ) {
+		return SIRStreamingResult::StreamingInvalidTransition;
 	}
 
-	const SIRStreamingStage eNext = bSucceeded ? SIRStreamingStage::SIR_STREAMING_STAGE_PREPARED : SIRStreamingStage::SIR_STREAMING_STAGE_FAILED;
+	const SIRStreamingStage eNext = bSucceeded ? SIRStreamingStage::StreamingStagePrepared : SIRStreamingStage::StreamingStageFailed;
 	const SIRStreamingResult eResult = m_pCoordinator->advance( ticket, eNext );
-	if ( eResult == SIRStreamingResult::SIR_STREAMING_OK ) {
+	if ( eResult == SIRStreamingResult::StreamingOk ) {
 		slot.bPrepareOutstanding = false;
 	}
 	return eResult;
 }
 
-SIRStreamingResult SIRStreamingProviderBridge::acknowledgeActivated( sirStreamingTicket_t ticket, bool bSucceeded ) noexcept
+SIRStreamingResult SIRStreamingProviderBridge::acknowledgeActivated( SIRStreamingTicket ticket, bool bSucceeded ) noexcept
 {
 	if ( !hasValidEntry( ticket ) ) {
-		return SIRStreamingResult::SIR_STREAMING_STALE_TICKET;
+		return SIRStreamingResult::StreamingStaleTicket;
 	}
-	sirStreamingBridgeSlot_t& slot = m_pSlots[ticket.nSlot];
+	SIRStreamingBridgeSlot& slot = m_pSlots[ticket.nSlot];
 	if ( !slot.bActivateOutstanding ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_TRANSITION;
+		return SIRStreamingResult::StreamingInvalidTransition;
 	}
 
-	sirStreamingSnapshot_t snapshot {};
-	if ( m_pCoordinator->query( ticket, &snapshot ) != SIRStreamingResult::SIR_STREAMING_OK ) {
-		return SIRStreamingResult::SIR_STREAMING_STALE_TICKET;
+	SIRStreamingSnapshot snapshot{};
+	if ( m_pCoordinator->query( ticket, &snapshot ) != SIRStreamingResult::StreamingOk ) {
+		return SIRStreamingResult::StreamingStaleTicket;
 	}
-	if ( snapshot.eStage != SIRStreamingStage::SIR_STREAMING_STAGE_PREPARED ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_TRANSITION;
+	if ( snapshot.eStage != SIRStreamingStage::StreamingStagePrepared ) {
+		return SIRStreamingResult::StreamingInvalidTransition;
 	}
 
 	// An activation may finish after cancellation or target downgrade.
 	// The backend must retire its activated representation before this unit
 	// can be prepared again at the weaker target state.
-	if ( bSucceeded && snapshot.demand.eTarget != SIRStreamingTarget::SIR_STREAMING_TARGET_ACTIVE ) {
+	if ( bSucceeded && snapshot.demand.eTarget != SIRStreamingTarget::StreamingTargetActive ) {
 		const SIRStreamingResult eCancel = m_pCoordinator->cancel( ticket );
-		if ( eCancel != SIRStreamingResult::SIR_STREAMING_OK ) {
+		if ( eCancel != SIRStreamingResult::StreamingOk ) {
 			return eCancel;
 		}
 		slot.bActivateOutstanding = false;
-		return SIRStreamingResult::SIR_STREAMING_OK;
+		return SIRStreamingResult::StreamingOk;
 	}
 	if ( bSucceeded && snapshot.bCancellationRequested ) {
 		slot.bActivateOutstanding = false;
-		return SIRStreamingResult::SIR_STREAMING_OK;
+		return SIRStreamingResult::StreamingOk;
 	}
-	const SIRStreamingStage eNext = bSucceeded ? SIRStreamingStage::SIR_STREAMING_STAGE_ACTIVE : SIRStreamingStage::SIR_STREAMING_STAGE_FAILED;
+	const SIRStreamingStage eNext = bSucceeded ? SIRStreamingStage::StreamingStageActive : SIRStreamingStage::StreamingStageFailed;
 	const SIRStreamingResult eResult = m_pCoordinator->advance( ticket, eNext );
-	if ( eResult == SIRStreamingResult::SIR_STREAMING_OK ) {
+	if ( eResult == SIRStreamingResult::StreamingOk ) {
 		slot.bActivateOutstanding = false;
 	}
 	return eResult;
 }
 
-SIRStreamingResult SIRStreamingProviderBridge::acknowledgeRetired( sirStreamingTicket_t ticket ) noexcept
+SIRStreamingResult SIRStreamingProviderBridge::acknowledgeRetired( SIRStreamingTicket ticket ) noexcept
 {
 	if ( !hasValidEntry( ticket ) ) {
-		return SIRStreamingResult::SIR_STREAMING_STALE_TICKET;
+		return SIRStreamingResult::StreamingStaleTicket;
 	}
-	sirStreamingBridgeSlot_t& slot = m_pSlots[ticket.nSlot];
+	SIRStreamingBridgeSlot& slot = m_pSlots[ticket.nSlot];
 	if ( !slot.bRetireOutstanding ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_TRANSITION;
+		return SIRStreamingResult::StreamingInvalidTransition;
 	}
 
-	sirStreamingSnapshot_t snapshot {};
-	if ( m_pCoordinator->query( ticket, &snapshot ) != SIRStreamingResult::SIR_STREAMING_OK ) {
-		return SIRStreamingResult::SIR_STREAMING_STALE_TICKET;
+	SIRStreamingSnapshot snapshot{};
+	if ( m_pCoordinator->query( ticket, &snapshot ) != SIRStreamingResult::StreamingOk ) {
+		return SIRStreamingResult::StreamingStaleTicket;
 	}
-	if ( snapshot.eStage != SIRStreamingStage::SIR_STREAMING_STAGE_RETIRING ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_TRANSITION;
+	if ( snapshot.eStage != SIRStreamingStage::StreamingStageRetiring ) {
+		return SIRStreamingResult::StreamingInvalidTransition;
 	}
 
-	const SIRStreamingResult eResult = m_pCoordinator->advance( ticket, SIRStreamingStage::SIR_STREAMING_STAGE_EMPTY );
-	if ( eResult == SIRStreamingResult::SIR_STREAMING_OK ) {
+	const SIRStreamingResult eResult = m_pCoordinator->advance( ticket, SIRStreamingStage::StreamingStageEmpty );
+	if ( eResult == SIRStreamingResult::StreamingOk ) {
 		slot = {};
 	}
 	return eResult;

@@ -15,9 +15,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Renderer/Visibility/SIRHiZDispatch.h>
 
-static bool sirHiZIsCanonicalLayout( const sirHiZLayout_t& layout ) noexcept
+static bool sirHiZIsCanonicalLayout( const SIRHiZLayout& layout ) noexcept
 {
-	sirHiZLayout_t expected {};
+	SIRHiZLayout expected {};
 	if ( sirHiZCalculateLayout( layout.nWidth, layout.nHeight, &expected ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
@@ -25,8 +25,8 @@ static bool sirHiZIsCanonicalLayout( const sirHiZLayout_t& layout ) noexcept
 		return false;
 	}
 	for ( uint32_t iMip = 0; iMip < layout.nMipCount; ++iMip ) {
-		const sirHiZMip_t& actual = layout.szMips[iMip];
-		const sirHiZMip_t& reference = expected.szMips[iMip];
+		const SIRHiZMip& actual = layout.szMips[iMip];
+		const SIRHiZMip& reference = expected.szMips[iMip];
 		if ( actual.nOffset != reference.nOffset || actual.nWidth != reference.nWidth || actual.nHeight != reference.nHeight ) {
 			return false;
 		}
@@ -34,8 +34,8 @@ static bool sirHiZIsCanonicalLayout( const sirHiZLayout_t& layout ) noexcept
 	return true;
 }
 
-SIRGraphicsResult sirHiZPlanDispatches( const sirHiZLayout_t& layout, const sirHiZDepthInput_t& depth,
-                                          sirHiZDispatchPlan_t *pPlan ) noexcept
+SIRGraphicsResult sirHiZPlanDispatches( const SIRHiZLayout& layout, const SIRHiZDepthInput& depth,
+                                          SIRHiZDispatchPlan *pPlan ) noexcept
 {
 	if ( pPlan == nullptr || !sirHiZIsCanonicalLayout( layout ) ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -54,7 +54,7 @@ SIRGraphicsResult sirHiZPlanDispatches( const sirHiZLayout_t& layout, const sirH
 	if ( ( source.nUsage & static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED) ) == 0 || ( source.nUsage & static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_DEPTH_STENCIL) ) == 0 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	if ( depth.eConvention != SIRVisibilityDepthConvention::SIR_VISIBILITY_REVERSE_Z ) {
+	if ( depth.eConvention != SIRVisibilityDepthConvention::VisibilityReverseZ ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
 	}
 	if ( source.nSampleCount != 1 ) {
@@ -76,7 +76,7 @@ SIRGraphicsResult sirHiZPlanDispatches( const sirHiZLayout_t& layout, const sirH
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 
-	sirHiZDispatchPlan_t plan {};
+	SIRHiZDispatchPlan plan {};
 	plan.pyramid = { layout.nWidth,
 	                 layout.nHeight,
 	                 1,
@@ -90,8 +90,8 @@ SIRGraphicsResult sirHiZPlanDispatches( const sirHiZLayout_t& layout, const sirH
 	plan.nPassCount = layout.nMipCount;
 	constexpr uint32_t WORKGROUP_SIZE = 8;
 	for ( uint32_t iMip = 0; iMip < layout.nMipCount; ++iMip ) {
-		sirHiZDispatch_t& pass = plan.szPasses[iMip];
-		const sirHiZMip_t& destination = layout.szMips[iMip];
+		SIRHiZDispatch& pass = plan.szPasses[iMip];
+		const SIRHiZMip& destination = layout.szMips[iMip];
 		pass.bCopyDepth = iMip == 0;
 		pass.nSourceMip = pass.bCopyDepth ? 0 : iMip - 1;
 		pass.nDestinationMip = iMip;

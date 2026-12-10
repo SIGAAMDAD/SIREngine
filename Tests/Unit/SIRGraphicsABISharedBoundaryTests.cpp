@@ -20,8 +20,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <type_traits>
 
 // The native factory's CPU allocation and diagnostic configuration is not
-// part of this shared, driver-neutral descriptor. Guard against restoring
-// the historical D3D12-specific fork without an explicit ABI revision.
+// part of this shared, driver-neutral descriptor. SIRGuard against restoring
+// the historical D3d12-specific fork without an explicit ABI revision.
 static_assert( SIR_GRAPHICS_DRIVER_ABI_MAJOR == 1U && SIR_GRAPHICS_DRIVER_ABI_MINOR == 0U, "shared graphics ABI version drift" );
 static_assert( sizeof( sirGraphicsDeviceCreateDesc_t ) == 48, "shared native device descriptor layout drift" );
 static_assert( offsetof( sirGraphicsDeviceCreateDesc_t, nRequiredFeatures ) == 8, "shared device feature offset drift" );

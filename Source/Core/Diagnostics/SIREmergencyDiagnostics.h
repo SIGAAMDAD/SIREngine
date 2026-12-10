@@ -13,34 +13,42 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EMERGENCYDIAGNOSTICS_H__
-#define __SIR_EMERGENCYDIAGNOSTICS_H__
-
-#if defined( SIR_PRAGMA_ONCE_SUPPORTED ) && SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
-#endif
+#ifndef __SIR_EMERGENCY_DIAGNOSTICS_H__
+#define __SIR_EMERGENCY_DIAGNOSTICS_H__
 
 #include <Core/SIRPCH.h>
 
-enum class sirEmergencySeverity : uint8_t
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+#if defined( SIR_PRAGMA_ONCE_SUPPORTED ) && SIR_PRAGMA_ONCE_SUPPORTED
+#endif
+
+enum class SIREmergencySeverity : uint8_t
 {
-	SIR_EMERGENCY_ENSURE,
-	SIR_EMERGENCY_FATAL
+	EmergencyEnsure,
+	EmergencyFatal,
+	EmergencyFatalLog
 };
 
 // Owned, bounded data. Full text arrays need not be NUL-terminated.
-typedef struct sirEmergencyRecord_s
+struct SIREmergencyRecord
 {
-	sirEmergencySeverity eSeverity;
+	SIREmergencySeverity eSeverity;
 	uint32_t nLine;
 	uint32_t nProcessId;
 	uint64_t nThreadId;
 	uintptr_t nReturnAddress;
+	uint32_t nFrameCount;
+	uintptr_t szFrames[48];
 	char szFile[192];
 	char szFunction[96];
 	char szExpression[160];
 	char szMessage[384];
-} sirEmergencyRecord_t;
+};
 
 class SIREmergencyDiagnostics final
 {
@@ -53,17 +61,17 @@ public:
 	SIREmergencyDiagnostics& operator=( SIREmergencyDiagnostics&& ) = delete;
 
 	// Synchronous, best-effort submission on a normal thread. No setup needed.
-	[[nodiscard]] static bool record( const sirEmergencyRecord_t& data ) noexcept;
-	[[noreturn]] static void terminate( const sirEmergencyRecord_t& data ) noexcept;
+	[[nodiscard]] static bool record( const SIREmergencyRecord& data ) noexcept;
+	[[noreturn]] static void terminate( const SIREmergencyRecord& data ) noexcept;
 
 private:
 	friend class SIRAssert;
 
 	static void beginTermination( void ) noexcept;
-	[[noreturn]] static void finishTermination( const sirEmergencyRecord_t& data ) noexcept;
-	[[nodiscard]] static bool writeRecord( const sirEmergencyRecord_t& data ) noexcept;
+	[[noreturn]] static void finishTermination( const SIREmergencyRecord& data ) noexcept;
+	[[nodiscard]] static bool writeRecord( const SIREmergencyRecord& data ) noexcept;
 
 	static std::atomic<uint32_t> s_nTerminating;
 };
 
-#endif // __SIR_EMERGENCYDIAGNOSTICS_H__
+#endif // __SIR_EMERGENCY_DIAGNOSTICS_H__

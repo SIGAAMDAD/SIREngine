@@ -32,16 +32,15 @@ static sirWindowResult sirAcquireTestLease( SIRWindowSystem& system, sirWindowHa
     return result;
 }
 
-typedef struct sirWindowWrongLaneCallbackContext_s
+struct SIRWindowWrongLaneCallbackContext
 {
 	sirWindowDriverEventFn_t pCallback;
 	void *pUserData;
 	sirWindowBackendEvent_t event;
-} sirWindowWrongLaneCallbackContext_t;
-
+};
 static void sirWindowInvokeForeignCallback( void *pUserData )
 {
-	sirWindowWrongLaneCallbackContext_t *pInvocation = ( sirWindowWrongLaneCallbackContext_t * )pUserData;
+	SIRWindowWrongLaneCallbackContext *pInvocation = ( SIRWindowWrongLaneCallbackContext * )pUserData;
 	pInvocation->pCallback( pInvocation->pUserData, pInvocation->event );
 }
 
@@ -108,7 +107,7 @@ public:
 		const uint32_t nCount = m_nPending < nBudget ? m_nPending : nBudget;
 		for ( uint32_t i = 0; i < nCount; ++i ) {
 			if ( m_bDispatchOnForeignThread ) {
-				sirWindowWrongLaneCallbackContext_t callback = { pCallback, pContext, m_Pending[i] };
+				SIRWindowWrongLaneCallbackContext callback = { pCallback, pContext, m_Pending[i] };
 				SIRThread worker;
 				if ( !worker.start( sirWindowInvokeForeignCallback, &callback ) || !worker.join() ) {
 					return sirWindowResult::SIR_WINDOW_NATIVE_FAILURE;
@@ -150,16 +149,15 @@ private:
 	uint32_t m_nPending = 0;
 };
 
-typedef struct sirWindowReadWorkerContext_s
+struct SIRWindowReadWorkerContext
 {
 	SIRWindowSystem *pSystem;
 	sirWindowHandle_t hWindow;
 	uint32_t nFailures;
-} sirWindowReadWorkerContext_t;
-
+};
 static void sirWindowReadWorker( void *pUserData )
 {
-	sirWindowReadWorkerContext_t *pContext = ( sirWindowReadWorkerContext_t * )pUserData;
+	SIRWindowReadWorkerContext *pContext = ( SIRWindowReadWorkerContext * )pUserData;
 	for ( uint32_t i = 0; i < 10000; ++i ) {
 		sirWindowSnapshot_t state = {};
 		if ( pContext->pSystem->querySnapshot( pContext->hWindow, &state ) != sirWindowResult::SIR_WINDOW_OK || state.nWindowGeneration == 0 ||
@@ -169,27 +167,26 @@ static void sirWindowReadWorker( void *pUserData )
 	}
 }
 
-typedef struct sirWindowLeaseWorkerContext_s
+struct SIRWindowLeaseWorkerContext
 {
 	SIRWindowSystem *pSystem;
 	sirWindowHandle_t hWindow;
 	SIRNativeWindowLease *pLease;
 	sirWindowResult eResult;
-} sirWindowLeaseWorkerContext_t;
-
+};
 static void sirWindowRequestCloseWorker( void *pUserData )
 {
-	sirWindowLeaseWorkerContext_t *pContext = ( sirWindowLeaseWorkerContext_t * )pUserData;
+	SIRWindowLeaseWorkerContext *pContext = ( SIRWindowLeaseWorkerContext * )pUserData;
 	pContext->eResult = pContext->pSystem->requestClose( pContext->hWindow );
 }
 
 static void sirWindowReleaseLeaseWorker( void *pUserData )
 {
-	sirWindowLeaseWorkerContext_t *pContext = ( sirWindowLeaseWorkerContext_t * )pUserData;
+	SIRWindowLeaseWorkerContext *pContext = ( SIRWindowLeaseWorkerContext * )pUserData;
 	pContext->eResult = pContext->pLease->reset();
 }
 
-typedef struct sirQueuedMutationWorkerContext_s
+struct SIRQueuedMutationWorkerContext
 {
 	SIRWindowSystem *pSystem;
 	sirWindowHandle_t hWindow;
@@ -197,11 +194,10 @@ typedef struct sirQueuedMutationWorkerContext_s
 	uint64_t nTicket;
 	sirWindowResult eResult;
 	bool bClose;
-} sirQueuedMutationWorkerContext_t;
-
+};
 static void sirQueueMutationWorker( void *pUserData )
 {
-	sirQueuedMutationWorkerContext_t *pContext = ( sirQueuedMutationWorkerContext_t * )pUserData;
+	SIRQueuedMutationWorkerContext *pContext = ( SIRQueuedMutationWorkerContext * )pUserData;
 	pContext->eResult = pContext->bClose ? pContext->pSystem->queueClose( pContext->hWindow, &pContext->nTicket )
 	                                     : pContext->pSystem->queueMutation( pContext->hWindow, pContext->mutation, &pContext->nTicket );
 }
@@ -210,7 +206,7 @@ static bool sirTestQueuedOwnerMutations( void ) noexcept
 {
 	SIRWindowTestDriver driver;
 	SIRWindowSystem windows( driver );
-	if ( windows.initialize() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	if ( windows.initialize() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	sirWindowHandle_t hWindow = {};
@@ -219,7 +215,7 @@ static bool sirTestQueuedOwnerMutations( void ) noexcept
 	}
 	char szTitle[32] = "owner-owned queued title";
 	const sirWindowMutation_t mutation = { sirWindowMutationKind::SIR_WINDOW_MUTATION_TITLE, szTitle, 0, 0 };
-	sirQueuedMutationWorkerContext_t context = { &windows, hWindow, mutation, 0, sirWindowResult::SIR_WINDOW_STOPPED, false };
+	SIRQueuedMutationWorkerContext context = { &windows, hWindow, mutation, 0, sirWindowResult::SIR_WINDOW_STOPPED, false };
 	SIRThread worker;
 	if ( !worker.start( sirQueueMutationWorker, &context ) || !worker.join() || context.eResult != sirWindowResult::SIR_WINDOW_OK || context.nTicket == 0 ) {
 		return false;
@@ -274,7 +270,7 @@ static bool sirTestQueuedOwnerMutations( void ) noexcept
 	sirWindowSnapshot_t snapshot = {};
 	if ( windows.querySnapshot( hWindow, &snapshot ) != sirWindowResult::SIR_WINDOW_OK || !snapshot.bCloseRequested || snapshot.bReady ||
 	     windows.queueMutation( hWindow, mutation, &extra ) != sirWindowResult::SIR_WINDOW_BUSY || windows.destroyWindow( hWindow ) != sirWindowResult::SIR_WINDOW_OK ||
-	     windows.shutdown() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	     windows.shutdown() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	return true;
@@ -284,7 +280,7 @@ static bool sirTestForeignDriverCallbacksCannotPublish( void ) noexcept
 {
 	SIRWindowTestDriver driver;
 	SIRWindowSystem system( driver );
-	if ( system.initialize() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	if ( system.initialize() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	sirWindowHandle_t hWindow = {};
@@ -312,7 +308,7 @@ static bool sirTestForeignDriverCallbacksCannotPublish( void ) noexcept
 	driver.m_bDispatchOnForeignThread = false;
 	driver.queueEvent( { hWindow.nSlot, hWindow.nSlot + 1, sirWindowEventKind::SIR_WINDOW_EVENT_RESIZED, 777, 555 } );
 	if ( system.pumpEvents( 1 ) != sirWindowResult::SIR_WINDOW_OK || system.querySnapshot( hWindow, &snapshot ) != sirWindowResult::SIR_WINDOW_OK || snapshot.nWidth != 777 ||
-	     snapshot.nHeight != 555 || system.destroyWindow( hWindow ) != sirWindowResult::SIR_WINDOW_OK || system.shutdown() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	     snapshot.nHeight != 555 || system.destroyWindow( hWindow ) != sirWindowResult::SIR_WINDOW_OK || system.shutdown() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	return true;
@@ -322,7 +318,7 @@ static bool sirTestBoundedUtf8WindowTitles( void ) noexcept
 {
 	SIRWindowTestDriver driver;
 	SIRWindowSystem windows( driver );
-	if ( windows.initialize() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	if ( windows.initialize() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	char szNoNul[SIR_WINDOW_TITLE_CAPACITY];
@@ -362,7 +358,7 @@ static bool sirTestBoundedUtf8WindowTitles( void ) noexcept
 		return false;
 	}
 	assert( strcmp( driver.m_szLastTitle, "A\xC3\xA9" ) == 0 );
-	return windows.destroyWindow( hWindow ) == sirWindowResult::SIR_WINDOW_OK && windows.shutdown() == SIRSystemResult::SIR_SYSTEM_OK;
+	return windows.destroyWindow( hWindow ) == sirWindowResult::SIR_WINDOW_OK && windows.shutdown() == SIRSystemResult::SystemOk;
 }
 
 static bool sirTestHeadless( void ) noexcept
@@ -371,11 +367,11 @@ static bool sirTestHeadless( void ) noexcept
 	SIRWindowSystem system( driver );
 	sirWindowHandle_t handle = {};
 	const sirWindowCreateDesc_t desc = { "headless", 800, 450 };
-	if ( system.createWindow( desc, &handle ) != sirWindowResult::SIR_WINDOW_STOPPED || system.initialize() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	if ( system.createWindow( desc, &handle ) != sirWindowResult::SIR_WINDOW_STOPPED || system.initialize() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	if ( system.pumpEvents( 1 ) != sirWindowResult::SIR_WINDOW_OK || system.createWindow( desc, &handle ) != sirWindowResult::SIR_WINDOW_UNSUPPORTED ||
-	     system.shutdown() != SIRSystemResult::SIR_SYSTEM_OK || system.pumpEvents( 1 ) != sirWindowResult::SIR_WINDOW_STOPPED ) {
+	     system.shutdown() != SIRSystemResult::SystemOk || system.pumpEvents( 1 ) != sirWindowResult::SIR_WINDOW_STOPPED ) {
 		return false;
 	}
 	return true;
@@ -386,11 +382,11 @@ static bool sirTestHandlesLeasesAndEvents( void ) noexcept
 	SIRWindowTestDriver driver;
 	driver.m_bFailInitialize = true;
 	SIRWindowSystem system( driver );
-	if ( system.initialize() != SIRSystemResult::SIR_SYSTEM_ERROR ) {
+	if ( system.initialize() != SIRSystemResult::SystemError ) {
 		return false;
 	}
 	assert( driver.m_nShutdowns == 1 ); // Partial native initialization must be rolled back.
-	if ( system.initialize() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	if ( system.initialize() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	const sirWindowCreateDesc_t desc = { "window", 800, 450 };
@@ -401,7 +397,7 @@ static bool sirTestHandlesLeasesAndEvents( void ) noexcept
 		}
 	}
 	sirWindowHandle_t invalid = {};
-	if ( system.createWindow( desc, &invalid ) != sirWindowResult::SIR_WINDOW_OUT_OF_CAPACITY || system.shutdown() != SIRSystemResult::SIR_SYSTEM_BUSY ||
+	if ( system.createWindow( desc, &invalid ) != sirWindowResult::SIR_WINDOW_OUT_OF_CAPACITY || system.shutdown() != SIRSystemResult::SystemBusy ||
 	     system.pumpEvents( 0 ) != sirWindowResult::SIR_WINDOW_INVALID_ARGUMENT ) {
 		return false;
 	}
@@ -438,7 +434,7 @@ static bool sirTestHandlesLeasesAndEvents( void ) noexcept
 		return false;
 	}
 	// Renderer-style readers may query while the platform owner changes metrics.
-	sirWindowReadWorkerContext_t readContext = { &system, handles[1], 0 };
+	SIRWindowReadWorkerContext readContext = { &system, handles[1], 0 };
 	SIRThread reader;
 	if ( !reader.start( sirWindowReadWorker, &readContext ) ) {
 		return false;
@@ -461,7 +457,7 @@ static bool sirTestHandlesLeasesAndEvents( void ) noexcept
 	     system.mutateWindow( handles[0], resize ) != sirWindowResult::SIR_WINDOW_BUSY ) {
 		return false;
 	}
-	sirWindowLeaseWorkerContext_t threadContext = { &system, handles[0], &lease, sirWindowResult::SIR_WINDOW_OK };
+	SIRWindowLeaseWorkerContext threadContext = { &system, handles[0], &lease, sirWindowResult::SIR_WINDOW_OK };
 	SIRThread worker;
 	if ( !worker.start( sirWindowRequestCloseWorker, &threadContext ) || !worker.join() ||
 	     threadContext.eResult != sirWindowResult::SIR_WINDOW_WRONG_THREAD ) {
@@ -503,8 +499,8 @@ static bool sirTestHandlesLeasesAndEvents( void ) noexcept
 	}
 	sirWindowEvent_t events[SIR_WINDOW_EVENT_CAPACITY] = {};
 	sirWindowEventRead_t read = { 0, events, SIR_WINDOW_EVENT_CAPACITY, 0, false };
-	if ( system.readEvents( &read ) != sirWindowResult::SIR_WINDOW_OK || read.nCount == 0 || read.bLost || system.shutdown() != SIRSystemResult::SIR_SYSTEM_OK ||
-	     system.initialize() != SIRSystemResult::SIR_SYSTEM_OK || system.requestClose( recycled ) != sirWindowResult::SIR_WINDOW_INVALID_HANDLE ) {
+	if ( system.readEvents( &read ) != sirWindowResult::SIR_WINDOW_OK || read.nCount == 0 || read.bLost || system.shutdown() != SIRSystemResult::SystemOk ||
+	     system.initialize() != SIRSystemResult::SystemOk || system.requestClose( recycled ) != sirWindowResult::SIR_WINDOW_INVALID_HANDLE ) {
 		return false;
 	}
 	read.nAfterSequence = 0;
@@ -523,7 +519,7 @@ static bool sirTestHandlesLeasesAndEvents( void ) noexcept
 	driver.queueEvent( { recycled.nSlot, recycled.nSlot + 1, sirWindowEventKind::SIR_WINDOW_EVENT_RESTORED, 0, 0 } );
 	if ( system.pumpEvents( 3 ) != sirWindowResult::SIR_WINDOW_OK || system.querySnapshot( recycled, &snapshot ) != sirWindowResult::SIR_WINDOW_OK || snapshot.bReady ||
 	     !snapshot.bCloseRequested || sirAcquireTestLease( system, recycled, lease, native ) != sirWindowResult::SIR_WINDOW_NOT_READY ||
-	     system.destroyWindow( recycled ) != sirWindowResult::SIR_WINDOW_OK || system.shutdown() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	     system.destroyWindow( recycled ) != sirWindowResult::SIR_WINDOW_OK || system.shutdown() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	return true;
@@ -533,7 +529,7 @@ static bool sirTestEventOverflow( void ) noexcept
 {
 	SIRWindowTestDriver driver;
 	SIRWindowSystem system( driver );
-	if ( system.initialize() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	if ( system.initialize() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	const sirWindowCreateDesc_t desc = { "many", 100, 100 };
@@ -546,7 +542,7 @@ static bool sirTestEventOverflow( void ) noexcept
 	sirWindowEvent_t events[2] = {};
 	sirWindowEventRead_t read = { 0, events, 2, 0, false };
 	if ( system.readEvents( &read ) != sirWindowResult::SIR_WINDOW_EVENTS_LOST || !read.bLost || read.nCount != 2 || events[0].nSequence <= 1 ||
-	     read.nAfterSequence != events[1].nSequence || system.shutdown() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	     read.nAfterSequence != events[1].nSequence || system.shutdown() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	return true;
@@ -556,7 +552,7 @@ static bool sirTestTerminalNativeLoss( void ) noexcept
 {
 	SIRWindowTestDriver driver;
 	SIRWindowSystem system( driver );
-	if ( system.initialize() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	if ( system.initialize() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	sirWindowHandle_t hWindow = {};
@@ -591,7 +587,7 @@ static bool sirTestTerminalNativeLoss( void ) noexcept
 	}
 	assert( after.nWindowGeneration == 0 ); // Terminal native loss invalidates the renderer-facing identity.
 	if ( lease.reset() != sirWindowResult::SIR_WINDOW_OK || system.destroyWindow( hWindow ) != sirWindowResult::SIR_WINDOW_OK ||
-	     system.shutdown() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	     system.shutdown() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	return true;
@@ -602,7 +598,7 @@ static bool sirTestWaylandInitialConfigure( void ) noexcept
 	SIRWindowTestDriver driver;
 	driver.m_ePlatform = sirWindowPlatform::SIR_WINDOW_PLATFORM_WAYLAND;
 	SIRWindowSystem system( driver );
-	if ( system.initialize() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	if ( system.initialize() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	const sirWindowCreateDesc_t desc = { "pending configure", 640, 480 };
@@ -627,7 +623,7 @@ static bool sirTestWaylandInitialConfigure( void ) noexcept
 		return false;
 	}
 	if ( system.destroyWindow( handle ) != sirWindowResult::SIR_WINDOW_BUSY || lease.reset() != sirWindowResult::SIR_WINDOW_OK ||
-	     system.destroyWindow( handle ) != sirWindowResult::SIR_WINDOW_OK || system.shutdown() != SIRSystemResult::SIR_SYSTEM_OK ) {
+	     system.destroyWindow( handle ) != sirWindowResult::SIR_WINDOW_OK || system.shutdown() != SIRSystemResult::SystemOk ) {
 		return false;
 	}
 	return true;

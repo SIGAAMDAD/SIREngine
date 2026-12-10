@@ -57,13 +57,13 @@ int main( void )
 	SIRMeshCache cache;
 	CHECK( cache.initialize( ( void * )aligned, sourceStorage.size() - ( aligned - ( uintptr_t )sourceStorage.data() ), 1 ) ==
 	       SIR_MESH_OK );
-	const sirMeshGeometrySource_t source = {
+	const SIRMeshGeometrySource source = {
 	    { 77, 22, 0, 0 }, positions.data(), triangles.data(), ( uint32_t )( positions.size() / 3 ), ( uint32_t )triangles.size(),
 	    &releases,        releaseSource };
-	sirMeshHandle_t handle = {};
+	SIRMeshHandle handle = {};
 	CHECK( cache.insert( &source, &handle ) == SIR_MESH_OK );
 	SIRMeshCollisionSource collision;
-	const sirMeshCollisionProfile_t profile = { 4, 13, 0, 0 };
+	const SIRMeshCollisionProfile profile = { 4, 13, 0, 0 };
 	CHECK( collision.initialize( cache, handle, profile ) == SIR_MESH_OK );
 	const uint32_t nTriangleCount = ( uint32_t )triangles.size() / 3;
 	CHECK( collision.getTriangleCount() == nTriangleCount );
@@ -88,8 +88,8 @@ int main( void )
 	for ( uint32_t i = 0; i < 1000; ++i ) {
 		const float x = ( float )( ( i * 37 ) % 180 ) * 0.1f + 0.03125f;
 		const float y = ( float )( ( i * 71 ) % 180 ) * 0.1f + 0.0625f;
-		const sirMeshCollisionRay_t ray = { { x, y, 12.0f }, { 0, 0, -( float )( i % 4 + 1 ) }, 40.0f };
-		sirMeshCollisionHit_t brute = {}, fast = {};
+		const SIRMeshCollisionRay ray = { { x, y, 12.0f }, { 0, 0, -( float )( i % 4 + 1 ) }, 40.0f };
+		SIRMeshCollisionHit brute = {}, fast = {};
 		const sirMeshResult_t expected = collision.raycast( ray, &brute );
 		CHECK( bvh.raycast( ray, &fast ) == expected );
 		if ( expected == SIR_MESH_OK ) {
@@ -99,11 +99,11 @@ int main( void )
 			CHECK( fast.nTriangle == brute.nTriangle );
 		}
 	}
-	const sirMeshCollisionRay_t miss = { { -50, -50, 12 }, { 0, 0, -1 }, 100 };
-	sirMeshCollisionHit_t hit = {};
+	const SIRMeshCollisionRay miss = { { -50, -50, 12 }, { 0, 0, -1 }, 100 };
+	SIRMeshCollisionHit hit = {};
 	CHECK( bvh.raycast( miss, &hit ) == SIR_MESH_NOT_FOUND );
 	CHECK( bvh.raycast( miss, nullptr ) == SIR_MESH_INVALID_ARGUMENT );
-	const sirMeshCollisionRay_t badDirection = { { 0, 0, 12 }, { 0, 0, 0 }, 100 };
+	const SIRMeshCollisionRay badDirection = { { 0, 0, 12 }, { 0, 0, 0 }, 100 };
 	CHECK( bvh.raycast( badDirection, &hit ) == SIR_MESH_INVALID_ARGUMENT );
 	CHECK( bvh.shutdown() == SIR_MESH_OK );
 	CHECK( bvh.shutdown() == SIR_MESH_NOT_READY );

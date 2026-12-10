@@ -13,8 +13,28 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCRIPTRESOURCEVIEWS_H__
-#define __SIR_SCRIPTRESOURCEVIEWS_H__
-#include <Resources/SIRResourceViews.h>
-class SIRScriptResourceView final : public SIRBlobResourceView { public: explicit SIRScriptResourceView( const SIRResourceView& rView ) noexcept : SIRBlobResourceView( rView ) {} SIRResourceResult getModule( SIRResourceConstBytes *pBytes ) const noexcept; };
+#ifndef __SIR_SCRIPT_RESOURCE_VIEWS_H__
+#define __SIR_SCRIPT_RESOURCE_VIEWS_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
 #endif
+// clang-format on
+
+#include <Resources/SIRResourceViews.h>
+
+class SIRScriptResourceView final : public SIRBlobResourceView
+{
+public:
+	explicit SIRScriptResourceView( const SIRResourceView& rView ) noexcept
+		: SIRBlobResourceView( rView )
+	{
+	}
+
+	SIRResourceResult getModule( SIRResourceConstBytes *pBytes ) const noexcept;
+};
+
+#endif // __SIR_SCRIPT_RESOURCE_VIEWS_H__

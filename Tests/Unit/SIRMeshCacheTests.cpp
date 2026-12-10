@@ -27,45 +27,43 @@ static_assert( !std::is_copy_assignable<SIRMeshCache>::value, "Mesh cache must n
 static_assert( !std::is_move_assignable<SIRMeshCache>::value, "Mesh cache must not be move-assignable" );
 
 // Covers the CPU metadata-only contract; source bytes are externally owned.
-typedef struct sirMeshTestOwner_s
+struct SIRMeshTestOwner
 {
 	uint32_t nReleases;
-} sirMeshTestOwner_t;
-
+};
 static void releaseSourcePin( void *pContext ) noexcept
 {
-	sirMeshTestOwner_t *pOwner = ( sirMeshTestOwner_t * )pContext;
+	SIRMeshTestOwner *pOwner = ( SIRMeshTestOwner * )pContext;
 	++pOwner->nReleases;
 }
 
 static bool require( bool bSuccess, const char *pszCase ) noexcept
 {
 	if ( !bSuccess ) {
-		fprintf( stderr, "FAILED: %s\n", pszCase );
+		fprintf( stderr, "Failed: %s\n", pszCase );
 	}
 	return bSuccess;
 }
 
-typedef struct sirMeshShutdownProbe_s
+struct SIRMeshShutdownProbe
 {
 	SIRMeshCache *pCache;
 	void *pStorage;
 	uint64_t nStorageBytes;
-	sirMeshGeometrySource_t replacement;
-	sirMeshHandle_t original;
+	SIRMeshGeometrySource replacement;
+	SIRMeshHandle original;
 	uint32_t nReleaseCalls;
 	sirMeshResult_t eInsert;
 	sirMeshResult_t eInitialize;
 	sirMeshResult_t eShutdown;
 	sirMeshResult_t eAcquire;
-} sirMeshShutdownProbe_t;
-
+};
 static void releaseSourcePinWithReentry( void *pContext ) noexcept
 {
-	sirMeshShutdownProbe_t *pProbe = ( sirMeshShutdownProbe_t * )pContext;
+	SIRMeshShutdownProbe *pProbe = ( SIRMeshShutdownProbe * )pContext;
 	++pProbe->nReleaseCalls;
-	sirMeshHandle_t replacement = {};
-	sirMeshGeometryRead_t read = {};
+	SIRMeshHandle replacement = {};
+	SIRMeshGeometryRead read = {};
 	pProbe->eInsert = pProbe->pCache->insert( &pProbe->replacement, &replacement );
 	pProbe->eInitialize = pProbe->pCache->initialize( pProbe->pStorage, pProbe->nStorageBytes, 2 );
 	pProbe->eAcquire = pProbe->pCache->acquire( pProbe->original, &read );
@@ -78,8 +76,8 @@ static bool testShutdownReentry( void ) noexcept
 	const float szVertices[9] = { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
 	const uint32_t szIndices[3] = { 0, 1, 2 };
 	SIRMeshCache cache;
-	sirMeshShutdownProbe_t probe = {};
-	sirMeshTestOwner_t secondary = {};
+	SIRMeshShutdownProbe probe = {};
+	SIRMeshTestOwner secondary = {};
 	probe.pCache = &cache;
 	probe.pStorage = szStorage;
 	probe.nStorageBytes = sizeof( szStorage );
@@ -87,9 +85,9 @@ static bool testShutdownReentry( void ) noexcept
 	if ( !require( cache.initialize( szStorage, sizeof( szStorage ), 2 ) == SIR_MESH_OK, "reentry: initialize" ) ) {
 		return false;
 	}
-	sirMeshGeometrySource_t first = { { 901, 1, 0, 0 }, szVertices, szIndices, 3, 3, &probe, releaseSourcePinWithReentry };
-	sirMeshGeometrySource_t second = { { 902, 1, 0, 0 }, szVertices, szIndices, 3, 3, &secondary, releaseSourcePin };
-	sirMeshHandle_t other = {};
+	SIRMeshGeometrySource first = { { 901, 1, 0, 0 }, szVertices, szIndices, 3, 3, &probe, releaseSourcePinWithReentry };
+	SIRMeshGeometrySource second = { { 902, 1, 0, 0 }, szVertices, szIndices, 3, 3, &secondary, releaseSourcePin };
+	SIRMeshHandle other = {};
 	if ( !require( cache.insert( &first, &probe.original ) == SIR_MESH_OK, "reentry: first mesh" ) ||
 	     !require( cache.insert( &second, &other ) == SIR_MESH_OK, "reentry: second mesh" ) ) {
 		cache.shutdown();
@@ -117,13 +115,13 @@ static bool testMalformedGeometry( void ) noexcept
 	const uint32_t szIndices[3] = { 0, 1, 2 };
 	const uint32_t szInvalidIndices[3] = { 0, 1, 3 };
 	float szNotFinite[9] = { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
-	sirMeshTestOwner_t owner = {};
+	SIRMeshTestOwner owner = {};
 	SIRMeshCache cache;
 	if ( !require( cache.initialize( szStorage, sizeof( szStorage ), 1 ) == SIR_MESH_OK, "malformed: initialize" ) ) {
 		return false;
 	}
-	sirMeshGeometrySource_t source = { { 42, 7, 0, 0 }, szVertices, szIndices, 3, 3, &owner, releaseSourcePin };
-	sirMeshHandle_t handle = {};
+	SIRMeshGeometrySource source = { { 42, 7, 0, 0 }, szVertices, szIndices, 3, 3, &owner, releaseSourcePin };
+	SIRMeshHandle handle = {};
 	source.key.nAssetId = 0;
 	if ( !require( cache.insert( &source, &handle ) == SIR_MESH_INVALID_ARGUMENT, "malformed: asset id" ) )
 		return false;
@@ -173,8 +171,8 @@ static bool testMalformedGeometry( void ) noexcept
 		return false;
 	if ( !require( owner.nReleases == 0 && cache.getResidentCount() == 0, "malformed: ownership unchanged" ) )
 		return false;
-	sirMeshHandle_t invalid = { UINT32_MAX, UINT32_MAX, UINT64_MAX };
-	sirMeshGeometryRead_t read = {};
+	SIRMeshHandle invalid = { UINT32_MAX, UINT32_MAX, UINT64_MAX };
+	SIRMeshGeometryRead read = {};
 	if ( !require( cache.find( nullptr, &handle ) == SIR_MESH_INVALID_ARGUMENT, "malformed: null lookup key" ) ||
 	     !require( cache.find( &source.key, nullptr ) == SIR_MESH_INVALID_ARGUMENT, "malformed: null lookup output" ) ||
 	     !require( cache.acquire( invalid, &read ) == SIR_MESH_STALE_HANDLE, "malformed: stale acquire" ) ||
@@ -212,15 +210,15 @@ int main( void )
 	alignas( 64 ) uint8_t szStorage[4096] = {};
 	const float szVertices[9] = { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
 	const uint32_t szIndices[3] = { 0, 1, 2 };
-	sirMeshTestOwner_t ownerA = {};
-	sirMeshTestOwner_t ownerB = {};
-	sirMeshTestOwner_t ownerC = {};
-	sirMeshGeometrySource_t source = { { 42, 7, 0, 0 }, szVertices, szIndices, 3, 3, &ownerA, releaseSourcePin };
+	SIRMeshTestOwner ownerA = {};
+	SIRMeshTestOwner ownerB = {};
+	SIRMeshTestOwner ownerC = {};
+	SIRMeshGeometrySource source = { { 42, 7, 0, 0 }, szVertices, szIndices, 3, 3, &ownerA, releaseSourcePin };
 	SIRMeshCache cache;
-	sirMeshHandle_t hA = {};
-	sirMeshHandle_t hB = {};
-	sirMeshGeometryRead_t readA = {};
-	sirMeshGeometryRead_t readB = {};
+	SIRMeshHandle hA = {};
+	SIRMeshHandle hB = {};
+	SIRMeshGeometryRead readA = {};
+	SIRMeshGeometryRead readB = {};
 
 	if ( !require( cache.insert( &source, &hA ) == SIR_MESH_NOT_READY, "reject uninitialized insertion" ) ) {
 		return 1;
@@ -322,7 +320,7 @@ int main( void )
 	}
 	source.key = { 43, 8, 1, 0 };
 	source.pSourcePin = &ownerC;
-	sirMeshHandle_t hC = {};
+	SIRMeshHandle hC = {};
 	if ( !require( cache.insert( &source, &hC ) == SIR_MESH_OK, "second resident mesh" ) ) {
 		return 1;
 	}

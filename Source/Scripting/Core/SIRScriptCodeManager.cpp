@@ -16,15 +16,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Scripting/Core/SIRScriptCodeManager.h>
 
 SIRScriptCodeManager::SIRScriptCodeManager( const SIRScriptBindingRegistry *pRegistry ) noexcept
-    : m_pRegistry( pRegistry ), m_OwnerThread( SIRThread::currentThreadId() ), m_Provider{}, m_nTargetId( 0 ), m_szArtifacts{},
-      m_szLeases{}, m_bInProvider( false )
+	: m_pRegistry( pRegistry ),
+	  m_OwnerThread( SIRThread::currentThreadId() ),
+	  m_Provider{},
+	  m_nTargetId( 0 ),
+	  m_szArtifacts{},
+	  m_szLeases{},
+	  m_bInProvider( false )
 {
 }
 
 SIRScriptCodeManager::~SIRScriptCodeManager( void ) noexcept
 {
 	// Runtime must release every source lease before manager destruction.
-	static_cast<void>(shutdown());
+	static_cast<void>( shutdown() );
 }
 
 bool SIRScriptCodeManager::isOwnerThread( void ) const noexcept
@@ -38,80 +43,79 @@ uint32_t SIRScriptCodeManager::nextGeneration( uint32_t nGeneration ) noexcept
 	return nGeneration == 0 ? 1 : nGeneration;
 }
 
-bool SIRScriptCodeManager::validView( const sirScriptProgramView_t& view, const sirScriptCodeArtifact_t& artifact ) noexcept
+bool SIRScriptCodeManager::validView( const SIRScriptProgramView& view, const SIRScriptCodeArtifact& artifact ) noexcept
 {
-	return view.nProgramId == artifact.nProgramId && view.nRevision == artifact.nRevision && view.nFormatId == artifact.nFormatId &&
-	       view.pData != nullptr && view.nBytes != 0 && view.nAlignment != 0 && view.nAlignment <= 4096 &&
-	       ( view.nAlignment & ( view.nAlignment - 1 ) ) == 0 && ( reinterpret_cast<uintptr_t>(view.pData) & ( view.nAlignment - 1 ) ) == 0;
+	return view.nProgramId == artifact.nProgramId && view.nRevision == artifact.nRevision && view.nFormatId == artifact.nFormatId && view.pData != nullptr &&
+		   view.nBytes != 0 && view.nAlignment != 0 && view.nAlignment <= 4096 && ( view.nAlignment & ( view.nAlignment - 1 ) ) == 0 &&
+		   ( reinterpret_cast<uintptr_t>( view.pData ) & ( view.nAlignment - 1 ) ) == 0;
 }
 
-SIRScriptResult SIRScriptCodeManager::configure( uint64_t nTargetId, const sirScriptProgramSourceAPI_t& provider ) noexcept
+SIRScriptResult SIRScriptCodeManager::configure( uint64_t nTargetId, const SIRScriptProgramSourceAPI& provider ) noexcept
 {
 	if ( !isOwnerThread() || m_bInProvider ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
-	if ( nTargetId == 0 || provider.nABIRevision != SIR_SCRIPT_PROGRAM_SOURCE_ABI_REVISION || provider.pAcquire == nullptr ||
-	     provider.pRelease == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	if ( nTargetId == 0 || provider.nABIRevision != SIR_SCRIPT_PROGRAM_SOURCE_ABI_REVISION || provider.pAcquire == nullptr || provider.pRelease == nullptr ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	if ( m_Provider.pAcquire != nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
 	m_nTargetId = nTargetId;
 	m_Provider = provider;
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
-int32_t SIRScriptCodeManager::resolve( sirScriptCodeHandle_t handle ) const noexcept
+int32_t SIRScriptCodeManager::resolve( SIRScriptCodeHandle handle ) const noexcept
 {
 	if ( handle.nSlot == 0 || handle.nSlot > MAX_ARTIFACTS ) {
 		return -1;
 	}
 	const uint32_t iSlot = handle.nSlot - 1;
-	const sirScriptCodeSlot_t& slot = m_szArtifacts[iSlot];
-	return slot.bOccupied && slot.nGeneration == handle.nGeneration ? static_cast<int32_t>(iSlot) : -1;
+	const SIRScriptCodeSlot& slot = m_szArtifacts[iSlot];
+	return slot.bOccupied && slot.nGeneration == handle.nGeneration ? static_cast<int32_t>( iSlot ) : -1;
 }
 
-SIRScriptResult SIRScriptCodeManager::stage( const sirScriptCodeArtifact_t& artifact, sirScriptCodeHandle_t *pHandle ) noexcept
+SIRScriptResult SIRScriptCodeManager::stage( const SIRScriptCodeArtifact& artifact, SIRScriptCodeHandle *pHandle ) noexcept
 {
 	if ( !isOwnerThread() || m_bInProvider ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	if ( pHandle == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	if ( m_pRegistry == nullptr || !m_pRegistry->isPublished() || m_Provider.pAcquire == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
-	if ( artifact.nBackendId == 0 || artifact.nProgramId == 0 || artifact.nRevision == 0 || artifact.nFormatId == 0 ||
-	     artifact.nSchemaFingerprint == 0 || artifact.nTargetId == 0 || artifact.nBuildFingerprint == 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	if ( artifact.nBackendId == 0 || artifact.nProgramId == 0 || artifact.nRevision == 0 || artifact.nFormatId == 0 || artifact.nSchemaFingerprint == 0 ||
+		 artifact.nTargetId == 0 || artifact.nBuildFingerprint == 0 ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	if ( artifact.nSchemaFingerprint != m_pRegistry->schemaFingerprint() || artifact.nTargetId != m_nTargetId ) {
-		return SIRScriptResult::SIR_SCRIPT_TYPE_MISMATCH;
+		return SIRScriptResult::ScriptTypeMismatch;
 	}
 	int32_t iFree = -1;
 	for ( uint32_t iSlot = 0; iSlot < MAX_ARTIFACTS; ++iSlot ) {
-		const sirScriptCodeSlot_t& slot = m_szArtifacts[iSlot];
+		const SIRScriptCodeSlot& slot = m_szArtifacts[iSlot];
 		if ( !slot.bOccupied && iFree < 0 ) {
-			iFree = static_cast<int32_t>(iSlot);
+			iFree = static_cast<int32_t>( iSlot );
 		}
 		if ( slot.bOccupied && slot.artifact.nBackendId == artifact.nBackendId && slot.artifact.nProgramId == artifact.nProgramId &&
-		     slot.artifact.nRevision == artifact.nRevision ) {
-			return SIRScriptResult::SIR_SCRIPT_DUPLICATE;
+			 slot.artifact.nRevision == artifact.nRevision ) {
+			return SIRScriptResult::ScriptDuplicate;
 		}
 	}
 	if ( iFree < 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_CAPACITY_EXCEEDED;
+		return SIRScriptResult::ScriptCapacityExceeded;
 	}
 
-	sirScriptProgramView_t view {};
+	SIRScriptProgramView view{};
 	uint64_t nProviderLease = 0;
 	m_bInProvider = true;
 	const SIRScriptResult eAcquire =
-	    m_Provider.pAcquire( m_Provider.pUser, artifact.nBackendId, artifact.nProgramId, artifact.nRevision, &view, &nProviderLease );
+		m_Provider.pAcquire( m_Provider.pUser, artifact.nBackendId, artifact.nProgramId, artifact.nRevision, &view, &nProviderLease );
 	m_bInProvider = false;
-	if ( eAcquire != SIRScriptResult::SIR_SCRIPT_OK ) {
+	if ( eAcquire != SIRScriptResult::ScriptOk ) {
 		// A failed acquisition is forbidden from handing ownership to the caller.
 		if ( nProviderLease != 0 ) {
 			m_bInProvider = true;
@@ -121,16 +125,16 @@ SIRScriptResult SIRScriptCodeManager::stage( const sirScriptCodeArtifact_t& arti
 		return eAcquire;
 	}
 	if ( nProviderLease == 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_BACKEND_FAILURE;
+		return SIRScriptResult::ScriptBackendFailure;
 	}
 	if ( !validView( view, artifact ) ) {
 		m_bInProvider = true;
 		m_Provider.pRelease( m_Provider.pUser, nProviderLease );
 		m_bInProvider = false;
-		return SIRScriptResult::SIR_SCRIPT_TYPE_MISMATCH;
+		return SIRScriptResult::ScriptTypeMismatch;
 	}
 
-	sirScriptCodeSlot_t& slot = m_szArtifacts[iFree];
+	SIRScriptCodeSlot& slot = m_szArtifacts[iFree];
 	slot.nGeneration = nextGeneration( slot.nGeneration );
 	slot.artifact = artifact;
 	slot.view = view;
@@ -139,13 +143,13 @@ SIRScriptResult SIRScriptCodeManager::stage( const sirScriptCodeArtifact_t& arti
 	slot.bOccupied = true;
 	slot.bActive = false;
 	slot.bRetired = false;
-	*pHandle = { static_cast<uint32_t>(iFree) + 1, slot.nGeneration };
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	*pHandle = { static_cast<uint32_t>( iFree ) + 1, slot.nGeneration };
+	return SIRScriptResult::ScriptOk;
 }
 
 void SIRScriptCodeManager::destroySlot( uint32_t iSlot ) noexcept
 {
-	sirScriptCodeSlot_t& slot = m_szArtifacts[iSlot];
+	SIRScriptCodeSlot& slot = m_szArtifacts[iSlot];
 	if ( !slot.bOccupied || slot.nPins != 0 ) {
 		return;
 	}
@@ -161,23 +165,23 @@ void SIRScriptCodeManager::destroySlot( uint32_t iSlot ) noexcept
 	m_bInProvider = false;
 }
 
-SIRScriptResult SIRScriptCodeManager::activate( sirScriptCodeHandle_t handle ) noexcept
+SIRScriptResult SIRScriptCodeManager::activate( SIRScriptCodeHandle handle ) noexcept
 {
 	if ( !isOwnerThread() || m_bInProvider ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	const int32_t iSlot = resolve( handle );
 	if ( iSlot < 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_HANDLE;
+		return SIRScriptResult::ScriptInvalidHandle;
 	}
-	sirScriptCodeSlot_t& candidate = m_szArtifacts[iSlot];
+	SIRScriptCodeSlot& candidate = m_szArtifacts[iSlot];
 	if ( candidate.bActive || candidate.bRetired ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
 	for ( uint32_t iOld = 0; iOld < MAX_ARTIFACTS; ++iOld ) {
-		sirScriptCodeSlot_t& old = m_szArtifacts[iOld];
+		SIRScriptCodeSlot& old = m_szArtifacts[iOld];
 		if ( old.bOccupied && old.bActive && old.artifact.nBackendId == candidate.artifact.nBackendId &&
-		     old.artifact.nProgramId == candidate.artifact.nProgramId ) {
+			 old.artifact.nProgramId == candidate.artifact.nProgramId ) {
 			old.bActive = false;
 			old.bRetired = true;
 			if ( old.nPins == 0 ) {
@@ -186,99 +190,104 @@ SIRScriptResult SIRScriptCodeManager::activate( sirScriptCodeHandle_t handle ) n
 		}
 	}
 	candidate.bActive = true;
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
-SIRScriptResult SIRScriptCodeManager::discard( sirScriptCodeHandle_t handle ) noexcept
+SIRScriptResult SIRScriptCodeManager::discard( SIRScriptCodeHandle handle ) noexcept
 {
 	if ( !isOwnerThread() || m_bInProvider ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	const int32_t iSlot = resolve( handle );
 	if ( iSlot < 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_HANDLE;
+		return SIRScriptResult::ScriptInvalidHandle;
 	}
 	if ( m_szArtifacts[iSlot].bActive || m_szArtifacts[iSlot].bRetired || m_szArtifacts[iSlot].nPins != 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
-	destroySlot( static_cast<uint32_t>(iSlot) );
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	destroySlot( static_cast<uint32_t>( iSlot ) );
+	return SIRScriptResult::ScriptOk;
 }
 
-SIRScriptResult SIRScriptCodeManager::retire( sirScriptCodeHandle_t handle ) noexcept
+SIRScriptResult SIRScriptCodeManager::retire( SIRScriptCodeHandle handle ) noexcept
 {
 	if ( !isOwnerThread() || m_bInProvider ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	const int32_t iSlot = resolve( handle );
 	if ( iSlot < 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_HANDLE;
+		return SIRScriptResult::ScriptInvalidHandle;
 	}
-	sirScriptCodeSlot_t& slot = m_szArtifacts[iSlot];
+	SIRScriptCodeSlot& slot = m_szArtifacts[iSlot];
 	if ( slot.bRetired ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
 	slot.bActive = false;
 	slot.bRetired = true;
 	if ( slot.nPins == 0 ) {
-		destroySlot( static_cast<uint32_t>(iSlot) );
+		destroySlot( static_cast<uint32_t>( iSlot ) );
 	}
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
 SIRScriptResult SIRScriptCodeManager::activeRevision( uint64_t nBackendId, uint64_t nProgramId, uint64_t *pRevision ) const noexcept
 {
 	if ( !isOwnerThread() || m_bInProvider ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	if ( nBackendId == 0 || nProgramId == 0 || pRevision == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	for ( uint32_t iSlot = 0; iSlot < MAX_ARTIFACTS; ++iSlot ) {
-		const sirScriptCodeSlot_t& slot = m_szArtifacts[iSlot];
+		const SIRScriptCodeSlot& slot = m_szArtifacts[iSlot];
 		if ( slot.bOccupied && slot.bActive && slot.artifact.nBackendId == nBackendId && slot.artifact.nProgramId == nProgramId ) {
 			*pRevision = slot.artifact.nRevision;
-			return SIRScriptResult::SIR_SCRIPT_OK;
+			return SIRScriptResult::ScriptOk;
 		}
 	}
-	return SIRScriptResult::SIR_SCRIPT_NOT_FOUND;
+	return SIRScriptResult::ScriptNotFound;
 }
 
-SIRScriptResult SIRScriptCodeManager::acquire( uint64_t nBackendId, uint64_t nProgramId, uint64_t nRevision,
-                                                 sirScriptProgramView_t *pView, uint64_t *pToken ) noexcept
+SIRScriptResult SIRScriptCodeManager::acquire(
+	uint64_t nBackendId,
+	uint64_t nProgramId,
+	uint64_t nRevision,
+	SIRScriptProgramView *pView,
+	uint64_t *pToken
+) noexcept
 {
 	if ( !isOwnerThread() || m_bInProvider ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	if ( pView == nullptr || pToken == nullptr || nBackendId == 0 || nProgramId == 0 || nRevision == 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	int32_t iCode = -1;
 	for ( uint32_t iSlot = 0; iSlot < MAX_ARTIFACTS; ++iSlot ) {
-		const sirScriptCodeSlot_t& slot = m_szArtifacts[iSlot];
+		const SIRScriptCodeSlot& slot = m_szArtifacts[iSlot];
 		if ( slot.bOccupied && slot.bActive && slot.artifact.nBackendId == nBackendId && slot.artifact.nProgramId == nProgramId &&
-		     slot.artifact.nRevision == nRevision ) {
-			iCode = static_cast<int32_t>(iSlot);
+			 slot.artifact.nRevision == nRevision ) {
+			iCode = static_cast<int32_t>( iSlot );
 			break;
 		}
 	}
 	if ( iCode < 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_NOT_FOUND;
+		return SIRScriptResult::ScriptNotFound;
 	}
 	for ( uint32_t iLease = 0; iLease < MAX_LEASES; ++iLease ) {
-		sirScriptCodeLeaseSlot_t& lease = m_szLeases[iLease];
+		SIRScriptCodeLeaseSlot& lease = m_szLeases[iLease];
 		if ( lease.bOccupied ) {
 			continue;
 		}
 		lease.nGeneration = nextGeneration( lease.nGeneration );
-		lease.iArtifact = static_cast<uint32_t>(iCode);
+		lease.iArtifact = static_cast<uint32_t>( iCode );
 		lease.bOccupied = true;
 		++m_szArtifacts[iCode].nPins;
 		*pView = m_szArtifacts[iCode].view;
-		*pToken = ( static_cast<uint64_t>(lease.nGeneration) << 32 ) | ( iLease + 1 );
-		return SIRScriptResult::SIR_SCRIPT_OK;
+		*pToken = ( static_cast<uint64_t>( lease.nGeneration ) << 32 ) | ( iLease + 1 );
+		return SIRScriptResult::ScriptOk;
 	}
-	return SIRScriptResult::SIR_SCRIPT_CAPACITY_EXCEEDED;
+	return SIRScriptResult::ScriptCapacityExceeded;
 }
 
 void SIRScriptCodeManager::release( uint64_t nToken ) noexcept
@@ -286,18 +295,18 @@ void SIRScriptCodeManager::release( uint64_t nToken ) noexcept
 	if ( !isOwnerThread() || m_bInProvider ) {
 		return;
 	}
-	const uint32_t nSlot = static_cast<uint32_t>(nToken);
+	const uint32_t nSlot = static_cast<uint32_t>( nToken );
 	const uint32_t nGeneration = static_cast<uint32_t>( nToken >> 32 );
 	if ( nSlot == 0 || nSlot > MAX_LEASES || nGeneration == 0 ) {
 		return;
 	}
-	sirScriptCodeLeaseSlot_t& lease = m_szLeases[nSlot - 1];
+	SIRScriptCodeLeaseSlot& lease = m_szLeases[nSlot - 1];
 	if ( !lease.bOccupied || lease.nGeneration != nGeneration ) {
 		return;
 	}
 	const uint32_t iCode = lease.iArtifact;
 	lease.bOccupied = false;
-	sirScriptCodeSlot_t& slot = m_szArtifacts[iCode];
+	SIRScriptCodeSlot& slot = m_szArtifacts[iCode];
 	if ( slot.nPins == 0 ) {
 		return;
 	}
@@ -307,25 +316,31 @@ void SIRScriptCodeManager::release( uint64_t nToken ) noexcept
 	}
 }
 
-SIRScriptResult SIRScriptCodeManager::acquireThunk( void *pUser, uint64_t nBackendId, uint64_t nProgramId, uint64_t nRevision,
-                                                      sirScriptProgramView_t *pView, uint64_t *pToken ) noexcept
+SIRScriptResult SIRScriptCodeManager::acquireThunk(
+	void *pUser,
+	uint64_t nBackendId,
+	uint64_t nProgramId,
+	uint64_t nRevision,
+	SIRScriptProgramView *pView,
+	uint64_t *pToken
+) noexcept
 {
 	if ( pUser == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
-	return static_cast<SIRScriptCodeManager *>(pUser)->acquire( nBackendId, nProgramId, nRevision, pView, pToken );
+	return static_cast<SIRScriptCodeManager *>( pUser )->acquire( nBackendId, nProgramId, nRevision, pView, pToken );
 }
 
 void SIRScriptCodeManager::releaseThunk( void *pUser, uint64_t nToken ) noexcept
 {
 	if ( pUser != nullptr ) {
-		static_cast<SIRScriptCodeManager *>(pUser)->release( nToken );
+		static_cast<SIRScriptCodeManager *>( pUser )->release( nToken );
 	}
 }
 
-sirScriptProgramSourceAPI_t SIRScriptCodeManager::makeProgramSourceAPI( void ) noexcept
+SIRScriptProgramSourceAPI SIRScriptCodeManager::makeProgramSourceAPI( void ) noexcept
 {
-	sirScriptProgramSourceAPI_t api {};
+	SIRScriptProgramSourceAPI api{};
 	api.nABIRevision = SIR_SCRIPT_PROGRAM_SOURCE_ABI_REVISION;
 	api.pUser = this;
 	api.pAcquire = acquireThunk;
@@ -336,11 +351,11 @@ sirScriptProgramSourceAPI_t SIRScriptCodeManager::makeProgramSourceAPI( void ) n
 SIRScriptResult SIRScriptCodeManager::shutdown( void ) noexcept
 {
 	if ( !isOwnerThread() || m_bInProvider ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	for ( uint32_t iLease = 0; iLease < MAX_LEASES; ++iLease ) {
 		if ( m_szLeases[iLease].bOccupied ) {
-			return SIRScriptResult::SIR_SCRIPT_BUSY;
+			return SIRScriptResult::ScriptBusy;
 		}
 	}
 	for ( uint32_t iSlot = 0; iSlot < MAX_ARTIFACTS; ++iSlot ) {
@@ -350,17 +365,17 @@ SIRScriptResult SIRScriptCodeManager::shutdown( void ) noexcept
 	}
 	m_Provider = {};
 	m_nTargetId = 0;
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
-sirScriptCodeStats_t SIRScriptCodeManager::stats( void ) const noexcept
+SIRScriptCodeStats SIRScriptCodeManager::stats( void ) const noexcept
 {
-	sirScriptCodeStats_t stats {};
+	SIRScriptCodeStats stats{};
 	if ( !isOwnerThread() || m_bInProvider ) {
 		return stats;
 	}
 	for ( uint32_t iSlot = 0; iSlot < MAX_ARTIFACTS; ++iSlot ) {
-		const sirScriptCodeSlot_t& slot = m_szArtifacts[iSlot];
+		const SIRScriptCodeSlot& slot = m_szArtifacts[iSlot];
 		if ( !slot.bOccupied ) {
 			continue;
 		}

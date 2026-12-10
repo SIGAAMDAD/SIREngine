@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D11/SIRD3D11BufferValidation.h>
+#include <Renderer/Drivers/D3d11/SIRD3D11BufferValidation.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -31,7 +31,7 @@ int main( void )
 {
 	sirGraphicsBufferDesc_t desc = { 256, 16, SIR_GRAPHICS_USAGE_VERTEX | SIR_GRAPHICS_USAGE_COPY_DESTINATION,
 	                                 SIR_GRAPHICS_MEMORY_GPU_LOCAL };
-	sirD3D11BufferPlan_t plan = {};
+	SIRD3D11BufferPlan plan = {};
 	sirD3D11Check( sirD3D11PlanBuffer( nullptr, 0, 0, &plan ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	sirD3D11Check( sirD3D11PlanBuffer( &desc, 0, 0, nullptr ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	sirD3D11Check( sirD3D11PlanBuffer( &desc, 0, 256, &plan ) == SIR_GRAPHICS_SUCCESS );
@@ -79,6 +79,6 @@ int main( void )
 	desc.eMemory = SIR_GRAPHICS_MEMORY_GPU_UPLOAD;
 	desc.nUsage = SIR_GRAPHICS_USAGE_VERTEX;
 	sirD3D11Check( sirD3D11PlanBuffer( &desc, 0, 0, &plan ) == SIR_GRAPHICS_UNSUPPORTED );
-	printf( "D3D11 buffer validation tests: %u assertions, %u failures\n", s_nAssertions, s_nFailures );
+	printf( "D3d11 buffer validation tests: %u assertions, %u failures\n", s_nAssertions, s_nFailures );
 	return s_nFailures == 0 ? 0 : 1;
 }

@@ -15,7 +15,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D12/SIRD3D12Driver.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Driver.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -177,7 +177,7 @@ int main( int argc, char **argv )
 		}
 	}
 	if ( nSelected == UINT32_MAX ) {
-		fprintf( stderr, "Requested D3D12 adapter type unavailable\n" );
+		fprintf( stderr, "Requested D3d12 adapter type unavailable\n" );
 		return bHardware ? 6 : 77;
 	}
 	sirGraphicsDeviceCreateDesc_t config = {};
@@ -188,7 +188,7 @@ int main( int argc, char **argv )
 	config.bAllowSoftware = !bHardware;
 	config.bHeadless = true;
 	SIRRenderingDevice *pDevice = nullptr;
-	sirD3D12NativeDeviceConfig_t nativeConfig = {};
+	SIRD3D12NativeDeviceConfig nativeConfig = {};
 	nativeConfig.diagnostics.bEnableGpuValidation = true;
 	if ( driver.createDeviceWithConfig( config, nativeConfig, &pDevice ) != SIR_GRAPHICS_INVALID_ARGUMENT || pDevice != nullptr ) {
 		return 7;
@@ -198,14 +198,14 @@ int main( int argc, char **argv )
 	nativeConfig.diagnostics.bEnableDred = bDred;
 	const sirGraphicsResult_t eCreated = driver.createDeviceWithConfig( config, nativeConfig, &pDevice );
 	if ( ( bDebug || bDred ) && eCreated == SIR_GRAPHICS_UNSUPPORTED && pDevice == nullptr ) {
-		fprintf( stderr, "Requested D3D12 Graphics Tools diagnostics unavailable\n" );
+		fprintf( stderr, "Requested D3d12 Graphics Tools diagnostics unavailable\n" );
 		return 77;
 	}
 	if ( eCreated != SIR_GRAPHICS_SUCCESS || pDevice == nullptr ) {
 		return 8;
 	}
 	SIRD3D12RenderingDevice *pNative = ( SIRD3D12RenderingDevice * )pDevice;
-	sirD3D12DiagnosticSnapshot_t snapshot = {};
+	SIRD3D12DiagnosticSnapshot snapshot = {};
 	if ( pNative->queryNativeDiagnostics( nullptr ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     pNative->queryNativeDiagnostics( &snapshot ) != SIR_GRAPHICS_SUCCESS || snapshot.bDeviceRemoved ||
 	     snapshot.bDredEnabled != bDred || snapshot.bDebugLayerEnabled != bDebug || snapshot.bGpuValidationEnabled != bGpuValidation ||
@@ -219,9 +219,9 @@ int main( int argc, char **argv )
 	}
 	const sirGraphicsResult_t eShutdown = driver.destroyDevice( pDevice );
 	if ( nFailure != 0 || eShutdown != SIR_GRAPHICS_SUCCESS ) {
-		fprintf( stderr, "D3D12 phase06 failed at stage %d, shutdown %u\n", nFailure, ( unsigned )eShutdown );
+		fprintf( stderr, "D3d12 phase06 failed at stage %d, shutdown %u\n", nFailure, ( unsigned )eShutdown );
 		return nFailure != 0 ? nFailure : 11;
 	}
-	printf( "D3D12 phase06 %s correctness: %u COPY->COMPUTE->DIRECT cycles passed\n", bHardware ? "hardware" : "WARP", nCycles );
+	printf( "D3d12 phase06 %s correctness: %u COPY->COMPUTE->DIRECT cycles passed\n", bHardware ? "hardware" : "WARP", nCycles );
 	return 0;
 }

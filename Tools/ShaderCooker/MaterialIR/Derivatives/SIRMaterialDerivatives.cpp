@@ -19,7 +19,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdio.h>
 #include <string.h>
 
-static bool sirDerivativeFinite( const sirMaterialGradient_t& gradient ) noexcept
+static bool sirDerivativeFinite( const SIRMaterialGradient& gradient ) noexcept
 {
 	if ( gradient.nComponents == 0 || gradient.nComponents > 4 ) {
 		return false;
@@ -33,25 +33,25 @@ static bool sirDerivativeFinite( const sirMaterialGradient_t& gradient ) noexcep
 	return true;
 }
 
-static bool sirDerivativeVertexFinite( const sirMaterialScreenVertex_t& vertex ) noexcept
+static bool sirDerivativeVertexFinite( const SIRMaterialScreenVertex& vertex ) noexcept
 {
 	return std::isfinite( vertex.fScreenX ) && std::isfinite( vertex.fScreenY ) && std::isfinite( vertex.fU ) &&
 	       std::isfinite( vertex.fV ) && std::isfinite( vertex.fReciprocalW ) && vertex.fReciprocalW > 0.0;
 }
 
-sirShaderCookResult_t sirMaterialTriangleUVGradients( const sirMaterialTriangleSample_t& input, sirMaterialGradient_t *pOutput ) noexcept
+SIRShaderCookResult sirMaterialTriangleUVGradients( const SIRMaterialTriangleSample& input, SIRMaterialGradient *pOutput ) noexcept
 {
 	if ( pOutput == nullptr || !std::isfinite( input.fScreenX ) || !std::isfinite( input.fScreenY ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
 	for ( uint32_t i = 0; i < 3; ++i ) {
 		if ( !sirDerivativeVertexFinite( input.vertices[i] ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 	}
-	const sirMaterialScreenVertex_t& a = input.vertices[0];
-	const sirMaterialScreenVertex_t& b = input.vertices[1];
-	const sirMaterialScreenVertex_t& c = input.vertices[2];
+	const SIRMaterialScreenVertex& a = input.vertices[0];
+	const SIRMaterialScreenVertex& b = input.vertices[1];
+	const SIRMaterialScreenVertex& c = input.vertices[2];
 	const double fABX = b.fScreenX - a.fScreenX;
 	const double fABY = b.fScreenY - a.fScreenY;
 	const double fACX = c.fScreenX - a.fScreenX;
@@ -61,7 +61,7 @@ sirShaderCookResult_t sirMaterialTriangleUVGradients( const sirMaterialTriangleS
 	    std::fmax( 1.0, std::fmax( std::fmax( std::fabs( fABX ), std::fabs( fABY ) ), std::fmax( std::fabs( fACX ), std::fabs( fACY ) ) ) );
 	if ( !std::isfinite( fArea ) || std::fabs( fArea ) <= 1e-12 * fExtent * fExtent ) {
 		*pOutput = {};
-		return SIR_SHADER_COOK_UNSUPPORTED;
+		return SIRShaderCookResult::Unsupported;
 	}
 	const double fL1 = ( ( input.fScreenX - a.fScreenX ) * fACY - ( input.fScreenY - a.fScreenY ) * fACX ) / fArea;
 	const double fL2 = ( fABX * ( input.fScreenY - a.fScreenY ) - fABY * ( input.fScreenX - a.fScreenX ) ) / fArea;
@@ -92,9 +92,9 @@ sirShaderCookResult_t sirMaterialTriangleUVGradients( const sirMaterialTriangleS
 	}
 	if ( !std::isfinite( fQ ) || fQ <= 1e-15 ) {
 		*pOutput = {};
-		return SIR_SHADER_COOK_UNSUPPORTED;
+		return SIRShaderCookResult::Unsupported;
 	}
-	sirMaterialGradient_t result = {};
+	SIRMaterialGradient result = {};
 	result.nComponents = 2;
 	result.bValid = true;
 	for ( uint32_t j = 0; j < 2; ++j ) {
@@ -104,57 +104,57 @@ sirShaderCookResult_t sirMaterialTriangleUVGradients( const sirMaterialTriangleS
 	}
 	if ( !sirDerivativeFinite( result ) ) {
 		*pOutput = {};
-		return SIR_SHADER_COOK_UNSUPPORTED;
+		return SIRShaderCookResult::Unsupported;
 	}
 	*pOutput = result;
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }
 
-static uint32_t sirDerivativeNodeWidth( sirMaterialIRType_t eType ) noexcept
+static uint32_t sirDerivativeNodeWidth( SIRMaterialIRType eType ) noexcept
 {
-	if ( eType >= SIR_MATERIAL_IR_FLOAT && eType <= SIR_MATERIAL_IR_FLOAT4 ) {
+	if ( eType >= SIRMaterialIRType::Float && eType <= SIRMaterialIRType::Float4 ) {
 		return ( uint32_t )eType;
 	}
-	return eType == SIR_MATERIAL_IR_BOOL ? 1U : 0U;
+	return eType == SIRMaterialIRType::Bool ? 1U : 0U;
 }
 
-static bool sirDerivativeValidInput( const sirMaterialGradientEval_t& input, uint16_t iIndex, uint32_t nComponents ) noexcept
+static bool sirDerivativeValidInput( const SIRMaterialGradientEval& input, uint16_t iIndex, uint32_t nComponents ) noexcept
 {
 	return iIndex < input.nPriorCount && input.pPrior[iIndex].nComponents == nComponents && sirDerivativeFinite( input.pPrior[iIndex] );
 }
 
-sirShaderCookResult_t sirMaterialPropagateGradients( const sirMaterialGradientEval_t& input, sirMaterialGradient_t *pOutput ) noexcept
+SIRShaderCookResult sirMaterialPropagateGradients( const SIRMaterialGradientEval& input, SIRMaterialGradient *pOutput ) noexcept
 {
 	if ( pOutput == nullptr || input.pNode == nullptr || ( input.nPriorCount != 0 && input.pPrior == nullptr ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
-	const sirMaterialIRNode_t& node = *input.pNode;
+	const SIRMaterialIRNode& node = *input.pNode;
 	const uint32_t nWidth = sirDerivativeNodeWidth( node.eType );
 	if ( nWidth == 0 ) {
-		return SIR_SHADER_COOK_UNSUPPORTED;
+		return SIRShaderCookResult::Unsupported;
 	}
-	if ( node.eOp == SIR_MATERIAL_IR_CONSTANT || node.eOp == SIR_MATERIAL_IR_PARAMETER ) {
+	if ( node.eOp == SIRMaterialIROp::Constant || node.eOp == SIRMaterialIROp::Parameter ) {
 		// The caller seeds authored constants or dynamic parameters, along
 		// with their known gradients, before requesting propagation.
-		return pOutput->nComponents == nWidth && sirDerivativeFinite( *pOutput ) ? SIR_SHADER_COOK_OK : SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return pOutput->nComponents == nWidth && sirDerivativeFinite( *pOutput ) ? SIRShaderCookResult::Ok : SIRShaderCookResult::InvalidArgument;
 	}
 	const uint32_t nA = node.iA;
 	const uint32_t nB = node.iB;
 	const uint32_t nC = node.iC;
-	sirMaterialGradient_t result = {};
+	SIRMaterialGradient result = {};
 	result.nComponents = nWidth;
 	switch ( node.eOp ) {
-	case SIR_MATERIAL_IR_ADD:
-	case SIR_MATERIAL_IR_MULTIPLY:
+	case SIRMaterialIROp::Add:
+	case SIRMaterialIROp::Multiply:
 		if ( !sirDerivativeValidInput( input, node.iA, nWidth ) || !sirDerivativeValidInput( input, node.iB, nWidth ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		result.bValid = input.pPrior[nA].bValid && input.pPrior[nB].bValid;
 		result.bDiscontinuous = input.pPrior[nA].bDiscontinuous || input.pPrior[nB].bDiscontinuous;
 		for ( uint32_t i = 0; i < nWidth; ++i ) {
 			const double fA = input.pPrior[nA].szValue[i];
 			const double fB = input.pPrior[nB].szValue[i];
-			if ( node.eOp == SIR_MATERIAL_IR_ADD ) {
+			if ( node.eOp == SIRMaterialIROp::Add ) {
 				result.szValue[i] = fA + fB;
 				result.szDdx[i] = input.pPrior[nA].szDdx[i] + input.pPrior[nB].szDdx[i];
 				result.szDdy[i] = input.pPrior[nA].szDdy[i] + input.pPrior[nB].szDdy[i];
@@ -165,35 +165,35 @@ sirShaderCookResult_t sirMaterialPropagateGradients( const sirMaterialGradientEv
 			}
 		}
 		break;
-	case SIR_MATERIAL_IR_STATIC_SWITCH:
+	case SIRMaterialIROp::StaticSwitch:
 		if ( !sirDerivativeValidInput( input, node.iA, nWidth ) || !sirDerivativeValidInput( input, node.iB, nWidth ) ||
 		     node.nSwitchBit == 0 || ( node.nSwitchBit & ( node.nSwitchBit - 1 ) ) != 0 ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		result = input.pPrior[( input.nEnabledSwitches & node.nSwitchBit ) != 0 ? nA : nB];
 		break;
-	case SIR_MATERIAL_IR_SELECT: {
+	case SIRMaterialIROp::Select: {
 		if ( !sirDerivativeValidInput( input, node.iA, 1 ) || !sirDerivativeValidInput( input, node.iB, nWidth ) ||
 		     !sirDerivativeValidInput( input, node.iC, nWidth ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
-		const sirMaterialGradient_t& condition = input.pPrior[nA];
+		const SIRMaterialGradient& condition = input.pPrior[nA];
 		result = input.pPrior[condition.szValue[0] != 0.0 ? nB : nC];
 		const bool bUniform = condition.bValid && !condition.bDiscontinuous && condition.szDdx[0] == 0.0 && condition.szDdy[0] == 0.0;
 		result.bValid = result.bValid && bUniform;
 		result.bDiscontinuous = result.bDiscontinuous || !bUniform;
 		break;
 	}
-	case SIR_MATERIAL_IR_OUTPUT:
+	case SIRMaterialIROp::Output:
 		if ( !sirDerivativeValidInput( input, node.iA, nWidth ) ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		result = input.pPrior[nA];
 		break;
-	case SIR_MATERIAL_IR_SAMPLE_2D:
+	case SIRMaterialIROp::Sample2D:
 		if ( nWidth != 4 || node.iB >= input.nPriorCount || !sirDerivativeValidInput( input, node.iB, 2 ) ||
 		     node.iA >= input.nPriorCount ) {
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		// SampleGrad is emitted separately for this node. A texture's
 		// output derivative requires its partials/texture samples, so
@@ -204,26 +204,26 @@ sirShaderCookResult_t sirMaterialPropagateGradients( const sirMaterialGradientEv
 		result.bDiscontinuous = input.pPrior[nB].bDiscontinuous;
 		break;
 	default:
-		return SIR_SHADER_COOK_UNSUPPORTED;
+		return SIRShaderCookResult::Unsupported;
 	}
 	if ( !sirDerivativeFinite( result ) ) {
-		return SIR_SHADER_COOK_UNSUPPORTED;
+		return SIRShaderCookResult::Unsupported;
 	}
 	*pOutput = result;
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }
 
-sirShaderCookResult_t sirMaterialTriplanarGradients( const sirMaterialGradient_t& worldPosition,
-                                                     sirMaterialTriplanarGradients_t *pOutput ) noexcept
+SIRShaderCookResult sirMaterialTriplanarGradients( const SIRMaterialGradient& worldPosition,
+                                                     SIRMaterialTriplanarGradients *pOutput ) noexcept
 {
 	if ( pOutput == nullptr || worldPosition.nComponents < 3 || !sirDerivativeFinite( worldPosition ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
-	sirMaterialTriplanarGradients_t result = {};
-	sirMaterialGradient_t *szAxes[3] = { &result.xy, &result.xz, &result.yz };
+	SIRMaterialTriplanarGradients result = {};
+	SIRMaterialGradient *szAxes[3] = { &result.xy, &result.xz, &result.yz };
 	const uint32_t szCoord[3][2] = { { 0, 1 }, { 0, 2 }, { 1, 2 } };
 	for ( uint32_t iAxis = 0; iAxis < 3; ++iAxis ) {
-		sirMaterialGradient_t& uv = *szAxes[iAxis];
+		SIRMaterialGradient& uv = *szAxes[iAxis];
 		uv.nComponents = 2;
 		uv.bValid = worldPosition.bValid;
 		uv.bDiscontinuous = worldPosition.bDiscontinuous;
@@ -235,25 +235,25 @@ sirShaderCookResult_t sirMaterialTriplanarGradients( const sirMaterialGradient_t
 		}
 	}
 	*pOutput = result;
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }
 
-sirShaderCookResult_t sirMaterialPlanTextureSample( const sirMaterialGradient_t& uv, const sirMaterialTextureFootprint_t& texture,
-                                                    sirMaterialSamplePlan_t *pOutput ) noexcept
+SIRShaderCookResult sirMaterialPlanTextureSample( const SIRMaterialGradient& uv, const SIRMaterialTextureFootprint& texture,
+                                                    SIRMaterialSamplePlan *pOutput ) noexcept
 {
 	if ( pOutput == nullptr || texture.nWidth == 0 || texture.nHeight == 0 || texture.nMaximumMip > 31 || texture.nReserved != 0 ||
 	     uv.nComponents != 2 || !sirDerivativeFinite( uv ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
-	sirMaterialSamplePlan_t result = {};
+	SIRMaterialSamplePlan result = {};
 	if ( !uv.bValid || uv.bDiscontinuous ) {
-		result.eMode = SIR_MATERIAL_SAMPLE_EXPLICIT_LOD;
+		result.eMode = SIRMaterialSampleMode::ExplicitLod;
 		result.fAnisotropy = 1.0;
 		*pOutput = result;
-		return SIR_SHADER_COOK_OK;
+		return SIRShaderCookResult::Ok;
 	}
 	// The SVD of the texture-space 2x2 Jacobian gives the actual
-	// anisotropic ellipse. Column lengths alone are wrong for shear.
+	// anisotropic ellipse. SIRColumn lengths alone are wrong for shear.
 	const double fUx = uv.szDdx[0] * texture.nWidth;
 	const double fVx = uv.szDdx[1] * texture.nHeight;
 	const double fUy = uv.szDdy[0] * texture.nWidth;
@@ -267,19 +267,19 @@ sirShaderCookResult_t sirMaterialPlanTextureSample( const sirMaterialGradient_t&
 	const double fDeterminant = fUx * fVy - fUy * fVx;
 	const double fMinorSquared = fMajorSquared > 0.0 ? ( fDeterminant * fDeterminant ) / fMajorSquared : 0.0;
 	if ( !std::isfinite( fMajorSquared ) || !std::isfinite( fMinorSquared ) || fMajorSquared < 0.0 || fMinorSquared < 0.0 ) {
-		return SIR_SHADER_COOK_UNSUPPORTED;
+		return SIRShaderCookResult::Unsupported;
 	}
-	result.eMode = SIR_MATERIAL_SAMPLE_GRADIENT;
+	result.eMode = SIRMaterialSampleMode::Gradient;
 	result.bDerivativeValid = true;
 	result.fMajorAxis = std::sqrt( fMajorSquared );
 	result.fMinorAxis = std::sqrt( fMinorSquared );
 	result.fAnisotropy = result.fMajorAxis / std::fmax( result.fMinorAxis, 1e-12 );
 	result.fMipLevel = std::fmax( 0.0, std::fmin( ( double )texture.nMaximumMip, std::log2( std::fmax( result.fMajorAxis, 1.0 ) ) ) );
 	if ( !std::isfinite( result.fAnisotropy ) || !std::isfinite( result.fMipLevel ) ) {
-		return SIR_SHADER_COOK_UNSUPPORTED;
+		return SIRShaderCookResult::Unsupported;
 	}
 	*pOutput = result;
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }
 
 static bool sirDerivativeIdentifier( const char *pszName ) noexcept
@@ -299,32 +299,32 @@ static bool sirDerivativeIdentifier( const char *pszName ) noexcept
 	return nLength != 0 && nLength < 64;
 }
 
-sirShaderCookResult_t sirMaterialEmitSampleHLSL( const sirMaterialSampleHLSL_t& input, char *pszOutput, uint32_t nCapacity,
+SIRShaderCookResult sirMaterialEmitSampleHLSL( const SIRMaterialSampleHLSL& input, char *pszOutput, uint32_t nCapacity,
                                                  uint32_t *pRequiredBytes ) noexcept
 {
 	if ( pRequiredBytes == nullptr || !sirDerivativeIdentifier( input.pszTexture ) || !sirDerivativeIdentifier( input.pszSampler ) ||
 	     !sirDerivativeIdentifier( input.pszUV ) ||
-	     ( input.eMode != SIR_MATERIAL_SAMPLE_GRADIENT && input.eMode != SIR_MATERIAL_SAMPLE_EXPLICIT_LOD ) ||
-	     ( input.eMode == SIR_MATERIAL_SAMPLE_GRADIENT &&
+	     ( input.eMode != SIRMaterialSampleMode::Gradient && input.eMode != SIRMaterialSampleMode::ExplicitLod ) ||
+	     ( input.eMode == SIRMaterialSampleMode::Gradient &&
 	       ( !sirDerivativeIdentifier( input.pszDdx ) || !sirDerivativeIdentifier( input.pszDdy ) ) ) ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
-	const bool bGradient = input.eMode == SIR_MATERIAL_SAMPLE_GRADIENT;
+	const bool bGradient = input.eMode == SIRMaterialSampleMode::Gradient;
 	const int nLength = bGradient
 	                        ? snprintf( nullptr, 0, "%s.SampleGrad( %s, %s, %s, %s )", input.pszTexture, input.pszSampler, input.pszUV,
 	                                    input.pszDdx, input.pszDdy )
 	                        : snprintf( nullptr, 0, "%s.SampleLevel( %s, %s, 0.0 )", input.pszTexture, input.pszSampler, input.pszUV );
 	if ( nLength < 0 || ( uint32_t )nLength == UINT32_MAX ) {
-		return SIR_SHADER_COOK_UNSUPPORTED;
+		return SIRShaderCookResult::Unsupported;
 	}
 	const uint32_t nRequired = ( uint32_t )nLength + 1;
 	*pRequiredBytes = nRequired;
 	if ( pszOutput == nullptr || nCapacity < nRequired ) {
-		return SIR_SHADER_COOK_CAPACITY_EXCEEDED;
+		return SIRShaderCookResult::CapacityExceeded;
 	}
 	const int nWritten =
 	    bGradient ? snprintf( pszOutput, nCapacity, "%s.SampleGrad( %s, %s, %s, %s )", input.pszTexture, input.pszSampler, input.pszUV,
 		                      input.pszDdx, input.pszDdy )
 		          : snprintf( pszOutput, nCapacity, "%s.SampleLevel( %s, %s, 0.0 )", input.pszTexture, input.pszSampler, input.pszUV );
-	return nWritten == nLength ? SIR_SHADER_COOK_OK : SIR_SHADER_COOK_UNSUPPORTED;
+	return nWritten == nLength ? SIRShaderCookResult::Ok : SIRShaderCookResult::Unsupported;
 }

@@ -16,7 +16,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Renderer/Graph/SIRFrameGraphNative.h>
 #include <stdio.h>
 
-typedef struct sirFrameGraphNativeMock_s
+struct SIRFrameGraphNativeMock
 {
 	uint32_t nGeneration;
 	uint32_t nQueueMask;
@@ -30,11 +30,10 @@ typedef struct sirFrameGraphNativeMock_s
 	uint32_t nFailRecord;
 	uint32_t nBadCompletion;
 	uint64_t szNextCompletion[SIR_GRAPHICS_QUEUE_COUNT];
-} sirFrameGraphNativeMock_t;
-
+};
 static uint32_t mockQuery( void *pDevice, sirGraphicsABICapabilities_t *pCaps ) noexcept
 {
-	sirFrameGraphNativeMock_t *pMock = ( sirFrameGraphNativeMock_t * )pDevice;
+	SIRFrameGraphNativeMock *pMock = ( SIRFrameGraphNativeMock * )pDevice;
 	if ( pCaps == nullptr || pCaps->nSize < sizeof( *pCaps ) ) {
 		return SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
@@ -52,7 +51,7 @@ static uint32_t mockReset( void *pCommands ) noexcept
 
 static uint32_t mockBarrier( void *pCommands, const sirGraphicsBarrier_t *pBarriers, uint32_t nCount ) noexcept
 {
-	sirFrameGraphNativeMock_t *pMock = ( sirFrameGraphNativeMock_t * )pCommands;
+	SIRFrameGraphNativeMock *pMock = ( SIRFrameGraphNativeMock * )pCommands;
 	if ( pMock == nullptr || pBarriers == nullptr || nCount == 0 || nCount > 32 ) {
 		return SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
@@ -81,7 +80,7 @@ static uint32_t mockClose( void *pCommands ) noexcept
 
 static uint32_t mockAcquire( void *pDevice, uint32_t nQueue, sirGraphicsABICommandList_t *pCommands ) noexcept
 {
-	sirFrameGraphNativeMock_t *pMock = ( sirFrameGraphNativeMock_t * )pDevice;
+	SIRFrameGraphNativeMock *pMock = ( SIRFrameGraphNativeMock * )pDevice;
 	if ( pCommands == nullptr || pCommands->nSize < sizeof( *pCommands ) || nQueue >= SIR_GRAPHICS_QUEUE_COUNT ||
 	     ( pMock->nQueueMask & ( 1U << nQueue ) ) == 0 ) {
 		return SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -100,7 +99,7 @@ static uint32_t mockAcquire( void *pDevice, uint32_t nQueue, sirGraphicsABIComma
 static uint32_t mockSubmit( void *pDevice, uint32_t nQueue, const sirGraphicsABISubmission_t *pBatch,
                             sirGraphicsCompletion_t *pCompletion ) noexcept
 {
-	sirFrameGraphNativeMock_t *pMock = ( sirFrameGraphNativeMock_t * )pDevice;
+	SIRFrameGraphNativeMock *pMock = ( SIRFrameGraphNativeMock * )pDevice;
 	if ( pBatch == nullptr || pCompletion == nullptr || pBatch->nSize != sizeof( *pBatch ) || pBatch->nCommandListCount != 1 ||
 	     pBatch->ppCommandLists == nullptr || pBatch->ppCommandLists[0] != pDevice || nQueue >= SIR_GRAPHICS_QUEUE_COUNT ||
 	     ( pMock->nQueueMask & ( 1U << nQueue ) ) == 0 || ( pBatch->nWaitCount != 0 && pBatch->pWaits == nullptr ) ) {
@@ -130,7 +129,7 @@ static uint32_t mockSubmit( void *pDevice, uint32_t nQueue, const sirGraphicsABI
 
 static sirGraphicsResult_t mockRecord( uint32_t nPass, sirGraphicsABICommandList_t *pCommands, void *pContext ) noexcept
 {
-	sirFrameGraphNativeMock_t *pMock = ( sirFrameGraphNativeMock_t * )pContext;
+	SIRFrameGraphNativeMock *pMock = ( SIRFrameGraphNativeMock * )pContext;
 	if ( pCommands == nullptr || pCommands->pCommands != pContext || nPass != pMock->nRecordCount ) {
 		return SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
@@ -138,7 +137,7 @@ static sirGraphicsResult_t mockRecord( uint32_t nPass, sirGraphicsABICommandList
 	return pMock->nFailRecord != 0 && pMock->nRecordCount == pMock->nFailRecord ? SIR_GRAPHICS_UNSUPPORTED : SIR_GRAPHICS_SUCCESS;
 }
 
-static sirGraphicsABIDevice_t makeDevice( sirFrameGraphNativeMock_t *pMock ) noexcept
+static sirGraphicsABIDevice_t makeDevice( SIRFrameGraphNativeMock *pMock ) noexcept
 {
 	sirGraphicsABIDevice_t device = {};
 	device.nSize = sizeof( device );
@@ -149,9 +148,9 @@ static sirGraphicsABIDevice_t makeDevice( sirFrameGraphNativeMock_t *pMock ) noe
 	return device;
 }
 
-static bool makeGraph( SIRFrameGraph *pGraph, sirFrameGraphCompiled_t *pCompiled, bool bCrossQueue ) noexcept
+static bool makeGraph( SIRFrameGraph *pGraph, SIRFrameGraphCompiled *pCompiled, bool bCrossQueue ) noexcept
 {
-	sirFrameGraphResource_t resource = {};
+	SIRFrameGraphResource resource = {};
 	resource.eType = SIR_GRAPHICS_HANDLE_BUFFER;
 	resource.eInitialState = SIR_GRAPHICS_STATE_UNDEFINED;
 	resource.eInitialQueue = SIR_GRAPHICS_QUEUE_DIRECT;
@@ -162,7 +161,7 @@ static bool makeGraph( SIRFrameGraph *pGraph, sirFrameGraphCompiled_t *pCompiled
 	if ( pGraph->addResource( resource, &nResource ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphPass_t pass = {};
+	SIRFrameGraphPass pass = {};
 	pass.eQueue = bCrossQueue ? SIR_GRAPHICS_QUEUE_COPY : SIR_GRAPHICS_QUEUE_DIRECT;
 	if ( pGraph->addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
@@ -171,7 +170,7 @@ static bool makeGraph( SIRFrameGraph *pGraph, sirFrameGraphCompiled_t *pCompiled
 	if ( pGraph->addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphAccess_t access = {};
+	SIRFrameGraphAccess access = {};
 	access.nResource = nResource;
 	access.nMipCount = 1;
 	access.nLayerCount = 1;
@@ -196,11 +195,11 @@ static bool makeGraph( SIRFrameGraph *pGraph, sirFrameGraphCompiled_t *pCompiled
 static bool testNativeExecution( bool bCrossQueue, uint32_t nFailRecord, uint32_t nFailSubmit, uint32_t nBadCompletion ) noexcept
 {
 	SIRFrameGraph graph;
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( !makeGraph( &graph, &compiled, bCrossQueue ) ) {
 		return false;
 	}
-	sirFrameGraphNativeMock_t mock = {};
+	SIRFrameGraphNativeMock mock = {};
 	mock.nGeneration = 7;
 	mock.nQueueMask = ( 1U << SIR_GRAPHICS_QUEUE_DIRECT ) | ( 1U << SIR_GRAPHICS_QUEUE_COPY );
 	mock.nFailRecord = nFailRecord;
@@ -208,8 +207,8 @@ static bool testNativeExecution( bool bCrossQueue, uint32_t nFailRecord, uint32_
 	mock.nBadCompletion = nBadCompletion;
 	sirGraphicsABIDevice_t device = makeDevice( &mock );
 	const sirGraphicsHandle_t handles[] = { { 8, 1, 7, SIR_GRAPHICS_HANDLE_BUFFER } };
-	sirFrameGraphNativeInput_t input = { &device, handles, 1, mockRecord, &mock };
-	sirFrameGraphNativeOutput_t output = {};
+	SIRFrameGraphNativeInput input = { &device, handles, 1, mockRecord, &mock };
+	SIRFrameGraphNativeOutput output = {};
 	const sirGraphicsResult_t eResult = graph.submitNative( compiled, input, &output );
 	if ( nBadCompletion != 0 ) {
 		return eResult == SIR_GRAPHICS_DRIVER_ERROR && output.bUnknownCompletion && output.nSubmittedPassCount == 0;
@@ -230,17 +229,17 @@ static bool testNativeExecution( bool bCrossQueue, uint32_t nFailRecord, uint32_
 static bool testPreflightRejectsStaleHandle( void ) noexcept
 {
 	SIRFrameGraph graph;
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( !makeGraph( &graph, &compiled, true ) ) {
 		return false;
 	}
-	sirFrameGraphNativeMock_t mock = {};
+	SIRFrameGraphNativeMock mock = {};
 	mock.nGeneration = 7;
 	mock.nQueueMask = ( 1U << SIR_GRAPHICS_QUEUE_DIRECT ) | ( 1U << SIR_GRAPHICS_QUEUE_COPY );
 	sirGraphicsABIDevice_t device = makeDevice( &mock );
 	const sirGraphicsHandle_t handles[] = { { 8, 1, 6, SIR_GRAPHICS_HANDLE_BUFFER } };
-	sirFrameGraphNativeInput_t input = { &device, handles, 1, mockRecord, &mock };
-	sirFrameGraphNativeOutput_t output = {};
+	SIRFrameGraphNativeInput input = { &device, handles, 1, mockRecord, &mock };
+	SIRFrameGraphNativeOutput output = {};
 	return graph.submitNative( compiled, input, &output ) == SIR_GRAPHICS_INVALID_HANDLE && mock.nSubmitted == 0 &&
 	       output.nSubmittedPassCount == 0 && output.completion.nQueueMask == 0;
 }
@@ -250,7 +249,7 @@ static bool testRejectsUnsupportedSameStateBarrier( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	sirFrameGraphResource_t resource = {};
+	SIRFrameGraphResource resource = {};
 	resource.eType = SIR_GRAPHICS_HANDLE_BUFFER;
 	resource.eInitialState = SIR_GRAPHICS_STATE_UNDEFINED;
 	resource.eInitialQueue = SIR_GRAPHICS_QUEUE_COPY;
@@ -259,12 +258,12 @@ static bool testRejectsUnsupportedSameStateBarrier( void ) noexcept
 	if ( graph.addResource( resource, &nResource ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphPass_t pass = {};
+	SIRFrameGraphPass pass = {};
 	pass.eQueue = SIR_GRAPHICS_QUEUE_COPY;
 	if ( graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS || graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphAccess_t access = {};
+	SIRFrameGraphAccess access = {};
 	access.nResource = nResource;
 	access.nMipCount = 1;
 	access.nLayerCount = 1;
@@ -281,17 +280,17 @@ static bool testRejectsUnsupportedSameStateBarrier( void ) noexcept
 	caps.nDeviceGeneration = 7;
 	caps.nQueueMask = ( 1U << SIR_GRAPHICS_QUEUE_COPY ) | ( 1U << SIR_GRAPHICS_QUEUE_DIRECT );
 	caps.nFeatureMask = SIR_GRAPHICS_FEATURE_GRAPHICS | SIR_GRAPHICS_FEATURE_COPY_QUEUE;
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( caps, &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nTransitionCount < 2 ) {
 		return false;
 	}
-	sirFrameGraphNativeMock_t mock = {};
+	SIRFrameGraphNativeMock mock = {};
 	mock.nGeneration = 7;
 	mock.nQueueMask = caps.nQueueMask;
 	sirGraphicsABIDevice_t device = makeDevice( &mock );
 	const sirGraphicsHandle_t handles[] = { { 8, 1, 7, SIR_GRAPHICS_HANDLE_BUFFER } };
-	sirFrameGraphNativeInput_t input = { &device, handles, 1, mockRecord, &mock };
-	sirFrameGraphNativeOutput_t output = {};
+	SIRFrameGraphNativeInput input = { &device, handles, 1, mockRecord, &mock };
+	SIRFrameGraphNativeOutput output = {};
 	return graph.submitNative( compiled, input, &output ) == SIR_GRAPHICS_UNSUPPORTED && mock.nSubmitted == 0 &&
 	       output.nSubmittedPassCount == 0 && !output.bUnknownCompletion;
 }
@@ -299,7 +298,7 @@ static bool testRejectsUnsupportedSameStateBarrier( void ) noexcept
 static bool testUnusedTransientUnbound( void ) noexcept
 {
 	SIRFrameGraph graph;
-	sirFrameGraphResource_t resource = {};
+	SIRFrameGraphResource resource = {};
 	resource.eType = SIR_GRAPHICS_HANDLE_BUFFER;
 	resource.eInitialState = SIR_GRAPHICS_STATE_UNDEFINED;
 	resource.eInitialQueue = SIR_GRAPHICS_QUEUE_DIRECT;
@@ -310,7 +309,7 @@ static bool testUnusedTransientUnbound( void ) noexcept
 	if ( graph.addResource( resource, &nResource ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphPass_t pass = {};
+	SIRFrameGraphPass pass = {};
 	pass.eQueue = SIR_GRAPHICS_QUEUE_DIRECT;
 	pass.bSideEffect = true;
 	if ( graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
@@ -320,17 +319,17 @@ static bool testUnusedTransientUnbound( void ) noexcept
 	caps.nDeviceGeneration = 7;
 	caps.nQueueMask = 1U << SIR_GRAPHICS_QUEUE_DIRECT;
 	caps.nFeatureMask = SIR_GRAPHICS_FEATURE_GRAPHICS;
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( caps, &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.szFirstUse[0] != SIR_FRAMEGRAPH_INVALID_INDEX ) {
 		return false;
 	}
-	sirFrameGraphNativeMock_t mock = {};
+	SIRFrameGraphNativeMock mock = {};
 	mock.nGeneration = 7;
 	mock.nQueueMask = caps.nQueueMask;
 	sirGraphicsABIDevice_t device = makeDevice( &mock );
 	const sirGraphicsHandle_t handles[] = { {} };
-	sirFrameGraphNativeInput_t input = { &device, handles, 1, mockRecord, &mock };
-	sirFrameGraphNativeOutput_t output = {};
+	SIRFrameGraphNativeInput input = { &device, handles, 1, mockRecord, &mock };
+	SIRFrameGraphNativeOutput output = {};
 	return graph.submitNative( compiled, input, &output ) == SIR_GRAPHICS_SUCCESS && output.nSubmittedPassCount == 1 &&
 	       output.completion.szQueueValues[SIR_GRAPHICS_QUEUE_DIRECT] == 1 && mock.nBarrierCount == 0;
 }
@@ -340,7 +339,7 @@ int main( void )
 	if ( !testNativeExecution( true, 0, 0, 0 ) || !testNativeExecution( false, 0, 0, 0 ) || !testNativeExecution( true, 2, 0, 0 ) ||
 	     !testNativeExecution( true, 0, 2, 0 ) || !testNativeExecution( true, 0, 0, 1 ) || !testPreflightRejectsStaleHandle() ||
 	     !testRejectsUnsupportedSameStateBarrier() || !testUnusedTransientUnbound() ) {
-		fputs( "FrameGraph native lowering FAILED\n", stderr );
+		fputs( "FrameGraph native lowering Failed\n", stderr );
 		return 1;
 	}
 	puts( "FrameGraph native lowering PASS" );

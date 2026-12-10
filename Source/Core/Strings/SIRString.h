@@ -17,6 +17,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define __SIR_STRING_H__
 
 #include <Core/SIRPCH.h>
+#include <Core/Algorithms/SIRMemoryOps.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -24,27 +25,23 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/SIRVectorStorage.h>
+#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+
+#include <Core/Memory/Storage/SIRRawStorage.h>
+#include <Core/Strings/SIRStringOps.h>
 #include <assert.h>
 #include <stdint.h>
 #include <string.h>
 #include <new>
-#include <stdexcept>
-#include <string_view>
+#include <stdlib.h>
 #include <utility>
-
-typedef struct sirStringView_s
-{
-	const char *pBytes;
-	uint32_t nBytes;
-} sirStringView_t;
 
 // Byte-oriented UTF-8 storage; operations use byte offsets, not code points.
 // All dynamic allocations use the supplied memory domain. The terminating
 // NUL is always present, including when the value contains embedded NULs.
 //
-// Fallible try* operations return SIRContainerResult without modifying the
-// string on allocation failure. Standard-style methods throw on failure.
+// Fallible try* operations return bool without modifying the
+// string on allocation failure. Convenience methods terminate on contract failure.
 class SIRString
 {
 public:
@@ -52,61 +49,61 @@ public:
 	using iterator = char *;
 	using const_iterator = const char *;
 
-	static constexpr size_type npos = UINT32_MAX;
+	static constexpr size_type npos = std::numeric_limits<uint32_t>::max();
 
-	explicit SIRString( const sirContainerAllocator_t *pAllocator ) noexcept
-	    : m_pAllocator( pAllocator ),
-	      m_nLength( 0 ),
-	      m_nCapacity( INLINE_CAPACITY )
+	explicit SIRString( const SIRContainerAllocator *pAllocator ) noexcept
+		: m_pAllocator( pAllocator ),
+		  m_nLength( 0 ),
+		  m_nCapacity( INLINE_CAPACITY )
 	{
 		m_szInline[0] = '\0';
 	}
 
-	SIRString( const sirContainerAllocator_t *pAllocator, const char *szText )
-	    : SIRString( szText, pAllocator )
+	SIRString( const SIRContainerAllocator *pAllocator, const char *szText )
+		: SIRString( szText, pAllocator )
 	{
 	}
 
-	SIRString( const char *szText, const sirContainerAllocator_t *pAllocator )
-	    : SIRString( pAllocator )
+	SIRString( const char *szText, const SIRContainerAllocator *pAllocator )
+		: SIRString( pAllocator )
 	{
 		assign( szText );
 	}
 
-	SIRString( const char *pBytes, size_type nBytes, const sirContainerAllocator_t *pAllocator )
-	    : SIRString( pAllocator )
+	SIRString( const char *pBytes, size_type nBytes, const SIRContainerAllocator *pAllocator )
+		: SIRString( pAllocator )
 	{
 		assign( pBytes, nBytes );
 	}
 
-	SIRString( std::string_view text, const sirContainerAllocator_t *pAllocator )
-	    : SIRString( pAllocator )
+	SIRString( SIRStringView text, const SIRContainerAllocator *pAllocator )
+		: SIRString( pAllocator )
 	{
 		assign( text );
 	}
 
-	SIRString( size_type nCount, char nValue, const sirContainerAllocator_t *pAllocator )
-	    : SIRString( pAllocator )
+	SIRString( size_type nCount, char nValue, const SIRContainerAllocator *pAllocator )
+		: SIRString( pAllocator )
 	{
 		assign( nCount, nValue );
 	}
 
 	SIRString( const SIRString& other )
-	    : SIRString( other.m_pAllocator )
+		: SIRString( other.m_pAllocator )
 	{
 		assign( other );
 	}
 
-	SIRString( const SIRString& other, const sirContainerAllocator_t *pAllocator )
-	    : SIRString( pAllocator )
+	SIRString( const SIRString& other, const SIRContainerAllocator *pAllocator )
+		: SIRString( pAllocator )
 	{
 		assign( other );
 	}
 
 	SIRString( SIRString&& other ) noexcept
-	    : m_pAllocator( other.m_pAllocator ),
-	      m_nLength( other.m_nLength ),
-	      m_nCapacity( other.m_nCapacity )
+		: m_pAllocator( other.m_pAllocator ),
+		  m_nLength( other.m_nLength ),
+		  m_nCapacity( other.m_nCapacity )
 	{
 		if ( other.isInline() ) {
 			memcpy( m_szInline, other.m_szInline, m_nLength + 1 );
@@ -157,7 +154,7 @@ public:
 		return *this;
 	}
 
-	SIRString& operator=( std::string_view text )
+	SIRString& operator=( SIRStringView text )
 	{
 		assign( text );
 		return *this;
@@ -169,7 +166,7 @@ public:
 		return *this;
 	}
 
-	const sirContainerAllocator_t *getAllocator( void ) const noexcept
+	const SIRContainerAllocator *getAllocator( void ) const noexcept
 	{
 		return m_pAllocator;
 	}
@@ -208,7 +205,7 @@ public:
 
 	static constexpr size_type max_size( void ) noexcept
 	{
-		return UINT32_MAX - 1;
+		return std::numeric_limits<uint32_t>::max() - 1;
 	}
 
 	char *data( void ) noexcept
@@ -231,22 +228,12 @@ public:
 		return data();
 	}
 
-	std::string_view view( void ) const noexcept
-	{
-		return std::string_view( data(), m_nLength );
-	}
-
-	operator std::string_view( void ) const noexcept
-	{
-		return view();
-	}
-
-	sirStringView_t getView( void ) const noexcept
+	SIRStringView getView( void ) const noexcept
 	{
 		return { data(), m_nLength };
 	}
 
-	sirContainerFootprint_t getFootprint( void ) const noexcept
+	SIRContainerFootprint getFootprint( void ) const noexcept
 	{
 		return { INLINE_CAPACITY, isInline() ? 0u : m_nCapacity, 0, 0, static_cast<uint64_t>( m_nLength ) + 1 };
 	}
@@ -283,20 +270,30 @@ public:
 
 	char& operator[]( size_type iIndex ) noexcept
 	{
-		assert( iIndex <= m_nLength );
+		SIR_ASSERT( iIndex <= m_nLength );
 		return data()[iIndex];
 	}
 
 	const char& operator[]( size_type iIndex ) const noexcept
 	{
-		assert( iIndex <= m_nLength );
+		SIR_ASSERT( iIndex <= m_nLength );
 		return data()[iIndex];
+	}
+
+	bool tryGetByte( size_type iIndex, char *pResult ) const noexcept
+	{
+		if ( iIndex >= m_nLength || pResult == nullptr ) {
+			return false;
+		}
+
+		*pResult = data()[iIndex];
+		return true;
 	}
 
 	char& at( size_type iIndex )
 	{
 		if ( iIndex >= m_nLength ) {
-			throw std::out_of_range( "SIRString::at" );
+			SIR_CHECK( false );
 		}
 		return data()[iIndex];
 	}
@@ -304,39 +301,39 @@ public:
 	const char& at( size_type iIndex ) const
 	{
 		if ( iIndex >= m_nLength ) {
-			throw std::out_of_range( "SIRString::at" );
+			SIR_CHECK( false );
 		}
 		return data()[iIndex];
 	}
 
 	char& front( void ) noexcept
 	{
-		assert( !empty() );
+		SIR_ASSERT( !empty() );
 		return data()[0];
 	}
 
 	const char& front( void ) const noexcept
 	{
-		assert( !empty() );
+		SIR_ASSERT( !empty() );
 		return data()[0];
 	}
 
 	char& back( void ) noexcept
 	{
-		assert( !empty() );
+		SIR_ASSERT( !empty() );
 		return data()[m_nLength - 1];
 	}
 
 	const char& back( void ) const noexcept
 	{
-		assert( !empty() );
+		SIR_ASSERT( !empty() );
 		return data()[m_nLength - 1];
 	}
 
-	SIRContainerResult tryReserve( size_type nCharacters ) noexcept
+	bool tryReserve( size_type nCharacters ) noexcept
 	{
 		if ( nCharacters > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+			return false;
 		}
 		return tryReserveBytes( nCharacters + 1 );
 	}
@@ -346,10 +343,10 @@ public:
 		checkResult( tryReserve( nCharacters ) );
 	}
 
-	SIRContainerResult tryShrinkToFit( void ) noexcept
+	bool tryShrinkToFit( void ) noexcept
 	{
 		if ( isInline() || m_nCapacity == m_nLength + 1 ) {
-			return SIRContainerResult::SIR_CONTAINER_OK;
+			return true;
 		}
 
 		if ( m_nLength + 1 <= INLINE_CAPACITY ) {
@@ -358,13 +355,13 @@ public:
 			memcpy( m_szInline, pOld, m_nLength + 1 );
 			m_nCapacity = INLINE_CAPACITY;
 			SIRRawStorage::deallocate( m_pAllocator, pOld, nOldCapacity, alignof( char ) );
-			return SIRContainerResult::SIR_CONTAINER_OK;
+			return true;
 		}
 
 		void *pMemory = nullptr;
 		const size_type nRequired = m_nLength + 1;
-		SIRContainerResult eResult = SIRRawStorage::tryAllocate( m_pAllocator, nRequired, alignof( char ), &pMemory );
-		if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+		bool eResult = SIRRawStorage::tryAllocate( m_pAllocator, nRequired, alignof( char ), &pMemory );
+		if ( !eResult ) {
 			return eResult;
 		}
 
@@ -372,7 +369,7 @@ public:
 		SIRRawStorage::deallocate( m_pAllocator, m_pHeap, m_nCapacity, alignof( char ) );
 		m_pHeap = static_cast<char *>( pMemory );
 		m_nCapacity = nRequired;
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
 	void shrink_to_fit( void )
@@ -386,14 +383,14 @@ public:
 		data()[0] = '\0';
 	}
 
-	SIRContainerResult tryResize( size_type nCharacters, char nValue = '\0' ) noexcept
+	bool tryResize( size_type nCharacters, char nValue = '\0' ) noexcept
 	{
 		if ( nCharacters > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+			return false;
 		}
 		if ( nCharacters > m_nLength ) {
-			SIRContainerResult eResult = tryEnsureCapacity( nCharacters + 1 );
-			if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+			bool eResult = tryEnsureCapacity( nCharacters + 1 );
+			if ( !eResult ) {
 				return eResult;
 			}
 			memset( data() + m_nLength, nValue, nCharacters - m_nLength );
@@ -401,7 +398,7 @@ public:
 
 		m_nLength = nCharacters;
 		data()[m_nLength] = '\0';
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
 	void resize( size_type nCharacters, char nValue = '\0' )
@@ -409,81 +406,81 @@ public:
 		checkResult( tryResize( nCharacters, nValue ) );
 	}
 
-	SIRContainerResult tryAppendChar( char nValue ) noexcept
+	bool tryAppendChar( char nValue ) noexcept
 	{
 		if ( m_nLength == max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+			return false;
 		}
 
-		SIRContainerResult eResult = tryEnsureCapacity( m_nLength + 2 );
-		if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+		bool eResult = tryEnsureCapacity( m_nLength + 2 );
+		if ( !eResult ) {
 			return eResult;
 		}
 
 		data()[m_nLength] = nValue;
 		++m_nLength;
 		data()[m_nLength] = '\0';
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
-	SIRContainerResult tryAppendBytes( const char *pBytes, size_type nBytes ) noexcept
+	bool tryAppendBytes( const char *pBytes, size_type nBytes ) noexcept
 	{
 		if ( nBytes == 0 ) {
-			return SIRContainerResult::SIR_CONTAINER_OK;
+			return true;
 		}
 		if ( pBytes == nullptr ) {
-			return SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT;
+			return false;
 		}
 		if ( static_cast<uint64_t>( m_nLength ) + nBytes > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+			return false;
 		}
 
 		size_type iSource = 0;
 		bool bAliased = sourceOffset( pBytes, &iSource );
 		if ( bAliased && static_cast<uint64_t>( iSource ) + nBytes > static_cast<uint64_t>( m_nLength ) + 1 ) {
-			return SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT;
+			return false;
 		}
 
-		SIRContainerResult eResult = tryEnsureCapacity( m_nLength + nBytes + 1 );
-		if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+		bool eResult = tryEnsureCapacity( m_nLength + nBytes + 1 );
+		if ( !eResult ) {
 			return eResult;
 		}
 
 		char *pDestination = data() + m_nLength;
 		if ( bAliased ) {
-			memmove( pDestination, data() + iSource, nBytes );
+			SIRMemoryOps::moveBytes( pDestination, data() + iSource, nBytes );
 		} else {
 			memcpy( pDestination, pBytes, nBytes );
 		}
 
 		m_nLength += nBytes;
 		data()[m_nLength] = '\0';
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
-	SIRContainerResult tryAssignBytes( const char *pBytes, size_type nBytes ) noexcept
+	bool tryAssignBytes( const char *pBytes, size_type nBytes ) noexcept
 	{
 		if ( pBytes == nullptr && nBytes != 0 ) {
-			return SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT;
+			return false;
 		}
 		if ( nBytes > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+			return false;
 		}
 
 		size_type iSource = 0;
 		bool bAliased = sourceOffset( pBytes, &iSource );
 		if ( bAliased && static_cast<uint64_t>( iSource ) + nBytes > static_cast<uint64_t>( m_nLength ) + 1 ) {
-			return SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT;
+			return false;
 		}
 
-		SIRContainerResult eResult = tryEnsureCapacity( nBytes + 1 );
-		if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+		bool eResult = tryEnsureCapacity( nBytes + 1 );
+		if ( !eResult ) {
 			return eResult;
 		}
 
 		if ( nBytes != 0 ) {
 			if ( bAliased ) {
-				memmove( data(), data() + iSource, nBytes );
+				SIRMemoryOps::moveBytes( data(), data() + iSource, nBytes );
 			} else {
 				memcpy( data(), pBytes, nBytes );
 			}
@@ -491,91 +488,75 @@ public:
 
 		m_nLength = nBytes;
 		data()[m_nLength] = '\0';
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
-	SIRContainerResult tryAppend( const SIRString& other ) noexcept
+	bool tryAppend( const SIRString& other ) noexcept
 	{
 		return tryAppendBytes( other.data(), other.size() );
 	}
 
-	SIRContainerResult tryAppend( std::string_view text ) noexcept
+	bool tryAppend( SIRStringView text ) noexcept
 	{
-		if ( text.size() > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
-		}
-		return tryAppendBytes( text.data(), static_cast<size_type>( text.size() ) );
+		return tryAppendBytes( text.getData(), text.getSize() );
 	}
 
-	SIRContainerResult tryAppend( sirStringView_t text ) noexcept
-	{
-		return tryAppendBytes( text.pBytes, text.nBytes );
-	}
-
-	SIRContainerResult tryAppend( const char *szText ) noexcept
+	bool tryAppend( const char *szText ) noexcept
 	{
 		size_type nBytes = 0;
-		SIRContainerResult eResult = tryTextLength( szText, &nBytes );
-		return eResult == SIRContainerResult::SIR_CONTAINER_OK ? tryAppendBytes( szText, nBytes ) : eResult;
+		bool eResult = tryTextLength( szText, &nBytes );
+		return eResult ? tryAppendBytes( szText, nBytes ) : eResult;
 	}
 
-	SIRContainerResult tryAppend( size_type nCount, char nValue ) noexcept
+	bool tryAppend( size_type nCount, char nValue ) noexcept
 	{
 		if ( static_cast<uint64_t>( m_nLength ) + nCount > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+			return false;
 		}
 
-		SIRContainerResult eResult = tryEnsureCapacity( m_nLength + nCount + 1 );
-		if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+		bool eResult = tryEnsureCapacity( m_nLength + nCount + 1 );
+		if ( !eResult ) {
 			return eResult;
 		}
 
 		memset( data() + m_nLength, nValue, nCount );
 		m_nLength += nCount;
 		data()[m_nLength] = '\0';
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
-	SIRContainerResult tryAssign( const SIRString& other ) noexcept
+	bool tryAssign( const SIRString& other ) noexcept
 	{
 		return tryAssignBytes( other.data(), other.size() );
 	}
 
-	SIRContainerResult tryAssign( std::string_view text ) noexcept
+	bool tryAssign( SIRStringView text ) noexcept
 	{
-		if ( text.size() > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
-		}
-		return tryAssignBytes( text.data(), static_cast<size_type>( text.size() ) );
+		return tryAssignBytes( text.getData(), text.getSize() );
 	}
 
-	SIRContainerResult tryAssign( sirStringView_t text ) noexcept
-	{
-		return tryAssignBytes( text.pBytes, text.nBytes );
-	}
-
-	SIRContainerResult tryAssign( const char *szText ) noexcept
+	bool tryAssign( const char *szText ) noexcept
 	{
 		size_type nBytes = 0;
-		SIRContainerResult eResult = tryTextLength( szText, &nBytes );
-		return eResult == SIRContainerResult::SIR_CONTAINER_OK ? tryAssignBytes( szText, nBytes ) : eResult;
+		bool eResult = tryTextLength( szText, &nBytes );
+		return eResult ? tryAssignBytes( szText, nBytes ) : eResult;
 	}
 
-	SIRContainerResult tryAssign( size_type nCount, char nValue ) noexcept
+	bool tryAssign( size_type nCount, char nValue ) noexcept
 	{
 		if ( nCount > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+			return false;
 		}
 
-		SIRContainerResult eResult = tryEnsureCapacity( nCount + 1 );
-		if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+		bool eResult = tryEnsureCapacity( nCount + 1 );
+		if ( !eResult ) {
 			return eResult;
 		}
 
 		memset( data(), nValue, nCount );
 		m_nLength = nCount;
 		data()[m_nLength] = '\0';
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
 	SIRString& append( const SIRString& other )
@@ -584,7 +565,7 @@ public:
 		return *this;
 	}
 
-	SIRString& append( std::string_view text )
+	SIRString& append( SIRStringView text )
 	{
 		checkResult( tryAppend( text ) );
 		return *this;
@@ -614,7 +595,7 @@ public:
 		return *this;
 	}
 
-	SIRString& assign( std::string_view text )
+	SIRString& assign( SIRStringView text )
 	{
 		checkResult( tryAssign( text ) );
 		return *this;
@@ -645,7 +626,7 @@ public:
 
 	void pop_back( void ) noexcept
 	{
-		assert( !empty() );
+		SIR_ASSERT( !empty() );
 		--m_nLength;
 		data()[m_nLength] = '\0';
 	}
@@ -655,7 +636,7 @@ public:
 		return append( other );
 	}
 
-	SIRString& operator+=( std::string_view text )
+	SIRString& operator+=( SIRStringView text )
 	{
 		return append( text );
 	}
@@ -671,34 +652,34 @@ public:
 		return *this;
 	}
 
-	SIRContainerResult tryInsertBytes( size_type iIndex, const char *pBytes, size_type nBytes ) noexcept
+	bool tryInsertBytes( size_type iIndex, const char *pBytes, size_type nBytes ) noexcept
 	{
 		if ( iIndex > m_nLength ) {
-			return SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT;
+			return false;
 		}
 		if ( nBytes == 0 ) {
-			return SIRContainerResult::SIR_CONTAINER_OK;
+			return true;
 		}
 		if ( pBytes == nullptr ) {
-			return SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT;
+			return false;
 		}
 		if ( static_cast<uint64_t>( m_nLength ) + nBytes > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+			return false;
 		}
 
 		size_type iSource = 0;
 		const bool bAliased = sourceOffset( pBytes, &iSource );
 		if ( bAliased && static_cast<uint64_t>( iSource ) + nBytes > static_cast<uint64_t>( m_nLength ) + 1 ) {
-			return SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT;
+			return false;
 		}
 
-		SIRContainerResult eResult = tryEnsureCapacity( m_nLength + nBytes + 1 );
-		if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+		bool eResult = tryEnsureCapacity( m_nLength + nBytes + 1 );
+		if ( !eResult ) {
 			return eResult;
 		}
 
 		char *pBuffer = data();
-		memmove( pBuffer + iIndex + nBytes, pBuffer + iIndex, m_nLength - iIndex + 1 );
+		SIRMemoryOps::moveBytes( pBuffer + iIndex + nBytes, pBuffer + iIndex, m_nLength - iIndex + 1 );
 		if ( bAliased ) {
 			copyInsertedAlias( iIndex, iSource, nBytes );
 		} else {
@@ -707,47 +688,47 @@ public:
 
 		m_nLength += nBytes;
 		pBuffer[m_nLength] = '\0';
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
-	SIRContainerResult tryInsert( size_type iIndex, const SIRString& other ) noexcept
+	bool tryInsert( size_type iIndex, const SIRString& other ) noexcept
 	{
 		return tryInsertBytes( iIndex, other.data(), other.size() );
 	}
 
-	SIRContainerResult tryInsert( size_type iIndex, std::string_view text ) noexcept
+	bool tryInsert( size_type iIndex, SIRStringView text ) noexcept
 	{
-		if ( text.size() > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+		if ( text.getSize() > max_size() ) {
+			return false;
 		}
-		return tryInsertBytes( iIndex, text.data(), static_cast<size_type>( text.size() ) );
+		return tryInsertBytes( iIndex, text.getData(), static_cast<size_type>( text.getSize() ) );
 	}
 
-	SIRContainerResult tryInsert( size_type iIndex, const char *szText ) noexcept
+	bool tryInsert( size_type iIndex, const char *szText ) noexcept
 	{
 		size_type nBytes = 0;
-		SIRContainerResult eResult = tryTextLength( szText, &nBytes );
-		return eResult == SIRContainerResult::SIR_CONTAINER_OK ? tryInsertBytes( iIndex, szText, nBytes ) : eResult;
+		bool eResult = tryTextLength( szText, &nBytes );
+		return eResult ? tryInsertBytes( iIndex, szText, nBytes ) : eResult;
 	}
 
-	SIRContainerResult tryInsert( size_type iIndex, size_type nCount, char nValue ) noexcept
+	bool tryInsert( size_type iIndex, size_type nCount, char nValue ) noexcept
 	{
 		if ( iIndex > m_nLength ) {
-			return SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT;
+			return false;
 		}
 		if ( static_cast<uint64_t>( m_nLength ) + nCount > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+			return false;
 		}
 
-		SIRContainerResult eResult = tryEnsureCapacity( m_nLength + nCount + 1 );
-		if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+		bool eResult = tryEnsureCapacity( m_nLength + nCount + 1 );
+		if ( !eResult ) {
 			return eResult;
 		}
 
-		memmove( data() + iIndex + nCount, data() + iIndex, m_nLength - iIndex + 1 );
+		SIRMemoryOps::moveBytes( data() + iIndex + nCount, data() + iIndex, m_nLength - iIndex + 1 );
 		memset( data() + iIndex, nValue, nCount );
 		m_nLength += nCount;
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
 	SIRString& insert( size_type iIndex, const SIRString& other )
@@ -756,7 +737,7 @@ public:
 		return *this;
 	}
 
-	SIRString& insert( size_type iIndex, std::string_view text )
+	SIRString& insert( size_type iIndex, SIRStringView text )
 	{
 		checkInsertResult( iIndex, tryInsert( iIndex, text ) );
 		return *this;
@@ -780,93 +761,102 @@ public:
 		return *this;
 	}
 
-	SIRContainerResult tryErase( size_type iIndex = 0, size_type nCount = npos ) noexcept
+	bool tryErase( size_type iIndex = 0, size_type nCount = npos ) noexcept
 	{
 		if ( iIndex > m_nLength ) {
-			return SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT;
+			return false;
 		}
 
 		const size_type nRemoved = minCount( nCount, m_nLength - iIndex );
-		memmove( data() + iIndex, data() + iIndex + nRemoved, m_nLength - iIndex - nRemoved + 1 );
+		SIRMemoryOps::moveBytes( data() + iIndex, data() + iIndex + nRemoved, m_nLength - iIndex - nRemoved + 1 );
 		m_nLength -= nRemoved;
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
 	SIRString& erase( size_type iIndex = 0, size_type nCount = npos )
 	{
 		if ( iIndex > m_nLength ) {
-			throw std::out_of_range( "SIRString::erase" );
+			SIR_CHECK( false );
 		}
 		tryErase( iIndex, nCount );
 		return *this;
 	}
 
-	SIRContainerResult tryReplaceBytes( size_type iIndex, size_type nCount, const char *pBytes, size_type nBytes ) noexcept
+	bool tryReplaceBytes( size_type iIndex, size_type nCount, const char *pBytes, size_type nBytes ) noexcept
 	{
 		if ( iIndex > m_nLength || ( pBytes == nullptr && nBytes != 0 ) ) {
-			return SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT;
+			return false;
 		}
 
 		const size_type nRemoved = minCount( nCount, m_nLength - iIndex );
 		const uint64_t nNewLength = static_cast<uint64_t>( m_nLength - nRemoved ) + nBytes;
 		if ( nNewLength > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+			return false;
 		}
 
 		size_type iSource = 0;
 		const bool bAliased = sourceOffset( pBytes, &iSource );
 		if ( bAliased && static_cast<uint64_t>( iSource ) + nBytes > static_cast<uint64_t>( m_nLength ) + 1 ) {
-			return SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT;
+			return false;
+		}
+
+		// SIREqual-size replacement leaves the suffix at its existing address.
+		// memmove also handles replacement from within this string without staging.
+		if ( nRemoved == nBytes ) {
+			if ( nBytes != 0 ) {
+				SIRMemoryOps::moveBytes( data() + iIndex, pBytes, nBytes );
+			}
+			return true;
 		}
 
 		// Only self-replacement needs staging. The ordinary path allocates
 		// nothing beyond any required capacity growth.
 		SIRString szStaged( m_pAllocator );
 		if ( bAliased ) {
-			SIRContainerResult eResult = szStaged.tryAssignBytes( pBytes, nBytes );
-			if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+			bool eResult = szStaged.tryAssignBytes( pBytes, nBytes );
+			if ( !eResult ) {
 				return eResult;
 			}
 			pBytes = szStaged.data();
 		}
 
-		SIRContainerResult eResult = tryEnsureCapacity( static_cast<size_type>( nNewLength ) + 1 );
-		if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+		bool eResult = tryEnsureCapacity( static_cast<size_type>( nNewLength ) + 1 );
+		if ( !eResult ) {
 			return eResult;
 		}
 
 		char *pBuffer = data();
-		memmove( pBuffer + iIndex + nBytes, pBuffer + iIndex + nRemoved, m_nLength - iIndex - nRemoved + 1 );
+		SIRMemoryOps::moveBytes( pBuffer + iIndex + nBytes, pBuffer + iIndex + nRemoved, m_nLength - iIndex - nRemoved + 1 );
 		if ( nBytes != 0 ) {
 			memcpy( pBuffer + iIndex, pBytes, nBytes );
 		}
 
 		m_nLength = static_cast<size_type>( nNewLength );
 		pBuffer[m_nLength] = '\0';
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
-	SIRContainerResult tryReplace( size_type iIndex, size_type nCount, std::string_view text ) noexcept
+	bool tryReplace( size_type iIndex, size_type nCount, SIRStringView text ) noexcept
 	{
-		if ( text.size() > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+		if ( text.getSize() > max_size() ) {
+			return false;
 		}
-		return tryReplaceBytes( iIndex, nCount, text.data(), static_cast<size_type>( text.size() ) );
+		return tryReplaceBytes( iIndex, nCount, text.getData(), static_cast<size_type>( text.getSize() ) );
 	}
 
-	SIRContainerResult tryReplace( size_type iIndex, size_type nCount, const SIRString& other ) noexcept
+	bool tryReplace( size_type iIndex, size_type nCount, const SIRString& other ) noexcept
 	{
 		return tryReplaceBytes( iIndex, nCount, other.data(), other.size() );
 	}
 
-	SIRContainerResult tryReplace( size_type iIndex, size_type nCount, const char *szText ) noexcept
+	bool tryReplace( size_type iIndex, size_type nCount, const char *szText ) noexcept
 	{
 		size_type nBytes = 0;
-		SIRContainerResult eResult = tryTextLength( szText, &nBytes );
-		return eResult == SIRContainerResult::SIR_CONTAINER_OK ? tryReplaceBytes( iIndex, nCount, szText, nBytes ) : eResult;
+		bool eResult = tryTextLength( szText, &nBytes );
+		return eResult ? tryReplaceBytes( iIndex, nCount, szText, nBytes ) : eResult;
 	}
 
-	SIRString& replace( size_type iIndex, size_type nCount, std::string_view text )
+	SIRString& replace( size_type iIndex, size_type nCount, SIRStringView text )
 	{
 		checkInsertResult( iIndex, tryReplace( iIndex, nCount, text ) );
 		return *this;
@@ -893,7 +883,7 @@ public:
 	SIRString substr( size_type iIndex = 0, size_type nCount = npos ) const
 	{
 		if ( iIndex > m_nLength ) {
-			throw std::out_of_range( "SIRString::substr" );
+			SIR_CHECK( false );
 		}
 
 		SIRString result( m_pAllocator );
@@ -910,57 +900,35 @@ public:
 		}
 	}
 
-	int compare( std::string_view text ) const noexcept
+	int compare( SIRStringView text ) const noexcept
 	{
-		const size_t nShared = m_nLength < text.size() ? m_nLength : text.size();
-		const int nDifference = nShared != 0 ? memcmp( data(), text.data(), nShared ) : 0;
-		if ( nDifference != 0 ) {
-			return nDifference < 0 ? -1 : 1;
-		}
-		return m_nLength == text.size() ? 0 : ( m_nLength < text.size() ? -1 : 1 );
+		return SIRStringOps::compare( getView(), text );
 	}
 
 	int compare( const SIRString& other ) const noexcept
 	{
-		return compare( other.view() );
+		return compare( other.getView() );
 	}
 
 	int compare( const char *szText ) const
 	{
-		return compare( std::string_view( szText ) );
+		return compare( SIRStringView::fromCString( szText ) );
 	}
 
-	size_type find( std::string_view needle, size_type iStart = 0 ) const noexcept
+	size_type find( SIRStringView needle, size_type iStart = 0 ) const noexcept
 	{
-		if ( iStart > m_nLength || needle.size() > m_nLength - iStart ) {
+		if ( iStart > m_nLength || needle.getSize() > m_nLength - iStart ) {
 			return npos;
 		}
-		if ( needle.empty() ) {
-			return iStart;
-		}
 
-		if ( needle.size() == 1 ) {
-			return find( needle[0], iStart );
-		}
-
-		const char *pSearch = data() + iStart;
-		const char *pEnd = data() + m_nLength - needle.size() + 1;
-		while ( pSearch < pEnd ) {
-			const char *pFound = static_cast<const char *>( memchr( pSearch, needle[0], pEnd - pSearch ) );
-			if ( pFound == nullptr ) {
-				break;
-			}
-			if ( memcmp( pFound + 1, needle.data() + 1, needle.size() - 1 ) == 0 ) {
-				return static_cast<size_type>( pFound - data() );
-			}
-			pSearch = pFound + 1;
-		}
-		return npos;
+		const size_type iFound =
+			SIRStringOps::find( { data() + iStart, m_nLength - iStart }, { needle.getData(), static_cast<size_type>( needle.getSize() ) } );
+		return iFound == npos ? npos : iFound + iStart;
 	}
 
 	size_type find( const SIRString& needle, size_type iStart = 0 ) const noexcept
 	{
-		return find( needle.view(), iStart );
+		return find( needle.getView(), iStart );
 	}
 
 	size_type find( char nValue, size_type iStart = 0 ) const noexcept
@@ -968,31 +936,22 @@ public:
 		if ( iStart >= m_nLength ) {
 			return npos;
 		}
-		const void *pFound = memchr( data() + iStart, nValue, m_nLength - iStart );
-		return pFound == nullptr ? npos : static_cast<size_type>( static_cast<const char *>( pFound ) - data() );
+		const uint32_t iFound = SIRStringOps::findByte( { data() + iStart, m_nLength - iStart }, nValue );
+		return iFound == UINT32_MAX ? npos : iStart + iFound;
 	}
 
-	size_type rfind( std::string_view needle, size_type iStart = npos ) const noexcept
+	size_type rfind( SIRStringView needle, size_type iStart = npos ) const noexcept
 	{
-		if ( needle.size() > m_nLength ) {
+		if ( needle.getSize() > m_nLength ) {
 			return npos;
 		}
 
-		size_type iIndex = minCount( iStart, m_nLength - static_cast<size_type>( needle.size() ) );
-		if ( needle.empty() ) {
-			return iIndex;
+		const size_type iLast = minCount( iStart, m_nLength - static_cast<size_type>( needle.getSize() ) );
+		if ( needle.isEmpty() ) {
+			return iLast;
 		}
 
-		for ( ;; ) {
-			if ( data()[iIndex] == needle[0] && memcmp( data() + iIndex, needle.data(), needle.size() ) == 0 ) {
-				return iIndex;
-			}
-			if ( iIndex == 0 ) {
-				break;
-			}
-			--iIndex;
-		}
-		return npos;
+		return SIRStringOps::rfind( getView(), { needle.getData(), static_cast<size_type>( needle.getSize() ) }, iLast );
 	}
 
 	size_type rfind( char nValue, size_type iStart = npos ) const noexcept
@@ -1001,32 +960,24 @@ public:
 			return npos;
 		}
 
-		size_type iIndex = minCount( iStart, m_nLength - 1 );
-		for ( ;; ) {
-			if ( data()[iIndex] == nValue ) {
-				return iIndex;
-			}
-			if ( iIndex == 0 ) {
-				break;
-			}
-			--iIndex;
-		}
-		return npos;
+		const size_type iLast = minCount( iStart, m_nLength - 1 );
+		return SIRStringOps::rfind( getView(), { &nValue, 1 }, iLast );
 	}
 
-	bool contains( std::string_view needle ) const noexcept
+	bool contains( SIRStringView needle ) const noexcept
 	{
 		return find( needle ) != npos;
 	}
 
-	bool starts_with( std::string_view prefix ) const noexcept
+	bool starts_with( SIRStringView prefix ) const noexcept
 	{
-		return prefix.size() <= m_nLength && ( prefix.empty() || memcmp( data(), prefix.data(), prefix.size() ) == 0 );
+		return prefix.getSize() <= m_nLength && ( prefix.isEmpty() || SIRMemoryOps::equalBytes( data(), prefix.getData(), prefix.getSize() ) );
 	}
 
-	bool ends_with( std::string_view suffix ) const noexcept
+	bool ends_with( SIRStringView suffix ) const noexcept
 	{
-		return suffix.size() <= m_nLength && ( suffix.empty() || memcmp( data() + m_nLength - suffix.size(), suffix.data(), suffix.size() ) == 0 );
+		return suffix.getSize() <= m_nLength &&
+			   ( suffix.isEmpty() || SIRMemoryOps::equalBytes( data() + m_nLength - suffix.getSize(), suffix.getData(), suffix.getSize() ) );
 	}
 
 	friend bool operator==( const SIRString& left, const SIRString& right ) noexcept
@@ -1059,62 +1010,62 @@ public:
 		return left.compare( right ) >= 0;
 	}
 
-	friend bool operator==( const SIRString& left, std::string_view right ) noexcept
+	friend bool operator==( const SIRString& left, SIRStringView right ) noexcept
 	{
 		return left.compare( right ) == 0;
 	}
 
-	friend bool operator==( std::string_view left, const SIRString& right ) noexcept
+	friend bool operator==( SIRStringView left, const SIRString& right ) noexcept
 	{
 		return right.compare( left ) == 0;
 	}
 
-	friend bool operator<( const SIRString& left, std::string_view right ) noexcept
+	friend bool operator<( const SIRString& left, SIRStringView right ) noexcept
 	{
 		return left.compare( right ) < 0;
 	}
 
-	friend bool operator<( std::string_view left, const SIRString& right ) noexcept
+	friend bool operator<( SIRStringView left, const SIRString& right ) noexcept
 	{
 		return right.compare( left ) > 0;
 	}
 
-	friend bool operator<=( const SIRString& left, std::string_view right ) noexcept
+	friend bool operator<=( const SIRString& left, SIRStringView right ) noexcept
 	{
 		return left.compare( right ) <= 0;
 	}
 
-	friend bool operator<=( std::string_view left, const SIRString& right ) noexcept
+	friend bool operator<=( SIRStringView left, const SIRString& right ) noexcept
 	{
 		return right.compare( left ) >= 0;
 	}
 
-	friend bool operator>( const SIRString& left, std::string_view right ) noexcept
+	friend bool operator>( const SIRString& left, SIRStringView right ) noexcept
 	{
 		return left.compare( right ) > 0;
 	}
 
-	friend bool operator>( std::string_view left, const SIRString& right ) noexcept
+	friend bool operator>( SIRStringView left, const SIRString& right ) noexcept
 	{
 		return right.compare( left ) < 0;
 	}
 
-	friend bool operator>=( const SIRString& left, std::string_view right ) noexcept
+	friend bool operator>=( const SIRString& left, SIRStringView right ) noexcept
 	{
 		return left.compare( right ) >= 0;
 	}
 
-	friend bool operator>=( std::string_view left, const SIRString& right ) noexcept
+	friend bool operator>=( SIRStringView left, const SIRString& right ) noexcept
 	{
 		return right.compare( left ) <= 0;
 	}
 
-	friend bool operator!=( const SIRString& left, std::string_view right ) noexcept
+	friend bool operator!=( const SIRString& left, SIRStringView right ) noexcept
 	{
 		return left.compare( right ) != 0;
 	}
 
-	friend bool operator!=( std::string_view left, const SIRString& right ) noexcept
+	friend bool operator!=( SIRStringView left, const SIRString& right ) noexcept
 	{
 		return right.compare( left ) != 0;
 	}
@@ -1125,19 +1076,19 @@ public:
 		return left;
 	}
 
-	friend SIRString operator+( SIRString left, std::string_view right )
+	friend SIRString operator+( SIRString left, SIRStringView right )
 	{
 		left.append( right );
 		return left;
 	}
 
-	friend SIRString operator+( std::string_view left, const SIRString& right )
+	friend SIRString operator+( SIRStringView left, const SIRString& right )
 	{
 		SIRString result( right.m_pAllocator );
-		if ( static_cast<uint64_t>( left.size() ) + right.size() > max_size() ) {
-			throw std::length_error( "SIRString: length overflow" );
+		if ( static_cast<uint64_t>( left.getSize() ) + right.size() > max_size() ) {
+			SIR_CHECK( false );
 		}
-		result.reserve( static_cast<size_type>( left.size() ) + right.size() );
+		result.reserve( left.getSize() + right.size() );
 		result.append( left );
 		result.append( right );
 		return result;
@@ -1152,7 +1103,7 @@ public:
 private:
 	static constexpr size_type INLINE_CAPACITY = 24;
 
-	const sirContainerAllocator_t *m_pAllocator;
+	const SIRContainerAllocator *m_pAllocator;
 	size_type m_nLength;
 	size_type m_nCapacity;
 
@@ -1199,55 +1150,52 @@ private:
 	{
 		char *pBuffer = data();
 		if ( static_cast<uint64_t>( iSource ) + nBytes <= iIndex ) {
-			memmove( pBuffer + iIndex, pBuffer + iSource, nBytes );
+			SIRMemoryOps::moveBytes( pBuffer + iIndex, pBuffer + iSource, nBytes );
 		} else if ( iSource >= iIndex ) {
-			memmove( pBuffer + iIndex, pBuffer + iSource + nBytes, nBytes );
+			SIRMemoryOps::moveBytes( pBuffer + iIndex, pBuffer + iSource + nBytes, nBytes );
 		} else {
 			const size_type nBefore = iIndex - iSource;
-			memmove( pBuffer + iIndex, pBuffer + iSource, nBefore );
-			memmove( pBuffer + iIndex + nBefore, pBuffer + iIndex + nBytes, nBytes - nBefore );
+			SIRMemoryOps::moveBytes( pBuffer + iIndex, pBuffer + iSource, nBefore );
+			SIRMemoryOps::moveBytes( pBuffer + iIndex + nBefore, pBuffer + iIndex + nBytes, nBytes - nBefore );
 		}
 	}
 
-	static SIRContainerResult tryTextLength( const char *szText, size_type *pnBytes ) noexcept
+	static bool tryTextLength( const char *szText, size_type *pnBytes ) noexcept
 	{
 		if ( szText == nullptr || pnBytes == nullptr ) {
-			return SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT;
+			return false;
 		}
 		const size_t nLength = strlen( szText );
 		if ( nLength > max_size() ) {
-			return SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW;
+			return false;
 		}
 		*pnBytes = static_cast<size_type>( nLength );
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
-	SIRContainerResult tryEnsureCapacity( size_type nRequiredBytes ) noexcept
+	bool tryEnsureCapacity( size_type nRequiredBytes ) noexcept
 	{
 		if ( nRequiredBytes <= m_nCapacity ) {
-			return SIRContainerResult::SIR_CONTAINER_OK;
+			return true;
 		}
 
 		size_type nGrowth = 0;
-		SIRContainerResult eResult = SIRVectorStorage::calculateGrowth( m_nCapacity, nRequiredBytes, &nGrowth );
-		if ( eResult == SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW ) {
-			// The geometric target overflowed; the requested size still fits.
-			nGrowth = nRequiredBytes;
-		} else if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+		bool eResult = SIRRawStorage::calculateGrowth( m_nCapacity, nRequiredBytes, &nGrowth );
+		if ( !eResult ) {
 			return eResult;
 		}
 		return tryReserveBytes( nGrowth );
 	}
 
-	SIRContainerResult tryReserveBytes( size_type nCapacity ) noexcept
+	bool tryReserveBytes( size_type nCapacity ) noexcept
 	{
 		if ( nCapacity <= m_nCapacity ) {
-			return SIRContainerResult::SIR_CONTAINER_OK;
+			return true;
 		}
 
 		void *pStorage = nullptr;
-		SIRContainerResult eResult = SIRRawStorage::tryAllocate( m_pAllocator, nCapacity, alignof( char ), &pStorage );
-		if ( eResult != SIRContainerResult::SIR_CONTAINER_OK ) {
+		bool eResult = SIRRawStorage::tryAllocate( m_pAllocator, nCapacity, alignof( char ), &pStorage );
+		if ( !eResult ) {
 			return eResult;
 		}
 
@@ -1258,7 +1206,7 @@ private:
 
 		m_pHeap = static_cast<char *>( pStorage );
 		m_nCapacity = nCapacity;
-		return SIRContainerResult::SIR_CONTAINER_OK;
+		return true;
 	}
 
 	void release( void ) noexcept
@@ -1268,26 +1216,17 @@ private:
 		}
 	}
 
-	static void checkResult( SIRContainerResult eResult )
+	static void checkResult( bool eResult ) noexcept
 	{
-		switch ( eResult ) {
-		case SIRContainerResult::SIR_CONTAINER_OK:
-			return;
-		case SIRContainerResult::SIR_CONTAINER_OUT_OF_MEMORY:
-			throw std::bad_alloc();
-		case SIRContainerResult::SIR_CONTAINER_SIZE_OVERFLOW:
-			throw std::length_error( "SIRString: length overflow" );
-		case SIRContainerResult::SIR_CONTAINER_INVALID_ARGUMENT:
-			throw std::invalid_argument( "SIRString: invalid argument" );
-		default:
-			throw std::runtime_error( "SIRString: container operation failed" );
+		if ( !eResult ) {
+			SIR_CHECK( false );
 		}
 	}
 
-	void checkInsertResult( size_type iIndex, SIRContainerResult eResult ) const
+	void checkInsertResult( size_type iIndex, bool eResult ) const noexcept
 	{
 		if ( iIndex > m_nLength ) {
-			throw std::out_of_range( "SIRString: position out of range" );
+			SIR_CHECK( false );
 		}
 		checkResult( eResult );
 	}

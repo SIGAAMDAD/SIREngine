@@ -13,10 +13,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ANIMATIONCOOKED_H__
-#define __SIR_ANIMATIONCOOKED_H__
+#ifndef __SIR_ANIMATION_COOKED_H__
+#define __SIR_ANIMATION_COOKED_H__
 
 #include <Core/SIRPCH.h>
+
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
@@ -34,113 +35,116 @@ static constexpr uint32_t SIR_ANIM_COOK_MAX_TRACKS = 4096;
 static constexpr uint32_t SIR_ANIM_COOK_MAX_SAMPLES = 65536;
 static constexpr uint32_t SIR_ANIM_COOK_MAX_METADATA = 65536;
 
-enum class SIRAnimationCookResult : uint8_t {
-	SIR_ANIM_COOK_OK = 0,
-	SIR_ANIM_COOK_INVALID,
-	SIR_ANIM_COOK_VERSION_ERROR,
-	SIR_ANIM_COOK_LIMIT,
-	SIR_ANIM_COOK_CAPACITY,
-	SIR_ANIM_COOK_CORRUPT,
-	SIR_ANIM_COOK_MISSING,
-	SIR_ANIM_COOK_UNSUPPORTED
+enum class SIRAnimationCookResult : uint8_t
+{
+	AnimCookOk = 0,
+	AnimCookInvalid,
+	AnimCookVersionError,
+	AnimCookLimit,
+	AnimCookCapacity,
+	AnimCookCorrupt,
+	AnimCookMissing,
+	AnimCookUnsupported
 };
 
-enum class SIRAnimationCookKind : uint8_t {
-	SIR_ANIM_COOK_SKELETON = 1,
-	SIR_ANIM_COOK_CLIP = 2
+enum class SIRAnimationCookKind : uint8_t
+{
+	AnimCookSkeleton = 1,
+	AnimCookClip = 2
 };
 
-enum class SIRAnimationTrackEncoding : uint8_t {
-	SIR_ANIM_TRACK_CONSTANT = 0,
-	SIR_ANIM_TRACK_QUANT16 = 1,
-	SIR_ANIM_TRACK_RAW32 = 2
+enum class SIRAnimationTrackEncoding : uint8_t
+{
+	AnimTrackConstant = 0,
+	AnimTrackQuant16 = 1,
+	AnimTrackRaw32 = 2
 };
 
-typedef struct sirAnimationCookSpan_s
+struct SIRAnimationCookSpan
 {
 	const uint8_t *pBytes;
 	uint64_t nBytes;
-} sirAnimationCookSpan_t;
+};
 
-typedef struct sirAnimationCookOutput_s
+struct SIRAnimationCookOutput
 {
 	uint8_t *pBytes;
 	uint64_t nCapacity;
 	uint64_t nWritten;
-} sirAnimationCookOutput_t;
+};
 
-typedef struct sirAnimationCookBone_s
+struct SIRAnimationCookBone
 {
 	int32_t iParent;
-	sirAnimationTransform_t localBind;
-	sirAnimationTransform_t inverseBind;
+	SIRAnimationTransform localBind;
+	SIRAnimationTransform inverseBind;
 	float fConservativeRadius;
 	uint32_t nStableId;
-} sirAnimationCookBone_t;
+};
 
-typedef struct sirAnimationCookLodMapping_s
+struct SIRAnimationCookLodMapping
 {
 	uint32_t nLodLevel;
 	uint32_t nSourceBoneIndex;
-} sirAnimationCookLodMapping_t;
+};
 
-typedef struct sirAnimationCookSkeletonInput_s
+struct SIRAnimationCookSkeletonInput
 {
-	const sirAnimationCookBone_t *pBones;
+	const SIRAnimationCookBone *pBones;
 	uint32_t nBoneCount;
-	const sirAnimationCookLodMapping_t *pLodMappings;
+	const SIRAnimationCookLodMapping *pLodMappings;
 	uint32_t nLodMappingCount;
 	const uint32_t *pInfluenceBoneIndices;
 	uint32_t nInfluenceCount;
 	const SIRResourceKey *pDependencies;
 	uint32_t nDependencyCount;
 	uint64_t nRevision;
-} sirAnimationCookSkeletonInput_t;
+};
 
-typedef struct sirAnimationCookKey_s
+struct SIRAnimationCookKey
 {
 	uint32_t nTime;
 	float fComponents[10]; // translation xyz, rotation xyzw, scale xyz
-} sirAnimationCookKey_t;
+};
 
-typedef struct sirAnimationCookTrack_s
+struct SIRAnimationCookTrack
 {
 	uint32_t nBoneIndex;
-	const sirAnimationCookKey_t *pKeys;
+	const SIRAnimationCookKey *pKeys;
 	uint32_t nKeyCount;
 	uint8_t bCoarse;
 	uint8_t nExecutionMask; // 0 selects CPU+GPU; 1 CPU, 2 GPU, 3 both
 	uint8_t nReserved[2];
-} sirAnimationCookTrack_t;
+};
 
-typedef struct sirAnimationCookEvent_s
+struct SIRAnimationCookEvent
 {
 	uint32_t nTime;
 	uint32_t nEventId;
 	uint32_t nPayloadId;
-} sirAnimationCookEvent_t;
+};
 
-typedef struct sirAnimationCookCurve_s
+struct SIRAnimationCookCurve
 {
 	uint32_t nCurveId;
 	uint32_t nTrackIndex;
-} sirAnimationCookCurve_t;
+};
 
-typedef struct sirAnimationCookMorph_s
+struct SIRAnimationCookMorph
 {
 	uint32_t nMorphId;
 	uint32_t nTrackIndex;
-} sirAnimationCookMorph_t;
+};
 
-typedef struct sirAnimationCookClipInput_s
+struct SIRAnimationCookClipInput
 {
-	const sirAnimationCookTrack_t *pTracks;
+	const SIRAnimationCookTrack *pTracks;
 	uint32_t nTrackCount;
-	const sirAnimationCookEvent_t *pEvents;
+	const SIRAnimationCookEvent *pEvents;
 	uint32_t nEventCount;
-	const sirAnimationCookCurve_t *pCurves;
+	const SIRAnimationCookCurve *pCurves;
 	uint32_t nCurveCount;
-	const sirAnimationCookMorph_t *pMorphs;
+	const SIRAnimationCookMorph *pMorphs;
 	uint32_t nMorphCount;
 	const SIRResourceKey *pDependencies;
 	uint32_t nDependencyCount;
@@ -149,18 +153,18 @@ typedef struct sirAnimationCookClipInput_s
 	float fBoneRadius;
 	uint32_t nRootBoneIndex;
 	uint64_t nRevision;
-} sirAnimationCookClipInput_t;
+};
 
-typedef struct sirAnimationCookTrackOutput_s
+struct SIRAnimationCookTrackOutput
 {
-	sirAnimationCookKey_t *pKeys;
+	SIRAnimationCookKey *pKeys;
 	uint32_t nCapacity;
 	uint32_t nWritten;
 	bool bUsedCoarse;
 	uint8_t nExecutionMask;
-} sirAnimationCookTrackOutput_t;
+};
 
-typedef struct sirAnimationCookAssetInfo_s
+struct SIRAnimationCookAssetInfo
 {
 	uint64_t nRevision;
 	uint64_t nTotalBytes;
@@ -173,31 +177,33 @@ typedef struct sirAnimationCookAssetInfo_s
 	uint32_t nDependencyCount;
 	uint32_t nDuration;
 	uint32_t nRootBoneIndex;
-	sirAnimationBounds_t bounds;
+	SIRAnimationBounds bounds;
 	SIRAnimationCookKind eKind;
-} sirAnimationCookAssetInfo_t;
+};
 
 class SIRAnimationCooked
 {
 public:
 	SIRAnimationCooked( void ) noexcept = delete;
 
-	static SIRAnimationCookResult inspect( sirAnimationCookSpan_t source, sirAnimationCookAssetInfo_t *pInfo ) noexcept;
-	static SIRAnimationCookResult readBone( sirAnimationCookSpan_t source, uint32_t nIndex, sirAnimationCookBone_t *pBone ) noexcept;
-	static SIRAnimationCookResult readLodMapping( sirAnimationCookSpan_t source, uint32_t nIndex,
-	                                                sirAnimationCookLodMapping_t *pMapping ) noexcept;
-	static SIRAnimationCookResult readInfluence( sirAnimationCookSpan_t source, uint32_t nIndex, uint32_t *pBoneIndex ) noexcept;
-	static SIRAnimationCookResult readDependency( sirAnimationCookSpan_t source, uint32_t nIndex, SIRResourceKey *pKey ) noexcept;
-	static SIRAnimationCookResult readTrack( sirAnimationCookSpan_t source, uint32_t nBoneIndex, bool bPreferFine,
-	                                           sirAnimationCookTrackOutput_t *pOutput ) noexcept;
-	static SIRAnimationCookResult getTrackCount( sirAnimationCookSpan_t source, uint32_t nBoneIndex, bool bPreferFine,
-	                                               uint32_t *pCount ) noexcept;
-	static SIRAnimationCookResult readEvent( sirAnimationCookSpan_t source, uint32_t nIndex, sirAnimationCookEvent_t *pEvent ) noexcept;
-	static SIRAnimationCookResult readCurve( sirAnimationCookSpan_t source, uint32_t nIndex, sirAnimationCookCurve_t *pCurve ) noexcept;
-	static SIRAnimationCookResult readMorph( sirAnimationCookSpan_t source, uint32_t nIndex, sirAnimationCookMorph_t *pMorph ) noexcept;
+	static SIRAnimationCookResult inspect( SIRAnimationCookSpan source, SIRAnimationCookAssetInfo *pInfo ) noexcept;
+	static SIRAnimationCookResult readBone( SIRAnimationCookSpan source, uint32_t nIndex, SIRAnimationCookBone *pBone ) noexcept;
+	static SIRAnimationCookResult readLodMapping( SIRAnimationCookSpan source, uint32_t nIndex, SIRAnimationCookLodMapping *pMapping ) noexcept;
+	static SIRAnimationCookResult readInfluence( SIRAnimationCookSpan source, uint32_t nIndex, uint32_t *pBoneIndex ) noexcept;
+	static SIRAnimationCookResult readDependency( SIRAnimationCookSpan source, uint32_t nIndex, SIRResourceKey *pKey ) noexcept;
+	static SIRAnimationCookResult readTrack(
+		SIRAnimationCookSpan source,
+		uint32_t nBoneIndex,
+		bool bPreferFine,
+		SIRAnimationCookTrackOutput *pOutput
+	) noexcept;
+	static SIRAnimationCookResult getTrackCount( SIRAnimationCookSpan source, uint32_t nBoneIndex, bool bPreferFine, uint32_t *pCount ) noexcept;
+	static SIRAnimationCookResult readEvent( SIRAnimationCookSpan source, uint32_t nIndex, SIRAnimationCookEvent *pEvent ) noexcept;
+	static SIRAnimationCookResult readCurve( SIRAnimationCookSpan source, uint32_t nIndex, SIRAnimationCookCurve *pCurve ) noexcept;
+	static SIRAnimationCookResult readMorph( SIRAnimationCookSpan source, uint32_t nIndex, SIRAnimationCookMorph *pMorph ) noexcept;
 
 protected:
 private:
 };
 
-#endif // __SIR_ANIMATIONCOOKED_H__
+#endif // __SIR_ANIMATION_COOKED_H__

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ANIMATIONPOSE_H__
-#define __SIR_ANIMATIONPOSE_H__
+#ifndef __SIR_ANIMATION_POSE_H__
+#define __SIR_ANIMATION_POSE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -34,8 +34,11 @@ public:
 	SIRAnimationPoseEvaluator( void ) noexcept = default;
 	virtual ~SIRAnimationPoseEvaluator( void ) noexcept = default;
 
-	virtual SIRAnimationResult evaluate( const sirAnimationPoseEvaluation_t& request, const sirAnimationGraphOutput_t& graphOutput,
-	                                       sirAnimationMutablePose_t *pPose ) noexcept = 0;
+	virtual SIRAnimationResult evaluate(
+		const SIRAnimationPoseEvaluation& request,
+		const SIRAnimationGraphOutput& graphOutput,
+		SIRAnimationMutablePose *pPose
+	) noexcept = 0;
 
 protected:
 private:
@@ -50,11 +53,11 @@ public:
 	SIRAnimationPosePublisher( void ) noexcept = default;
 	virtual ~SIRAnimationPosePublisher( void ) noexcept = default;
 
-	virtual SIRAnimationResult getLatestPose( sirAnimationInstance_t instance, sirAnimationPoseHandle_t *pHandle ) const noexcept = 0;
+	virtual SIRAnimationResult getLatestPose( SIRAnimationInstance instance, SIRAnimationPoseHandle *pHandle ) const noexcept = 0;
 
-	virtual SIRAnimationResult publishPose( const sirAnimationPosePublication_t& pose, sirAnimationPoseHandle_t *pHandle ) noexcept = 0;
-	virtual SIRAnimationResult acquirePose( sirAnimationPoseHandle_t handle, sirAnimationPoseView_t *pView ) noexcept = 0;
-	virtual SIRAnimationResult releasePose( sirAnimationPoseLease_t lease ) noexcept = 0;
+	virtual SIRAnimationResult publishPose( const SIRAnimationPosePublication& pose, SIRAnimationPoseHandle *pHandle ) noexcept = 0;
+	virtual SIRAnimationResult acquirePose( SIRAnimationPoseHandle handle, SIRAnimationPoseView *pView ) noexcept = 0;
+	virtual SIRAnimationResult releasePose( SIRAnimationPoseLease lease ) noexcept = 0;
 
 protected:
 private:
@@ -68,10 +71,10 @@ public:
 	SIRAnimationEventSink( void ) noexcept = default;
 	virtual ~SIRAnimationEventSink( void ) noexcept = default;
 
-	virtual SIRAnimationResult commitEvents( const sirAnimationEventBatch_t& batch, uint64_t *pCommittedCursor ) noexcept = 0;
+	virtual SIRAnimationResult commitEvents( const SIRAnimationEventBatch& batch, uint64_t *pCommittedCursor ) noexcept = 0;
 
 protected:
 private:
 };
 
-#endif // __SIR_ANIMATIONPOSE_H__
+#endif // __SIR_ANIMATION_POSE_H__

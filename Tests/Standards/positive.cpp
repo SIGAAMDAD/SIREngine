@@ -1,11 +1,11 @@
 #include <cstdint>
 
-enum class sirResourceState : uint32_t
+enum class SIRResourceState : uint32_t
 {
-	SIR_RESOURCE_READY = 1
+	ResourceReady = 1
 };
 
-struct sirResourceDesc_t
+struct SIRResourceDesc
 {
 	uint32_t nValue{};
 	bool bEnabled : 1;

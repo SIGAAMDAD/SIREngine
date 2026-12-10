@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCRIPTCODEMANAGER_H__
-#define __SIR_SCRIPTCODEMANAGER_H__
+#ifndef __SIR_SCRIPT_CODE_MANAGER_H__
+#define __SIR_SCRIPT_CODE_MANAGER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,11 +25,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Scripting/Core/SIRScriptBindingRegistry.h>
-#include <Core/Platform/Shared/Threading/SIRThread.h>
+#include <Core/Platform/Shared/SIRThread.h>
 
 // An externally produced artifact. The build fingerprint is an opaque cache
 // identity, NOT an integrity proof; the resource provider validates its bytes.
-typedef struct sirScriptCodeArtifact_s
+struct SIRScriptCodeArtifact
 {
 	uint64_t nBackendId;
 	uint64_t nProgramId;
@@ -38,40 +38,40 @@ typedef struct sirScriptCodeArtifact_s
 	uint64_t nSchemaFingerprint;
 	uint64_t nTargetId;
 	uint64_t nBuildFingerprint;
-} sirScriptCodeArtifact_t;
+};
 
-typedef struct sirScriptCodeHandle_s
+struct SIRScriptCodeHandle
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
-} sirScriptCodeHandle_t;
+};
 
-typedef struct sirScriptCodeStats_s
+struct SIRScriptCodeStats
 {
 	uint64_t nPinnedArtifactBytes;
 	uint32_t nArtifacts;
 	uint32_t nRetiredArtifacts;
 	uint32_t nActiveRuntimeLeases;
-} sirScriptCodeStats_t;
+};
 
-typedef struct sirScriptCodeSlot_s
+struct SIRScriptCodeSlot
 {
-	sirScriptCodeArtifact_t artifact;
-	sirScriptProgramView_t view;
+	SIRScriptCodeArtifact artifact;
+	SIRScriptProgramView view;
 	uint64_t nProviderLease;
 	uint32_t nGeneration;
 	uint32_t nPins;
 	bool bOccupied;
 	bool bActive;
 	bool bRetired;
-} sirScriptCodeSlot_t;
+};
 
-typedef struct sirScriptCodeLeaseSlot_s
+struct SIRScriptCodeLeaseSlot
 {
 	uint32_t nGeneration;
 	uint32_t iArtifact;
 	bool bOccupied;
-} sirScriptCodeLeaseSlot_t;
+};
 
 // Owner-thread staging/activation. The artifact source keeps immutable bytes
 // resident; a separate host-side lease is issued for every runtime load.
@@ -84,39 +84,44 @@ public:
 	SIRScriptCodeManager( const SIRScriptCodeManager& ) = delete;
 	SIRScriptCodeManager& operator=( const SIRScriptCodeManager& ) = delete;
 
-	SIRScriptResult configure( uint64_t nTargetId, const sirScriptProgramSourceAPI_t& provider ) noexcept;
-	SIRScriptResult stage( const sirScriptCodeArtifact_t& artifact, sirScriptCodeHandle_t *pHandle ) noexcept;
-	SIRScriptResult activate( sirScriptCodeHandle_t handle ) noexcept;
-	SIRScriptResult discard( sirScriptCodeHandle_t handle ) noexcept;
-	SIRScriptResult retire( sirScriptCodeHandle_t handle ) noexcept;
+	SIRScriptResult configure( uint64_t nTargetId, const SIRScriptProgramSourceAPI& provider ) noexcept;
+	SIRScriptResult stage( const SIRScriptCodeArtifact& artifact, SIRScriptCodeHandle *pHandle ) noexcept;
+	SIRScriptResult activate( SIRScriptCodeHandle handle ) noexcept;
+	SIRScriptResult discard( SIRScriptCodeHandle handle ) noexcept;
+	SIRScriptResult retire( SIRScriptCodeHandle handle ) noexcept;
 	SIRScriptResult activeRevision( uint64_t nBackendId, uint64_t nProgramId, uint64_t *pRevision ) const noexcept;
 	SIRScriptResult shutdown( void ) noexcept;
-	sirScriptCodeStats_t stats( void ) const noexcept;
-	sirScriptProgramSourceAPI_t makeProgramSourceAPI( void ) noexcept;
+	SIRScriptCodeStats stats( void ) const noexcept;
+	SIRScriptProgramSourceAPI makeProgramSourceAPI( void ) noexcept;
 
 private:
 	static constexpr uint32_t MAX_ARTIFACTS = 32;
 	static constexpr uint32_t MAX_LEASES = 128;
 
 	static uint32_t nextGeneration( uint32_t nGeneration ) noexcept;
-	static bool validView( const sirScriptProgramView_t& view, const sirScriptCodeArtifact_t& artifact ) noexcept;
-	static SIRScriptResult acquireThunk( void *pUser, uint64_t nBackendId, uint64_t nProgramId, uint64_t nRevision,
-	                                       sirScriptProgramView_t *pView, uint64_t *pToken ) noexcept;
+	static bool validView( const SIRScriptProgramView& view, const SIRScriptCodeArtifact& artifact ) noexcept;
+	static SIRScriptResult acquireThunk(
+		void *pUser,
+		uint64_t nBackendId,
+		uint64_t nProgramId,
+		uint64_t nRevision,
+		SIRScriptProgramView *pView,
+		uint64_t *pToken
+	) noexcept;
 	static void releaseThunk( void *pUser, uint64_t nToken ) noexcept;
 	bool isOwnerThread( void ) const noexcept;
-	int32_t resolve( sirScriptCodeHandle_t handle ) const noexcept;
-	SIRScriptResult acquire( uint64_t nBackendId, uint64_t nProgramId, uint64_t nRevision, sirScriptProgramView_t *pView,
-	                           uint64_t *pToken ) noexcept;
+	int32_t resolve( SIRScriptCodeHandle handle ) const noexcept;
+	SIRScriptResult acquire( uint64_t nBackendId, uint64_t nProgramId, uint64_t nRevision, SIRScriptProgramView *pView, uint64_t *pToken ) noexcept;
 	void release( uint64_t nToken ) noexcept;
 	void destroySlot( uint32_t iSlot ) noexcept;
 
 	const SIRScriptBindingRegistry *m_pRegistry;
-	const sirThreadId_t m_OwnerThread;
-	sirScriptProgramSourceAPI_t m_Provider;
+	const SIRThreadId m_OwnerThread;
+	SIRScriptProgramSourceAPI m_Provider;
 	uint64_t m_nTargetId;
-	sirScriptCodeSlot_t m_szArtifacts[MAX_ARTIFACTS];
-	sirScriptCodeLeaseSlot_t m_szLeases[MAX_LEASES];
+	SIRScriptCodeSlot m_szArtifacts[MAX_ARTIFACTS];
+	SIRScriptCodeLeaseSlot m_szLeases[MAX_LEASES];
 	bool m_bInProvider;
 };
 
-#endif // __SIR_SCRIPTCODEMANAGER_H__
+#endif // __SIR_SCRIPT_CODE_MANAGER_H__

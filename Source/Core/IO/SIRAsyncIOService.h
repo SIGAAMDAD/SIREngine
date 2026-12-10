@@ -31,11 +31,11 @@ class SIRAsyncIOService
 public:
 	virtual ~SIRAsyncIOService() noexcept = default;
 
-	virtual sirIOResult_t submit( const sirIORequest_t&, sirIOHandle_t * ) noexcept = 0;
-	virtual sirIOResult_t submitBatch( const sirIOBatch_t&, sirIOHandle_t * ) noexcept = 0;
-	virtual sirIOResult_t cancel( sirIOHandle_t ) noexcept = 0;
-	virtual uint32_t collect( sirIOCompletion_t *, uint32_t ) noexcept = 0;
-	virtual sirIOResult_t shutdown( void ) noexcept = 0;
+	virtual SIRIOResult submit( const SIRIORequest&, SIRIOHandle * ) noexcept = 0;
+	virtual SIRIOResult submitBatch( const SIRIOBatch&, SIRIOHandle * ) noexcept = 0;
+	virtual SIRIOResult cancel( SIRIOHandle ) noexcept = 0;
+	virtual uint32_t collect( SIRIOCompletion *, uint32_t ) noexcept = 0;
+	virtual SIRIOResult shutdown( void ) noexcept = 0;
 };
 
 #endif // __SIR_ASYNC_IO_SERVICE_H__

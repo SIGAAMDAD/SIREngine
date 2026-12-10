@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_COMPTR_H__
-#define __SIR_COMPTR_H__
+#ifndef __SIR_COM_PTR_H__
+#define __SIR_COM_PTR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -33,26 +33,34 @@ template <typename T>
 class SIRComPtr
 {
 public:
-	SIRComPtr( void ) noexcept : m_pInterface( nullptr )
+	SIRComPtr( void ) noexcept
+		: m_pInterface( nullptr )
 	{
 	}
-	SIRComPtr( const SIRComPtr& rOther ) noexcept : m_pInterface( rOther.m_pInterface )
+
+	SIRComPtr( const SIRComPtr& rOther ) noexcept
+		: m_pInterface( rOther.m_pInterface )
 	{
 		addRef();
 	}
-	SIRComPtr( SIRComPtr&& rOther ) noexcept : m_pInterface( rOther.detach() )
+
+	SIRComPtr( SIRComPtr&& rOther ) noexcept
+		: m_pInterface( rOther.detach() )
 	{
 	}
+
 	~SIRComPtr( void ) noexcept
 	{
 		reset();
 	}
+
 	SIRComPtr& operator=( const SIRComPtr& rOther ) noexcept
 	{
 		SIRComPtr copy( rOther );
 		swap( copy );
 		return *this;
 	}
+
 	SIRComPtr& operator=( SIRComPtr&& rOther ) noexcept
 	{
 		if ( this != &rOther ) {
@@ -61,22 +69,27 @@ public:
 		}
 		return *this;
 	}
+
 	T *get( void ) const noexcept
 	{
 		return m_pInterface;
 	}
+
 	T *operator->( void ) const noexcept
 	{
 		return m_pInterface;
 	}
+
 	explicit operator bool( void ) const noexcept
 	{
 		return m_pInterface != nullptr;
 	}
+
 	bool isValid( void ) const noexcept
 	{
 		return m_pInterface != nullptr;
 	}
+
 	void attach( T *pInterface ) noexcept
 	{
 		if ( m_pInterface == pInterface ) {
@@ -89,6 +102,7 @@ public:
 		reset();
 		m_pInterface = pInterface;
 	}
+
 	void copyFrom( T *pInterface ) noexcept
 	{
 		if ( pInterface != nullptr ) {
@@ -97,18 +111,21 @@ public:
 		reset();
 		m_pInterface = pInterface;
 	}
+
 	T *detach( void ) noexcept
 	{
 		T *pInterface = m_pInterface;
 		m_pInterface = nullptr;
 		return pInterface;
 	}
+
 	// Use only for an out-parameter that returns an owned COM reference.
 	T **put( void ) noexcept
 	{
 		reset();
 		return &m_pInterface;
 	}
+
 	void reset( void ) noexcept
 	{
 		T *pInterface = m_pInterface;
@@ -117,6 +134,7 @@ public:
 			pInterface->Release();
 		}
 	}
+
 	void swap( SIRComPtr& rOther ) noexcept
 	{
 		T *pInterface = m_pInterface;
@@ -135,4 +153,4 @@ private:
 	T *m_pInterface;
 };
 
-#endif // __SIR_COMPTR_H__
+#endif // __SIR_COM_PTR_H__

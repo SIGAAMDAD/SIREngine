@@ -54,16 +54,16 @@ static bool sirCatalogReferenceCanReach( const bool ( &szEdges )[32][32], uint32
 
 int main( void )
 {
-	sirResourceEntry_t szEntries[32] = {};
-	sirResourceDependency_t szDependencies[600] = {};
+	SIRResourceEntry szEntries[32] = {};
+	SIRResourceDependency szDependencies[600] = {};
 	uint32_t szScratch[32] = {};
 	uint8_t szSeen[32] = {};
 	bool szReference[32][32] = {};
 	SIRResourceCatalog catalog;
-	assert( catalog.initialize( szEntries, 32, szDependencies, 600, szScratch, szSeen ) == SIR_RESOURCE_CATALOG_OK );
+	assert( catalog.initialize( szEntries, 32, szDependencies, 600, szScratch, szSeen ) == ResourceCatalogOk );
 	for ( uint32_t iResource = 0; iResource < 32; ++iResource ) {
 		const uint64_t nResource = iResource + 1;
-		assert( catalog.addResource( nResource, 1, nResource + 100, SIR_RESOURCE_SOURCE_EXTERNAL ) == SIR_RESOURCE_CATALOG_OK );
+		assert( catalog.addResource( nResource, 1, nResource + 100, ResourceSourceExternal ) == ResourceCatalogOk );
 	}
 	assert( catalog.getResourceCount() == 32 );
 
@@ -72,23 +72,23 @@ int main( void )
 	for ( uint32_t iTrial = 0; iTrial < 1800; ++iTrial ) {
 		const uint32_t iOwner = sirCatalogFuzzNext( &nSeed ) % 32;
 		const uint32_t iTarget = sirCatalogFuzzNext( &nSeed ) % 32;
-		sirResourceCatalogResult_t eExpected = SIR_RESOURCE_CATALOG_OK;
+		sirResourceCatalogResult_t eExpected = ResourceCatalogOk;
 		if ( iOwner == iTarget || sirCatalogReferenceCanReach( szReference, iTarget, iOwner ) ) {
-			eExpected = SIR_RESOURCE_CATALOG_CYCLIC;
+			eExpected = ResourceCatalogCyclic;
 		} else if ( szReference[iOwner][iTarget] ) {
-			eExpected = SIR_RESOURCE_CATALOG_DUPLICATE;
+			eExpected = ResourceCatalogDuplicate;
 		}
 		const sirResourceCatalogResult_t eActual = catalog.addDependency( iOwner + 1, iTarget + 1 );
 		assert( eActual == eExpected );
-		if ( eActual == SIR_RESOURCE_CATALOG_OK ) {
+		if ( eActual == ResourceCatalogOk ) {
 			szReference[iOwner][iTarget] = true;
 			++nAccepted;
 		}
 		assert( catalog.getDependencyCount() == nAccepted );
 		if ( iTrial % 37 == 0 ) {
 			for ( uint32_t iDependency = 0; iDependency < nAccepted; ++iDependency ) {
-				sirResourceDependency_t edge = {};
-				assert( catalog.dependencyAt( iDependency, &edge ) == SIR_RESOURCE_CATALOG_OK );
+				SIRResourceDependency edge = {};
+				assert( catalog.dependencyAt( iDependency, &edge ) == ResourceCatalogOk );
 				assert( edge.nOwnerId >= 1 && edge.nOwnerId <= 32 );
 				assert( edge.nTargetId >= 1 && edge.nTargetId <= 32 );
 				assert( szReference[edge.nOwnerId - 1][edge.nTargetId - 1] );
@@ -100,10 +100,10 @@ int main( void )
 	uint64_t szOrder[32] = {};
 	uint64_t szSecondOrder[32] = {};
 	uint32_t nOrderCount = 0;
-	assert( catalog.buildLoadOrder( nullptr, 0, &nOrderCount ) == SIR_RESOURCE_CATALOG_OK );
+	assert( catalog.buildLoadOrder( nullptr, 0, &nOrderCount ) == ResourceCatalogOk );
 	assert( nOrderCount == 32 );
-	assert( catalog.buildLoadOrder( szOrder, 32, &nOrderCount ) == SIR_RESOURCE_CATALOG_OK );
-	assert( catalog.buildLoadOrder( szSecondOrder, 32, &nOrderCount ) == SIR_RESOURCE_CATALOG_OK );
+	assert( catalog.buildLoadOrder( szOrder, 32, &nOrderCount ) == ResourceCatalogOk );
+	assert( catalog.buildLoadOrder( szSecondOrder, 32, &nOrderCount ) == ResourceCatalogOk );
 	uint32_t szPositions[32] = {};
 	for ( uint32_t iOrder = 0; iOrder < nOrderCount; ++iOrder ) {
 		assert( szOrder[iOrder] >= 1 && szOrder[iOrder] <= 32 );
@@ -117,10 +117,10 @@ int main( void )
 			}
 		}
 	}
-	assert( catalog.dependencyAt( nAccepted, &szDependencies[0] ) == SIR_RESOURCE_CATALOG_INVALID_ARGUMENT );
-	assert( catalog.seal() == SIR_RESOURCE_CATALOG_OK );
-	assert( catalog.addDependency( 1, 2 ) == SIR_RESOURCE_CATALOG_SEALED );
-	assert( catalog.addResource( 33, 1, 133, SIR_RESOURCE_SOURCE_EXTERNAL ) == SIR_RESOURCE_CATALOG_SEALED );
+	assert( catalog.dependencyAt( nAccepted, &szDependencies[0] ) == ResourceCatalogInvalidArgument );
+	assert( catalog.seal() == ResourceCatalogOk );
+	assert( catalog.addDependency( 1, 2 ) == ResourceCatalogSealed );
+	assert( catalog.addResource( 33, 1, 133, ResourceSourceExternal ) == ResourceCatalogSealed );
 	catalog.shutdown();
 	return 0;
 }

@@ -18,48 +18,48 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <assert.h>
 #include <string.h>
 
-static sirEditorNode_t sirTypedTestNode( uint64_t nId, uint32_t nTypeId ) noexcept
+static SIREditorNode sirTypedTestNode( uint64_t nId, uint32_t nTypeId ) noexcept
 {
-	sirEditorNode_t node = {};
+	SIREditorNode node = {};
 	node.nId = nId;
 	node.nTypeId = nTypeId;
 	return node;
 }
 
-static sirEditorProperty_t sirTypedTestProperty( uint64_t nNodeId, uint32_t nPropertyId, uint64_t nValue ) noexcept
+static SIREditorProperty sirTypedTestProperty( uint64_t nNodeId, uint32_t nPropertyId, uint64_t nValue ) noexcept
 {
-	sirEditorProperty_t property = {};
+	SIREditorProperty property = {};
 	property.nNodeId = nNodeId;
 	property.nPropertyId = nPropertyId;
-	property.value.eKind = SIR_PROPERTY_UINT64;
+	property.value.eKind = PropertyUint64;
 	property.value.nPayload = nValue;
 	return property;
 }
 
 int main( void )
 {
-	sirObjectTypeDescriptor_t szTypes[2] = {};
-	sirObjectPropertyDescriptor_t szDescriptors[2] = {};
+	SIRObjectTypeDescriptor szTypes[2] = {};
+	SIRObjectPropertyDescriptor szDescriptors[2] = {};
 	SIRObjectRegistry registry;
-	assert( registry.initialize( szTypes, 2, szDescriptors, 2 ) == SIR_OBJECT_OK );
-	assert( registry.registerType( { 1, 0, 11 } ) == SIR_OBJECT_OK );
-	assert( registry.registerType( { 2, 0, 22 } ) == SIR_OBJECT_OK );
-	assert( registry.registerProperty( { 7, 1, 77, SIR_PROPERTY_UINT64, {} } ) == SIR_OBJECT_OK );
-	assert( registry.seal() == SIR_OBJECT_OK );
+	assert( registry.initialize( szTypes, 2, szDescriptors, 2 ) == ObjectOk );
+	assert( registry.registerType( { 1, 0, 11 } ) == ObjectOk );
+	assert( registry.registerType( { 2, 0, 22 } ) == ObjectOk );
+	assert( registry.registerProperty( { 7, 1, 77, PropertyUint64, {} } ) == ObjectOk );
+	assert( registry.seal() == ObjectOk );
 
-	sirEditorNode_t szNodes[4] = {};
-	sirEditorNode_t szStaging[4] = {};
-	sirEditorMutation_t szPending[4] = {};
-	sirEditorDelta_t szPendingDeltas[4] = {};
-	sirEditorDelta_t szHistoryDeltas[16] = {};
-	sirEditorHistoryFrame_t szFrames[8] = {};
-	sirEditorIndexEntry_t szIndex[8] = {};
-	sirEditorProperty_t szProperties[4] = {};
-	sirEditorProperty_t szPropertyStaging[4] = {};
-	sirEditorPropertyMutation_t szPendingProperties[4] = {};
-	sirEditorPropertyDelta_t szPendingPropertyDeltas[8] = {};
-	sirEditorPropertyDelta_t szHistoryPropertyDeltas[32] = {};
-	sirEditorDocumentStorage_t storage = {};
+	SIREditorNode szNodes[4] = {};
+	SIREditorNode szStaging[4] = {};
+	SIREditorMutation szPending[4] = {};
+	SIREditorDelta szPendingDeltas[4] = {};
+	SIREditorDelta szHistoryDeltas[16] = {};
+	SIREditorHistoryFrame szFrames[8] = {};
+	SIREditorIndexEntry szIndex[8] = {};
+	SIREditorProperty szProperties[4] = {};
+	SIREditorProperty szPropertyStaging[4] = {};
+	SIREditorPropertyMutation szPendingProperties[4] = {};
+	SIREditorPropertyDelta szPendingPropertyDeltas[8] = {};
+	SIREditorPropertyDelta szHistoryPropertyDeltas[32] = {};
+	SIREditorDocumentStorage storage = {};
 	storage.pNodes = szNodes;
 	storage.pStaging = szStaging;
 	storage.pPending = szPending;
@@ -82,127 +82,127 @@ int main( void )
 	storage.nPropertyDeltaCapacity = 32;
 
 	SIREditorSceneDocument document;
-	assert( document.initialize( storage ) == SIR_EDITOR_OK );
-	assert( document.setPropertyRegistry( nullptr ) == SIR_EDITOR_INVALID_ARGUMENT );
-	assert( document.queueSetProperty( sirTypedTestProperty( 1, 7, 1 ) ) == SIR_EDITOR_NO_TRANSACTION );
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	assert( document.queueUpsert( sirTypedTestNode( 1, 1 ) ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_OK );
-	assert( document.setPropertyRegistry( &registry ) == SIR_EDITOR_OK );
+	assert( document.initialize( storage ) == EditorOk );
+	assert( document.setPropertyRegistry( nullptr ) == EditorInvalidArgument );
+	assert( document.queueSetProperty( sirTypedTestProperty( 1, 7, 1 ) ) == EditorNoTransaction );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	assert( document.queueUpsert( sirTypedTestNode( 1, 1 ) ) == EditorOk );
+	assert( document.commitEdit() == EditorOk );
+	assert( document.setPropertyRegistry( &registry ) == EditorOk );
 
-	sirPropertyValue_t found = {};
-	assert( document.findProperty( 1, 7, &found ) == SIR_EDITOR_NOT_FOUND );
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	assert( document.queueSetProperty( sirTypedTestProperty( 1, 7, 10 ) ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_OK );
-	assert( document.findProperty( 1, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 10 );
-	assert( document.undo() == SIR_EDITOR_OK );
-	assert( document.findProperty( 1, 7, &found ) == SIR_EDITOR_NOT_FOUND );
-	assert( document.redo() == SIR_EDITOR_OK );
-	assert( document.findProperty( 1, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 10 );
+	SIRPropertyValue found = {};
+	assert( document.findProperty( 1, 7, &found ) == EditorNotFound );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	assert( document.queueSetProperty( sirTypedTestProperty( 1, 7, 10 ) ) == EditorOk );
+	assert( document.commitEdit() == EditorOk );
+	assert( document.findProperty( 1, 7, &found ) == EditorOk && found.nPayload == 10 );
+	assert( document.undo() == EditorOk );
+	assert( document.findProperty( 1, 7, &found ) == EditorNotFound );
+	assert( document.redo() == EditorOk );
+	assert( document.findProperty( 1, 7, &found ) == EditorOk && found.nPayload == 10 );
 
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	assert( document.queueSetProperty( sirTypedTestProperty( 1, 7, 20 ) ) == SIR_EDITOR_OK );
-	assert( document.queueSetProperty( sirTypedTestProperty( 1, 7, 30 ) ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_OK );
-	assert( document.findProperty( 1, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 30 );
-	assert( document.undo() == SIR_EDITOR_OK );
-	assert( document.findProperty( 1, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 10 );
-	assert( document.redo() == SIR_EDITOR_OK );
-	assert( document.findProperty( 1, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 30 );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	assert( document.queueSetProperty( sirTypedTestProperty( 1, 7, 20 ) ) == EditorOk );
+	assert( document.queueSetProperty( sirTypedTestProperty( 1, 7, 30 ) ) == EditorOk );
+	assert( document.commitEdit() == EditorOk );
+	assert( document.findProperty( 1, 7, &found ) == EditorOk && found.nPayload == 30 );
+	assert( document.undo() == EditorOk );
+	assert( document.findProperty( 1, 7, &found ) == EditorOk && found.nPayload == 10 );
+	assert( document.redo() == EditorOk );
+	assert( document.findProperty( 1, 7, &found ) == EditorOk && found.nPayload == 30 );
 
 	const uint64_t nBefore = document.getRevision();
-	assert( document.beginEdit( nBefore ) == SIR_EDITOR_OK );
-	assert( document.queueSetProperty( sirTypedTestProperty( 9, 7, 1 ) ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_NOT_FOUND );
+	assert( document.beginEdit( nBefore ) == EditorOk );
+	assert( document.queueSetProperty( sirTypedTestProperty( 9, 7, 1 ) ) == EditorOk );
+	assert( document.commitEdit() == EditorNotFound );
 	assert( document.getRevision() == nBefore );
-	assert( document.findProperty( 1, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 30 );
-	assert( document.cancelEdit() == SIR_EDITOR_OK );
+	assert( document.findProperty( 1, 7, &found ) == EditorOk && found.nPayload == 30 );
+	assert( document.cancelEdit() == EditorOk );
 
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	sirEditorProperty_t invalid = sirTypedTestProperty( 1, 7, 44 );
-	invalid.value.eKind = SIR_PROPERTY_BOOL;
-	assert( document.queueSetProperty( invalid ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_INVALID_PROPERTY );
-	assert( document.cancelEdit() == SIR_EDITOR_OK );
-	assert( document.findProperty( 1, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 30 );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	SIREditorProperty invalid = sirTypedTestProperty( 1, 7, 44 );
+	invalid.value.eKind = PropertyBool;
+	assert( document.queueSetProperty( invalid ) == EditorOk );
+	assert( document.commitEdit() == EditorInvalidProperty );
+	assert( document.cancelEdit() == EditorOk );
+	assert( document.findProperty( 1, 7, &found ) == EditorOk && found.nPayload == 30 );
 
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	assert( document.queueUpsert( sirTypedTestNode( 1, 2 ) ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_INVALID_PROPERTY );
-	assert( document.cancelEdit() == SIR_EDITOR_OK );
-	sirEditorNode_t foundNode = {};
-	assert( document.findNode( 1, &foundNode ) == SIR_EDITOR_OK && foundNode.nTypeId == 1 );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	assert( document.queueUpsert( sirTypedTestNode( 1, 2 ) ) == EditorOk );
+	assert( document.commitEdit() == EditorInvalidProperty );
+	assert( document.cancelEdit() == EditorOk );
+	SIREditorNode foundNode = {};
+	assert( document.findNode( 1, &foundNode ) == EditorOk && foundNode.nTypeId == 1 );
 
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	assert( document.queueRemove( 1 ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_OK );
-	assert( document.findNode( 1, &foundNode ) == SIR_EDITOR_NOT_FOUND );
-	assert( document.findProperty( 1, 7, &found ) == SIR_EDITOR_NOT_FOUND );
-	assert( document.undo() == SIR_EDITOR_OK );
-	assert( document.findNode( 1, &foundNode ) == SIR_EDITOR_OK );
-	assert( document.findProperty( 1, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 30 );
-	assert( document.redo() == SIR_EDITOR_OK );
-	assert( document.findProperty( 1, 7, &found ) == SIR_EDITOR_NOT_FOUND );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	assert( document.queueRemove( 1 ) == EditorOk );
+	assert( document.commitEdit() == EditorOk );
+	assert( document.findNode( 1, &foundNode ) == EditorNotFound );
+	assert( document.findProperty( 1, 7, &found ) == EditorNotFound );
+	assert( document.undo() == EditorOk );
+	assert( document.findNode( 1, &foundNode ) == EditorOk );
+	assert( document.findProperty( 1, 7, &found ) == EditorOk && found.nPayload == 30 );
+	assert( document.redo() == EditorOk );
+	assert( document.findProperty( 1, 7, &found ) == EditorNotFound );
 
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	assert( document.queueUpsert( sirTypedTestNode( 2, 1 ) ) == SIR_EDITOR_OK );
-	assert( document.queueSetProperty( sirTypedTestProperty( 2, 7, 99 ) ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_OK );
-	assert( document.findProperty( 2, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 99 );
-	assert( document.undo() == SIR_EDITOR_OK );
-	assert( document.findNode( 2, &foundNode ) == SIR_EDITOR_NOT_FOUND );
-	assert( document.findProperty( 2, 7, &found ) == SIR_EDITOR_NOT_FOUND );
-	assert( document.redo() == SIR_EDITOR_OK );
-	assert( document.findProperty( 2, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 99 );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	assert( document.queueUpsert( sirTypedTestNode( 2, 1 ) ) == EditorOk );
+	assert( document.queueSetProperty( sirTypedTestProperty( 2, 7, 99 ) ) == EditorOk );
+	assert( document.commitEdit() == EditorOk );
+	assert( document.findProperty( 2, 7, &found ) == EditorOk && found.nPayload == 99 );
+	assert( document.undo() == EditorOk );
+	assert( document.findNode( 2, &foundNode ) == EditorNotFound );
+	assert( document.findProperty( 2, 7, &found ) == EditorNotFound );
+	assert( document.redo() == EditorOk );
+	assert( document.findProperty( 2, 7, &found ) == EditorOk && found.nPayload == 99 );
 
 	uint32_t nProperties = 0;
-	sirEditorProperty_t szSnapshot[4] = {};
-	assert( document.copyPropertySnapshot( nullptr, 0, &nProperties ) == SIR_EDITOR_OUT_OF_CAPACITY );
+	SIREditorProperty szSnapshot[4] = {};
+	assert( document.copyPropertySnapshot( nullptr, 0, &nProperties ) == EditorOutOfCapacity );
 	assert( nProperties == 1 );
-	assert( document.copyPropertySnapshot( szSnapshot, 4, &nProperties ) == SIR_EDITOR_OK );
+	assert( document.copyPropertySnapshot( szSnapshot, 4, &nProperties ) == EditorOk );
 	assert( nProperties == 1 && szSnapshot[0].value.nPayload == 99 );
 
 	// Reusing an authored ID with a new generation must not retain old
 	// properties unless the new incarnation explicitly assigns them.
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	assert( document.queueRemove( 2 ) == SIR_EDITOR_OK );
-	assert( document.queueUpsert( sirTypedTestNode( 2, 1 ) ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_OK );
-	assert( document.findNode( 2, &foundNode ) == SIR_EDITOR_OK );
-	assert( document.findProperty( 2, 7, &found ) == SIR_EDITOR_NOT_FOUND );
-	assert( document.undo() == SIR_EDITOR_OK );
-	assert( document.findProperty( 2, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 99 );
-	assert( document.redo() == SIR_EDITOR_OK );
-	assert( document.findProperty( 2, 7, &found ) == SIR_EDITOR_NOT_FOUND );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	assert( document.queueRemove( 2 ) == EditorOk );
+	assert( document.queueUpsert( sirTypedTestNode( 2, 1 ) ) == EditorOk );
+	assert( document.commitEdit() == EditorOk );
+	assert( document.findNode( 2, &foundNode ) == EditorOk );
+	assert( document.findProperty( 2, 7, &found ) == EditorNotFound );
+	assert( document.undo() == EditorOk );
+	assert( document.findProperty( 2, 7, &found ) == EditorOk && found.nPayload == 99 );
+	assert( document.redo() == EditorOk );
+	assert( document.findProperty( 2, 7, &found ) == EditorNotFound );
 
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	assert( document.queueRemove( 2 ) == SIR_EDITOR_OK );
-	assert( document.queueUpsert( sirTypedTestNode( 2, 1 ) ) == SIR_EDITOR_OK );
-	assert( document.queueSetProperty( sirTypedTestProperty( 2, 7, 456 ) ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_OK );
-	assert( document.findProperty( 2, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 456 );
-	assert( document.undo() == SIR_EDITOR_OK );
-	assert( document.findProperty( 2, 7, &found ) == SIR_EDITOR_NOT_FOUND );
-	assert( document.redo() == SIR_EDITOR_OK );
-	assert( document.findProperty( 2, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 456 );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	assert( document.queueRemove( 2 ) == EditorOk );
+	assert( document.queueUpsert( sirTypedTestNode( 2, 1 ) ) == EditorOk );
+	assert( document.queueSetProperty( sirTypedTestProperty( 2, 7, 456 ) ) == EditorOk );
+	assert( document.commitEdit() == EditorOk );
+	assert( document.findProperty( 2, 7, &found ) == EditorOk && found.nPayload == 456 );
+	assert( document.undo() == EditorOk );
+	assert( document.findProperty( 2, 7, &found ) == EditorNotFound );
+	assert( document.redo() == EditorOk );
+	assert( document.findProperty( 2, 7, &found ) == EditorOk && found.nPayload == 456 );
 
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	assert( document.queueRemoveProperty( 2, 7 ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_OK );
-	assert( document.findProperty( 2, 7, &found ) == SIR_EDITOR_NOT_FOUND );
-	assert( document.undo() == SIR_EDITOR_OK );
-	assert( document.findProperty( 2, 7, &found ) == SIR_EDITOR_OK && found.nPayload == 456 );
-	assert( document.redo() == SIR_EDITOR_OK );
-	assert( document.findProperty( 2, 7, &found ) == SIR_EDITOR_NOT_FOUND );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	assert( document.queueRemoveProperty( 2, 7 ) == EditorOk );
+	assert( document.commitEdit() == EditorOk );
+	assert( document.findProperty( 2, 7, &found ) == EditorNotFound );
+	assert( document.undo() == EditorOk );
+	assert( document.findProperty( 2, 7, &found ) == EditorOk && found.nPayload == 456 );
+	assert( document.redo() == EditorOk );
+	assert( document.findProperty( 2, 7, &found ) == EditorNotFound );
 
 	const uint64_t nRevisionAfterRemove = document.getRevision();
-	assert( document.beginEdit( nRevisionAfterRemove - 1 ) == SIR_EDITOR_STALE_REVISION );
-	assert( document.beginEdit( nRevisionAfterRemove ) == SIR_EDITOR_OK );
-	assert( document.queueRemoveProperty( 2, 7 ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_NOT_FOUND );
+	assert( document.beginEdit( nRevisionAfterRemove - 1 ) == EditorStaleRevision );
+	assert( document.beginEdit( nRevisionAfterRemove ) == EditorOk );
+	assert( document.queueRemoveProperty( 2, 7 ) == EditorOk );
+	assert( document.commitEdit() == EditorNotFound );
 	assert( document.getRevision() == nRevisionAfterRemove );
-	assert( document.cancelEdit() == SIR_EDITOR_OK );
+	assert( document.cancelEdit() == EditorOk );
 
 	document.shutdown();
 	registry.shutdown();

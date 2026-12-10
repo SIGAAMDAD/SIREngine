@@ -24,26 +24,34 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
+#if SIR_PLATFORM_WIN32
+#elif PlatformLinux
+#include <sys/types.h>
+#else
+#error "SIRChildProcess currently supports Windows and Linux only"
+#endif
+
 #include <stdint.h>
 
-enum class sirChildProcessResult : uint8_t {
-	SIR_CHILD_PROCESS_OK = 0,
-	SIR_CHILD_PROCESS_INVALID_ARGUMENT = 1,
-	SIR_CHILD_PROCESS_ALREADY_OPEN = 2,
-	SIR_CHILD_PROCESS_CLOSED = 3,
-	SIR_CHILD_PROCESS_RUNNING = 4,
-	SIR_CHILD_PROCESS_TIMED_OUT = 5,
-	SIR_CHILD_PROCESS_SPAWN_FAILED = 6,
-	SIR_CHILD_PROCESS_OS_ERROR = 7
+enum class SIRChildProcessResult : uint8_t
+{
+	ChildProcessOk = 0,
+	ChildProcessInvalidArgument = 1,
+	ChildProcessAlreadyOpen = 2,
+	ChildProcessClosed = 3,
+	ChildProcessRunning = 4,
+	ChildProcessTimedOut = 5,
+	ChildProcessSpawnFailed = 6,
+	ChildProcessOsError = 7
 };
 
-typedef struct sirChildProcessLaunch_s
+struct SIRChildProcessLaunch
 {
 	const char *pszExecutable;
 	const char *const *ppszArguments;
 	uint32_t nArgumentCount;
 	const char *pszWorkingDirectory;
-} sirChildProcessLaunch_t;
+};
 
 // Owns a child process. close() and destruction terminate a still-running
 // child and reap/wait for it; no detached zombies remain on Linux.
@@ -61,22 +69,23 @@ public:
 	SIRChildProcess& operator=( const SIRChildProcess& ) = delete;
 	SIRChildProcess& operator=( SIRChildProcess&& ) = delete;
 
-
-	[[nodiscard]] sirChildProcessResult start( const sirChildProcessLaunch_t& rLaunch ) noexcept;
-	[[nodiscard]] sirChildProcessResult poll( bool *pbExited, uint32_t *pnExitCode ) noexcept;
-	[[nodiscard]] sirChildProcessResult wait( uint32_t *pnExitCode ) noexcept;
-	[[nodiscard]] sirChildProcessResult waitFor( uint32_t nMilliseconds, uint32_t *pnExitCode ) noexcept;
-	[[nodiscard]] sirChildProcessResult terminate( void ) noexcept;
-	[[nodiscard]] sirChildProcessResult close( void ) noexcept;
+	[[nodiscard]] SIRChildProcessResult start( const SIRChildProcessLaunch& rLaunch ) noexcept;
+	[[nodiscard]] SIRChildProcessResult poll( bool *pbExited, uint32_t *pnExitCode ) noexcept;
+	[[nodiscard]] SIRChildProcessResult wait( uint32_t *pnExitCode ) noexcept;
+	[[nodiscard]] SIRChildProcessResult waitFor( uint32_t nMilliseconds, uint32_t *pnExitCode ) noexcept;
+	[[nodiscard]] SIRChildProcessResult terminate( void ) noexcept;
+	[[nodiscard]] SIRChildProcessResult close( void ) noexcept;
 	bool isOpen( void ) const noexcept;
 	uint32_t getProcessId( void ) const noexcept;
 
 private:
-#if defined( _WIN32 )
-	void *m_pProcess;
-	uint32_t m_nProcessId;
+#if SIR_PLATFORM_WIN32
+	HANDLE m_hProcess;
+	DWORD m_nProcessId;
+#elif PlatformLinux
+	pid_t m_nProcessId;
 #else
-	int32_t m_nProcessId;
+#error "SIRChildProcess currently supports Windows and Linux only"
 #endif
 	uint32_t m_nExitCode;
 	bool m_bExited;

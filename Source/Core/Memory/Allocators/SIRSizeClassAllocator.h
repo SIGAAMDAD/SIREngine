@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIZECLASSALLOCATOR_H__
-#define __SIR_SIZECLASSALLOCATOR_H__
+#ifndef __SIR_SIZE_CLASS_ALLOCATOR_H__
+#define __SIR_SIZE_CLASS_ALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,20 +24,24 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
+#include <Core/Memory/Allocators/SIRFixedSlotStorage.h>
 #include <Core/Memory/Allocators/SIRPoolAllocator.h>
 #include <cstdint>
+#if defined( _MSC_VER ) && defined( _M_X64 )
+#include <intrin.h>
+#endif
 
 class SIRMemorySegment;
 
 // Concrete pool composite. The legacy eight power-of-two classes remain the
 // default. initFine enables 32 denser classes using 32 exclusive segments.
-// Pool controllers are stored in the manager's permanent metadata reservation.
+// SIRPool controllers are stored in the manager's permanent metadata reservation.
 // The caller supplies the requested byte size on free; no object headers.
 class SIRSizeClassAllocator
 {
 public:
-	static constexpr uint32_t SIR_SIZE_CLASS_COUNT = 8;
-	static constexpr uint32_t SIR_FINE_SIZE_CLASS_COUNT = 32;
+	static constexpr uint32_t SIR_SIZE_CLASS_COUNT = SIRFixedSlotStorage::COARSE_CLASS_COUNT;
+	static constexpr uint32_t SIR_FINE_SIZE_CLASS_COUNT = SIRFixedSlotStorage::FINE_CLASS_COUNT;
 
 	SIRSizeClassAllocator( void );
 	SIRSizeClassAllocator( const SIRSizeClassAllocator& ) = delete;
@@ -45,14 +49,61 @@ public:
 
 	bool init( SIRMemorySegment *const *ppSegments );
 	bool initFine( SIRMemorySegment *const *ppSegments );
-	void *alloc( uint32_t nBytes );
-	bool free( void *pMemory, uint32_t nBytes );
+
+	void *alloc( uint32_t nBytes )
+	{
+		const uint32_t nClass = m_bFineGrained ? getFineClassIndex( nBytes ) : getClassIndex( nBytes );
+		return nClass < m_nInitialized ? m_pPools[nClass].alloc() : nullptr;
+	}
+
+	bool free( void *pMemory, uint32_t nBytes )
+	{
+		const uint32_t nClass = m_bFineGrained ? getFineClassIndex( nBytes ) : getClassIndex( nBytes );
+		return nClass < m_nInitialized && m_pPools[nClass].free( pMemory );
+	}
+
+	uint32_t allocMany( uint32_t nBytes, void **ppOutput, uint32_t nCount )
+	{
+		const uint32_t nClass = m_bFineGrained ? getFineClassIndex( nBytes ) : getClassIndex( nBytes );
+		return nClass < m_nInitialized ? m_pPools[nClass].allocMany( ppOutput, nCount ) : 0;
+	}
+
+	uint32_t freeMany( uint32_t nBytes, void *const *ppMemory, uint32_t nCount )
+	{
+		const uint32_t nClass = m_bFineGrained ? getFineClassIndex( nBytes ) : getClassIndex( nBytes );
+		return nClass < m_nInitialized ? m_pPools[nClass].freeMany( ppMemory, nCount ) : 0;
+	}
+
+	template <uint32_t nBytes>
+	SIRBoundSizeClass<SIRPoolAllocator, nBytes, false> bindClass( void ) noexcept
+	{
+		const uint32_t nClass = m_bFineGrained ? getFineClassIndex( nBytes ) : getClassIndex( nBytes );
+		return { nClass < m_nInitialized ? m_pPools + nClass : nullptr, nullptr };
+	}
+
 	bool precommitClass( uint32_t nClass, uint32_t nSlots );
 	bool shutdown( void );
-	static uint32_t getClassIndex( uint32_t nBytes );
-	static uint32_t getClassBytes( uint32_t nClass );
-	static uint32_t getFineClassIndex( uint32_t nBytes );
-	static uint32_t getFineClassBytes( uint32_t nClass );
+
+	static uint32_t getClassIndex( uint32_t nBytes )
+	{
+		return SIRFixedSlotStorage::coarseClass( nBytes );
+	}
+
+	static uint32_t getClassBytes( uint32_t nClass )
+	{
+		return SIRFixedSlotStorage::coarseBytes( nClass );
+	}
+
+	static uint32_t getFineClassIndex( uint32_t nBytes )
+	{
+		return SIRFixedSlotStorage::fineClass( nBytes );
+	}
+
+	static uint32_t getFineClassBytes( uint32_t nClass )
+	{
+		return SIRFixedSlotStorage::fineBytes( nClass );
+	}
+
 	uint32_t getActiveClassCount( void ) const;
 
 private:
@@ -64,4 +115,4 @@ private:
 	bool m_bFineGrained;
 };
 
-#endif // __SIR_SIZECLASSALLOCATOR_H__
+#endif // __SIR_SIZE_CLASS_ALLOCATOR_H__

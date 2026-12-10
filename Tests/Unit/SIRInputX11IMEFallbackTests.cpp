@@ -55,7 +55,7 @@ int main( void )
 	SIRWindowDriverX11 driver;
 	SIRWindowSystem windows( driver );
 	SIRX11InputBridge bridge;
-	if ( windows.initialize() != SIR_SYSTEM_OK ) {
+	if ( windows.initialize() != SystemOk ) {
 		fputs( "SIRInputX11IMEFallbackTests cannot initialize native driver\n", stderr );
 		return 1;
 	}
@@ -82,7 +82,7 @@ int main( void )
 	}
 	bridge.unbind();
 	if ( lease.reset() != sirWindowResult::SIR_WINDOW_OK || windows.destroyWindow( hWindow ) != sirWindowResult::SIR_WINDOW_OK ||
-	     windows.shutdown() != SIR_SYSTEM_OK ) {
+	     windows.shutdown() != SystemOk ) {
 		return 1;
 	}
 	input.shutdown();

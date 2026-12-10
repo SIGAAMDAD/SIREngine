@@ -54,7 +54,7 @@ int main( void )
 		return 1;
 	}
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { nPage * 128, nPage * 32, nPage * 8, 4 };
+	const SIRMemoryConfig config = { nPage * 128, nPage * 32, nPage * 8, 4 };
 	if ( !memory.init( config ) ) {
 		return 1;
 	}
@@ -67,9 +67,9 @@ int main( void )
 	if ( !pSegment->retireIdleRange( 0, nPage, 7, 13 ) ) {
 		return 1;
 	}
-	const sirPageBackingStats_t before = memory.getPageBackingStats();
-	const sirPageDrainReport_t report = memory.drainPendingDecommits( nPage );
-	const sirPageBackingStats_t after = memory.getPageBackingStats();
+	const SIRPageBackingStats before = memory.getPageBackingStats();
+	const SIRPageDrainReport report = memory.drainPendingDecommits( nPage );
+	const SIRPageBackingStats after = memory.getPageBackingStats();
 	if ( report.nFailedRuns != 1 || report.nCompletedRuns != 0 || report.nDecommittedBytes != 0 || report.nRemainingPendingBytes != nPage ||
 	     after.nManagedCommittedBytes != before.nManagedCommittedBytes || after.nFailedDecommitCalls != before.nFailedDecommitCalls + 1 ||
 	     pManaged[0] != 0xA7 ) {

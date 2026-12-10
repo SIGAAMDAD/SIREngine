@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D12/SIRD3D12Device.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Device.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,7 +24,7 @@ static bool testAsyncCopyQueue( SIRD3D12Device& device )
 	SIRD3D12Transfers& transfers = device.getTransfers();
 	const uint32_t nSlots = transfers.getSlotCount();
 	const uint64_t nCompletedAtStart = transfers.getCompletedCopyCount();
-	sirD3D12ResidentTransferView_t arena = {};
+	SIRD3D12ResidentTransferView arena = {};
 	if ( !transfers.isReady() || nSlots != 3 || !transfers.queryResidentArena( &arena ) || arena.nSlotBytes == 0 ||
 	     arena.nReservedBufferBytes == 0 || arena.nPersistentMappedBytes != arena.nSlotBytes * nSlots * 2 || arena.pWriteBytes == nullptr ||
 	     arena.pReadbackBytes == nullptr || arena.pWriteResource == nullptr || arena.pReadbackResource == nullptr ) {
@@ -33,14 +33,14 @@ static bool testAsyncCopyQueue( SIRD3D12Device& device )
 	if ( ( arena.ePath == SIR_D3D12_TRANSFER_STAGED ) == ( arena.pWriteResource == arena.pGpuResource ) ) {
 		return false;
 	}
-	sirD3D12TransferTicket_t overCapacity = {};
+	SIRD3D12TransferTicket overCapacity = {};
 	const uint32_t nSample = 0x55aa11eeU;
 	if ( transfers.submit( &nSample, arena.nSlotBytes + 1, &overCapacity ) || overCapacity.nSerial != 0 ) {
 		return false;
 	}
 
 	uint32_t szInput[3][64] = {};
-	sirD3D12TransferTicket_t szTickets[3] = {};
+	SIRD3D12TransferTicket szTickets[3] = {};
 	for ( uint32_t iSlot = 0; iSlot < nSlots; ++iSlot ) {
 		for ( uint32_t iWord = 0; iWord < 64; ++iWord ) {
 			szInput[iSlot][iWord] = 0x5a5a0000U ^ ( iSlot * 8191U ) ^ ( iWord * 73U );
@@ -49,7 +49,7 @@ static bool testAsyncCopyQueue( SIRD3D12Device& device )
 			return false;
 		}
 	}
-	sirD3D12TransferTicket_t rejected = {};
+	SIRD3D12TransferTicket rejected = {};
 	if ( transfers.submit( szInput[0], sizeof( szInput[0] ), &rejected ) || rejected.nSerial != 0 ) {
 		return false;
 	}
@@ -75,7 +75,7 @@ static bool testAsyncCopyQueue( SIRD3D12Device& device )
 		for ( uint32_t iWord = 0; iWord < 128; ++iWord ) {
 			szPayload[iWord] = ( iPass + 1 ) * 0x9e3779b9U + iWord;
 		}
-		sirD3D12TransferTicket_t ticket = {};
+		SIRD3D12TransferTicket ticket = {};
 		const uint64_t nBytes = iPass % 2 == 0 ? 64 : sizeof( szPayload );
 		if ( !transfers.submit( szPayload, nBytes, &ticket ) || !transfers.wait( ticket, 15000 ) ) {
 			return false;
@@ -95,13 +95,13 @@ static bool testAsyncCopyQueue( SIRD3D12Device& device )
 		return false;
 	}
 
-	sirD3D12TransferTicket_t invalid = { 0, 999 };
+	SIRD3D12TransferTicket invalid = { 0, 999 };
 	bool bCompleted = false;
 	if ( transfers.poll( invalid, &bCompleted ) || transfers.poll( szTickets[0], &bCompleted ) ||
 	     transfers.submit( nullptr, 8, &invalid ) || transfers.submit( szInput[0], 0, &invalid ) ) {
 		return false;
 	}
-	sirD3D12ResidentTransferView_t after = {};
+	SIRD3D12ResidentTransferView after = {};
 	if ( !transfers.queryResidentArena( &after ) || arena.pWriteResource != after.pWriteResource ||
 	     arena.pGpuResource != after.pGpuResource || arena.pReadbackResource != after.pReadbackResource ||
 	     arena.pWriteBytes != after.pWriteBytes || arena.pReadbackBytes != after.pReadbackBytes ||
@@ -111,11 +111,11 @@ static bool testAsyncCopyQueue( SIRD3D12Device& device )
 	return true;
 }
 
-static bool testComputeAndCompletions( SIRD3D12Device& device, sirD3D12CompletionSet_t *pOldSet )
+static bool testComputeAndCompletions( SIRD3D12Device& device, SIRD3D12CompletionSet *pOldSet )
 {
 	SIRD3D12ComputeQueue& compute = device.getComputeQueue();
 	SIRD3D12Transfers& transfers = device.getTransfers();
-	sirD3D12CompletionSet_t initial = {};
+	SIRD3D12CompletionSet initial = {};
 	if ( !compute.isReady() || !device.snapshotCompletionSet( &initial ) || initial.nDeviceGeneration == 0 ) {
 		return false;
 	}
@@ -125,19 +125,19 @@ static bool testComputeAndCompletions( SIRD3D12Device& device, sirD3D12Completio
 	for ( uint32_t iWord = 0; iWord < 64; ++iWord ) {
 		szInput[iWord] = 0x5e0f0000U ^ ( iWord * 143U );
 	}
-	sirD3D12TransferTicket_t transfer = {};
+	SIRD3D12TransferTicket transfer = {};
 	if ( !transfers.submit( szInput, sizeof( szInput ), &transfer ) ) {
 		return false;
 	}
 
-	sirD3D12CompletionSet_t submitted = {};
+	SIRD3D12CompletionSet submitted = {};
 	if ( !device.submitComputeMarker( &submitted ) || submitted.nComputeFence == 0 || submitted.nCopyFence <= initial.nCopyFence ||
 	     submitted.nDeviceGeneration != initial.nDeviceGeneration ) {
 		return false;
 	}
 
 	bool bCompleted = false;
-	sirD3D12CompletionSet_t invalid = submitted;
+	SIRD3D12CompletionSet invalid = submitted;
 	invalid.nDeviceGeneration = 0;
 	if ( device.pollCompletionSet( invalid, &bCompleted ) || device.pollCompletionSet( submitted, nullptr ) ) {
 		return false;
@@ -184,14 +184,14 @@ static bool testCopyToComputeGpuWait( SIRD3D12Device& device )
 		}
 
 		const uint64_t nBytes = ( iCycle % 2 == 0 ) ? 128 : sizeof( szInput );
-		sirD3D12TransferTicket_t ticket = {};
+		SIRD3D12TransferTicket ticket = {};
 		if ( !transfers.submit( szInput, nBytes, &ticket ) ) {
 			return false;
 		}
 
-		sirD3D12TransferTicket_t forged = ticket;
+		SIRD3D12TransferTicket forged = ticket;
 		++forged.nSerial;
-		sirD3D12CompletionSet_t completed = {};
+		SIRD3D12CompletionSet completed = {};
 		if ( device.submitComputeAfterCopy( forged, &completed ) || device.submitComputeAfterCopy( ticket, nullptr ) ) {
 			return false;
 		}
@@ -225,8 +225,8 @@ static bool testComputeToDirectGpuWait( SIRD3D12Device& device )
 	SIRD3D12ComputeQueue& compute = device.getComputeQueue();
 	SIRD3D12Transfers& transfers = device.getTransfers();
 
-	sirD3D12CompletionSet_t invalid = {};
-	sirD3D12CompletionSet_t result = {};
+	SIRD3D12CompletionSet invalid = {};
+	SIRD3D12CompletionSet result = {};
 	if ( device.submitGraphicsAfterCompute( invalid, &result ) ) {
 		return false;
 	}
@@ -238,16 +238,16 @@ static bool testComputeToDirectGpuWait( SIRD3D12Device& device )
 		}
 
 		const uint64_t nBytes = iCycle % 2 == 0 ? 128 : sizeof( szInput );
-		sirD3D12TransferTicket_t ticket = {};
+		SIRD3D12TransferTicket ticket = {};
 		if ( !transfers.submit( szInput, nBytes, &ticket ) ) {
 			return false;
 		}
 
-		sirD3D12CompletionSet_t computed = {};
+		SIRD3D12CompletionSet computed = {};
 		if ( !device.submitComputeAfterCopy( ticket, &computed ) ) {
 			return false;
 		}
-		sirD3D12CompletionSet_t forged = computed;
+		SIRD3D12CompletionSet forged = computed;
 		++forged.nComputeFence;
 		if ( device.submitGraphicsAfterCompute( forged, &result ) || device.submitGraphicsAfterCompute( computed, nullptr ) ) {
 			return false;
@@ -258,7 +258,7 @@ static bool testComputeToDirectGpuWait( SIRD3D12Device& device )
 			return false;
 		}
 
-		sirD3D12CompletionSet_t submitted = {};
+		SIRD3D12CompletionSet submitted = {};
 		if ( !device.submitGraphicsAfterCompute( computed, &submitted ) ) {
 			return false;
 		}
@@ -287,14 +287,14 @@ static bool testComputeToDirectGpuWait( SIRD3D12Device& device )
 	return true;
 }
 
-static bool testRetirementInvalidCompletions( SIRD3D12Device& device, const sirD3D12CompletionSet_t& set )
+static bool testRetirementInvalidCompletions( SIRD3D12Device& device, const SIRD3D12CompletionSet& set )
 {
-	D3D12MA::Allocation *pInvalid = nullptr;
+	D3D12MA::SIRAllocation *pInvalid = nullptr;
 	if ( !device.createNativeBuffer( D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COMMON, 4096, &pInvalid ) ) {
 		return false;
 	}
 
-	sirD3D12CompletionSet_t invalid = set;
+	SIRD3D12CompletionSet invalid = set;
 	invalid.nDeviceGeneration = 0;
 	const bool bStaleAccepted = device.retireNativeAllocation( &pInvalid, invalid );
 	if ( bStaleAccepted || pInvalid == nullptr ) {
@@ -315,11 +315,11 @@ static bool testRetirementInvalidCompletions( SIRD3D12Device& device, const sirD
 	return bValidRejection;
 }
 
-static bool testRetirementQueueCapacity( SIRD3D12Device& device, const sirD3D12CompletionSet_t& set )
+static bool testRetirementQueueCapacity( SIRD3D12Device& device, const SIRD3D12CompletionSet& set )
 {
 	const uint32_t nCapacity = device.getRetirementCapacity();
 	for ( uint32_t iEntry = 0; iEntry < nCapacity; ++iEntry ) {
-		D3D12MA::Allocation *pAllocation = nullptr;
+		D3D12MA::SIRAllocation *pAllocation = nullptr;
 		if ( !device.createNativeBuffer( D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COMMON, 256, &pAllocation ) ) {
 			return false;
 		}
@@ -334,7 +334,7 @@ static bool testRetirementQueueCapacity( SIRD3D12Device& device, const sirD3D12C
 		return false;
 	}
 
-	D3D12MA::Allocation *pOverflow = nullptr;
+	D3D12MA::SIRAllocation *pOverflow = nullptr;
 	if ( !device.createNativeBuffer( D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COMMON, 256, &pOverflow ) ) {
 		return false;
 	}
@@ -346,7 +346,7 @@ static bool testRetirementQueueCapacity( SIRD3D12Device& device, const sirD3D12C
 	return bRejectedSafely;
 }
 
-static bool testRetirementCollect( SIRD3D12Device& device, const sirD3D12CompletionSet_t& set )
+static bool testRetirementCollect( SIRD3D12Device& device, const SIRD3D12CompletionSet& set )
 {
 	const uint32_t nCapacity = device.getRetirementCapacity();
 	const uint32_t nEarlyCollected = device.collectRetiredAllocations();
@@ -377,12 +377,12 @@ static bool testDeferredMultiQueueRetirement( SIRD3D12Device& device )
 		szInput[iWord] = ( iWord * 0x9e3779b9U ) ^ 0x55aabb11U;
 	}
 
-	sirD3D12TransferTicket_t ticket = {};
+	SIRD3D12TransferTicket ticket = {};
 	if ( !device.getTransfers().submit( szInput, sizeof( szInput ), &ticket ) ) {
 		return false;
 	}
-	sirD3D12CompletionSet_t computed = {};
-	sirD3D12CompletionSet_t submitted = {};
+	SIRD3D12CompletionSet computed = {};
+	SIRD3D12CompletionSet submitted = {};
 	if ( !device.submitComputeAfterCopy( ticket, &computed ) || !device.submitGraphicsAfterCompute( computed, &submitted ) ) {
 		return false;
 	}
@@ -399,7 +399,7 @@ static bool testDeferredMultiQueueRetirement( SIRD3D12Device& device )
 
 	// The registered allocation must be retired by shutdown even when
 	// the caller never explicitly invokes collectRetiredAllocations().
-	D3D12MA::Allocation *pLast = nullptr;
+	D3D12MA::SIRAllocation *pLast = nullptr;
 	if ( !device.createNativeBuffer( D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COMMON, 512, &pLast ) ) {
 		return false;
 	}
@@ -413,33 +413,33 @@ static bool testDeferredMultiQueueRetirement( SIRD3D12Device& device )
 int main( void )
 {
 	SIRD3D12Device device;
-	sirD3D12TransferPoolConfig_t transferConfig = {};
+	SIRD3D12TransferPoolConfig transferConfig = {};
 	transferConfig.nSlotBytes = 64 * 1024;
 	transferConfig.bPreferDirectMapped = true;
-	sirD3D12AdapterInfo_t adapter = {};
-	sirD3D12MemoryInfo_t memory = {};
+	SIRD3D12AdapterInfo adapter = {};
+	SIRD3D12MemoryInfo memory = {};
 	uint32_t szInput[32] = {};
 	uint32_t szOutput[32] = {};
 
 	if ( device.isReady() || device.queryAdapterInfo( &adapter ) || device.queryLocalMemory( &memory ) ) {
-		fputs( "D3D12 accepted an operation before initialization\n", stderr );
+		fputs( "D3d12 accepted an operation before initialization\n", stderr );
 		return 1;
 	}
 
 	Microsoft::WRL::ComPtr<IDXGIFactory6> pFactory;
 	uint32_t nAdapters = 0;
-	if ( FAILED( CreateDXGIFactory2( 0, IID_PPV_ARGS( pFactory.GetAddressOf() ) ) ) ||
-	     FAILED( sirD3D12EnumerateAdapters( pFactory.Get(), UINT32_MAX, nullptr, &nAdapters ) ) || nAdapters == 0 ) {
+	if ( Failed( CreateDXGIFactory2( 0, IID_PPV_ARGS( pFactory.GetAddressOf() ) ) ) ||
+	     Failed( sirD3D12EnumerateAdapters( pFactory.Get(), UINT32_MAX, nullptr, &nAdapters ) ) || nAdapters == 0 ) {
 		return 1;
 	}
 	const uint32_t nWarpIndex = nAdapters - 1;
 	if ( !device.initialize( nWarpIndex, transferConfig ) ) {
-		fprintf( stderr, "D3D12 WARP device initialization failed: HRESULT 0x%08lx\n", ( unsigned long )device.getLastError() );
+		fprintf( stderr, "D3d12 WARP device initialization failed: HRESULT 0x%08lx\n", ( unsigned long )device.getLastError() );
 		return 1;
 	}
 	if ( !device.isReady() || device.initialize( nWarpIndex, transferConfig ) || !device.queryAdapterInfo( &adapter ) ||
 	     !adapter.bSoftware ) {
-		fputs( "D3D12 WARP adapter or lifecycle contract failed\n", stderr );
+		fputs( "D3d12 WARP adapter or lifecycle contract failed\n", stderr );
 		return 1;
 	}
 
@@ -447,10 +447,10 @@ int main( void )
 		szInput[iWord] = 0x12345678U ^ ( iWord * 1337U );
 	}
 	SIRD3D12Transfers& transfers = device.getTransfers();
-	sirD3D12TransferTicket_t invalidTransfer = {};
+	SIRD3D12TransferTicket invalidTransfer = {};
 	if ( transfers.submit( nullptr, sizeof( szInput ), &invalidTransfer ) || transfers.submit( szInput, 0, &invalidTransfer ) ||
 	     transfers.submit( szInput, sizeof( szInput ), nullptr ) ) {
-		fputs( "D3D12 invalid resident transfer accepted\n", stderr );
+		fputs( "D3d12 invalid resident transfer accepted\n", stderr );
 		return 1;
 	}
 
@@ -459,78 +459,78 @@ int main( void )
 			szInput[iWord] = ( iPass * 0x9e3779b9U ) ^ ( iWord * 1337U );
 		}
 		memset( szOutput, 0, sizeof( szOutput ) );
-		sirD3D12TransferTicket_t ticket = {};
+		SIRD3D12TransferTicket ticket = {};
 		if ( !transfers.submit( szInput, sizeof( szInput ), &ticket ) || !transfers.wait( ticket, 15000 ) ||
 		     !transfers.receive( ticket, szOutput, sizeof( szOutput ) ) || memcmp( szInput, szOutput, sizeof( szInput ) ) != 0 ) {
-			fprintf( stderr, "D3D12 resident transfer failed at pass %u: HRESULT 0x%08lx\n", iPass,
+			fprintf( stderr, "D3d12 resident transfer failed at pass %u: HRESULT 0x%08lx\n", iPass,
 			         ( unsigned long )transfers.getLastError() );
 			return 1;
 		}
 	}
 	if ( transfers.getCompletedCopyCount() != 64 ) {
-		fputs( "D3D12 resident transfer completion counter drifted\n", stderr );
+		fputs( "D3d12 resident transfer completion counter drifted\n", stderr );
 		return 1;
 	}
 
 	// DXGI memory-budget reporting can be unavailable for software adapters.
 	if ( device.queryLocalMemory( &memory ) && memory.nCurrentUsageBytes > memory.nBudgetBytes && memory.nBudgetBytes != 0 ) {
-		fputs( "D3D12 memory report is inconsistent\n", stderr );
+		fputs( "D3d12 memory report is inconsistent\n", stderr );
 		return 1;
 	}
 
 	if ( !testAsyncCopyQueue( device ) ) {
-		fputs( "D3D12 asynchronous copy queue failed\n", stderr );
+		fputs( "D3d12 asynchronous copy queue failed\n", stderr );
 		return 1;
 	}
 
 	if ( !testCopyToComputeGpuWait( device ) ) {
-		fputs( "D3D12 GPU-side COPY to COMPUTE wait failed\n", stderr );
+		fputs( "D3d12 GPU-side COPY to COMPUTE wait failed\n", stderr );
 		return 1;
 	}
 
 	if ( !testComputeToDirectGpuWait( device ) ) {
-		fputs( "D3D12 COMPUTE to DIRECT GPU wait failed\n", stderr );
+		fputs( "D3d12 COMPUTE to DIRECT GPU wait failed\n", stderr );
 		return 1;
 	}
 
 	if ( !testDeferredMultiQueueRetirement( device ) ) {
-		fputs( "D3D12 multi-queue allocation retirement failed\n", stderr );
+		fputs( "D3d12 multi-queue allocation retirement failed\n", stderr );
 		return 1;
 	}
 
-	sirD3D12CompletionSet_t oldSet = {};
+	SIRD3D12CompletionSet oldSet = {};
 	if ( !testComputeAndCompletions( device, &oldSet ) ) {
-		fputs( "D3D12 compute / multi-queue completion test failed\n", stderr );
+		fputs( "D3d12 compute / multi-queue completion test failed\n", stderr );
 		return 1;
 	}
 
 	device.shutdown();
 	device.shutdown();
 	if ( device.getRetiredAllocationCount() != 0 || device.isReady() ) {
-		fputs( "D3D12 accepted an operation after shutdown\n", stderr );
+		fputs( "D3d12 accepted an operation after shutdown\n", stderr );
 		return 1;
 	}
 	transferConfig.nSlotBytes = 4096;
 	transferConfig.bPreferDirectMapped = false;
 	if ( !device.initialize( nWarpIndex, transferConfig ) ) {
-		fputs( "D3D12 WARP forced-staging reinitialization failed\n", stderr );
+		fputs( "D3d12 WARP forced-staging reinitialization failed\n", stderr );
 		return 1;
 	}
-	sirD3D12ResidentTransferView_t staged = {};
+	SIRD3D12ResidentTransferView staged = {};
 	if ( !device.getTransfers().queryResidentArena( &staged ) || staged.ePath != SIR_D3D12_TRANSFER_STAGED ||
 	     staged.nSlotBytes != transferConfig.nSlotBytes || staged.pWriteResource == staged.pGpuResource ) {
-		fputs( "D3D12 staging pool validation failed\n", stderr );
+		fputs( "D3d12 staging pool validation failed\n", stderr );
 		return 1;
 	}
-	sirD3D12TransferTicket_t stageTicket = {};
+	SIRD3D12TransferTicket stageTicket = {};
 	uint32_t szStagedOutput[32] = {};
 	if ( !device.getTransfers().submit( szInput, sizeof( szInput ), &stageTicket ) || !device.getTransfers().wait( stageTicket, 15000 ) ||
 	     !device.getTransfers().receive( stageTicket, szStagedOutput, sizeof( szStagedOutput ) ) ||
 	     memcmp( szInput, szStagedOutput, sizeof( szInput ) ) != 0 ) {
-		fputs( "D3D12 forced staged transfer failed\n", stderr );
+		fputs( "D3d12 forced staged transfer failed\n", stderr );
 		return 1;
 	}
-	D3D12MA::Allocation *pOldGeneration = nullptr;
+	D3D12MA::SIRAllocation *pOldGeneration = nullptr;
 	if ( !device.createNativeBuffer( D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COMMON, 256, &pOldGeneration ) ) {
 		return 1;
 	}
@@ -542,13 +542,13 @@ int main( void )
 	}
 	pOldGeneration->Release();
 
-	sirD3D12CompletionSet_t fresh = {};
+	SIRD3D12CompletionSet fresh = {};
 	bool bCompleted = false;
 	if ( !device.snapshotCompletionSet( &fresh ) || fresh.nDeviceGeneration <= oldSet.nDeviceGeneration ||
 	     device.pollCompletionSet( oldSet, &bCompleted ) || !device.submitComputeMarker( &fresh ) ||
 	     !device.getComputeQueue().waitForFence( fresh.nComputeFence, 15000 ) || !device.pollCompletionSet( fresh, &bCompleted ) ||
 	     !bCompleted ) {
-		fputs( "D3D12 device-generation invalidation failed\n", stderr );
+		fputs( "D3d12 device-generation invalidation failed\n", stderr );
 		return 1;
 	}
 	device.shutdown();

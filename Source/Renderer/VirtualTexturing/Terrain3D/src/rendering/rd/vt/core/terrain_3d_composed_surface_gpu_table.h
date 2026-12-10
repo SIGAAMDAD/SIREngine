@@ -13,9 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_COMPOSED_SURFACE_GPU_TABLE_H__
+#define __SIR_TERRAIN_3D_COMPOSED_SURFACE_GPU_TABLE_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // CS05 independent, versioned composed-page GPU lookup. No Sparse VT V1 ABI changes.
-#ifndef TERRAIN3D_COMPOSED_SURFACE_GPU_TABLE_H
-#define TERRAIN3D_COMPOSED_SURFACE_GPU_TABLE_H
 
 #include "rendering/rd/vt/core/terrain_3d_composed_surface_contract.h"
 #include <stdint.h>
@@ -26,9 +35,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define T3D_COMP_SURF_GPU_MAP_RESIDENT 1u
 #define T3D_COMP_SURF_GPU_MAP_TOMBSTONE 2u
 
-// GLSL std430 equivalent: 12 uint32 words, 48 bytes. World-page coordinates
+// Glsl std430 equivalent: 12 uint32 words, 48 bytes. World-page coordinates
 // use the same signed floor(world_texel / 128) convention as the shader.
-struct t3dComposedSurfaceGpuEntry_t
+struct SIRComposedSurfaceGpuEntry
 {
 	int32_t m_nWorldPageX;
 	int32_t m_nWorldPageY;
@@ -43,7 +52,8 @@ struct t3dComposedSurfaceGpuEntry_t
 	uint32_t m_nReserved0;
 	uint32_t m_nReserved1;
 };
-static_assert( sizeof( t3dComposedSurfaceGpuEntry_t ) == 48u, "CS05 GPU std430 ABI" );
+
+static_assert( sizeof( SIRComposedSurfaceGpuEntry ) == 48u, "CS05 GPU std430 ABI" );
 
 inline uint32_t t3d_comp_surf_gpu_hash( const int32_t x, const int32_t y, const uint32_t mip )
 {
@@ -61,7 +71,7 @@ inline uint32_t t3d_comp_surf_gpu_hash( const int32_t x, const int32_t y, const 
 class Terrain3DComposedSurfaceGpuTable
 {
 public:
-	bool initializeCold( t3dComposedSurfaceGpuEntry_t *pEntries, uint32_t capacity, uint32_t deviceGeneration )
+	bool initializeCold( SIRComposedSurfaceGpuEntry *pEntries, uint32_t capacity, uint32_t deviceGeneration )
 	{
 		if ( !pEntries || capacity < 64u || ( capacity & ( capacity - 1u ) ) || !deviceGeneration )
 			return false;
@@ -71,21 +81,25 @@ public:
 		memset( m_pEntries, 0, sizeof( *m_pEntries ) * capacity );
 		return true;
 	}
+
 	void resetCold( uint32_t deviceGeneration )
 	{
 		m_nDeviceGeneration = deviceGeneration;
 		if ( m_pEntries )
 			memset( m_pEntries, 0, sizeof( *m_pEntries ) * m_nCapacity );
 	}
+
 	uint32_t capacity() const
 	{
 		return m_nCapacity;
 	}
+
 	uint32_t deviceGeneration() const
 	{
 		return m_nDeviceGeneration;
 	}
-	const t3dComposedSurfaceGpuEntry_t *entries() const
+
+	const SIRComposedSurfaceGpuEntry *entries() const
 	{
 		return m_pEntries;
 	}
@@ -97,17 +111,23 @@ public:
 		const uint32_t start = t3d_comp_surf_gpu_hash( x, y, mip ) & ( m_nCapacity - 1u );
 		for ( uint32_t i = 0; i < T3D_COMP_SURF_GPU_LOOKUP_PROBES; ++i ) {
 			const uint32_t index = ( start + i ) & ( m_nCapacity - 1u );
-			const t3dComposedSurfaceGpuEntry_t& entry = m_pEntries[index];
+			const SIRComposedSurfaceGpuEntry& entry = m_pEntries[index];
 			if ( entry.m_nState == T3D_COMP_SURF_GPU_MAP_EMPTY )
 				return T3D_COMP_SURF_INVALID_SLOT;
-			if ( entry.m_nState == T3D_COMP_SURF_GPU_MAP_RESIDENT && entry.m_nWorldPageX == x && entry.m_nWorldPageY == y &&
-			     entry.m_nMip == mip )
+			if ( entry.m_nState == T3D_COMP_SURF_GPU_MAP_RESIDENT && entry.m_nWorldPageX == x && entry.m_nWorldPageY == y && entry.m_nMip == mip )
 				return index;
 		}
 		return T3D_COMP_SURF_INVALID_SLOT;
 	}
-	bool stageResident( int32_t x, int32_t y, uint32_t mip, const t3dComposedSurfacePageMapping_t& mapping, uint32_t& rDirtyIndex,
-	                    t3dComposedSurfaceGpuEntry_t *pPrevious = nullptr )
+
+	bool stageResident(
+		int32_t x,
+		int32_t y,
+		uint32_t mip,
+		const SIRComposedSurfacePageMapping& mapping,
+		uint32_t& rDirtyIndex,
+		SIRComposedSurfaceGpuEntry *pPrevious = nullptr
+	)
 	{
 		rDirtyIndex = T3D_COMP_SURF_INVALID_SLOT;
 		if ( !m_pEntries || mip != 0u || !t3d_comp_surf_validate_mapping( mapping, m_nDeviceGeneration, mapping.m_nCompositionRevision ) )
@@ -116,9 +136,8 @@ public:
 		uint32_t firstTombstone = T3D_COMP_SURF_INVALID_SLOT;
 		for ( uint32_t i = 0; i < T3D_COMP_SURF_GPU_LOOKUP_PROBES; ++i ) {
 			const uint32_t index = ( start + i ) & ( m_nCapacity - 1u );
-			t3dComposedSurfaceGpuEntry_t& entry = m_pEntries[index];
-			if ( entry.m_nState == T3D_COMP_SURF_GPU_MAP_RESIDENT && entry.m_nWorldPageX == x && entry.m_nWorldPageY == y &&
-			     entry.m_nMip == mip ) {
+			SIRComposedSurfaceGpuEntry& entry = m_pEntries[index];
+			if ( entry.m_nState == T3D_COMP_SURF_GPU_MAP_RESIDENT && entry.m_nWorldPageX == x && entry.m_nWorldPageY == y && entry.m_nMip == mip ) {
 				// Identity revision replacement must be explicitly retired first.
 				return false;
 			}
@@ -141,33 +160,36 @@ public:
 		rDirtyIndex = firstTombstone;
 		return true;
 	}
+
 	// Restore exactly the hash slot occupied before a failed GPU write.
 	// Match the published entry so a delayed rollback cannot erase a newer
 	// generation or a different insertion that reused this slot.
-	bool rollbackStagedResident( uint32_t index, const t3dComposedSurfaceGpuEntry_t& staged, const t3dComposedSurfaceGpuEntry_t& previous )
+	bool rollbackStagedResident( uint32_t index, const SIRComposedSurfaceGpuEntry& staged, const SIRComposedSurfaceGpuEntry& previous )
 	{
 		if ( !m_pEntries || index >= m_nCapacity || staged.m_nState != T3D_COMP_SURF_GPU_MAP_RESIDENT ||
-		     ( previous.m_nState != T3D_COMP_SURF_GPU_MAP_EMPTY && previous.m_nState != T3D_COMP_SURF_GPU_MAP_TOMBSTONE ) ||
-		     memcmp( &m_pEntries[index], &staged, sizeof( staged ) ) != 0 )
+			 ( previous.m_nState != T3D_COMP_SURF_GPU_MAP_EMPTY && previous.m_nState != T3D_COMP_SURF_GPU_MAP_TOMBSTONE ) ||
+			 memcmp( &m_pEntries[index], &staged, sizeof( staged ) ) != 0 )
 			return false;
 		m_pEntries[index] = previous;
 		return true;
 	}
-	bool restoreRetirementAfterFailedWrite( uint32_t index, const t3dComposedSurfaceGpuEntry_t& previous )
+
+	bool restoreRetirementAfterFailedWrite( uint32_t index, const SIRComposedSurfaceGpuEntry& previous )
 	{
 		if ( !m_pEntries || index >= m_nCapacity || m_pEntries[index].m_nState != T3D_COMP_SURF_GPU_MAP_TOMBSTONE ||
-		     previous.m_nState != T3D_COMP_SURF_GPU_MAP_RESIDENT )
+			 previous.m_nState != T3D_COMP_SURF_GPU_MAP_RESIDENT )
 			return false;
 		m_pEntries[index] = previous;
 		return true;
 	}
+
 	bool retireSlot( uint32_t physicalSlot, uint32_t& rDirtyIndex )
 	{
 		rDirtyIndex = T3D_COMP_SURF_INVALID_SLOT;
 		if ( !m_pEntries )
 			return false;
 		for ( uint32_t i = 0; i < m_nCapacity; ++i ) {
-			t3dComposedSurfaceGpuEntry_t& entry = m_pEntries[i];
+			SIRComposedSurfaceGpuEntry& entry = m_pEntries[i];
 			if ( entry.m_nState == T3D_COMP_SURF_GPU_MAP_RESIDENT && entry.m_nPhysicalSlot == physicalSlot ) {
 				entry.m_nState = T3D_COMP_SURF_GPU_MAP_TOMBSTONE;
 				entry.m_nChannelMask = 0u;
@@ -180,9 +202,9 @@ public:
 	}
 
 private:
-	void publishAt( uint32_t index, int32_t x, int32_t y, uint32_t mip, const t3dComposedSurfacePageMapping_t& mapping )
+	void publishAt( uint32_t index, int32_t x, int32_t y, uint32_t mip, const SIRComposedSurfacePageMapping& mapping )
 	{
-		t3dComposedSurfaceGpuEntry_t& entry = m_pEntries[index];
+		SIRComposedSurfaceGpuEntry& entry = m_pEntries[index];
 		entry = {};
 		entry.m_nWorldPageX = x;
 		entry.m_nWorldPageY = y;
@@ -195,9 +217,10 @@ private:
 		entry.m_nChannelMask = mapping.m_nResidentChannels;
 		entry.m_nState = T3D_COMP_SURF_GPU_MAP_RESIDENT;
 	}
-	t3dComposedSurfaceGpuEntry_t *m_pEntries = nullptr;
+
+	SIRComposedSurfaceGpuEntry *m_pEntries = nullptr;
 	uint32_t m_nCapacity = 0u;
 	uint32_t m_nDeviceGeneration = 0u;
 };
 
-#endif
+#endif // __SIR_TERRAIN_3D_COMPOSED_SURFACE_GPU_TABLE_H__

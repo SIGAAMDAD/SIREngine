@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VIRTUALTEXTUREPACKAGE_H__
-#define __SIR_VIRTUALTEXTUREPACKAGE_H__
+#ifndef __SIR_VIRTUAL_TEXTURE_PACKAGE_H__
+#define __SIR_VIRTUAL_TEXTURE_PACKAGE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -47,16 +47,17 @@ static constexpr uint32_t SIR_VT_PACK_FLAG_OUTER_COMPRESSION = 1U << 3;
 static constexpr uint32_t SIR_VT_PACK_FLAG_QUALITY_VIEWS = 1U << 4;
 static constexpr uint32_t SIR_VT_PACK_FLAG_FAMILY_MAP = 1U << 5;
 
-enum class SIRVirtualTexturePhysicalFamily : uint32_t {
-	SIR_VT_PHYSICAL_BC1 = 0,
-	SIR_VT_PHYSICAL_BC7 = 1,
-	SIR_VT_PHYSICAL_BC5 = 2,
-	SIR_VT_PHYSICAL_R8 = 3,
-	SIR_VT_PHYSICAL_R16 = 4,
-	SIR_VT_PHYSICAL_COUNT = 5
+enum class SIRVirtualTexturePhysicalFamily : uint32_t
+{
+	VtPhysicalBc1 = 0,
+	VtPhysicalBc7 = 1,
+	VtPhysicalBc5 = 2,
+	VtPhysicalR8 = 3,
+	VtPhysicalR16 = 4,
+	VtPhysicalCount = 5
 };
 
-typedef struct sirVirtualTexturePackHeader_s
+struct SIRVirtualTexturePackHeader
 {
 	uint32_t nMagic;
 	uint32_t nVersion;
@@ -93,9 +94,9 @@ typedef struct sirVirtualTexturePackHeader_s
 	uint64_t nContentSignature;
 	uint64_t nPackageBytes;
 	uint64_t szReserved[3];
-} sirVirtualTexturePackHeader_t;
+};
 
-typedef struct sirVirtualTexturePackAllocationRecord_s
+struct SIRVirtualTexturePackAllocationRecord
 {
 	uint32_t nGeneration;
 	uint32_t nContentId;
@@ -105,16 +106,16 @@ typedef struct sirVirtualTexturePackAllocationRecord_s
 	uint8_t nAvailableProfiles;
 	uint8_t nConsumer;
 	uint8_t nReserved;
-} sirVirtualTexturePackAllocationRecord_t;
+};
 
-typedef struct sirVirtualTexturePackAllocationKey_s
+struct SIRVirtualTexturePackAllocationKey
 {
 	uint64_t nStableKey;
 	uint32_t nAllocationId;
 	uint32_t nContentId;
-} sirVirtualTexturePackAllocationKey_t;
+};
 
-typedef struct sirVirtualTexturePackChannelAllocation_s
+struct SIRVirtualTexturePackChannelAllocation
 {
 	uint32_t nBasePage;
 	uint32_t nPageCount;
@@ -123,9 +124,9 @@ typedef struct sirVirtualTexturePackChannelAllocation_s
 	uint16_t nMip0HeightPages;
 	uint16_t nMipCount;
 	uint16_t nFlags;
-} sirVirtualTexturePackChannelAllocation_t;
+};
 
-typedef struct sirVirtualTexturePackPageRecord_s
+struct SIRVirtualTexturePackPageRecord
 {
 	uint32_t nVirtualPage;
 	uint32_t nParentPage;
@@ -139,9 +140,9 @@ typedef struct sirVirtualTexturePackPageRecord_s
 	uint16_t nPageY;
 	uint16_t nChannel;
 	uint16_t nReserved;
-} sirVirtualTexturePackPageRecord_t;
+};
 
-typedef struct sirVirtualTexturePackPayloadRecord_s
+struct SIRVirtualTexturePackPayloadRecord
 {
 	uint64_t nContentSignature;
 	uint32_t nFormat;
@@ -153,9 +154,9 @@ typedef struct sirVirtualTexturePackPayloadRecord_s
 	uint32_t nChecksum;
 	uint32_t nFlags;
 	uint32_t nReserved;
-} sirVirtualTexturePackPayloadRecord_t;
+};
 
-typedef struct sirVirtualTexturePackClusterRecord_s
+struct SIRVirtualTexturePackClusterRecord
 {
 	uint64_t nPayloadDataOffset;
 	uint64_t nContentSignature;
@@ -165,9 +166,9 @@ typedef struct sirVirtualTexturePackClusterRecord_s
 	uint32_t nPayloadCount;
 	uint32_t nCodec;
 	uint32_t nChecksum;
-} sirVirtualTexturePackClusterRecord_t;
+};
 
-typedef struct sirVirtualTexturePackTailRecord_s
+struct SIRVirtualTexturePackTailRecord
 {
 	uint64_t nContentSignature;
 	uint32_t nCanonicalAllocationId;
@@ -182,88 +183,88 @@ typedef struct sirVirtualTexturePackTailRecord_s
 	uint16_t nChannel;
 	uint16_t nFlags;
 	uint32_t nLayout;
-} sirVirtualTexturePackTailRecord_t;
+};
 
-typedef struct sirVirtualTexturePackQualityView_s
+struct SIRVirtualTexturePackQualityView
 {
 	uint32_t nAllocationId;
 	uint8_t nProfile;
 	uint8_t nChannelMask;
 	uint8_t szBaseMip[SIR_VT_PACK_CHANNEL_COUNT];
 	uint8_t szMaxMip[SIR_VT_PACK_CHANNEL_COUNT];
-} sirVirtualTexturePackQualityView_t;
+};
 
-typedef struct sirVirtualTexturePackFamilyRecord_s
+struct SIRVirtualTexturePackFamilyRecord
 {
 	uint8_t nChannel;
 	uint8_t nFamily;
 	uint8_t nSemantic;
 	uint8_t nFlags;
 	uint32_t nReserved;
-} sirVirtualTexturePackFamilyRecord_t;
+};
 
-typedef struct sirVirtualTexturePackSpan_s
+struct SIRVirtualTexturePackSpan
 {
 	const uint8_t *pData;
 	uint64_t nBytes;
 	uint64_t nFileOffset;
-} sirVirtualTexturePackSpan_t;
-
-enum class SIRVirtualTexturePackDirectory : uint32_t {
-	SIR_VT_PACK_ALLOCATIONS = 0,
-	SIR_VT_PACK_ALLOCATION_KEYS,
-	SIR_VT_PACK_CHANNEL_ALLOCATIONS,
-	SIR_VT_PACK_PAGES,
-	SIR_VT_PACK_PAYLOADS,
-	SIR_VT_PACK_CLUSTERS,
-	SIR_VT_PACK_TAILS,
-	SIR_VT_PACK_QUALITY_VIEWS,
-	SIR_VT_PACK_FAMILIES,
-	SIR_VT_PACK_PAYLOAD_DATA,
-	SIR_VT_PACK_DIRECTORY_COUNT
+};
+enum class SIRVirtualTexturePackDirectory : uint32_t
+{
+	VtPackAllocations = 0,
+	VtPackAllocationKeys,
+	VtPackChannelAllocations,
+	VtPackPages,
+	VtPackPayloads,
+	VtPackClusters,
+	VtPackTails,
+	VtPackQualityViews,
+	VtPackFamilies,
+	VtPackPayloadData,
+	VtPackDirectoryCount
 };
 
-typedef struct sirVirtualTexturePackInput_s
+struct SIRVirtualTexturePackInput
 {
 	const void *pBytes;
 	uint64_t nAvailableBytes;
 	uint64_t nFileBytes;
 	bool bMetadataOnly;
-} sirVirtualTexturePackInput_t;
+};
 
-typedef struct sirVirtualTexturePackView_s
+struct SIRVirtualTexturePackView
 {
-	sirVirtualTexturePackHeader_t header;
-	sirVirtualTexturePackSpan_t szDirectories[SIRVirtualTexturePackDirectory::SIR_VT_PACK_DIRECTORY_COUNT];
+	SIRVirtualTexturePackHeader header;
+	SIRVirtualTexturePackSpan szDirectories[SIRVirtualTexturePackDirectory::VtPackDirectoryCount];
 	bool bMetadataOnly;
-} sirVirtualTexturePackView_t;
+};
 
-typedef struct sirVirtualTextureTailRequest_s
+struct SIRVirtualTextureTailRequest
 {
 	uint32_t nNextHalf;
 	uint32_t nSlotsPerRow;
 	uint32_t nSlotWidth;
 	uint32_t nSlotHeight;
 	bool bCompact;
-} sirVirtualTextureTailRequest_t;
+};
 
-typedef struct sirVirtualTextureTailPlacement_s
+struct SIRVirtualTextureTailPlacement
 {
 	uint32_t nNextHalf;
 	uint32_t nAtlasX;
 	uint32_t nAtlasY;
-} sirVirtualTextureTailPlacement_t;
+};
 
-static_assert( sizeof( sirVirtualTexturePackHeader_t ) == 256, "Terrain3D Sparse V1 pack header ABI" );
-static_assert( sizeof( sirVirtualTexturePackAllocationRecord_t ) == 16, "Terrain3D V1 allocation ABI" );
-static_assert( sizeof( sirVirtualTexturePackAllocationKey_t ) == 16, "Terrain3D V1 stable key ABI" );
-static_assert( sizeof( sirVirtualTexturePackChannelAllocation_t ) == 20, "Terrain3D V1 channel allocation ABI" );
-static_assert( sizeof( sirVirtualTexturePackPageRecord_t ) == 36, "Terrain3D V1 page record ABI" );
-static_assert( sizeof( sirVirtualTexturePackPayloadRecord_t ) == 48, "Terrain3D V1 payload ABI" );
-static_assert( sizeof( sirVirtualTexturePackClusterRecord_t ) == 40, "Terrain3D V1 cluster ABI" );
-static_assert( sizeof( sirVirtualTexturePackTailRecord_t ) == 40, "Terrain3D V1 tail ABI" );
-static_assert( sizeof( sirVirtualTexturePackQualityView_t ) == 20, "Terrain3D V1 quality ABI" );
-static_assert( sizeof( sirVirtualTexturePackFamilyRecord_t ) == 8, "Terrain3D V1 family map ABI" );
+static_assert( sizeof( SIRVirtualTexturePackHeader ) == 256, "Terrain3D Sparse V1 pack header ABI" );
+static_assert( sizeof( SIRVirtualTexturePackAllocationRecord ) == 16, "Terrain3D V1 allocation ABI" );
+static_assert( sizeof( SIRVirtualTexturePackAllocationKey ) == 16, "Terrain3D V1 stable key ABI" );
+static_assert( sizeof( SIRVirtualTexturePackChannelAllocation ) == 20, "Terrain3D V1 channel allocation ABI" );
+static_assert( sizeof( SIRVirtualTexturePackPageRecord ) == 36, "Terrain3D V1 page record ABI" );
+static_assert( sizeof( SIRVirtualTexturePackPayloadRecord ) == 48, "Terrain3D V1 payload ABI" );
+static_assert( sizeof( SIRVirtualTexturePackClusterRecord ) == 40, "Terrain3D V1 cluster ABI" );
+static_assert( sizeof( SIRVirtualTexturePackTailRecord ) == 40, "Terrain3D V1 tail ABI" );
+static_assert( sizeof( SIRVirtualTexturePackQualityView ) == 20, "Terrain3D V1 quality ABI" );
+static_assert( sizeof( SIRVirtualTexturePackFamilyRecord ) == 8, "Terrain3D V1 family map ABI" );
 
 uint64_t sirVTPackHash64( const void *pBytes, uint64_t nBytes ) noexcept;
 uint32_t sirVTPackChecksum32( const void *pBytes, uint64_t nBytes ) noexcept;
@@ -271,8 +272,8 @@ uint32_t sirVTPackPhysicalTileBytes( SIRVirtualTexturePhysicalFamily eFamily ) n
 // Structural inspection only; per-record semantic validation is a separate port stage.
 // Borrowed views require the package bytes to remain alive; metadata-only views
 // expose only the directories, never a payload-data pointer.
-bool sirVTPackOpenDirectories( const sirVirtualTexturePackInput_t& input, sirVirtualTexturePackView_t *pView ) noexcept;
+bool sirVTPackOpenDirectories( const SIRVirtualTexturePackInput& input, SIRVirtualTexturePackView *pView ) noexcept;
 // Ported verbatim in behavior from terrain_3d_vt_compact_tail_layout.h.
-bool sirVTPlaceCompactTail( const sirVirtualTextureTailRequest_t& request, sirVirtualTextureTailPlacement_t *pPlacement ) noexcept;
+bool sirVTPlaceCompactTail( const SIRVirtualTextureTailRequest& request, SIRVirtualTextureTailPlacement *pPlacement ) noexcept;
 
-#endif // __SIR_VIRTUALTEXTUREPACKAGE_H__
+#endif // __SIR_VIRTUAL_TEXTURE_PACKAGE_H__

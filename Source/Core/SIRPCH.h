@@ -17,15 +17,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define __SIR_PCH_H__
 
 // clang-format off
-#if defined(SIR_PRAGMA_ONCE_SUPPORTED) && SIR_PRAGMA_ONCE_SUPPORTED
-    #pragma once
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
 #endif
 // clang-format on
 
 // The unified PCH is a compilation foundation, not a dependency on any
 // renderer, operating-system SDK, third-party library, or engine subsystem.
 // Deliberately include the entire applicable standard-library header surface.
-// Including a standard header does not authorize its API for use by engine code.
+// Including a standard header does not authorize its API for use by engine
+// code.
 #ifndef __cplusplus
 #error "SIREngine requires a C++ compiler"
 #endif
@@ -88,11 +89,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
-#include <cuchar>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <cuchar>
 #include <cwchar>
 #include <cwctype>
 #include <deque>
@@ -103,8 +104,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <fstream>
 #include <functional>
 #include <future>
-#include <iomanip>
 #include <initializer_list>
+#include <iomanip>
 #include <ios>
 #include <iosfwd>
 #include <iostream>
@@ -315,6 +316,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #if !defined( SIR_CORE_PLATFORM_COMPILER_H ) && !defined( SIR_CORE_PLATFORM_PLATFORM_H )
 #include <Core/Platform/SIRCompiler.h>
 #include <Core/Platform/SIRPlatform.h>
+#endif
+
+#if SIR_PLATFORM_WIN32
+#elif SIR_PLATFORM_UNIX
+#define _GNU_SOURCE 1
+#include <unistd.h>
 #endif
 
 #endif // __SIR_PCH_H__

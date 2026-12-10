@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VIRTUALTEXTUREPACKREADER_H__
-#define __SIR_VIRTUALTEXTUREPACKREADER_H__
+#ifndef __SIR_VIRTUAL_TEXTURE_PACK_READER_H__
+#define __SIR_VIRTUAL_TEXTURE_PACK_READER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,10 +29,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // Terrain3D Sparse V1 record semantics. This is the only accepted pack ABI.
 // The view borrows caller-owned bytes; no allocations or payload copies occur.
 // A metadata-only view validates all record tables without reading payloads.
-bool sirVTPackOpenValidated( const sirVirtualTexturePackInput_t& input, sirVirtualTexturePackView_t *pView ) noexcept;
+bool sirVTPackOpenValidated( const SIRVirtualTexturePackInput& input, SIRVirtualTexturePackView *pView ) noexcept;
 
 // Safe unaligned access to the frozen native V1 record layout. Requires an
 // already validated view, whose byte lifetime remains owned by the caller.
-bool sirVTPackGetPage( const sirVirtualTexturePackView_t& view, uint32_t nIndex, sirVirtualTexturePackPageRecord_t *pPage ) noexcept;
+bool sirVTPackGetPage( const SIRVirtualTexturePackView& view, uint32_t nIndex, SIRVirtualTexturePackPageRecord *pPage ) noexcept;
 
-#endif // __SIR_VIRTUALTEXTUREPACKREADER_H__
+#endif // __SIR_VIRTUAL_TEXTURE_PACK_READER_H__

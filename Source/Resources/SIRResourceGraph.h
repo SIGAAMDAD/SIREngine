@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. If a copy of the MPL was not distributed with this
+License, v2. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -13,11 +13,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RESOURCEGRAPH_H__
-#define __SIR_RESOURCEGRAPH_H__
+#ifndef __SIR_RESOURCE_GRAPH_H__
+#define __SIR_RESOURCE_GRAPH_H__
 
 #include <Core/SIRPCH.h>
-#include <Resources/SIRProviderCompletion.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -25,446 +24,604 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include "SIRResourceViews.h"
-#include "SIRResourceGraphSync.h"
-#include <Core/Containers/SIRFlatHashMap.h>
-#include <Core/Jobs/SIRTaskGraph.h>
-
+#include <Resources/SIRResourceHandle.h>
+#include <Resources/SIRResourceTypes.h>
+#include <Core/Containers/Sequences/SIRVector.h>
+#include <Core/Containers/Views/SIRSpan.h>
+#include <type_traits>
+#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Memory/Storage/SIRRawStorage.h>
+#include <Resources/SIRResourceLease.h>
 #include <atomic>
-#include <mutex>
-#include <thread>
+#include <Core/Platform/Shared/Threading/SIRSyncAdvanced.h>
+#include <Core/Platform/Shared/Threading/SIRSemaphore.h>
+#include <Core/Platform/Shared/Threading/SIRScopedLock.h>
 
-class SIRResourceGraph;
-struct SIRPublishedResourceRecord;
-struct SIRSharedResourceChunk;
-struct SIRGraphSlot;
-struct SIRStagingSlot;
-struct SIRProviderPinSlot;
-struct SIRReverseDependencyEdge;
-typedef struct sirReadKeyIndexCell_s sirReadKeyIndexCell_t;
+template <typename T>
+class SIRResourcePtr;
 
-// Writer lookup uses the flat hash map; readers use separately preallocated
-// atomic key cells protected by the graph's read-scope lifetime protocol.
-class SIRResourceKeyHash
-{
-public:
-	size_t operator()( const SIRResourceKey& rKey ) const noexcept
-	{
-		uint64_t nHash = rKey.m_nAssetId;
-		nHash ^= static_cast<uint64_t>(rKey.m_nTypeId) * UINT64_C( 0x9e3779b97f4a7c15 );
-		nHash ^= static_cast<uint64_t>(rKey.m_nVariantId) * UINT64_C( 0xc2b2ae3d27d4eb4f );
-		return static_cast<size_t>(nHash);
-	}
-};
+struct SIRResourceReadRequest;
+struct SIRResourceReadGrant;
+struct SIRResourceWriteRequest;
+struct SIRResourceWriteGrant;
 
-class SIRResourceKeyEqual
-{
-public:
-	bool operator()( const SIRResourceKey& rLeft, const SIRResourceKey& rRight ) const noexcept
-	{
-		return rLeft.m_nAssetId == rRight.m_nAssetId && rLeft.m_nTypeId == rRight.m_nTypeId && rLeft.m_nVariantId == rRight.m_nVariantId;
-	}
-};
-
-// All GRDG allocations use this supplied domain-aware allocator. There is no
-// implicit malloc/new fallback. NMDMemory supplies these callbacks when ported.
-typedef struct sirResourceAllocator_s
-{
-	void *m_pContext;
-	void *( *m_pfnAllocate )( void *pContext, uint64_t nBytes, uint32_t nAlignment, uint32_t nDomain ) noexcept;
-	void ( *m_pfnFree )( void *pContext, void *pData, uint64_t nBytes, uint32_t nAlignment, uint32_t nDomain ) noexcept;
-} sirResourceAllocator_t;
-typedef sirResourceAllocator_t SIRResourceAllocator;
-
-typedef struct sirResourceGraphConfig_s
-{
-	SIRResourceAllocator m_Allocator;
-	uint32_t m_nMetadataDomain;
-	uint32_t m_nMaxResources;
-	uint32_t m_nMaxStaging;
-	uint32_t m_nMaxProviderPins;
-	uint64_t m_nMaxCommittedBytes;
-	// Zero selects a bounded default of four dependency edges per resource.
-	uint32_t m_nMaxDependencyEdges;
-	// Zero selects a bounded default of four journal entries per resource.
-	uint32_t m_nMaxInvalidationEvents;
-	// Zero defaults to 64 concurrent or nested read scopes. Each scope owns
-	// one epoch slot; exhausted scopes are inactive until a slot is released.
-	uint32_t nMaxReaders;
-} sirResourceGraphConfig_t;
-typedef sirResourceGraphConfig_t SIRResourceGraphConfig;
-
-typedef struct sirResourceGraphStats_s
-{
-	uint64_t m_nCommittedBytes;
-	uint64_t m_nPeakCommittedBytes;
-	uint64_t m_nPayloadBytes;
-	uint32_t m_nLiveResources;
-	uint32_t m_nUniqueChunks;
-	uint32_t m_nRetiredRecords;
-	uint32_t m_nActiveReaders;
-	uint32_t m_nIndexedDependencyEdges;
-	uint64_t m_nChangeSequence;
-	uint64_t m_nTotalInvalidationEvents;
-	uint32_t m_nBufferedInvalidationEvents;
-	uint32_t nMaxReaders;
-	uint64_t nPublicationEpoch;
-} sirResourceGraphStats_t;
-
-// Bounded journal notifications. A change may invalidate several resources;
-// journal sequence is unique per affected resource, change sequence per batch.
-typedef struct sirResourceInvalidationEvent_s
-{
-	SIRResourceKey m_Cause;
-	SIRResourceHandle m_Dependent;
-	uint64_t m_nJournalSequence;
-	uint64_t m_nChangeSequence;
-} sirResourceInvalidationEvent_t;
-typedef sirResourceInvalidationEvent_t SIRResourceInvalidationEvent;
-typedef sirResourceGraphStats_t SIRResourceGraphStats;
-
-// A deterministic dependency-first plan. Revisions let the scheduler reject
-// obsolete asynchronous completions through publishExpected().
-typedef struct sirResourceDependencyPlanEntry_s
-{
-	SIRResourceHandle hResource;
-	uint64_t nRevision;
-	SIRResourceState eState;
-	uint64_t nInvalidationSequence;
-} sirResourceDependencyPlanEntry_t;
-typedef sirResourceDependencyPlanEntry_t SIRResourceDependencyPlanEntry;
-
-// A construction callback describing Core Jobs passes. It never submits work.
-// The caller owns each pass context until SIRTaskGraph::releaseSubmitted().
-typedef bool ( *sirResourceTaskPassFactory_t )( void *pContext, const SIRResourceDependencyPlanEntry& rEntry,
-                                                sirTaskGraphPass_t *pPass ) noexcept;
-
-class SIRResourceGraphWriter
-{
-private:
-	SIRResourceGraph *m_pGraph;
-	explicit SIRResourceGraphWriter( SIRResourceGraph& rGraph ) noexcept;
-
-public:
-	SIRResourceGraphWriter( const SIRResourceGraphWriter& ) = delete;
-	SIRResourceGraphWriter& operator=( const SIRResourceGraphWriter& ) = delete;
-
-	SIRResourceResult allocateStaging( uint64_t nSize, uint32_t nAlignment, uint32_t nDomainId, SIRResourceStagingHandle *pHandle,
-	                                   SIRResourceMutableBytes *pBytes ) noexcept;
-	SIRResourceResult cancelStaging( SIRResourceStagingHandle hStaging ) noexcept;
-	SIRResourceResult request( const SIRResourceKey& rKey, SIRResourceHandle *pHandle ) noexcept;
-	SIRResourceResult publish( const SIRResourcePublication& rPublication, SIRResourceHandle *pHandle ) noexcept;
-	// Require the exact currently published revision (0 when absent or requested).
-	// Failed version checks do not consume staging or mutate the published record.
-	SIRResourceResult publishExpected( const SIRResourcePublication& rPublication, uint64_t nExpectedRevision,
-	                                   SIRResourceHandle *pHandle ) noexcept;
-	SIRResourceResult publishVerifiedExpected( const SIRResourceVerifiedPublication& rPublication, uint64_t nExpectedRevision,
-	                                           SIRResourceHandle *pHandle ) noexcept;
-	SIRResourceResult markFailed( SIRResourceHandle hResource, SIRResourceResult eCause ) noexcept;
-	SIRResourceResult evictChunk( SIRResourceHandle hResource, SIRResourceChunkId id ) noexcept;
-	SIRResourceResult retire( SIRResourceHandle hResource ) noexcept;
-	uint32_t collectRetired( uint32_t nMaxRecords ) noexcept;
-	// Writer-side reverse dependency lookups. An undersized output returns
-	// OUT_OF_BUDGET and still reports the full deduplicated count.
-	SIRResourceResult collectDependents( const SIRResourceKey& rTarget, SIRResourceHandle *pHandles, uint32_t nCapacity,
-	                                     uint32_t *pTotal ) noexcept;
-	SIRResourceResult getInvalidationSequence( SIRResourceHandle hResource, uint64_t *pSequence ) noexcept;
-	// Compile a dependency-first order from existing resource records, without
-	// recursion or runtime allocations. A zero capacity queries required count;
-	// insufficient output capacity leaves the caller's array untouched.
-	SIRResourceResult compileDependencyOrder( SIRResourceHandle hRoot, SIRResourceDependencyPlanEntry *pEntries, uint32_t nCapacity,
-	                                          uint32_t *pRequired ) noexcept;
-	// Build directly into the Core task graph, using its dependency scheduler.
-	// Caller supplies scratch plan entries; there is no GRDG dispatch queue.
-	// A fresh, initialized task graph is required. On failure it is reset.
-	// pfnDescribePass must not re-enter the resource writer or retain borrowed data.
-	SIRResourceResult compileTaskGraph( SIRResourceHandle hRoot, SIRTaskGraph& rTaskGraph, SIRResourceDependencyPlanEntry *pEntries,
-	                                    uint32_t nCapacity, sirResourceTaskPassFactory_t pfnDescribePass, void *pContext,
-	                                    uint32_t *pRequired ) noexcept;
-	// Invoke before submission and after Core Jobs reports terminal success.
-	// Rejection protects publication from changed revisions and invalidations.
-	SIRResourceResult validateTaskPlan( const SIRResourceDependencyPlanEntry *pEntries, uint32_t nCount ) noexcept;
-	// Poll retained change events in sequence order. Overflow means the caller
-	// must rebuild dependency state and resume at the reported latest cursor.
-	SIRResourceResult pollInvalidations( uint64_t nAfterSequence, SIRResourceInvalidationEvent *pEvents, uint32_t nCapacity,
-	                                     uint32_t *pCount, uint64_t *pNextSequence ) noexcept;
-
-	friend class SIRResourceGraph;
-};
-
-// Fixed-capacity slot table, immutable published records, SC read entry and
-// pointer publication. Retired records are freed only after reader quiescence
-// and provider-pin completion. This is a conservative first GRDG slice.
+// Resource registry, dependencies, access ownership and lifetime management.
+// Distinguishes logical resource identity (SIRResourceHandle) from physical
+// backing storage (pooled version entries).
 class SIRResourceGraph
 {
-private:
-	SIRResourceGraphConfig m_Config;
-	SIRResourceGraphWriter m_Writer;
-	SIRResourceGraphSync m_Sync;
-	// Slot value 0 is vacant; UINT64_MAX reserves a slot during entry.
-	// Published epochs protect older immutable records from reclamation.
-	mutable std::atomic<uint64_t> *m_pReaderEpochs;
-	uint32_t m_nMaxReaders;
-	mutable SIRResourceGraphPinMutex m_PinMutex;
-	sirContainerAllocator_t m_KeyIndexAllocator;
-	SIRFlatHashMap<SIRResourceKey, uint32_t, SIRResourceKeyHash, SIRResourceKeyEqual> m_KeyIndex;
-	SIRGraphSlot *m_pSlots;
-	SIRStagingSlot *m_pStaging;
-	SIRProviderPinSlot *m_pProviderPins;
-	SIRReverseDependencyEdge *m_pReverseEdges;
-	sirReadKeyIndexCell_t *m_pReadKeyIndex;
-	uint32_t m_nReadKeyIndexCapacity;
-	uint32_t *m_pReverseBuckets;
-	uint32_t m_nReverseBucketCount;
-	uint32_t m_nMaxDependencyEdges;
-	uint32_t m_iFreeReverseEdge;
-	uint32_t m_nActiveReverseEdges;
-	uint64_t m_nChangeSequence;
-	SIRResourceInvalidationEvent *m_pInvalidations;
-	uint32_t m_nMaxInvalidationEvents;
-	uint64_t m_nTotalInvalidations;
-	uint32_t *m_pTraversalQueue;
-	uint32_t *m_pPlanNextEdges;
-	uint32_t *m_pPlanOrder;
-	uint8_t *m_pPlanStates;
-	uint32_t m_nTraversalStamp;
-	SIRSharedResourceChunk *m_pSharedChunks;
-	SIRPublishedResourceRecord *m_pRetired;
-	uint64_t m_nCommittedBytes;
-	uint64_t m_nPeakCommittedBytes;
-	uint64_t m_nPayloadBytes;
-	uint32_t m_nUniqueChunks;
-	uint32_t m_nRetiredRecords;
-	bool m_bReady;
-
-	static void *allocateKeyIndex( void *pContext, size_t nBytes, size_t nAlignment ) noexcept;
-	static void releaseKeyIndex( void *pContext, void *pData, size_t nBytes, size_t nAlignment ) noexcept;
-	void *allocate( uint64_t nSize, uint32_t nAlignment, uint32_t nDomain ) noexcept;
-	void release( void *pData, uint64_t nSize, uint32_t nAlignment, uint32_t nDomain ) noexcept;
-	bool isWriterThread( void ) const noexcept;
-	int32_t findSlot( const SIRResourceKey& rKey ) const noexcept;
-	int32_t findEmptySlot( void ) const noexcept;
-	SIRPublishedResourceRecord *allocateRecord( uint32_t nChunkCount, uint32_t nDependencyCount ) noexcept;
-	void destroyRecord( SIRPublishedResourceRecord *pRecord ) noexcept;
-	void pushRetired( SIRPublishedResourceRecord *pRecord ) noexcept;
-	void publishRecord( uint32_t iSlot, SIRPublishedResourceRecord *pRecord ) noexcept;
-	SIRSharedResourceChunk *findMatchingChunk( const SIRResourceContentKey& rKey, const uint8_t *pData, uint64_t nSize, uint32_t nAlignment,
-	                                           const SIRPublishedResourceRecord *pPending ) const noexcept;
-	bool reachesKey( const SIRResourceKey& rCurrent, const SIRResourceKey& rTarget ) noexcept;
-	SIRResourceResult validateDependencies( const SIRResourcePublication& rPublication ) noexcept;
-	SIRResourceResult checkHandle( SIRResourceHandle hResource, SIRPublishedResourceRecord **pRecord ) const noexcept;
-	SIRResourceResult prepareChunk( SIRPublishedResourceRecord *pRecord, uint32_t iChunk,
-	                                const SIRResourceChunkPublication& rInput ) noexcept;
-	SIRResourceResult prepareVerifiedChunk( SIRPublishedResourceRecord *pRecord, uint32_t iChunk,
-	                                       const sirResourceVerifiedChunk_t& rInput, const SIRPublishedResourceRecord *pPrior ) noexcept;
-	void abandonUnpublishedRecord( SIRPublishedResourceRecord *pRecord ) noexcept;
-	void adoptPublishedRecordChunks( SIRPublishedResourceRecord *pRecord ) noexcept;
-	SIRResourceResult buildReplacement( SIRPublishedResourceRecord *pCurrent, uint32_t iExcludeChunk, SIRResourceState eState,
-	                                    SIRPublishedResourceRecord **pReplacement ) noexcept;
-	void releaseStagingSlot( uint32_t iSlot ) noexcept;
-	uint32_t collectRetiredInternal( uint32_t nMaxRecords ) noexcept;
-	bool canReplaceReverseEdges( uint32_t iSourceSlot, uint32_t nNewEdges ) const noexcept;
-	void removeReverseEdges( uint32_t iSourceSlot ) noexcept;
-	void addReverseEdges( uint32_t iSourceSlot, const SIRResourceDependency *pEdges, uint32_t nEdges ) noexcept;
-	void invalidateReverseDependents( const SIRResourceKey& rChangedKey ) noexcept;
-	void updateReadKeyIndex( const SIRPublishedResourceRecord *pPrior, const SIRPublishedResourceRecord *pPublished ) noexcept;
-
 public:
-	explicit SIRResourceGraph( const SIRResourceGraphConfig& rConfig ) noexcept;
+	using Group = SIRResourceGroup;
+	using Version = SIRResourceVersion;
+	using Result = SIRResourceResult;
+	using Access = SIRResourceAccess;
+	using VersionState = SIRResourceVersionState;
+
+	// The factory constructs a separate representation. source is null for
+	// replacement (fromCurrent == false), or the current published data for
+	// modification of a separate staging representation (fromCurrent == true).
+	using Factory = void *( * )( const void *source, void *context ) noexcept;
+	using Destroy = void ( * )( void *, void * ) noexcept;
+
+	explicit SIRResourceGraph( const SIRContainerAllocator *a ) noexcept
+		: m_pAllocator( a ), m_records( a ), m_versions( a ), m_auxiliary( a ), m_types( a ), m_edges( a ), m_fixedRanges( a ), m_batchSlots( a ), m_batchLeases( a )
+	{
+	}
+	SIRResourceGraph( const SIRResourceGraph& ) = delete;
 	~SIRResourceGraph( void ) noexcept;
 
-	SIRResourceGraph( const SIRResourceGraph& ) = delete;
 	SIRResourceGraph& operator=( const SIRResourceGraph& ) = delete;
 
-	bool isReady( void ) const noexcept;
-	SIRResourceGraphWriter *getWriter( void ) noexcept;
-	SIRResourceGraphStats getStats( void ) const noexcept;
-	SIRResourceResult find( const SIRResourceReadScope& rScope, const SIRResourceKey& rKey, SIRResourceHandle *pHandle ) const noexcept;
-	SIRResourceResult resolve( const SIRResourceReadScope& rScope, SIRResourceHandle hResource, SIRResourceView *pView ) const noexcept;
-	SIRResourceResult resolveDependency( const SIRResourceReadScope& rScope, const SIRResourceView& rParent, uint32_t iDependency,
-	                                     SIRResourceView *pChild ) const noexcept;
-	SIRResourceResult pinForProvider( const SIRResourceReadScope& rScope, const SIRResourceView& rView, uint32_t nProviderId,
-	                                  SIRResourcePinHandle *pPin ) const noexcept;
-	SIRResourceResult acquireReference( SIRResourceHandle hResource, SIRResourceKind eKind ) noexcept;
-	void releaseReference( SIRResourceHandle hResource ) noexcept;
-	bool isReferenceAlive( SIRResourceHandle hResource ) const noexcept;
-	SIRResourceResult releaseProviderPin( SIRResourcePinHandle hPin ) const noexcept;
+	bool initialize( void ) noexcept;
 
-	friend class SIRResourceGraphWriter;
-	friend class SIRResourceReadScope;
-};
+	// Fails while references, reservations or leases remain.
+	bool shutdown( void ) noexcept;
 
-// A derived representation is owned by its backend, while GRDG tracks one
-// distinct physical allocation and holds its source revision until release.
-typedef struct sirDerivedResourceHandle_s
-{
-	uint32_t m_nSlot;
-	uint32_t m_nGeneration;
-} sirDerivedResourceHandle_t;
-typedef sirDerivedResourceHandle_t SIRDerivedResourceHandle;
+	// Registers a resource and returns an owning SIRResourcePtr<T>. The graph
+	// takes ownership of the initial representation via destroy when retired.
+	template <class T>
+	Result create( uint32_t type, T *initial, Destroy destroy, void *context, SIRResourcePtr<T>& out, SIRResourcePermissions permissions = {} ) noexcept;
 
-typedef struct sirDerivedResourceRegistration_s
-{
-	SIRDerivedResourceKey m_Key;
-	SIRDerivedResourceAccounting m_Accounting;
-	uint64_t m_nNativeToken;
-} sirDerivedResourceRegistration_t;
-typedef sirDerivedResourceRegistration_t SIRDerivedResourceRegistration;
+	// The caller supplies permanent, non-overlapping, preconstructed storage.
+	// Slot zero contains the initial value. Storage must outlive every graph lease.
+	// Fixed writes skip factory callbacks and alias checks; replacement writes
+	// do not copy or initialize their destination.
+	template <class T>
+	Result createFixed( uint32_t nType, SIRSpan<T> rRepresentations, SIRResourcePtr<T>& rOut, SIRResourcePermissions permissions = {} ) noexcept;
 
-// Physical device identity is independent of consumer, representation and provider names.
-// The format/layout and source chunk fingerprints are checked before native creation.
-typedef struct sirSharedDeviceBackingDesc_s
-{
-	uint64_t nPhysicalDeviceId;
-	uint32_t nDeviceGeneration;
-	uint32_t nStorageLayoutId;
-	uint32_t nStorageFormatId;
-	uint32_t nSupportedUsageMask;
-	uint32_t nAlignment;
-	uint32_t nDomainId;
-	uint32_t nProviderId;
-	uint64_t nCommittedBytes;
-	uint64_t nResidentBytes;
-} sirSharedDeviceBackingDesc_t;
+	bool setPermission( SIRResourceHandle handle, Group group, uint8_t access ) noexcept;
+	bool canAccess( SIRResourceHandle handle, Group group, uint8_t access ) const noexcept;
+	bool validateAccess( SIRResourceHandle handle, Group group, Access access, const void *tag ) const noexcept;
+	Result addDependency( SIRResourceHandle dependent, SIRResourceHandle prerequisite ) noexcept;
+	bool removeDependency( SIRResourceHandle dependent, SIRResourceHandle prerequisite ) noexcept;
+	bool invalidated( SIRResourceHandle handle ) const noexcept;
+	// Zero means clean; nonzero is the revision of the last outstanding invalidation.
+	uint64_t invalidationRevision( SIRResourceHandle handle ) const noexcept;
+	bool clearInvalidation( SIRResourceHandle handle ) noexcept;
+	struct Stats
+	{
+		uint32_t m_fixedCapacity = 0; // Zero for factory-backed resources.
+		uint32_t m_published = 0;
+		uint32_t m_retired = 0;
+		uint32_t m_reserved = 0;
+		uint64_t m_readerPins = 0;
+		uint64_t m_publications = 0;
+		uint64_t m_busyReservations = 0;
+	};
+	// Diagnostic snapshot; concurrent reader pin counts may change during sampling.
+	bool getStats( SIRResourceHandle handle, Stats& rStats ) const noexcept;
+	bool retain( SIRResourceHandle handle ) noexcept;
+	void release( SIRResourceHandle handle ) noexcept;
 
-typedef struct sirSharedDeviceBackingReservation_s
-{
-	SIRDerivedResourceHandle hBacking;
-	uint64_t nPhysicalBackingId;
-	bool bNeedsNativeCreation;
-} sirSharedDeviceBackingReservation_t;
+	// Acquires a lease on a published representation. Readers use this to
+	// retain a representation while reading. version==0 acquires the current
+	// published representation.
+	Result lease( SIRResourceHandle handle, Group group, uint64_t version, SIRResourceLease& out, const void **data ) noexcept;
 
-typedef struct sirSharedDeviceViewRequest_s
-{
-	uint64_t nPhysicalDeviceId;
-	uint64_t nExpectedSourceRevision;
-	uint64_t nExpectedPublicationEpoch;
-	uint64_t nOffset;
-	uint64_t nBytes;
-	uint32_t nDeviceGeneration;
-	uint32_t nStorageLayoutId;
-	uint32_t nStorageFormatId;
-	uint32_t nRequiredUsageMask;
-	uint32_t nRequiredAlignment;
-	uint32_t nConsumerId;
-	uint32_t nCompletionProviderId;
-} sirSharedDeviceViewRequest_t;
+	// Reserves an exclusive writable representation. The factory creates the
+	// backing storage. fromCurrent seeds from the current published data.
+	Result reserve( SIRResourceHandle handle, Group group, const void *typeTag, Factory factory, void *context, bool fromCurrent, SIRResourceReservation& reservation, void *& data ) noexcept;
 
-typedef struct sirSharedDeviceView_s
-{
-	uint64_t nPhysicalBackingId;
-	uint64_t nNativeResourceToken;
-	uint64_t nOffset;
-	uint64_t nBytes;
-	uint64_t nSourceRevision;
-	uint32_t nDeviceGeneration;
-	uint32_t nApprovedUsageMask;
-	uint32_t nConsumerId;
-	uint32_t nBorrowSlot;
-	uint32_t nBorrowGeneration;
-	bool bReadOnly;
-	// The completion provider is part of this immutable borrow capability.
-	uint32_t nCompletionProviderId;
-} sirSharedDeviceView_t;
+	// Publishes a reserved representation, making it the current published
+	// version. Previous published representation becomes retired.
+	Result publish( SIRResourceHandle handle, SIRResourceReservation reservation, Group group ) noexcept;
 
-typedef struct sirSharedDeviceBorrowSlot_s sirSharedDeviceBorrowSlot_t;
+	// Compiled access authorization. Generation and current permission masks are checked
+	// again when consumed, so an administrative revocation cannot be bypassed.
+	struct ExecutionGrant
+	{
+		SIRResourceHandle handle{};
+		Group group = 0;
+		Access access = Access::None;
+	};
+	struct PublicationReader
+	{
+		ExecutionGrant grant;
+		SIRResourceLease *lease = nullptr;
+	};
+	struct Publication
+	{
+		SIRResourceHandle handle;
+		SIRResourceReservation reservation{};
+		Group group = 0;
+		SIRResourceLease *lease = nullptr; // optional GPU-held lease to transfer
+		const PublicationReader *readers = nullptr;
+		uint32_t readerCount = 0;
+		// Regeneration must not clear an invalidation newer than its admission.
+		uint64_t m_expectedInvalidation = UINT64_MAX;
+	};
 
-// Release is invoked only after every required provider lane completion
-// from the matching provider generation has been observed. Return true only once native storage
-// has actually been released. Callbacks must not re-enter the registry.
-typedef struct sirDerivedProviderCallbacks_s
-{
-	void *pContext;
-	bool ( *pfnReleaseNative )( void *pContext, uint64_t nNativeToken ) noexcept;
-} sirDerivedProviderCallbacks_t;
-typedef sirDerivedProviderCallbacks_t SIRDerivedProviderCallbacks;
+	// Validate all entries before committing any of them. The optional leases
+	// are filled as part of publication, before the new slot accepts readers.
+	// Separate lease acquisitions are not a multi-resource snapshot transaction.
+	Result publishBatch( SIRSpan<const Publication> publications ) noexcept;
+	Result readBatch( Group group, SIRSpan<const SIRResourceReadRequest> requests, SIRSpan<SIRResourceReadGrant> grants ) noexcept;
+	Result reserveBatch( Group group, SIRSpan<const SIRResourceWriteRequest> requests, SIRSpan<SIRResourceWriteGrant> grants ) noexcept;
+	// Process at most budget queued metadata steps; destructors run outside the lock.
+	uint32_t collect( uint32_t budget ) noexcept;
+	uint64_t metadataBytes( void ) const noexcept;
 
-typedef struct sirResourceDerivedConfig_s
-{
-	SIRResourceAllocator allocator;
-	uint32_t nMetadataDomain;
-	uint32_t nMaxRepresentations;
-	uint32_t nMaxProviders;
-	uint64_t nMaxTrackedBytes;
-	uint32_t nMaxSharedBorrows;
-} sirResourceDerivedConfig_t;
-typedef sirResourceDerivedConfig_t SIRResourceDerivedConfig;
+	// Cancels a reservation without publishing.
+	void cancel( SIRResourceHandle handle, SIRResourceReservation reservation, Group group ) noexcept;
 
-// Byte totals represent independently allocated physical provider backing,
-// including pending retirements. Canonical GRDG bytes remain in graph stats.
-typedef struct sirResourceDerivedStats_s
-{
-	uint64_t nCommittedBytes[3];
-	uint64_t nResidentBytes[3];
-	uint64_t nPeakCommittedBytes[3];
-	uint32_t nLiveRepresentations;
-	uint32_t nPendingRetirements;
-	uint32_t nRegisteredProviders;
-	uint32_t nLiveSharedBorrows;
-} sirResourceDerivedStats_t;
-typedef sirResourceDerivedStats_t SIRResourceDerivedStats;
+	template <class T>
+	static const void *typeTag( void ) noexcept
+	{
+		static const char tag = 0;
+		return &tag;
+	}
 
-typedef struct sirDerivedProviderSlot_s sirDerivedProviderSlot_t;
-typedef struct sirDerivedRepresentationSlot_s sirDerivedRepresentationSlot_t;
-
-// One writer thread, bounded metadata and generation-checked handles.
-// Graph and allocator callback context must outlive the registry. Each
-// registration pins its exact immutable source revision for the duration
-// of backend ownership, even if a newer revision is later published.
-class SIRResourceDerivedRegistry
-{
 private:
-	SIRResourceGraph *m_pGraph;
-	SIRResourceDerivedConfig m_Config;
-	std::thread::id m_OwnerThread;
-	sirDerivedProviderSlot_t *m_pProviders;
-	sirDerivedRepresentationSlot_t *m_pRepresentations;
-	sirSharedDeviceBorrowSlot_t *m_pSharedBorrows;
-	uint32_t m_nSharedBorrowCapacity;
-	uint64_t m_nRepresentationMetadataBytes;
-	uint32_t m_nRepresentationMetadataAlignment;
-	SIRResourceDerivedStats m_Stats;
-	uint64_t m_nTrackedBytes;
-	bool m_bReady;
+	friend class SIRResourceLease;
+	template <class T>
+	friend class SIRResourcePtr;
+	template <class T>
+	friend class SIRResourceReadPtr;
+	template <class T>
+	friend class SIRResourceWritePtr;
+	friend class SIRFrameExecutionGraph;
+	friend class SIRFrameExecutionPlan;
+	friend class SIRFrameExecutionResources;
 
-	bool isWriterThread( void ) const noexcept;
-	int32_t findProvider( uint32_t nProviderId ) const noexcept;
-	SIRResourceResult collectProvider( uint32_t iProvider ) noexcept;
-	SIRResourceResult checkCurrentSource( const SIRResourceReadScope& rScope, const SIRResourceView& rSource ) const noexcept;
-	void releaseMetadata( void ) noexcept;
+	// Intrusive, graph-owned wait nodes. The registry guard owns list links; only
+	// the atomic signal crosses into the frame execution context.
+	struct ReadinessWait
+	{
+		ReadinessWait *m_next = nullptr;
+		SIRResourceHandle m_handle{};
+		std::atomic<bool> m_signaled{ false };
+		std::atomic<bool> m_waiting{ false };
+		SIRSemaphore *m_event = nullptr;
+	};
+	static constexpr uint32_t INVALID = UINT32_MAX;
+	static constexpr uint32_t QUEUE_END = UINT32_MAX - 1;
+	struct Record
+	{
+		uint32_t generation = 1;
+		uint32_t type = INVALID;
+		uint32_t references = 0;
+		uint32_t current = INVALID;
+		uint32_t readMask = 0;
+		uint32_t writeMask = 0;
+		uint32_t auxiliary = INVALID;
+		uint32_t next = INVALID; // free list or pending collection queue
+	};
+	static_assert( sizeof( Record ) == 32, "Compact resource record" );
+	struct VersionEntry
+	{
+		void *data = nullptr;
+		uint64_t version = 0;
+		std::atomic<uint32_t> leases{ 0 };
+		uint32_t owner = INVALID;
+		uint32_t next = INVALID;
+		uint32_t generation = 1;
+		uint32_t fixedSlot = INVALID;
+		uint32_t prev = INVALID;
+		uint32_t queue = INVALID;
+		VersionState state = VersionState::Available;
 
-public:
-	SIRResourceDerivedRegistry( SIRResourceGraph& rGraph, const SIRResourceDerivedConfig& rConfig ) noexcept;
-	~SIRResourceDerivedRegistry( void ) noexcept;
+	};
+	static_assert( sizeof( void * ) != 8 || sizeof( VersionEntry ) == 48, "Compact pooled version on 64-bit targets" );
+	struct Type
+	{
+		const void *tag = nullptr;
+		Destroy destroy = nullptr;
+		void *context = nullptr;
+		uint32_t id = 0;
+	};
+	struct Auxiliary
+	{
+		void *context = nullptr;
+		void *fixedBase = nullptr;
+		size_t fixedStride = 0;
+		ReadinessWait *waiters = nullptr;
+		uint64_t invalidation = 0;
+		uint64_t readiness = 0;
+		uint64_t busy = 0;
+		uint64_t visit = 0;
+		uint32_t incoming = INVALID;
+		uint32_t outgoing = INVALID;
+		uint32_t writerSlot = INVALID;
+		Group writer = SIRResourceGroupInvalid;
+		uint32_t next = INVALID;
+		uint32_t fixedCount = 0;
+		uint32_t parkedHead = INVALID;
+		uint32_t parkedTail = INVALID;
+		bool destroying = false;
+		bool dirty = false;
+		bool customContext = false;
+	};
+	struct Registration
+	{
+		uint32_t type;
+		uint32_t versions;
+		void *initial;
+		const void *tag;
+		Destroy destroy;
+		void *context;
+		void *fixedBase;
+		size_t fixedStride;
+		SIRResourcePermissions permissions;
+	};
+	struct Edge
+	{
+		uint32_t from = INVALID;
+		uint32_t to = INVALID;
+		uint32_t nextIncoming = INVALID;
+		uint32_t prevIncoming = INVALID;
+		uint32_t nextOutgoing = INVALID;
+		uint32_t prevOutgoing = INVALID;
+	};
+	struct FixedRange
+	{
+		uintptr_t begin = 0;
+		uintptr_t end = 0;
+		uint32_t left = INVALID;
+		uint32_t right = INVALID;
+		uint32_t height = 1;
+	};
+	Result registerResource( const Registration& registration, SIRResourceHandle& handle ) noexcept;
+	Record *find( SIRResourceHandle h ) noexcept;
+	const Record *find( SIRResourceHandle h ) const noexcept;
+	Auxiliary *aux( Record& record ) noexcept;
+	const Auxiliary *aux( const Record& record ) const noexcept;
+	Auxiliary *ensureAux( Record& record ) noexcept;
+	void freeAux( Record& record ) noexcept;
+	void trimAux( Record& record ) noexcept;
+	uint32_t typeIndex( const Registration& registration ) noexcept;
+	bool fixedOverlap( uintptr_t begin, uintptr_t end ) const noexcept;
+	uint32_t rangeHeight( uint32_t index ) const noexcept;
+	uint32_t rotateRange( uint32_t index, bool left ) noexcept;
+	uint32_t balanceRange( uint32_t index ) noexcept;
+	uint32_t insertRange( uint32_t root, uint32_t index ) noexcept;
+	uint32_t eraseRange( uint32_t root, uintptr_t begin ) noexcept;
+	uint32_t takeVersion( uint32_t owner ) noexcept;
+	void freeVersion( Record& record, uint32_t index ) noexcept;
+	uint32_t versionCount( const Record& record ) const noexcept;
+	bool fixedBacking( SIRResourceHandle h ) const noexcept;
+	static bool permitted( const Record& rRecord, Group group, uint8_t access ) noexcept;
+	bool validateAccessLocked( SIRResourceHandle handle, Group group, Access access, const void *tag ) const noexcept;
 
-	SIRResourceDerivedRegistry( const SIRResourceDerivedRegistry& ) = delete;
-	SIRResourceDerivedRegistry& operator=( const SIRResourceDerivedRegistry& ) = delete;
-
-	bool isReady( void ) const noexcept;
-	SIRResourceResult registerProvider( uint32_t nProviderId, const SIRDerivedProviderCallbacks& rCallbacks ) noexcept;
-	SIRResourceResult registerProvider( uint32_t nProviderId, uint32_t nProviderGeneration, uint32_t nLaneCount,
-	                                    const SIRDerivedProviderCallbacks& rCallbacks ) noexcept;
-	// CPU/external algorithmic derivatives only. Device storage must use the
-	// reserve/publish shared-backing path before any native allocation.
-	SIRResourceResult registerRepresentation( const SIRResourceReadScope& rScope, const SIRResourceView& rSource,
-	                                          const SIRDerivedResourceRegistration& rRegistration,
-	                                          SIRDerivedResourceHandle *pHandle ) noexcept;
-	// Native allocation is permitted only after an owner-side reservation. A second
-	// identical request returns the existing backing and must not call the GPU API.
-	SIRResourceResult reserveSharedDeviceBacking( const SIRResourceReadScope& rScope, const SIRResourceView& rSource,
-	                                              const sirSharedDeviceBackingDesc_t& rDesc,
-	                                              sirSharedDeviceBackingReservation_t *pReservation ) noexcept;
-	SIRResourceResult publishSharedDeviceBacking( SIRDerivedResourceHandle hBacking, uint64_t nNativeToken ) noexcept;
-	SIRResourceResult cancelSharedDeviceBacking( SIRDerivedResourceHandle hBacking ) noexcept;
-	SIRResourceResult acquireSharedDeviceView( const SIRResourceReadScope& rScope, const SIRResourceView& rSource,
-	                                           const sirSharedDeviceViewRequest_t& rRequest, sirSharedDeviceView_t *pView ) noexcept;
-	// Validate the exact currently issued immutable view before a consumer records GPU work.
-	SIRResourceResult validateSharedDeviceView( const sirSharedDeviceView_t& rView ) const noexcept;
-	SIRResourceResult releaseSharedDeviceView( const sirSharedDeviceView_t& rView, const sirProviderCompletionSet_t& required ) noexcept;
-	SIRResourceResult retireRepresentation( SIRDerivedResourceHandle hRepresentation, const sirProviderCompletionSet_t& required ) noexcept;
-	SIRResourceResult updateProviderCompletion( const sirProviderCompletionSet_t& observed ) noexcept;
-	SIRResourceResult getAccounting( SIRDerivedResourceHandle hRepresentation, SIRDerivedResourceAccounting *pAccounting ) const noexcept;
-	SIRResourceResult getStats( SIRResourceDerivedStats *pStats ) const noexcept;
+	Result leaseLocked( const ExecutionGrant& grant, uint64_t version, SIRResourceLease& out, const void **data, const void *tag = nullptr ) noexcept;
+	Result leaseInternal( const ExecutionGrant& grant, uint64_t version, SIRResourceLease& out, const void **data ) noexcept;
+	Result beginReservation( const ExecutionGrant& grant, const void *tag, Factory factory, SIRResourceReservation& reservation, uint64_t *busyRevision ) noexcept;
+	void *buildRepresentation( SIRResourceHandle handle, SIRResourceReservation reservation, Factory factory, void *context, bool modify ) noexcept;
+	Result finishReservationLocked( SIRResourceHandle handle, SIRResourceReservation reservation, Group group, void *&data ) noexcept;
+	Result reserveInternal( const ExecutionGrant& grant, const void *tag, Factory factory, void *context, bool fromCurrent, SIRResourceReservation& reservation, void *&data,
+							uint64_t *busyRevision = nullptr ) noexcept;
+	bool validReservation( SIRResourceHandle handle, SIRResourceReservation reservation, Group group, VersionState state ) const noexcept;
+	void cancelLocked( SIRResourceHandle handle, SIRResourceReservation reservation, Group group, bool preparing ) noexcept;
+	void signalReadiness( Record& record ) noexcept;
+	void subscribeReadiness( SIRResourceHandle handle, uint64_t observed, ReadinessWait& wait ) noexcept;
+	void unsubscribeReadiness( ReadinessWait& wait ) noexcept;
+	void attachLease( SIRResourceHandle handle, uint32_t slot, SIRResourceLease& lease ) noexcept;
+	Result validatePublication( const Publication& publication ) noexcept;
+	void commitPublication( const Publication& publication ) noexcept;
+	void unlease( SIRResourceHandle h, uint32_t slot, uint64_t version ) noexcept;
+	void enqueue( uint32_t resource ) noexcept;
+	void enqueueVersion( uint32_t version ) noexcept;
+	void resumeRetirement( Record& record ) noexcept;
+	bool trimPage( void ) noexcept;
+	void scheduleRetirement( uint32_t resource ) noexcept;
+	void unlinkEdge( uint32_t edge ) noexcept;
+	void invalidate( SIRSpan<const Publication> publications ) noexcept;
+	// Private sparse indexed storage. Directory changes are protected by m_mutex.
+	template <typename T>
+	class Pool
+	{
+		static constexpr uint32_t PAGE_SIZE = 256;
+		static constexpr uint64_t EMPTY_PAGE_GRACE = 3;
+		struct Page
+		{
+			T *pData = nullptr;
+			uint64_t freeBits[4] = { UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX };
+			uint32_t generation = 0;
+			uint32_t count = 0;
+			uint32_t next = INVALID, prev = INVALID;
+			uint32_t emptyNext = INVALID, emptyPrev = INVALID;
+			uint64_t emptyEpoch = 0;
+		};
+	public:
+		explicit Pool( const SIRContainerAllocator *pAllocator ) noexcept : m_pages( pAllocator )
+		{
+		}
+		~Pool( void ) noexcept
+		{
+			clear();
+		}
+		T& operator[]( uint32_t i ) noexcept
+		{
+			return m_pages[i / PAGE_SIZE].pData[i % PAGE_SIZE];
+		}
+		const T& operator[]( uint32_t i ) const noexcept
+		{
+			return m_pages[i / PAGE_SIZE].pData[i % PAGE_SIZE];
+		}
+		bool contains( uint32_t i ) const noexcept
+		{
+			if ( i / PAGE_SIZE >= m_pages.size() ) {
+				return false;
+			}
+			const Page& p = m_pages[i / PAGE_SIZE];
+			return p.pData && !( p.freeBits[( i % PAGE_SIZE ) / 64] & ( UINT64_C( 1 ) << ( i % 64 ) ) );
+		}
+		uint32_t take( uint32_t *pGeneration = nullptr ) noexcept
+		{
+			if ( m_available == INVALID && !grow() ) {
+				return INVALID;
+			}
+			const uint32_t iPage = m_available;
+			Page& p = m_pages[iPage];
+			if ( !p.count ) {
+				unlinkEmpty( iPage );
+			}
+			uint32_t iWord = 0;
+			while ( !p.freeBits[iWord] ) {
+				++iWord;
+			}
+			const uint32_t iBit = SIRBitOps::firstBit( p.freeBits[iWord] );
+			p.freeBits[iWord] &= ~( UINT64_C( 1 ) << iBit );
+			++p.count;
+			if ( pGeneration ) {
+				*pGeneration = ++p.generation;
+			}
+			if ( p.count == PAGE_SIZE || p.generation == UINT32_MAX ) {
+				unlinkAvailable( iPage );
+			}
+			return iPage * PAGE_SIZE + iWord * 64 + iBit;
+		}
+		void release( uint32_t i ) noexcept
+		{
+			const uint32_t iPage = i / PAGE_SIZE;
+			Page& p = m_pages[iPage];
+			T& r = p.pData[i % PAGE_SIZE];
+			r.~T();
+			new ( &r ) T{};
+			p.freeBits[( i % PAGE_SIZE ) / 64] |= UINT64_C( 1 ) << ( i % 64 );
+			if ( p.count == PAGE_SIZE && p.generation != UINT32_MAX ) {
+				linkAvailable( iPage );
+			}
+			if ( !--p.count ) {
+				linkEmpty( iPage );
+			}
+		}
+		bool trim( void ) noexcept
+		{
+			if ( m_empty == INVALID ) {
+				return false;
+			}
+			const uint32_t i = m_emptyTail;
+			Page& p = m_pages[i];
+			if ( p.generation != UINT32_MAX && ( m_emptyCount <= 1 || m_epoch - p.emptyEpoch < EMPTY_PAGE_GRACE ) ) {
+				return false;
+			}
+			unlinkEmpty( i );
+			if ( p.generation != UINT32_MAX ) {
+				unlinkAvailable( i );
+			}
+			freePage( p );
+			if ( p.generation != UINT32_MAX ) {
+				p.next = m_tombstone;
+				m_tombstone = i;
+			}
+			return true;
+		}
+		void clear( void ) noexcept
+		{
+			for ( Page& p : m_pages ) {
+				if ( p.pData ) {
+					freePage( p );
+				}
+			}
+			m_pages.clear();
+			m_pages.shrink_to_fit();
+			m_available = m_empty = m_emptyTail = m_tombstone = INVALID;
+			m_emptyCount = 0;
+		}
+		// A short idle grace period avoids freeing pages between repeated frame batches.
+		void advanceMaintenance( void ) noexcept
+		{
+			if ( m_epoch != UINT64_MAX ) {
+				++m_epoch;
+			}
+		}
+		uint64_t bytes( void ) const noexcept
+		{
+			return uint64_t( m_pages.capacity() ) * sizeof( Page ) + uint64_t( m_resident ) * PAGE_SIZE * sizeof( T );
+		}
+	private:
+		void linkAvailable( uint32_t i ) noexcept
+		{
+			Page& p = m_pages[i];
+			p.prev = INVALID;
+			p.next = m_available;
+			if ( m_available != INVALID ) {
+				m_pages[m_available].prev = i;
+			}
+			m_available = i;
+		}
+		void unlinkAvailable( uint32_t i ) noexcept
+		{
+			Page& p = m_pages[i];
+			if ( p.prev != INVALID ) {
+				m_pages[p.prev].next = p.next;
+			} else {
+				m_available = p.next;
+			}
+			if ( p.next != INVALID ) {
+				m_pages[p.next].prev = p.prev;
+			}
+			p.next = p.prev = INVALID;
+		}
+		void linkEmpty( uint32_t i ) noexcept
+		{
+			Page& p = m_pages[i];
+			p.emptyPrev = INVALID;
+			p.emptyNext = m_empty;
+			if ( m_empty != INVALID ) {
+				m_pages[m_empty].emptyPrev = i;
+			} else {
+				m_emptyTail = i;
+			}
+			m_empty = i;
+			p.emptyEpoch = m_epoch;
+			++m_emptyCount;
+		}
+		void unlinkEmpty( uint32_t i ) noexcept
+		{
+			Page& p = m_pages[i];
+			if ( p.emptyPrev != INVALID ) {
+				m_pages[p.emptyPrev].emptyNext = p.emptyNext;
+			} else {
+				m_empty = p.emptyNext;
+			}
+			if ( p.emptyNext != INVALID ) {
+				m_pages[p.emptyNext].emptyPrev = p.emptyPrev;
+			} else {
+				m_emptyTail = p.emptyPrev;
+			}
+			p.emptyNext = p.emptyPrev = INVALID;
+			--m_emptyCount;
+		}
+		bool grow( void ) noexcept
+		{
+			uint32_t i = m_tombstone;
+			if ( i == INVALID ) {
+				if ( m_pages.size() >= QUEUE_END / PAGE_SIZE || !m_pages.push_back( Page{} ) ) {
+					return false;
+				}
+				i = m_pages.size() - 1;
+				m_tombstone = i;
+			}
+			Page& p = m_pages[i];
+			void *pStorage = nullptr;
+			if ( !SIRRawStorage::tryAllocate( m_pages.get_allocator(), PAGE_SIZE * sizeof( T ), alignof( T ), &pStorage ) ) {
+				return false;
+			}
+			m_tombstone = p.next;
+			p.pData = static_cast<T *>( pStorage );
+			for ( uint32_t j = 0; j < PAGE_SIZE; ++j ) {
+				new ( p.pData + j ) T{};
+			}
+			++m_resident;
+			linkAvailable( i );
+			linkEmpty( i );
+			return true;
+		}
+		void freePage( Page& p ) noexcept
+		{
+			for ( uint32_t j = 0; j < PAGE_SIZE; ++j ) {
+				p.pData[j].~T();
+			}
+			SIRRawStorage::deallocate( m_pages.get_allocator(), p.pData, PAGE_SIZE * sizeof( T ), alignof( T ) );
+			p.pData = nullptr;
+			--m_resident;
+		}
+		SIRVector<Page> m_pages;
+		uint32_t m_available = INVALID, m_empty = INVALID, m_emptyTail = INVALID, m_tombstone = INVALID;
+		uint64_t m_epoch = 0;
+		uint32_t m_resident = 0, m_emptyCount = 0;
+	};
+	const SIRContainerAllocator *m_pAllocator;
+	mutable SIRReadMostlyMutex m_mutex;
+	Pool<Record> m_records;
+	Pool<VersionEntry> m_versions;
+	Pool<Auxiliary> m_auxiliary;
+	SIRVector<Type> m_types;
+	Pool<Edge> m_edges;
+	Pool<FixedRange> m_fixedRanges;
+	SIRVector<uint32_t> m_batchSlots;
+	SIRVector<SIRResourceLease *> m_batchLeases;
+	uint32_t m_rangeRoot = INVALID;
+	uint32_t m_queueHead = INVALID;
+	uint32_t m_queueTail = INVALID;
+	uint32_t m_versionHead = INVALID;
+	uint32_t m_versionTail = INVALID;
+	uint32_t m_live = 0;
+	uint32_t m_collectTurn = 0;
+	uint64_t m_visit = 0;
+	uint64_t m_revision = 0;
+	uint64_t m_readiness = 0;
+	bool m_initialized = false;
+	bool m_everInitialized = false;
 };
 
-#endif // __SIR_RESOURCEGRAPH_H__
+struct SIRResourceReadRequest
+{
+	SIRResourceHandle m_handle{};
+	const void *m_pTypeTag = nullptr;
+	SIRResourceVersion m_nVersion = 0;
+};
+struct SIRResourceReadGrant
+{
+	SIRResourceLease m_lease;
+	const void *m_pData = nullptr;
+};
+struct SIRResourceWriteRequest
+{
+	SIRResourceHandle m_handle{};
+	const void *m_pTypeTag = nullptr;
+	SIRResourceGraph::Factory m_pFactory = nullptr;
+	void *m_pContext = nullptr;
+	bool m_bModify = false;
+};
+struct SIRResourceWriteGrant
+{
+	SIRResourceReservation m_reservation{};
+	void *m_pData = nullptr;
+};
+
+#include <Resources/SIRResourcePtr.h>
+template <class T>
+SIRResourceGraph::Result SIRResourceGraph::create( uint32_t type, T *initial, Destroy destroy, void *context, SIRResourcePtr<T>& out, SIRResourcePermissions permissions ) noexcept
+{
+	if ( out || !destroy ) {
+		return Result::Invalid;
+	}
+	SIRResourceHandle handle{};
+	const Result eResult = registerResource( { type, 0, initial, typeTag<T>(), destroy, context, nullptr, 0, permissions }, handle );
+	if ( eResult == Result::Ok ) {
+		out.m_graph = this;
+		out.m_handle = handle;
+	}
+	return eResult;
+}
+
+template <class T>
+SIRResourceGraph::Result SIRResourceGraph::createFixed( uint32_t nType, SIRSpan<T> rRepresentations, SIRResourcePtr<T>& rOut, SIRResourcePermissions permissions ) noexcept
+{
+	static_assert( std::is_trivially_copyable<T>::value && !std::is_const<T>::value, "Fixed versions require mutable trivial storage" );
+	if ( rOut || rRepresentations.size() > UINT32_MAX || !rRepresentations.data() ) {
+		return Result::Invalid;
+	}
+	const uint32_t nVersions = static_cast<uint32_t>( rRepresentations.size() );
+	SIRResourceHandle handle{};
+	const Result eResult = registerResource( { nType, nVersions, rRepresentations.data(), typeTag<T>(), nullptr, nullptr, rRepresentations.data(), sizeof( T ), permissions }, handle );
+	if ( eResult == Result::Ok ) {
+		rOut.m_graph = this;
+		rOut.m_handle = handle;
+	}
+	return eResult;
+}
+
+#endif // __SIR_RESOURCE_GRAPH_H__

@@ -59,7 +59,7 @@ static uint64_t t3d_composed_surface_cold_hash_float( uint64_t hash, float value
 uint64_t t3d_composed_surface_source_fingerprint_cold( const t3dComposedSurfaceColdCookRequest_t& r )
 {
 	if ( !r.m_pSourcePackage || r.m_nSourcePackageBytes == 0u || !r.m_pAuthoredLayers || !r.m_nLayerCount ||
-	     r.m_nLayerCount > T3D_COMP_SURF_STATIC_MAX_LAYERS || !r.m_nMaterialRevision || !r.m_nTerrainRevision || !r.m_nTopologyGeneration )
+		 r.m_nLayerCount > T3D_COMP_SURF_STATIC_MAX_LAYERS || !r.m_nMaterialRevision || !r.m_nTerrainRevision || !r.m_nTopologyGeneration )
 		return 0u;
 	uint64_t h = 14695981039346656037ull;
 	h = t3d_composed_surface_cold_hash_integer( h, T3D_COMP_SURF_COMPOSITION_ABI );
@@ -101,8 +101,8 @@ uint64_t t3d_composed_surface_source_fingerprint_cold( const t3dComposedSurfaceC
 	h = t3d_composed_surface_cold_hash_integer( h, s.m_nAutoOverlayTexture );
 	// Disallowed modes are still hashed so future eligibility expansions cannot
 	// accidentally reuse an earlier composed result with different semantics.
-	const bool flags[] = { s.m_bAutoShader,       s.m_bDualScale,        s.m_bSideProjection,      s.m_bDetiling,
-	                       s.m_bAdaptiveSampling, s.m_bImplicitControls, s.m_bViewDependentMipBias };
+	const bool flags[] = {
+		s.m_bAutoShader, s.m_bDualScale, s.m_bSideProjection, s.m_bDetiling, s.m_bAdaptiveSampling, s.m_bImplicitControls, s.m_bViewDependentMipBias };
 	for ( bool enabled : flags )
 		h = t3d_composed_surface_cold_hash_integer( h, enabled ? 1u : 0u );
 	return h ? h : 1u;
@@ -116,18 +116,15 @@ static bool t3d_composed_surface_cold_current( const t3dComposedSurfaceColdCookR
 bool t3d_composed_surface_cook_source_pack_cold( const t3dComposedSurfaceColdCookRequest_t& r, t3dComposedSurfaceColdCookResult_t& result )
 {
 	result = {};
-	result.m_status = SIRComposedSurfaceColdCookStatus::T3D_COMPOSED_SURFACE_COLD_COOK_INVALID_INPUT;
+	result.m_status = SIRComposedSurfaceColdCookStatus::T3dComposedSurfaceColdCookInvalidInput;
 	uint64_t expected_bytes = 0u;
 	if ( !r.m_pPages || !r.m_nPageCount || !t3d_comp_surf_cook_total_bytes( r.m_nPageCount, expected_bytes ) || !r.m_pResolvedLayers ||
-	     r.m_nResolvedLayerCapacity < r.m_nLayerCount || !r.m_pDecode || !r.m_pDecodedCache || r.m_nCacheSlots == 0u ||
-	     r.m_nCacheSlots > T3D_COMPOSED_SURFACE_PACK_CACHE_MAX_SLOTS || !r.m_pEncode || !r.m_pCookScratch ||
-	     r.m_nCookScratchBytes < T3D_COMP_SURF_COOK_SCRATCH_BYTES || !r.m_pOutput || r.m_nOutputCapacity < expected_bytes ||
-	     !r.m_source.m_pResolvePage || !r.m_source.m_pReadControl || ( r.m_pPreviousSidecar == r.m_pOutput ) ||
-	     ( !r.m_pPreviousSidecar && r.m_nPreviousSidecarBytes ) ||
-	     !( r.m_source.m_bCanonicalMaterialParityAccepted || r.m_bReferenceOnly ) ||
-	     ( r.m_bPageLocalCompositionIdentity && !r.m_bReferenceOnly ) ||
-	     ( r.m_bReferenceOnly &&
-	       ( !r.m_nControlPayloadFingerprint || ( r.m_pDestination && !strstr( r.m_pDestination, ".candidate" ) ) ) ) )
+		 r.m_nResolvedLayerCapacity < r.m_nLayerCount || !r.m_pDecode || !r.m_pDecodedCache || r.m_nCacheSlots == 0u ||
+		 r.m_nCacheSlots > T3D_COMPOSED_SURFACE_PACK_CACHE_MAX_SLOTS || !r.m_pEncode || !r.m_pCookScratch ||
+		 r.m_nCookScratchBytes < T3D_COMP_SURF_COOK_SCRATCH_BYTES || !r.m_pOutput || r.m_nOutputCapacity < expected_bytes || !r.m_source.m_pResolvePage ||
+		 !r.m_source.m_pReadControl || ( r.m_pPreviousSidecar == r.m_pOutput ) || ( !r.m_pPreviousSidecar && r.m_nPreviousSidecarBytes ) ||
+		 !( r.m_source.m_bCanonicalMaterialParityAccepted || r.m_bReferenceOnly ) || ( r.m_bPageLocalCompositionIdentity && !r.m_bReferenceOnly ) ||
+		 ( r.m_bReferenceOnly && ( !r.m_nControlPayloadFingerprint || ( r.m_pDestination && !strstr( r.m_pDestination, ".candidate" ) ) ) ) )
 		return false;
 
 	// The cooker clears the output before invoking source sampling. Reject
@@ -135,14 +132,14 @@ bool t3d_composed_surface_cook_source_pack_cold( const t3dComposedSurfaceColdCoo
 	// previously validated .t3sc during an incremental rewrite.
 	const uint64_t cache_bytes = uint64_t( r.m_nCacheSlots ) * T3D_COMPOSED_SURFACE_PACK_DECODED_TILE_BYTES;
 	if ( !t3d_composed_surface_cold_disjoint( r.m_pOutput, expected_bytes, r.m_pSourcePackage, r.m_nSourcePackageBytes ) ||
-	     !t3d_composed_surface_cold_disjoint( r.m_pOutput, expected_bytes, r.m_pPreviousSidecar, r.m_nPreviousSidecarBytes ) ||
-	     !t3d_composed_surface_cold_disjoint( r.m_pOutput, expected_bytes, r.m_pDecodedCache, cache_bytes ) ||
-	     !t3d_composed_surface_cold_disjoint( r.m_pOutput, expected_bytes, r.m_pCookScratch, r.m_nCookScratchBytes ) ||
-	     !t3d_composed_surface_cold_disjoint( r.m_pDecodedCache, cache_bytes, r.m_pSourcePackage, r.m_nSourcePackageBytes ) ||
-	     !t3d_composed_surface_cold_disjoint( r.m_pCookScratch, r.m_nCookScratchBytes, r.m_pSourcePackage, r.m_nSourcePackageBytes ) ||
-	     !t3d_composed_surface_cold_disjoint( r.m_pCookScratch, r.m_nCookScratchBytes, r.m_pPreviousSidecar, r.m_nPreviousSidecarBytes ) ||
-	     !t3d_composed_surface_cold_disjoint( r.m_pDecodedCache, cache_bytes, r.m_pPreviousSidecar, r.m_nPreviousSidecarBytes ) ||
-	     !t3d_composed_surface_cold_disjoint( r.m_pCookScratch, r.m_nCookScratchBytes, r.m_pDecodedCache, cache_bytes ) )
+		 !t3d_composed_surface_cold_disjoint( r.m_pOutput, expected_bytes, r.m_pPreviousSidecar, r.m_nPreviousSidecarBytes ) ||
+		 !t3d_composed_surface_cold_disjoint( r.m_pOutput, expected_bytes, r.m_pDecodedCache, cache_bytes ) ||
+		 !t3d_composed_surface_cold_disjoint( r.m_pOutput, expected_bytes, r.m_pCookScratch, r.m_nCookScratchBytes ) ||
+		 !t3d_composed_surface_cold_disjoint( r.m_pDecodedCache, cache_bytes, r.m_pSourcePackage, r.m_nSourcePackageBytes ) ||
+		 !t3d_composed_surface_cold_disjoint( r.m_pCookScratch, r.m_nCookScratchBytes, r.m_pSourcePackage, r.m_nSourcePackageBytes ) ||
+		 !t3d_composed_surface_cold_disjoint( r.m_pCookScratch, r.m_nCookScratchBytes, r.m_pPreviousSidecar, r.m_nPreviousSidecarBytes ) ||
+		 !t3d_composed_surface_cold_disjoint( r.m_pDecodedCache, cache_bytes, r.m_pPreviousSidecar, r.m_nPreviousSidecarBytes ) ||
+		 !t3d_composed_surface_cold_disjoint( r.m_pCookScratch, r.m_nCookScratchBytes, r.m_pDecodedCache, cache_bytes ) )
 		return false;
 
 	const uint64_t fingerprint = t3d_composed_surface_source_fingerprint_cold( r );
@@ -150,7 +147,7 @@ bool t3d_composed_surface_cook_source_pack_cold( const t3dComposedSurfaceColdCoo
 		return false;
 	result.m_nSourceFingerprint = fingerprint;
 	if ( !t3d_composed_surface_cold_current( r ) ) {
-		result.m_status = SIRComposedSurfaceColdCookStatus::T3D_COMPOSED_SURFACE_COLD_COOK_STALE_REVISION;
+		result.m_status = SIRComposedSurfaceColdCookStatus::T3dComposedSurfaceColdCookStaleRevision;
 		return false;
 	}
 
@@ -158,15 +155,16 @@ bool t3d_composed_surface_cook_source_pack_cold( const t3dComposedSurfaceColdCoo
 	// and the bridge points to the sampler, so all stay alive during cooking.
 	t3dVTPackBaselineView_t view{};
 	t3dComposedSurfacePackSampler_t sampler{};
-	if ( !t3d_composed_surface_pack_open_source_pack( r.m_pSourcePackage, r.m_nSourcePackageBytes, view, sampler, r.m_pDecode,
-	                                                  r.m_pDecoderUser, r.m_pDecodedCache, r.m_nCacheSlots ) ) {
-		result.m_status = SIRComposedSurfaceColdCookStatus::T3D_COMPOSED_SURFACE_COLD_COOK_INVALID_SOURCE_PACK;
+	if ( !t3d_composed_surface_pack_open_source_pack(
+			 r.m_pSourcePackage, r.m_nSourcePackageBytes, view, sampler, r.m_pDecode, r.m_pDecoderUser, r.m_pDecodedCache, r.m_nCacheSlots
+		 ) ) {
+		result.m_status = SIRComposedSurfaceColdCookStatus::T3dComposedSurfaceColdCookInvalidSourcePack;
 		return false;
 	}
 	for ( uint32_t i = 0u; i < r.m_nLayerCount; ++i ) {
 		uint32_t allocation = UINT32_MAX;
 		if ( !t3d_composed_surface_pack_find_material_allocation( view, i, allocation ) ) {
-			result.m_status = SIRComposedSurfaceColdCookStatus::T3D_COMPOSED_SURFACE_COLD_COOK_MISSING_MATERIAL;
+			result.m_status = SIRComposedSurfaceColdCookStatus::T3dComposedSurfaceColdCookMissingMaterial;
 			return false;
 		}
 		r.m_pResolvedLayers[i] = r.m_pAuthoredLayers[i];
@@ -181,36 +179,47 @@ bool t3d_composed_surface_cook_source_pack_cold( const t3dComposedSurfaceColdCoo
 	adapter.m_pEncoderUser = r.m_pEncoderUser;
 	t3dComposedSurfacePackProducerBridge_t bridge{};
 	if ( !t3d_composed_surface_pack_bind_static_source( sampler, bridge, adapter.m_source ) ) {
-		result.m_status = SIRComposedSurfaceColdCookStatus::T3D_COMPOSED_SURFACE_COLD_COOK_INVALID_INPUT;
+		result.m_status = SIRComposedSurfaceColdCookStatus::T3dComposedSurfaceColdCookInvalidInput;
 		return false;
 	}
 	t3dComposedSurfaceCookSource_t cook{};
 	if ( !t3d_comp_surf_static_baseline_make_cook_source( adapter, fingerprint, cook ) ) {
-		result.m_status = SIRComposedSurfaceColdCookStatus::T3D_COMPOSED_SURFACE_COLD_COOK_INVALID_INPUT;
+		result.m_status = SIRComposedSurfaceColdCookStatus::T3dComposedSurfaceColdCookInvalidInput;
 		return false;
 	}
 	uint64_t written = 0u;
 	const bool composed = r.m_pPreviousSidecar
-	                          ? t3d_comp_surf_recook_incremental_cold( r.m_pPages, r.m_nPageCount, cook, r.m_pPreviousSidecar,
-	                                                                   r.m_nPreviousSidecarBytes, r.m_pDirtyFlags, r.m_pCookScratch,
-	                                                                   r.m_nCookScratchBytes, r.m_pOutput, r.m_nOutputCapacity, written )
-	                          : t3d_comp_surf_cook_pages_cold( r.m_pPages, r.m_nPageCount, cook, r.m_pCookScratch, r.m_nCookScratchBytes,
-	                                                           r.m_pOutput, r.m_nOutputCapacity, written );
+							  ? t3d_comp_surf_recook_incremental_cold(
+									r.m_pPages,
+									r.m_nPageCount,
+									cook,
+									r.m_pPreviousSidecar,
+									r.m_nPreviousSidecarBytes,
+									r.m_pDirtyFlags,
+									r.m_pCookScratch,
+									r.m_nCookScratchBytes,
+									r.m_pOutput,
+									r.m_nOutputCapacity,
+									written
+								)
+							  : t3d_comp_surf_cook_pages_cold(
+									r.m_pPages, r.m_nPageCount, cook, r.m_pCookScratch, r.m_nCookScratchBytes, r.m_pOutput, r.m_nOutputCapacity, written
+								);
 	result.m_nDecodedTiles = sampler.m_nDecodeCalls;
 	result.m_nCacheHits = sampler.m_nCacheHits;
 	if ( !composed ) {
-		result.m_status = SIRComposedSurfaceColdCookStatus::T3D_COMPOSED_SURFACE_COLD_COOK_COMPOSE_FAILURE;
+		result.m_status = SIRComposedSurfaceColdCookStatus::T3dComposedSurfaceColdCookComposeFailure;
 		return false;
 	}
 	if ( !t3d_composed_surface_cold_current( r ) ) {
-		result.m_status = SIRComposedSurfaceColdCookStatus::T3D_COMPOSED_SURFACE_COLD_COOK_STALE_REVISION;
+		result.m_status = SIRComposedSurfaceColdCookStatus::T3dComposedSurfaceColdCookStaleRevision;
 		return false;
 	}
 	if ( r.m_pDestination && !t3d_comp_surf_write_sidecar_cold( r.m_pDestination, r.m_pOutput, written ) ) {
-		result.m_status = SIRComposedSurfaceColdCookStatus::T3D_COMPOSED_SURFACE_COLD_COOK_PUBLICATION_FAILURE;
+		result.m_status = SIRComposedSurfaceColdCookStatus::T3dComposedSurfaceColdCookPublicationFailure;
 		return false;
 	}
 	result.m_nWrittenBytes = written;
-	result.m_status = SIRComposedSurfaceColdCookStatus::T3D_COMPOSED_SURFACE_COLD_COOK_SUCCESS;
+	result.m_status = SIRComposedSurfaceColdCookStatus::T3dComposedSurfaceColdCookSuccess;
 	return true;
 }

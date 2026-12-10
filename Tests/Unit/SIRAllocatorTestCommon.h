@@ -33,13 +33,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // Test-only deterministic reference data. These STL allocations are NOT
 // SIREngine-owned allocations and do not enter the allocator under test.
-typedef struct sirTestLiveBlock_s
+struct SIRTestLiveBlock
 {
 	void *pMemory;
 	uint32_t nRequested;
 	uint8_t nPattern;
-} sirTestLiveBlock_t;
-
+};
 class SIRTestMemory
 {
 public:
@@ -48,7 +47,7 @@ public:
 		if ( m_nPage == 0 ) {
 			return;
 		}
-		const sirMemoryConfig_t config = { m_nPage * 16384, m_nPage * 8192, m_nPage * 1024, 128 };
+		const SIRMemoryConfig config = { m_nPage * 16384, m_nPage * 8192, m_nPage * 1024, 128 };
 		m_bReady = m_Manager.init( config );
 	}
 
@@ -56,7 +55,7 @@ public:
 	{
 		return m_bReady;
 	}
-	SIRMemorySegment *segment( const char *szName, uint64_t nPages, sirMemoryDomain_t eDomain = SIR_MEMORY_DOMAIN_GAMEPLAY )
+	SIRMemorySegment *segment( const char *szName, uint64_t nPages, sirMemoryDomain_t eDomain = MemoryDomainGameplay )
 	{
 		return m_Manager.createSegment( szName, m_nPage * nPages, 0, eDomain );
 	}
@@ -93,13 +92,13 @@ private:
 	uint64_t m_nState;
 };
 
-static bool sirTestDisjoint( const std::vector<sirTestLiveBlock_t>& blocks, const void *pMemory, uint64_t nBytes )
+static bool sirTestDisjoint( const std::vector<SIRTestLiveBlock>& blocks, const void *pMemory, uint64_t nBytes )
 {
 	const uintptr_t nStart = ( uintptr_t )pMemory;
 	if ( nBytes == 0 || nStart > UINTPTR_MAX - nBytes ) {
 		return false;
 	}
-	for ( const sirTestLiveBlock_t& block : blocks ) {
+	for ( const SIRTestLiveBlock& block : blocks ) {
 		const uintptr_t nExisting = ( uintptr_t )block.pMemory;
 		if ( nExisting < nStart + nBytes && nStart < nExisting + block.nRequested ) {
 			return false;
@@ -108,7 +107,7 @@ static bool sirTestDisjoint( const std::vector<sirTestLiveBlock_t>& blocks, cons
 	return true;
 }
 
-static bool sirTestPattern( const sirTestLiveBlock_t& block )
+static bool sirTestPattern( const SIRTestLiveBlock& block )
 {
 	const uint8_t *pBytes = ( const uint8_t * )block.pMemory;
 	for ( uint32_t iByte = 0; iByte < block.nRequested; ++iByte ) {
@@ -125,13 +124,13 @@ template <typename TAllocator>
 static bool sirTestVariableTrace( TAllocator& allocator, uint32_t nIterations, uint32_t nMaximumSize, uint64_t nSeed )
 {
 	SIRTestRandom random( nSeed );
-	std::vector<sirTestLiveBlock_t> live;
+	std::vector<SIRTestLiveBlock> live;
 	uint32_t nSuccesses = 0;
 	for ( uint32_t iOperation = 0; iOperation < nIterations; ++iOperation ) {
 		const bool bFree = !live.empty() && ( live.size() >= 96 || ( random.next() % 100 ) < 43 );
 		if ( bFree ) {
 			const uint32_t iFree = random.next() % ( uint32_t )live.size();
-			const sirTestLiveBlock_t block = live[iFree];
+			const SIRTestLiveBlock block = live[iFree];
 			if ( !sirTestPattern( block ) || !allocator.free( block.pMemory ) ) {
 				return false;
 			}
@@ -154,14 +153,14 @@ static bool sirTestVariableTrace( TAllocator& allocator, uint32_t nIterations, u
 		live.push_back( { pNew, nBytes, nPattern } );
 		++nSuccesses;
 		if ( ( iOperation & 63 ) == 0 ) {
-			for ( const sirTestLiveBlock_t& block : live ) {
+			for ( const SIRTestLiveBlock& block : live ) {
 				if ( !sirTestPattern( block ) ) {
 					return false;
 				}
 			}
 		}
 	}
-	for ( const sirTestLiveBlock_t& block : live ) {
+	for ( const SIRTestLiveBlock& block : live ) {
 		if ( !sirTestPattern( block ) || !allocator.free( block.pMemory ) ) {
 			return false;
 		}
@@ -173,13 +172,13 @@ template <typename TAllocator>
 static bool sirTestFixedTrace( TAllocator& allocator, uint32_t nIterations, uint32_t nPayloadBytes, uint64_t nSeed )
 {
 	SIRTestRandom random( nSeed );
-	std::vector<sirTestLiveBlock_t> live;
+	std::vector<SIRTestLiveBlock> live;
 	uint32_t nSuccesses = 0;
 	for ( uint32_t iOperation = 0; iOperation < nIterations; ++iOperation ) {
 		const bool bFree = !live.empty() && ( live.size() >= 192 || ( random.next() % 100 ) < 45 );
 		if ( bFree ) {
 			const uint32_t iFree = random.next() % ( uint32_t )live.size();
-			const sirTestLiveBlock_t block = live[iFree];
+			const SIRTestLiveBlock block = live[iFree];
 			if ( !sirTestPattern( block ) || !allocator.free( block.pMemory ) ) {
 				return false;
 			}
@@ -199,7 +198,7 @@ static bool sirTestFixedTrace( TAllocator& allocator, uint32_t nIterations, uint
 		live.push_back( { pNew, nPayloadBytes, nPattern } );
 		++nSuccesses;
 	}
-	for ( const sirTestLiveBlock_t& block : live ) {
+	for ( const SIRTestLiveBlock& block : live ) {
 		if ( !sirTestPattern( block ) || !allocator.free( block.pMemory ) ) {
 			return false;
 		}

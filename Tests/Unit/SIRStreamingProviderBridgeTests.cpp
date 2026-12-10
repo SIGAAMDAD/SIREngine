@@ -19,7 +19,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <stdio.h>
 
-typedef struct sirTestProviderState_s
+struct SIRTestProviderState
 {
 	uint32_t nPrepare;
 	uint32_t nCancel;
@@ -30,48 +30,47 @@ typedef struct sirTestProviderState_s
 	bool bAcceptCancel;
 	bool bAcceptActivate;
 	bool bAcceptRetire;
-} sirTestProviderState_t;
-
-static bool beginPrepare( void *pContext, sirStreamingTicket_t ticket, const sirStreamingDemand_t *pDemand ) noexcept
+};
+static bool beginPrepare( void *pContext, SIRStreamingTicket ticket, const SIRStreamingDemand *pDemand ) noexcept
 {
 	( void )ticket;
-	sirTestProviderState_t *pState = ( sirTestProviderState_t * )pContext;
+	SIRTestProviderState *pState = ( SIRTestProviderState * )pContext;
 	++pState->nPrepare;
 	pState->nLastUnit = pDemand->keyUnit.nUnitId;
 	return pState->bAcceptPrepare;
 }
 
-static bool beginCancel( void *pContext, sirStreamingTicket_t ticket ) noexcept
+static bool beginCancel( void *pContext, SIRStreamingTicket ticket ) noexcept
 {
 	( void )ticket;
-	sirTestProviderState_t *pState = ( sirTestProviderState_t * )pContext;
+	SIRTestProviderState *pState = ( SIRTestProviderState * )pContext;
 	++pState->nCancel;
 	return pState->bAcceptCancel;
 }
 
-static bool beginActivate( void *pContext, sirStreamingTicket_t ticket ) noexcept
+static bool beginActivate( void *pContext, SIRStreamingTicket ticket ) noexcept
 {
 	( void )ticket;
-	sirTestProviderState_t *pState = ( sirTestProviderState_t * )pContext;
+	SIRTestProviderState *pState = ( SIRTestProviderState * )pContext;
 	++pState->nActivate;
 	return pState->bAcceptActivate;
 }
 
-static bool beginRetire( void *pContext, sirStreamingTicket_t ticket ) noexcept
+static bool beginRetire( void *pContext, SIRStreamingTicket ticket ) noexcept
 {
 	( void )ticket;
-	sirTestProviderState_t *pState = ( sirTestProviderState_t * )pContext;
+	SIRTestProviderState *pState = ( SIRTestProviderState * )pContext;
 	++pState->nRetire;
 	return pState->bAcceptRetire;
 }
 
-static sirStreamingDemand_t makeDemand( uint64_t nUnitId, sirStreamingTarget_t eTarget ) noexcept
+static SIRStreamingDemand makeDemand( uint64_t nUnitId, sirStreamingTarget_t eTarget ) noexcept
 {
-	sirStreamingDemand_t demand = {};
+	SIRStreamingDemand demand = {};
 	demand.keyUnit.nContainerId = 7;
 	demand.keyUnit.nUnitId = nUnitId;
 	demand.keyUnit.nManifestGeneration = 1;
-	demand.keyUnit.eKind = SIR_STREAMING_UNIT_WORLD_CELL;
+	demand.keyUnit.eKind = StreamingUnitWorldCell;
 	demand.nConsumerId = 33;
 	demand.nConsumerGeneration = 1;
 	demand.nRequestEpoch = 1;
@@ -79,9 +78,9 @@ static sirStreamingDemand_t makeDemand( uint64_t nUnitId, sirStreamingTarget_t e
 	return demand;
 }
 
-static sirStreamingProviderCallbacks_t makeCallbacks( sirTestProviderState_t& state ) noexcept
+static SIRStreamingProviderCallbacks makeCallbacks( SIRTestProviderState& state ) noexcept
 {
-	sirStreamingProviderCallbacks_t callbacks = {};
+	SIRStreamingProviderCallbacks callbacks = {};
 	callbacks.pContext = &state;
 	callbacks.pBeginPrepare = beginPrepare;
 	callbacks.pCancelPrepare = beginCancel;
@@ -92,8 +91,8 @@ static sirStreamingProviderCallbacks_t makeCallbacks( sirTestProviderState_t& st
 
 static bool pump( SIRStreamingProviderBridge& bridge, uint32_t nSlots = 1 ) noexcept
 {
-	sirStreamingBridgeStats_t stats = {};
-	return bridge.pump( nSlots, &stats ) == SIR_STREAMING_OK;
+	SIRStreamingBridgeStats stats = {};
+	return bridge.pump( nSlots, &stats ) == StreamingOk;
 }
 
 static bool testPrepareActivateRetire( void ) noexcept
@@ -102,17 +101,17 @@ static bool testPrepareActivateRetire( void ) noexcept
 	alignas( 64 ) uint8_t szBridge[4096] = {};
 	SIRStreamingCoordinator coordinator;
 	SIRStreamingProviderBridge bridge;
-	sirTestProviderState_t provider = { 0, 0, 0, 0, 0, true, true, true, true };
-	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 1 ) != SIR_STREAMING_OK ) {
+	SIRTestProviderState provider = { 0, 0, 0, 0, 0, true, true, true, true };
+	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 1 ) != StreamingOk ) {
 		return false;
 	}
-	if ( bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), makeCallbacks( provider ) ) != SIR_STREAMING_OK ) {
+	if ( bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), makeCallbacks( provider ) ) != StreamingOk ) {
 		return false;
 	}
 
-	sirStreamingTicket_t ticket = {};
-	const sirStreamingDemand_t demand = makeDemand( 501, SIR_STREAMING_TARGET_ACTIVE );
-	if ( coordinator.submit( demand, &ticket ) != SIR_STREAMING_OK || !pump( bridge ) ) {
+	SIRStreamingTicket ticket = {};
+	const SIRStreamingDemand demand = makeDemand( 501, StreamingTargetActive );
+	if ( coordinator.submit( demand, &ticket ) != StreamingOk || !pump( bridge ) ) {
 		return false;
 	}
 	if ( provider.nPrepare != 1 || provider.nLastUnit != 501 ) {
@@ -121,36 +120,36 @@ static bool testPrepareActivateRetire( void ) noexcept
 	if ( !pump( bridge ) || provider.nPrepare != 1 ) {
 		return false;
 	}
-	if ( bridge.acknowledgeRetired( ticket ) != SIR_STREAMING_INVALID_TRANSITION ||
-	     bridge.acknowledgeActivated( ticket, true ) != SIR_STREAMING_INVALID_TRANSITION ) {
+	if ( bridge.acknowledgeRetired( ticket ) != StreamingInvalidTransition ||
+	     bridge.acknowledgeActivated( ticket, true ) != StreamingInvalidTransition ) {
 		return false;
 	}
-	if ( bridge.acknowledgePrepared( ticket, true ) != SIR_STREAMING_OK || !pump( bridge ) || provider.nActivate != 1 ) {
+	if ( bridge.acknowledgePrepared( ticket, true ) != StreamingOk || !pump( bridge ) || provider.nActivate != 1 ) {
 		return false;
 	}
 	if ( !pump( bridge ) || provider.nActivate != 1 ) {
 		return false;
 	}
-	if ( bridge.acknowledgeActivated( ticket, true ) != SIR_STREAMING_OK ||
-	     bridge.acknowledgeActivated( ticket, true ) != SIR_STREAMING_INVALID_TRANSITION ) {
+	if ( bridge.acknowledgeActivated( ticket, true ) != StreamingOk ||
+	     bridge.acknowledgeActivated( ticket, true ) != StreamingInvalidTransition ) {
 		return false;
 	}
 
-	sirStreamingSnapshot_t snapshot = {};
-	if ( coordinator.query( ticket, &snapshot ) != SIR_STREAMING_OK || snapshot.eStage != SIR_STREAMING_STAGE_ACTIVE ) {
+	SIRStreamingSnapshot snapshot = {};
+	if ( coordinator.query( ticket, &snapshot ) != StreamingOk || snapshot.eStage != StreamingStageActive ) {
 		return false;
 	}
-	if ( coordinator.cancel( ticket ) != SIR_STREAMING_OK || !pump( bridge ) || provider.nRetire != 1 ) {
+	if ( coordinator.cancel( ticket ) != StreamingOk || !pump( bridge ) || provider.nRetire != 1 ) {
 		return false;
 	}
-	if ( bridge.shutdown() != SIR_STREAMING_BUSY || coordinator.query( ticket, &snapshot ) != SIR_STREAMING_OK ||
-	     snapshot.eStage != SIR_STREAMING_STAGE_RETIRING ) {
+	if ( bridge.shutdown() != StreamingBusy || coordinator.query( ticket, &snapshot ) != StreamingOk ||
+	     snapshot.eStage != StreamingStageRetiring ) {
 		return false;
 	}
-	if ( bridge.acknowledgeRetired( ticket ) != SIR_STREAMING_OK || bridge.acknowledgeRetired( ticket ) != SIR_STREAMING_STALE_TICKET ) {
+	if ( bridge.acknowledgeRetired( ticket ) != StreamingOk || bridge.acknowledgeRetired( ticket ) != StreamingStaleTicket ) {
 		return false;
 	}
-	if ( bridge.shutdown() != SIR_STREAMING_OK || coordinator.shutdown() != SIR_STREAMING_OK ) {
+	if ( bridge.shutdown() != StreamingOk || coordinator.shutdown() != StreamingOk ) {
 		return false;
 	}
 	return true;
@@ -162,20 +161,20 @@ static bool testCancellationDuringPrepare( void ) noexcept
 	alignas( 64 ) uint8_t szBridge[4096] = {};
 	SIRStreamingCoordinator coordinator;
 	SIRStreamingProviderBridge bridge;
-	sirTestProviderState_t provider = { 0, 0, 0, 0, 0, true, false, true, false };
-	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 1 ) != SIR_STREAMING_OK ||
-	     bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), makeCallbacks( provider ) ) != SIR_STREAMING_OK ) {
+	SIRTestProviderState provider = { 0, 0, 0, 0, 0, true, false, true, false };
+	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 1 ) != StreamingOk ||
+	     bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), makeCallbacks( provider ) ) != StreamingOk ) {
 		return false;
 	}
 
-	sirStreamingTicket_t ticket = {};
-	if ( coordinator.submit( makeDemand( 1, SIR_STREAMING_TARGET_PREPARED ), &ticket ) != SIR_STREAMING_OK || !pump( bridge ) ) {
+	SIRStreamingTicket ticket = {};
+	if ( coordinator.submit( makeDemand( 1, StreamingTargetPrepared ), &ticket ) != StreamingOk || !pump( bridge ) ) {
 		return false;
 	}
-	if ( coordinator.cancel( ticket ) != SIR_STREAMING_OK || !pump( bridge ) ) {
+	if ( coordinator.cancel( ticket ) != StreamingOk || !pump( bridge ) ) {
 		return false;
 	}
-	if ( provider.nCancel != 1 || bridge.shutdown() != SIR_STREAMING_BUSY ) {
+	if ( provider.nCancel != 1 || bridge.shutdown() != StreamingBusy ) {
 		return false;
 	}
 	provider.bAcceptCancel = true;
@@ -187,17 +186,17 @@ static bool testCancellationDuringPrepare( void ) noexcept
 	}
 	// The worker completes despite cancellation. The bridge must retire this
 	// exact prepared revision without issuing activation.
-	if ( bridge.acknowledgePrepared( ticket, true ) != SIR_STREAMING_OK || !pump( bridge ) || provider.nRetire != 1 ) {
+	if ( bridge.acknowledgePrepared( ticket, true ) != StreamingOk || !pump( bridge ) || provider.nRetire != 1 ) {
 		return false;
 	}
 	if ( coordinator.getStats().nRetiring != 0 ) {
 		return false;
 	}
 	provider.bAcceptRetire = true;
-	if ( !pump( bridge ) || provider.nRetire != 2 || bridge.acknowledgeRetired( ticket ) != SIR_STREAMING_OK ) {
+	if ( !pump( bridge ) || provider.nRetire != 2 || bridge.acknowledgeRetired( ticket ) != StreamingOk ) {
 		return false;
 	}
-	return bridge.shutdown() == SIR_STREAMING_OK && coordinator.shutdown() == SIR_STREAMING_OK;
+	return bridge.shutdown() == StreamingOk && coordinator.shutdown() == StreamingOk;
 }
 
 static bool testActivationCancelledAndFailure( void ) noexcept
@@ -206,45 +205,45 @@ static bool testActivationCancelledAndFailure( void ) noexcept
 	alignas( 64 ) uint8_t szBridge[4096] = {};
 	SIRStreamingCoordinator coordinator;
 	SIRStreamingProviderBridge bridge;
-	sirTestProviderState_t provider = { 0, 0, 0, 0, 0, true, true, true, true };
-	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 1 ) != SIR_STREAMING_OK ||
-	     bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), makeCallbacks( provider ) ) != SIR_STREAMING_OK ) {
+	SIRTestProviderState provider = { 0, 0, 0, 0, 0, true, true, true, true };
+	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 1 ) != StreamingOk ||
+	     bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), makeCallbacks( provider ) ) != StreamingOk ) {
 		return false;
 	}
 
-	sirStreamingTicket_t ticket = {};
-	if ( coordinator.submit( makeDemand( 8, SIR_STREAMING_TARGET_ACTIVE ), &ticket ) != SIR_STREAMING_OK || !pump( bridge ) ) {
+	SIRStreamingTicket ticket = {};
+	if ( coordinator.submit( makeDemand( 8, StreamingTargetActive ), &ticket ) != StreamingOk || !pump( bridge ) ) {
 		return false;
 	}
-	if ( bridge.acknowledgePrepared( ticket, true ) != SIR_STREAMING_OK || !pump( bridge ) ) {
+	if ( bridge.acknowledgePrepared( ticket, true ) != StreamingOk || !pump( bridge ) ) {
 		return false;
 	}
-	if ( coordinator.cancel( ticket ) != SIR_STREAMING_OK || !pump( bridge ) || provider.nRetire != 0 ) {
+	if ( coordinator.cancel( ticket ) != StreamingOk || !pump( bridge ) || provider.nRetire != 0 ) {
 		return false;
 	}
-	if ( bridge.acknowledgeActivated( ticket, true ) != SIR_STREAMING_OK || !pump( bridge ) || provider.nRetire != 1 ) {
+	if ( bridge.acknowledgeActivated( ticket, true ) != StreamingOk || !pump( bridge ) || provider.nRetire != 1 ) {
 		return false;
 	}
-	if ( coordinator.getStats().nActive != 0 || bridge.acknowledgeRetired( ticket ) != SIR_STREAMING_OK ) {
+	if ( coordinator.getStats().nActive != 0 || bridge.acknowledgeRetired( ticket ) != StreamingOk ) {
 		return false;
 	}
 
-	sirStreamingTicket_t next = {};
-	if ( coordinator.submit( makeDemand( 9, SIR_STREAMING_TARGET_ACTIVE ), &next ) != SIR_STREAMING_OK || next.nSlot != ticket.nSlot ||
+	SIRStreamingTicket next = {};
+	if ( coordinator.submit( makeDemand( 9, StreamingTargetActive ), &next ) != StreamingOk || next.nSlot != ticket.nSlot ||
 	     next.nGeneration == ticket.nGeneration ) {
 		return false;
 	}
-	if ( bridge.acknowledgePrepared( ticket, true ) != SIR_STREAMING_STALE_TICKET || !pump( bridge ) ) {
+	if ( bridge.acknowledgePrepared( ticket, true ) != StreamingStaleTicket || !pump( bridge ) ) {
 		return false;
 	}
-	if ( bridge.acknowledgePrepared( next, true ) != SIR_STREAMING_OK || !pump( bridge ) ||
-	     bridge.acknowledgeActivated( next, false ) != SIR_STREAMING_OK ) {
+	if ( bridge.acknowledgePrepared( next, true ) != StreamingOk || !pump( bridge ) ||
+	     bridge.acknowledgeActivated( next, false ) != StreamingOk ) {
 		return false;
 	}
-	if ( coordinator.getStats().nFailed != 1 || !pump( bridge ) || bridge.acknowledgeRetired( next ) != SIR_STREAMING_OK ) {
+	if ( coordinator.getStats().nFailed != 1 || !pump( bridge ) || bridge.acknowledgeRetired( next ) != StreamingOk ) {
 		return false;
 	}
-	return bridge.shutdown() == SIR_STREAMING_OK && coordinator.shutdown() == SIR_STREAMING_OK;
+	return bridge.shutdown() == StreamingOk && coordinator.shutdown() == StreamingOk;
 }
 
 static bool testBusyAndSlotEnumeration( void ) noexcept
@@ -253,29 +252,29 @@ static bool testBusyAndSlotEnumeration( void ) noexcept
 	alignas( 64 ) uint8_t szBridge[4096] = {};
 	SIRStreamingCoordinator coordinator;
 	SIRStreamingProviderBridge bridge;
-	sirTestProviderState_t provider = { 0, 0, 0, 0, 0, false, true, true, true };
-	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 2 ) != SIR_STREAMING_OK ) {
+	SIRTestProviderState provider = { 0, 0, 0, 0, 0, false, true, true, true };
+	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 2 ) != StreamingOk ) {
 		return false;
 	}
-	const sirStreamingProviderCallbacks_t callbacks = makeCallbacks( provider );
-	if ( bridge.initialize( &coordinator, szBridge + 1, sizeof( szBridge ) - 1, callbacks ) != SIR_STREAMING_INVALID_ARGUMENT ||
-	     bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), callbacks ) != SIR_STREAMING_OK ) {
+	const SIRStreamingProviderCallbacks callbacks = makeCallbacks( provider );
+	if ( bridge.initialize( &coordinator, szBridge + 1, sizeof( szBridge ) - 1, callbacks ) != StreamingInvalidArgument ||
+	     bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), callbacks ) != StreamingOk ) {
 		return false;
 	}
 
-	sirStreamingTicket_t ticketA = {};
-	sirStreamingTicket_t ticketB = {};
-	if ( coordinator.submit( makeDemand( 10, SIR_STREAMING_TARGET_PREPARED ), &ticketA ) != SIR_STREAMING_OK ||
-	     coordinator.submit( makeDemand( 11, SIR_STREAMING_TARGET_PREPARED ), &ticketB ) != SIR_STREAMING_OK ) {
+	SIRStreamingTicket ticketA = {};
+	SIRStreamingTicket ticketB = {};
+	if ( coordinator.submit( makeDemand( 10, StreamingTargetPrepared ), &ticketA ) != StreamingOk ||
+	     coordinator.submit( makeDemand( 11, StreamingTargetPrepared ), &ticketB ) != StreamingOk ) {
 		return false;
 	}
-	if ( bridge.pump( 0, nullptr ) != SIR_STREAMING_INVALID_ARGUMENT ) {
+	if ( bridge.pump( 0, nullptr ) != StreamingInvalidArgument ) {
 		return false;
 	}
-	sirStreamingTicket_t enumerated = {};
-	sirStreamingSnapshot_t snapshot = {};
-	if ( coordinator.querySlot( 2, &enumerated, &snapshot ) != SIR_STREAMING_INVALID_ARGUMENT ||
-	     coordinator.querySlot( 0, &enumerated, &snapshot ) != SIR_STREAMING_OK ) {
+	SIRStreamingTicket enumerated = {};
+	SIRStreamingSnapshot snapshot = {};
+	if ( coordinator.querySlot( 2, &enumerated, &snapshot ) != StreamingInvalidArgument ||
+	     coordinator.querySlot( 0, &enumerated, &snapshot ) != StreamingOk ) {
 		return false;
 	}
 	if ( !pump( bridge ) || !pump( bridge ) || provider.nPrepare != 2 ) {
@@ -285,23 +284,23 @@ static bool testBusyAndSlotEnumeration( void ) noexcept
 	if ( !pump( bridge ) || !pump( bridge ) || provider.nPrepare != 4 ) {
 		return false;
 	}
-	if ( bridge.acknowledgePrepared( ticketA, false ) != SIR_STREAMING_OK ||
-	     bridge.acknowledgePrepared( ticketB, true ) != SIR_STREAMING_OK || !pump( bridge, 2 ) ) {
+	if ( bridge.acknowledgePrepared( ticketA, false ) != StreamingOk ||
+	     bridge.acknowledgePrepared( ticketB, true ) != StreamingOk || !pump( bridge, 2 ) ) {
 		return false;
 	}
 	if ( provider.nRetire != 1 || coordinator.getStats().nPrepared != 1 ) {
 		return false;
 	}
-	if ( coordinator.cancel( ticketB ) != SIR_STREAMING_OK || !pump( bridge, 2 ) || provider.nRetire != 2 ) {
+	if ( coordinator.cancel( ticketB ) != StreamingOk || !pump( bridge, 2 ) || provider.nRetire != 2 ) {
 		return false;
 	}
-	if ( bridge.acknowledgeRetired( ticketA ) != SIR_STREAMING_OK || bridge.acknowledgeRetired( ticketB ) != SIR_STREAMING_OK ) {
+	if ( bridge.acknowledgeRetired( ticketA ) != StreamingOk || bridge.acknowledgeRetired( ticketB ) != StreamingOk ) {
 		return false;
 	}
-	if ( coordinator.querySlot( 0, &enumerated, &snapshot ) != SIR_STREAMING_NOT_READY ) {
+	if ( coordinator.querySlot( 0, &enumerated, &snapshot ) != StreamingNotReady ) {
 		return false;
 	}
-	return bridge.shutdown() == SIR_STREAMING_OK && coordinator.shutdown() == SIR_STREAMING_OK;
+	return bridge.shutdown() == StreamingOk && coordinator.shutdown() == StreamingOk;
 }
 
 static bool testDowngradeDuringActivation( void ) noexcept
@@ -310,48 +309,48 @@ static bool testDowngradeDuringActivation( void ) noexcept
 	alignas( 64 ) uint8_t szBridge[4096] = {};
 	SIRStreamingCoordinator coordinator;
 	SIRStreamingProviderBridge bridge;
-	sirTestProviderState_t provider = { 0, 0, 0, 0, 0, true, true, true, true };
-	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 1 ) != SIR_STREAMING_OK ||
-	     bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), makeCallbacks( provider ) ) != SIR_STREAMING_OK ) {
+	SIRTestProviderState provider = { 0, 0, 0, 0, 0, true, true, true, true };
+	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 1 ) != StreamingOk ||
+	     bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), makeCallbacks( provider ) ) != StreamingOk ) {
 		return false;
 	}
 
-	sirStreamingTicket_t ticket = {};
-	sirStreamingDemand_t demand = makeDemand( 90, SIR_STREAMING_TARGET_ACTIVE );
-	if ( coordinator.submit( demand, &ticket ) != SIR_STREAMING_OK || !pump( bridge ) ) {
+	SIRStreamingTicket ticket = {};
+	SIRStreamingDemand demand = makeDemand( 90, StreamingTargetActive );
+	if ( coordinator.submit( demand, &ticket ) != StreamingOk || !pump( bridge ) ) {
 		return false;
 	}
-	if ( bridge.acknowledgePrepared( ticket, true ) != SIR_STREAMING_OK || !pump( bridge ) ) {
+	if ( bridge.acknowledgePrepared( ticket, true ) != StreamingOk || !pump( bridge ) ) {
 		return false;
 	}
 
 	demand.nRequestEpoch = 2;
-	demand.eTarget = SIR_STREAMING_TARGET_PREPARED;
-	if ( coordinator.updateDemand( ticket, demand ) != SIR_STREAMING_OK ||
-	     bridge.acknowledgeActivated( ticket, true ) != SIR_STREAMING_OK ) {
+	demand.eTarget = StreamingTargetPrepared;
+	if ( coordinator.updateDemand( ticket, demand ) != StreamingOk ||
+	     bridge.acknowledgeActivated( ticket, true ) != StreamingOk ) {
 		return false;
 	}
-	sirStreamingSnapshot_t snapshot = {};
-	if ( coordinator.query( ticket, &snapshot ) != SIR_STREAMING_OK || !snapshot.bCancellationRequested ||
-	     snapshot.eStage != SIR_STREAMING_STAGE_PREPARED ) {
+	SIRStreamingSnapshot snapshot = {};
+	if ( coordinator.query( ticket, &snapshot ) != StreamingOk || !snapshot.bCancellationRequested ||
+	     snapshot.eStage != StreamingStagePrepared ) {
 		return false;
 	}
-	if ( !pump( bridge ) || provider.nRetire != 1 || bridge.acknowledgeRetired( ticket ) != SIR_STREAMING_OK ) {
+	if ( !pump( bridge ) || provider.nRetire != 1 || bridge.acknowledgeRetired( ticket ) != StreamingOk ) {
 		return false;
 	}
-	return bridge.shutdown() == SIR_STREAMING_OK && coordinator.shutdown() == SIR_STREAMING_OK;
+	return bridge.shutdown() == StreamingOk && coordinator.shutdown() == StreamingOk;
 }
 
 static bool reconcileWorldSource( SIRWorldPartition& partition, SIRStreamingDemandReconciler& reconciler,
-                                  const sirWorldStreamingSource_t& source, uint32_t nEpoch, uint32_t nExpected, uint32_t nSubmitted,
-                                  uint32_t nCancelled, sirStreamingDemand_t *pDemands ) noexcept
+                                  const SIRWorldStreamingSource& source, uint32_t nEpoch, uint32_t nExpected, uint32_t nSubmitted,
+                                  uint32_t nCancelled, SIRStreamingDemand *pDemands ) noexcept
 {
 	uint32_t nRequired = 0;
-	sirStreamingReconcileStats_t stats = {};
+	SIRStreamingReconcileStats stats = {};
 	if ( partition.gather( &source, 1, 0, nEpoch, pDemands, 2, &nRequired ) != SIR_WORLD_PARTITION_OK || nRequired != nExpected ) {
 		return false;
 	}
-	if ( reconciler.reconcile( pDemands, nRequired, nEpoch, &stats ) != SIR_STREAMING_OK ) {
+	if ( reconciler.reconcile( pDemands, nRequired, nEpoch, &stats ) != StreamingOk ) {
 		return false;
 	}
 	return stats.nSubmitted == nSubmitted && stats.nCancelled == nCancelled;
@@ -367,34 +366,34 @@ static bool testPartitionReconcileBridge( void ) noexcept
 	SIRStreamingProviderBridge bridge;
 	SIRStreamingDemandReconciler reconciler;
 	SIRWorldPartition partition;
-	sirTestProviderState_t provider = { 0, 0, 0, 0, 0, true, true, true, true };
-	const sirWorldPartitionConfig_t config = { 7, 33, 1, 2, false };
-	const sirWorldCellDescriptor_t szCells[2] = { { 11, 0, 0, 0, 0, 0 }, { 12, 0, 1, 0, 0, 0 } };
-	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 2 ) != SIR_STREAMING_OK ||
-	     reconciler.initialize( &coordinator, szReconcile, sizeof( szReconcile ), 2, 33, 1 ) != SIR_STREAMING_OK ) {
+	SIRTestProviderState provider = { 0, 0, 0, 0, 0, true, true, true, true };
+	const SIRWorldPartitionConfig config = { 7, 33, 1, 2, false };
+	const SIRWorldCellDescriptor szCells[2] = { { 11, 0, 0, 0, 0, 0 }, { 12, 0, 1, 0, 0, 0 } };
+	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 2 ) != StreamingOk ||
+	     reconciler.initialize( &coordinator, szReconcile, sizeof( szReconcile ), 2, 33, 1 ) != StreamingOk ) {
 		return false;
 	}
-	if ( bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), makeCallbacks( provider ) ) != SIR_STREAMING_OK ||
+	if ( bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), makeCallbacks( provider ) ) != StreamingOk ||
 	     partition.initialize( szWorld, sizeof( szWorld ), config, szCells ) != SIR_WORLD_PARTITION_OK ) {
 		return false;
 	}
 
-	sirWorldStreamingSource_t source = {};
+	SIRWorldStreamingSource source = {};
 	source.nSourceId = 1;
 	source.nGeneration = 1;
-	source.eTarget = SIR_STREAMING_TARGET_ACTIVE;
+	source.eTarget = StreamingTargetActive;
 	source.nPriority = 100;
-	sirStreamingDemand_t szDemands[2] = {};
+	SIRStreamingDemand szDemands[2] = {};
 	if ( !reconcileWorldSource( partition, reconciler, source, 1, 1, 1, 0, szDemands ) ) {
 		return false;
 	}
 
-	sirStreamingTicket_t first = {};
-	if ( reconciler.findTicket( szDemands[0].keyUnit, &first ) != SIR_STREAMING_OK || !pump( bridge, 2 ) ) {
+	SIRStreamingTicket first = {};
+	if ( reconciler.findTicket( szDemands[0].keyUnit, &first ) != StreamingOk || !pump( bridge, 2 ) ) {
 		return false;
 	}
-	if ( bridge.acknowledgePrepared( first, true ) != SIR_STREAMING_OK || !pump( bridge, 2 ) ||
-	     bridge.acknowledgeActivated( first, true ) != SIR_STREAMING_OK ) {
+	if ( bridge.acknowledgePrepared( first, true ) != StreamingOk || !pump( bridge, 2 ) ||
+	     bridge.acknowledgeActivated( first, true ) != StreamingOk ) {
 		return false;
 	}
 
@@ -402,25 +401,25 @@ static bool testPartitionReconcileBridge( void ) noexcept
 	if ( !reconcileWorldSource( partition, reconciler, source, 2, 1, 1, 1, szDemands ) ) {
 		return false;
 	}
-	sirStreamingTicket_t second = {};
-	if ( reconciler.findTicket( szDemands[0].keyUnit, &second ) != SIR_STREAMING_OK || !pump( bridge, 2 ) ) {
+	SIRStreamingTicket second = {};
+	if ( reconciler.findTicket( szDemands[0].keyUnit, &second ) != StreamingOk || !pump( bridge, 2 ) ) {
 		return false;
 	}
-	if ( provider.nRetire != 1 || provider.nPrepare != 2 || bridge.acknowledgeRetired( first ) != SIR_STREAMING_OK ) {
+	if ( provider.nRetire != 1 || provider.nPrepare != 2 || bridge.acknowledgeRetired( first ) != StreamingOk ) {
 		return false;
 	}
-	if ( bridge.acknowledgePrepared( second, true ) != SIR_STREAMING_OK || !pump( bridge, 2 ) ||
-	     bridge.acknowledgeActivated( second, true ) != SIR_STREAMING_OK ) {
+	if ( bridge.acknowledgePrepared( second, true ) != StreamingOk || !pump( bridge, 2 ) ||
+	     bridge.acknowledgeActivated( second, true ) != StreamingOk ) {
 		return false;
 	}
 
 	source.iGridX = 100;
 	if ( !reconcileWorldSource( partition, reconciler, source, 3, 0, 0, 1, szDemands ) || !pump( bridge, 2 ) ||
-	     bridge.acknowledgeRetired( second ) != SIR_STREAMING_OK ) {
+	     bridge.acknowledgeRetired( second ) != StreamingOk ) {
 		return false;
 	}
-	if ( reconciler.shutdown() != SIR_STREAMING_OK || bridge.shutdown() != SIR_STREAMING_OK ||
-	     coordinator.shutdown() != SIR_STREAMING_OK ) {
+	if ( reconciler.shutdown() != StreamingOk || bridge.shutdown() != StreamingOk ||
+	     coordinator.shutdown() != StreamingOk ) {
 		return false;
 	}
 	partition.shutdown();
@@ -433,32 +432,32 @@ static bool testOutOfBandReleaseFailsClosed( void ) noexcept
 	alignas( 64 ) uint8_t szBridge[4096] = {};
 	SIRStreamingCoordinator coordinator;
 	SIRStreamingProviderBridge bridge;
-	sirTestProviderState_t provider = { 0, 0, 0, 0, 0, true, true, true, true };
-	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 1 ) != SIR_STREAMING_OK ||
-	     bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), makeCallbacks( provider ) ) != SIR_STREAMING_OK ) {
+	SIRTestProviderState provider = { 0, 0, 0, 0, 0, true, true, true, true };
+	if ( coordinator.initialize( szTickets, sizeof( szTickets ), 1 ) != StreamingOk ||
+	     bridge.initialize( &coordinator, szBridge, sizeof( szBridge ), makeCallbacks( provider ) ) != StreamingOk ) {
 		return false;
 	}
 
-	sirStreamingTicket_t ticket = {};
-	if ( coordinator.submit( makeDemand( 50, SIR_STREAMING_TARGET_ACTIVE ), &ticket ) != SIR_STREAMING_OK || !pump( bridge ) ) {
+	SIRStreamingTicket ticket = {};
+	if ( coordinator.submit( makeDemand( 50, StreamingTargetActive ), &ticket ) != StreamingOk || !pump( bridge ) ) {
 		return false;
 	}
 	// Deliberate invalid external mutation: a provider still holds its job.
 	// Shutdown must not free the bridge storage after this bypass.
-	if ( coordinator.advance( ticket, SIR_STREAMING_STAGE_PREPARED ) != SIR_STREAMING_OK ||
-	     coordinator.advance( ticket, SIR_STREAMING_STAGE_RETIRING ) != SIR_STREAMING_OK ||
-	     coordinator.advance( ticket, SIR_STREAMING_STAGE_EMPTY ) != SIR_STREAMING_OK ) {
+	if ( coordinator.advance( ticket, StreamingStagePrepared ) != StreamingOk ||
+	     coordinator.advance( ticket, StreamingStageRetiring ) != StreamingOk ||
+	     coordinator.advance( ticket, StreamingStageEmpty ) != StreamingOk ) {
 		return false;
 	}
-	sirStreamingTicket_t reused = {};
-	if ( coordinator.submit( makeDemand( 51, SIR_STREAMING_TARGET_ACTIVE ), &reused ) != SIR_STREAMING_OK || !pump( bridge ) ||
+	SIRStreamingTicket reused = {};
+	if ( coordinator.submit( makeDemand( 51, StreamingTargetActive ), &reused ) != StreamingOk || !pump( bridge ) ||
 	     provider.nPrepare != 1 ) {
 		return false;
 	}
-	if ( coordinator.cancel( reused ) != SIR_STREAMING_OK ) {
+	if ( coordinator.cancel( reused ) != StreamingOk ) {
 		return false;
 	}
-	return bridge.shutdown() == SIR_STREAMING_BUSY;
+	return bridge.shutdown() == StreamingBusy;
 }
 
 int main( void )

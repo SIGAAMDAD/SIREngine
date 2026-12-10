@@ -32,38 +32,48 @@ namespace
 {
 static uint64_t hashAppend( uint64_t hash, const void *const bytes, const size_t n )
 {
-	const uint8_t *const p = static_cast<const uint8_t *>(bytes);
+	const uint8_t *const p = static_cast<const uint8_t *>( bytes );
 	for ( size_t i = 0u; i < n; ++i )
 		hash = ( hash ^ p[i] ) * 1099511628211ull;
 	return hash;
 }
+
 static uint32_t hashRevision( const uint64_t source )
 {
-	const uint32_t value = static_cast<uint32_t>(  source ^ ( source >> 32u )  );
+	const uint32_t value = static_cast<uint32_t>( source ^ ( source >> 32u ) );
 	return value == 0u ? 1u : value;
 }
+
 static bool validHeight( const Ref<Image>& img )
 {
 	return img.is_valid() && img->get_width() == T3D_REGION_SIZE && img->get_height() == T3D_REGION_SIZE &&
-	       ( img->get_format() == Image::FORMAT_R16 || img->get_format() == Image::FORMAT_RF );
+		   ( img->get_format() == Image::FORMAT_R16 || img->get_format() == Image::FORMAT_RF );
 }
+
 static bool validControl( const Ref<Image>& img )
 {
-	return img.is_valid() && img->get_width() == T3D_REGION_SIZE && img->get_height() == T3D_REGION_SIZE &&
-	       img->get_format() == Image::FORMAT_RF;
+	return img.is_valid() && img->get_width() == T3D_REGION_SIZE && img->get_height() == T3D_REGION_SIZE && img->get_format() == Image::FORMAT_RF;
 }
+
 static float sampleHeight( const uint8_t *const data, const Image::Format format, const uint32_t x, const uint32_t z )
 {
 	return t3dRegionCodecReadHeightBytes( data, static_cast<int>( z * 128u + x ), format );
 }
 }
 
-bool t3d_vt_visibility_cook_cold( const Terrain3DData& data, const uint64_t *const keys, const uint32_t nKeys,
-                                  const uint64_t packageSignature, const uint64_t assetHash, PackedByteArray& output,
-                                  t3dVTVisibilityAggregateStats_t& outStats, String& error )
+bool t3d_vt_visibility_cook_cold(
+	const Terrain3DData& data,
+	const uint64_t *const keys,
+	const uint32_t nKeys,
+	const uint64_t packageSignature,
+	const uint64_t assetHash,
+	PackedByteArray& output,
+	SIRVTVisibilityAggregateStats& outStats,
+	String& error
+)
 {
 	output.clear();
-	outStats = t3dVTVisibilityAggregateStats_t{};
+	outStats = SIRVTVisibilityAggregateStats{};
 	error = String();
 	if ( !keys || !nKeys || nKeys > T3D_VT_VISIBILITY_MAX_MATERIALS || !packageSignature || !assetHash ) {
 		error = "Invalid final VT stable-key table for GPU histogram cook";
@@ -82,9 +92,9 @@ bool t3d_vt_visibility_cook_cold( const Terrain3DData& data, const uint64_t *con
 		error = "No authored cells or visibility cook exceeds 4096-cell limit";
 		return false;
 	}
-	std::vector<t3dVTVisibilityStaticVertex_t> vertices;
-	std::vector<t3dVTVisibilityStaticTriangle_t> triangles;
-	std::vector<t3dVTVisibilityProbeInput_t> probes;
+	std::vector<SIRVTVisibilityStaticVertex> vertices;
+	std::vector<SIRVTVisibilityStaticTriangle> triangles;
+	std::vector<SIRVTVisibilityProbeInput> probes;
 	vertices.reserve( regions.size() * 289u );
 	triangles.reserve( regions.size() * 512u );
 	probes.reserve( regions.size() );
@@ -102,22 +112,22 @@ bool t3d_vt_visibility_cook_cold( const Terrain3DData& data, const uint64_t *con
 		}
 		const PackedByteArray heightBytes = height->get_data();
 		const PackedByteArray controlBytes = control->get_data();
-		if ( heightBytes.size() != static_cast<int64_t>(t3dRegionCodecExpectedHeightByteCount( 128, height->get_format() )) ||
-		     controlBytes.size() != 128 * 128 * 4 )
+		if ( heightBytes.size() != static_cast<int64_t>( t3dRegionCodecExpectedHeightByteCount( 128, height->get_format() ) ) ||
+			 controlBytes.size() != 128 * 128 * 4 )
 			return false;
 		const uint8_t *const h = heightBytes.ptr(), *const c = controlBytes.ptr();
 		const uint64_t previous = sourceSignature;
 		sourceSignature = hashAppend( sourceSignature, &coord.x, sizeof( coord.x ) );
 		sourceSignature = hashAppend( sourceSignature, &coord.y, sizeof( coord.y ) );
-		sourceSignature = hashAppend( sourceSignature, h, static_cast<size_t>(heightBytes.size() ));
-		sourceSignature = hashAppend( sourceSignature, c, static_cast<size_t>(controlBytes.size() ));
-		uint64_t cellHash = hashAppend( previous, h, static_cast<size_t>(heightBytes.size() ));
-		cellHash = hashAppend( cellHash, c, static_cast<size_t>(controlBytes.size() ));
+		sourceSignature = hashAppend( sourceSignature, h, static_cast<size_t>( heightBytes.size() ) );
+		sourceSignature = hashAppend( sourceSignature, c, static_cast<size_t>( controlBytes.size() ) );
+		uint64_t cellHash = hashAppend( previous, h, static_cast<size_t>( heightBytes.size() ) );
+		cellHash = hashAppend( cellHash, c, static_cast<size_t>( controlBytes.size() ) );
 		const uint32_t revision = hashRevision( cellHash );
 		// A 16x16 quad proxy bounds offline GPU work. It is deliberately
 		// PARTIAL because control overlays, 128x128 displacement and material
 		// UV transforms are not represented exactly in this first histogram.
-		const uint32_t firstVertex = static_cast<uint32_t>(vertices.size());
+		const uint32_t firstVertex = static_cast<uint32_t>( vertices.size() );
 		for ( uint32_t iz = 0u; iz <= 16u; ++iz ) {
 			for ( uint32_t ix = 0u; ix <= 16u; ++ix ) {
 				const uint32_t sx = std::min( 127u, ix * 8u );
@@ -125,21 +135,21 @@ bool t3d_vt_visibility_cook_cold( const Terrain3DData& data, const uint64_t *con
 				const float y = sampleHeight( h, height->get_format(), sx, sz );
 				if ( !isfinite( y ) )
 					return false;
-				t3dVTVisibilityStaticVertex_t v{};
-				v.m_fWorldX = ( float )( coord.x * 128 + static_cast<int>(ix) * 8 );
+				SIRVTVisibilityStaticVertex v{};
+				v.m_fWorldX = ( float )( coord.x * 128 + static_cast<int>( ix ) * 8 );
 				v.m_fWorldY = y;
-				v.m_fWorldZ = ( float )( coord.y * 128 + static_cast<int>(iz) * 8 );
-				v.m_fU = static_cast<float>(ix) / 16.0f;
-				v.m_fV = static_cast<float>(iz) / 16.0f;
+				v.m_fWorldZ = ( float )( coord.y * 128 + static_cast<int>( iz ) * 8 );
+				v.m_fU = static_cast<float>( ix ) / 16.0f;
+				v.m_fV = static_cast<float>( iz ) / 16.0f;
 				vertices.push_back( v );
 			}
 		}
-		const uint32_t firstTriangle = static_cast<uint32_t>(triangles.size());
+		const uint32_t firstTriangle = static_cast<uint32_t>( triangles.size() );
 		for ( uint32_t iz = 0u; iz < 16u; ++iz ) {
 			for ( uint32_t ix = 0u; ix < 16u; ++ix ) {
 				uint32_t word = 0u;
 				const uint32_t sample = ( iz * 8u + 4u ) * 128u + ix * 8u + 4u;
-				memcpy( &word, c + static_cast<size_t>(sample) * 4u, sizeof( word ) );
+				memcpy( &word, c + static_cast<size_t>( sample ) * 4u, sizeof( word ) );
 				if ( t3dIsHole( word ) || t3dIsAuto( word ) )
 					continue;
 				const uint64_t stable = t3d_vt_terrain_material_stable_key( t3dGetBase( word ) );
@@ -149,7 +159,7 @@ bool t3d_vt_visibility_cook_cold( const Terrain3DData& data, const uint64_t *con
 				const uint32_t m = static_cast<uint32_t>( key - keys );
 				const uint32_t a = firstVertex + iz * 17u + ix;
 				const uint32_t b = a + 1u, d = a + 17u, e = d + 1u;
-				t3dVTVisibilityStaticTriangle_t one{};
+				SIRVTVisibilityStaticTriangle one{};
 				one.m_nMaterialKeyIndex = m;
 				one.m_nIndices[0] = a;
 				one.m_nIndices[1] = d;
@@ -161,13 +171,22 @@ bool t3d_vt_visibility_cook_cold( const Terrain3DData& data, const uint64_t *con
 				triangles.push_back( one );
 			}
 		}
-		const uint32_t nTriangles = static_cast<uint32_t>(triangles.size()) - firstTriangle;
+		const uint32_t nTriangles = static_cast<uint32_t>( triangles.size() ) - firstTriangle;
 		if ( !nTriangles )
 			continue; // an entirely unknown cell stays v2/reactive
-		std::vector<t3dVTVisibilityProbeInput_t> candidates;
-		if ( !Terrain3DVTVisibilityBaker::selectCellProbes( vertices.data(), static_cast<uint32_t>(vertices.size(), triangles.data()), firstTriangle,
-		                                                    nTriangles, coord.x, coord.y, revision, 128u, candidates ) ||
-		     candidates.empty() )
+		std::vector<SIRVTVisibilityProbeInput> candidates;
+		if ( !Terrain3DVTVisibilityBaker::selectCellProbes(
+				 vertices.data(),
+				 static_cast<uint32_t>( vertices.size(), triangles.data() ),
+				 firstTriangle,
+				 nTriangles,
+				 coord.x,
+				 coord.y,
+				 revision,
+				 128u,
+				 candidates
+			 ) ||
+			 candidates.empty() )
 			continue;
 		probes.push_back( candidates[0] ); // bounded one surface-aware probe/cell
 	}
@@ -177,7 +196,7 @@ bool t3d_vt_visibility_cook_cold( const Terrain3DData& data, const uint64_t *con
 	}
 	if ( sourceSignature == 0u )
 		sourceSignature = 1u;
-	t3dVTDemandVisibilityCookConfig_t config;
+	SIRVTDemandVisibilityCookConfig config;
 	config.m_nPackageSignature = packageSignature;
 	config.m_nAssetIdentityHash = assetHash;
 	config.m_nSourceSignature = sourceSignature;
@@ -187,42 +206,42 @@ bool t3d_vt_visibility_cook_cold( const Terrain3DData& data, const uint64_t *con
 	config.m_nAlgorithmRevision = 3u;
 	const uint64_t recipe[] = { 3u, 16u, 128u, 1u, config.m_nNominalTextureSize, config.m_nNominalRenderSize, config.m_nFovMilliDegrees };
 	config.m_nBakeConfigSignature = hashAppend( 14695981039346656037ull, recipe, sizeof( recipe ) );
-	std::vector<t3dVTVisibilityProbeResult_t> raw;
+	std::vector<SIRVTVisibilityProbeResult> raw;
 	raw.reserve( probes.size() );
 	Terrain3DVTVisibilityBaker baker;
 	for ( size_t first = 0u; first < probes.size(); first += 32u ) {
-		t3dVTVisibilityStaticSceneView_t scene;
+		SIRVTVisibilityStaticSceneView scene;
 		scene.m_pVertices = vertices.data();
-		scene.m_nVertexCount = static_cast<uint32_t>(vertices.size());
+		scene.m_nVertexCount = static_cast<uint32_t>( vertices.size() );
 		scene.m_pTriangles = triangles.data();
-		scene.m_nTriangleCount = static_cast<uint32_t>(triangles.size());
+		scene.m_nTriangleCount = static_cast<uint32_t>( triangles.size() );
 		scene.m_pMaterialKeys = keys;
 		scene.m_nMaterialCount = nKeys;
 		scene.m_pProbes = probes.data() + first;
-		scene.m_nProbeCount = static_cast<uint32_t>(std)::min( ( size_t )32u, probes.size() - first );
+		scene.m_nProbeCount = static_cast<uint32_t>( std )::min( ( size_t )32u, probes.size() - first );
 		scene.m_nSourceSignature = sourceSignature;
-		std::vector<t3dVTVisibilityProbeResult_t> batch;
-		t3dVTVisibilityBakeStats_t gpuStats;
+		std::vector<SIRVTVisibilityProbeResult> batch;
+		SIRVTVisibilityBakeStats gpuStats;
 		if ( !baker.bake( scene, config, batch, gpuStats ) ) {
 			error = "Local RenderingDevice visibility probe unavailable/failed; using v2 presence index";
 			return false;
 		}
 		raw.insert( raw.end(), std::make_move_iterator( batch.begin() ), std::make_move_iterator( batch.end() ) );
 	}
-	std::vector<t3dVTDemandVisibilityCell_t> cells;
-	std::vector<t3dVTDemandBakedVisibilityRecord_t> records;
-	if ( !Terrain3DVTVisibilityAggregator::reduce( raw.data(), static_cast<uint32_t>(raw.size()), keys, nKeys, 64u, true, cells, records,
-	                                               outStats ) ) {
+	std::vector<SIRVTDemandVisibilityCell> cells;
+	std::vector<SIRVTDemandBakedVisibilityRecord> records;
+	if ( !Terrain3DVTVisibilityAggregator::reduce( raw.data(), static_cast<uint32_t>( raw.size() ), keys, nKeys, 64u, true, cells, records, outStats ) ) {
 		error = "Visibility histogram aggregation produced no safe cell coverage";
 		return false;
 	}
 	std::vector<uint8_t> bytes;
-	if ( !t3d_vt_demand_write_baked_visibility( cells.data(), static_cast<uint32_t>(cells.size(), records.data(), static_cast<uint32_t>(records.size())), config,
-	                                            bytes ) ) {
+	if ( !t3d_vt_demand_write_baked_visibility(
+			 cells.data(), static_cast<uint32_t>( cells.size(), records.data(), static_cast<uint32_t>( records.size() ) ), config, bytes
+		 ) ) {
 		error = "T3VD v1 byte-bounded bundle encoding failed";
 		return false;
 	}
-	if ( output.resize( static_cast<int64_t>(bytes.size() ) != OK ))
+	if ( output.resize( static_cast<int64_t>( bytes.size() ) != OK ) )
 		return false;
 	memcpy( output.ptrw(), bytes.data(), bytes.size() );
 	return true;

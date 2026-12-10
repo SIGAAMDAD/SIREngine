@@ -99,11 +99,11 @@ TEST( SIRAllocatorNegative, BudgetDenialDoesNotDestroyExistingPoolPayload )
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
 	ASSERT_GT( nPage, 0u );
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { nPage * 128, nPage * 24, nPage * 8, 8 };
+	const SIRMemoryConfig config = { nPage * 128, nPage * 24, nPage * 8, 8 };
 	ASSERT_TRUE( memory.init( config ) );
-	SIRMemorySegment *pSegment = memory.createSegment( "budget.pool", nPage * 32, 0, SIR_MEMORY_DOMAIN_GAMEPLAY );
+	SIRMemorySegment *pSegment = memory.createSegment( "budget.pool", nPage * 32, 0, MemoryDomainGameplay );
 	ASSERT_NE( pSegment, nullptr );
-	ASSERT_TRUE( memory.setDomainCommitLimit( SIR_MEMORY_DOMAIN_GAMEPLAY, nPage * 2 ) );
+	ASSERT_TRUE( memory.setDomainCommitLimit( MemoryDomainGameplay, nPage * 2 ) );
 	SIRPoolAllocator allocator;
 	ASSERT_TRUE( allocator.init( pSegment, 64, 16, nPage ) );
 	std::vector<void *> live;
@@ -141,7 +141,7 @@ TEST( SIRAllocatorNegative, PressureDefersReclamationWhileAllocationIsLive )
 	SIRMemoryPressureCoordinator pressure;
 	ASSERT_TRUE( pressure.init( &memory.manager(), 1 ) );
 	SIRMemorySegment *segments[1] = { pSegment };
-	const sirReclaimOwnerConfig_t config = { &allocator, segments, 1, SIR_RECLAIM_POOL, 0, 0, 0, 0 };
+	const SIRReclaimOwnerConfig config = { &allocator, segments, 1, ReclaimPool, 0, 0, 0, 0 };
 	uint32_t nOwner = UINT32_MAX;
 	ASSERT_TRUE( pressure.registerOwner( config, &nOwner ) );
 	ASSERT_TRUE( pressure.requestReclaim( memory.page() ) );
@@ -168,7 +168,7 @@ TEST( SIRAllocatorNegative, ColdStageRejectsOutOfOrderAndCapacityOverflow )
 	EXPECT_FALSE( stager.add( pSegment, memory.page() * 4, memory.page() ) );
 	stager.clear();
 	ASSERT_TRUE( stager.add( pSegment, 0, memory.page() ) );
-	const sirColdStageReport_t result = stager.commitStaged();
+	const SIRColdStageReport result = stager.commitStaged();
 	EXPECT_EQ( result.nCompletedRanges, 1u );
 	EXPECT_EQ( result.nNewCommittedBytes, memory.page() );
 	ASSERT_TRUE( pSegment->decommit( 0, memory.page() ) );
@@ -187,11 +187,11 @@ TEST( SIRAllocatorNegative, GeneralHeapCorrectlyRoutesAndReallocates )
 	SIRCompactBucketAllocator small;
 	SIRFreeListAllocator medium;
 	SIRBuddyAllocator large;
-	const sirCompactBucketConfig_t smallConfig = { 256, 16, 16384, 1, 1, 0 };
+	const SIRCompactBucketConfig smallConfig = { 256, 16, 16384, 1, 1, 0 };
 	ASSERT_TRUE( small.init( pSmall, smallConfig ) );
 	ASSERT_TRUE( medium.init( pMedium ) );
 	ASSERT_TRUE( large.init( pLarge ) );
-	const sirGeneralHeapConfig_t config = { &small, &medium, nullptr, &large, pSmall, pMedium, pLarge, 256, 2048, false };
+	const SIRGeneralHeapConfig config = { &small, &medium, nullptr, &large, pSmall, pMedium, pLarge, 256, 2048, false };
 	SIRGeneralHeap heap;
 	ASSERT_TRUE( heap.init( config ) );
 	ASSERT_TRUE( heap.attachThread() );
@@ -242,16 +242,16 @@ TEST( SIRAllocatorNegative, RouterRejectsWrongThreadAndInvalidRequestWithoutMuta
 	ASSERT_TRUE( classes.init( classSegments ) );
 	ASSERT_TRUE( medium.init( pMedium ) );
 	ASSERT_TRUE( large.init( pLarge ) );
-	const sirAllocationRouterConfig_t config = { &classes, nullptr, &medium, nullptr, &large, nullptr, nullptr, 128, 2048, false, false };
+	const SIRAllocationRouterConfig config = { &classes, nullptr, &medium, nullptr, &large, nullptr, nullptr, 128, 2048, false, false };
 	SIRAllocationRouter router;
 	ASSERT_TRUE( router.init( config ) );
-	sirRoutedAllocation_t result = { ( void * )0x1234, 999, SIR_ROUTE_NONE };
+	SIRRoutedAllocation result = { ( void * )0x1234, 999, RouteNone };
 	EXPECT_FALSE( router.alloc( 0, 16, &result ) );
 	EXPECT_FALSE( router.alloc( 32, 3, &result ) );
 	EXPECT_EQ( result.nBytes, 999u );
 	std::atomic<bool> bOtherThreadSucceeded{ false };
 	std::thread worker( [&router, &bOtherThreadSucceeded]() {
-		sirRoutedAllocation_t allocation = {};
+		SIRRoutedAllocation allocation = {};
 		bOtherThreadSucceeded.store( router.alloc( 64, 16, &allocation ), std::memory_order_relaxed );
 	} );
 	worker.join();

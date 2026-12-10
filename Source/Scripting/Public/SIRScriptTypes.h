@@ -13,14 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCRIPTTYPES_H__
-#define __SIR_SCRIPTTYPES_H__
+#ifndef __SIR_SCRIPT_TYPES_H__
+#define __SIR_SCRIPT_TYPES_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <stdint.h>
 
@@ -28,57 +30,58 @@ constexpr uint32_t SIR_SCRIPT_BACKEND_ABI_REVISION = 4;
 constexpr uint32_t SIR_SCRIPT_PROGRAM_SOURCE_ABI_REVISION = 1;
 constexpr uint32_t SIR_SCRIPT_PAYLOAD_ALLOCATOR_ABI_REVISION = 1;
 
-enum class SIRScriptResult : uint8_t {
-	SIR_SCRIPT_OK = 0,
-	SIR_SCRIPT_INVALID_ARGUMENT = 1,
-	SIR_SCRIPT_NOT_FOUND = 2,
-	SIR_SCRIPT_DUPLICATE = 3,
-	SIR_SCRIPT_CAPACITY_EXCEEDED = 4,
-	SIR_SCRIPT_WRONG_STATE = 5,
-	SIR_SCRIPT_INVALID_HANDLE = 6,
-	SIR_SCRIPT_TYPE_MISMATCH = 7,
-	SIR_SCRIPT_BUSY = 8,
-	SIR_SCRIPT_BACKEND_FAILURE = 9
+enum class SIRScriptResult : uint8_t
+{
+	ScriptOk = 0,
+	ScriptInvalidArgument = 1,
+	ScriptNotFound = 2,
+	ScriptDuplicate = 3,
+	ScriptCapacityExceeded = 4,
+	ScriptWrongState = 5,
+	ScriptInvalidHandle = 6,
+	ScriptTypeMismatch = 7,
+	ScriptBusy = 8,
+	ScriptBackendFailure = 9
 };
 
-typedef struct sirScriptProgramHandle_s
+struct SIRScriptProgramHandle
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
-} sirScriptProgramHandle_t;
+};
 
-typedef struct sirScriptInstanceHandle_s
+struct SIRScriptInstanceHandle
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
-} sirScriptInstanceHandle_t;
+};
 
-typedef struct sirScriptSubscriptionHandle_s
+struct SIRScriptSubscriptionHandle
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
-} sirScriptSubscriptionHandle_t;
+};
 
 // All buffers in the host ABI have explicit byte length and alignment.
 // A pointer must satisfy the declared alignment when the byte count is nonzero.
-typedef struct sirScriptReadFrame_s
+struct SIRScriptReadFrame
 {
 	const void *pData;
 	uint32_t nBytes;
 	uint32_t nAlignment;
-} sirScriptReadFrame_t;
+};
 
-typedef struct sirScriptWriteFrame_s
+struct SIRScriptWriteFrame
 {
 	void *pData;
 	uint32_t nBytes;
 	uint32_t nAlignment;
-} sirScriptWriteFrame_t;
+};
 
 // Borrowed immutable cooked program. A successful source acquisition pins the
 // view until the last backend unload finishes. The format ID identifies the
 // cooked representation; the backend decides whether it supports that format.
-typedef struct sirScriptProgramView_s
+struct SIRScriptProgramView
 {
 	uint64_t nProgramId;
 	uint64_t nRevision;
@@ -86,44 +89,44 @@ typedef struct sirScriptProgramView_s
 	const void *pData;
 	uint64_t nBytes;
 	uint32_t nAlignment;
-} sirScriptProgramView_t;
+};
 
 // Engine-owned resource/GRDG adapter. Source callbacks are invoked on the
 // script owner thread and may not reenter runtime lifecycle operations.
 // A successful acquire must return a nonzero lease token. Its bytes and
 // metadata remain valid until the matching release callback returns.
-typedef struct sirScriptProgramSourceAPI_s
+struct SIRScriptProgramSourceAPI
 {
 	uint32_t nABIRevision;
 	void *pUser;
-	SIRScriptResult ( *pAcquire )( void *, uint64_t, uint64_t, uint64_t, sirScriptProgramView_t *, uint64_t * ) noexcept;
+	SIRScriptResult ( *pAcquire )( void *, uint64_t, uint64_t, uint64_t, SIRScriptProgramView *, uint64_t * ) noexcept;
 	void ( *pRelease )( void *, uint64_t ) noexcept;
-} sirScriptProgramSourceAPI_t;
+};
 
 // Backend-private tokens are opaque to the shared host. No VM pointer or
 // language-specific object crosses this interface.
 // One ABI-stable request keeps individual function signatures bounded.
-typedef struct sirScriptInvokeRequest_s
+struct SIRScriptInvokeRequest
 {
 	uint64_t nInstanceToken;
 	uint64_t nMethodId;
-	sirScriptReadFrame_t arguments;
-	sirScriptWriteFrame_t result;
-} sirScriptInvokeRequest_t;
+	SIRScriptReadFrame arguments;
+	SIRScriptWriteFrame result;
+};
 
-typedef struct sirScriptBackendAPI_s
+struct SIRScriptBackendAPI
 {
 	uint32_t nABIRevision;
 	void *pUser;
 	SIRScriptResult ( *pStart )( void * ) noexcept;
 	void ( *pStop )( void * ) noexcept;
-	SIRScriptResult ( *pLoadProgram )( void *, sirScriptProgramView_t, uint64_t * ) noexcept;
+	SIRScriptResult ( *pLoadProgram )( void *, SIRScriptProgramView, uint64_t * ) noexcept;
 	void ( *pUnloadProgram )( void *, uint64_t ) noexcept;
 	SIRScriptResult ( *pCreateInstance )( void *, uint64_t, uint64_t, uint64_t * ) noexcept;
 	SIRScriptResult ( *pInitializeInstance )( void *, uint64_t ) noexcept;
 	void ( *pShutdownInstance )( void *, uint64_t ) noexcept;
 	void ( *pDestroyInstance )( void *, uint64_t ) noexcept;
-	SIRScriptResult ( *pInvoke )( void *, const sirScriptInvokeRequest_t * ) noexcept;
-} sirScriptBackendAPI_t;
+	SIRScriptResult ( *pInvoke )( void *, const SIRScriptInvokeRequest * ) noexcept;
+};
 
-#endif // __SIR_SCRIPTTYPES_H__
+#endif // __SIR_SCRIPT_TYPES_H__

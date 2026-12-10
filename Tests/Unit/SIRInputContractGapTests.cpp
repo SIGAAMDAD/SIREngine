@@ -25,7 +25,7 @@ class SIRInputGapBackend final : public SIRInputBackend
 public:
 	sirInputBackendId_t id( void ) const noexcept override
 	{
-		return SIR_INPUT_TEST;
+		return InputTest;
 	}
 
 	void sample( SIRInputService& input ) noexcept override
@@ -39,7 +39,7 @@ public:
 		++m_nResyncs;
 	}
 
-	bool vibrate( sirInputDeviceId_t hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
+	bool vibrate( SIRInputDeviceId hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
 	{
 		( void )hDevice;
 		( void )nLeft;
@@ -47,7 +47,7 @@ public:
 		return true;
 	}
 
-	uint32_t hapticCapabilities( sirInputDeviceId_t hDevice ) const noexcept override
+	uint32_t hapticCapabilities( SIRInputDeviceId hDevice ) const noexcept override
 	{
 		( void )hDevice;
 		return SIR_INPUT_HAPTIC_CAP_RUMBLE;
@@ -61,15 +61,14 @@ public:
 	uint32_t m_nResyncs = 0;
 };
 
-typedef struct sirInputGapFocus_s
+struct SIRInputGapFocus
 {
 	uint32_t nCalls;
 	bool bLastFocused;
-} sirInputGapFocus_t;
-
+};
 static void sirInputGapOnFocus( void *pContext, bool bFocused ) noexcept
 {
-	sirInputGapFocus_t *pFocus = ( sirInputGapFocus_t * )pContext;
+	SIRInputGapFocus *pFocus = ( SIRInputGapFocus * )pContext;
 	++pFocus->nCalls;
 	pFocus->bLastFocused = bFocused;
 }
@@ -121,7 +120,7 @@ static bool sirInputGapFrameAndUIDispatch( void ) noexcept
 	if ( !input.publish() ) {
 		return false;
 	}
-	sirInputGapFocus_t focus = {};
+	SIRInputGapFocus focus = {};
 	sirInputUIConsumer_t consumer = {};
 	consumer.pContext = &focus;
 	consumer.pOnFocus = sirInputGapOnFocus;
@@ -137,15 +136,15 @@ static bool sirInputGapBackendAndHaptics( void ) noexcept
 {
 	SIRInputService input;
 	SIRInputGapBackend backend;
-	if ( !input.attach( backend ) || !input.begin( 1 ) || input.loseBackendState( SIR_INPUT_LINUX_EVDEV ) ) {
+	if ( !input.attach( backend ) || !input.begin( 1 ) || input.loseBackendState( InputLinuxEvdev ) ) {
 		return false;
 	}
 	const SIRInputService& reference = input;
 	if ( reference.actions().contextCount() != 0 ) {
 		return false;
 	}
-	sirInputDeviceId_t hDevice = {};
-	if ( !input.connect( { 900, 901, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER }, &hDevice ) ) {
+	SIRInputDeviceId hDevice = {};
+	if ( !input.connect( { 900, 901, InputTest, InputController }, &hDevice ) ) {
 		return false;
 	}
 	sirInputHapticHandle_t hEffect = {};
@@ -153,22 +152,22 @@ static bool sirInputGapBackendAndHaptics( void ) noexcept
 	if ( !input.scheduleRumble( request, &hEffect ) || !input.cancelRumble( hEffect ) || input.cancelRumble( hEffect ) ) {
 		return false;
 	}
-	if ( !input.loseBackendState( SIR_INPUT_TEST ) || !input.publish() ) {
+	if ( !input.loseBackendState( InputTest ) || !input.publish() ) {
 		return false;
 	}
-	const sirInputFrame_t *pFrame = input.frame();
-	if ( pFrame == nullptr || pFrame->nResyncCount != 1 || pFrame->nCount != 2 || pFrame->events[1].eSignal != SIR_INPUT_RESYNC ) {
+	const SIRInputFrame *pFrame = input.frame();
+	if ( pFrame == nullptr || pFrame->nResyncCount != 1 || pFrame->nCount != 2 || pFrame->events[1].eSignal != InputResync ) {
 		return false;
 	}
 	input.shutdown();
-	return !input.loseBackendState( SIR_INPUT_TEST );
+	return !input.loseBackendState( InputTest );
 }
 
 static bool sirInputGapX11Output( void ) noexcept
 {
 #if defined( SIR_INPUT_X11_AVAILABLE )
 	SIRLinuxX11Backend desktop;
-	const sirInputDeviceId_t invalid = {};
+	const SIRInputDeviceId invalid = {};
 	if ( desktop.vibrate( invalid, 300, 500 ) ) {
 		return false;
 	}
@@ -180,56 +179,56 @@ static bool sirInputGapDeviceRegistry( void ) noexcept
 {
 	SIRInputDeviceRegistry registry;
 	sirInputDeviceDescriptor_t descriptor = {};
-	sirInputDeviceId_t hDevice = {};
-	sirInputDeviceId_t hOther = {};
-	sirInputDeviceClass_t eClass = SIR_INPUT_KEYBOARD;
-	const sirInputHardwareKey_t key = { 0x1234, 1, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER };
+	SIRInputDeviceId hDevice = {};
+	SIRInputDeviceId hOther = {};
+	sirInputDeviceClass_t eClass = InputKeyboard;
+	const SIRInputHardwareKey key = { 0x1234, 1, InputTest, InputController };
 	if ( registry.count() != 0 || registry.valid( {} ) || registry.valid( { SIR_INPUT_DEVICE_CAPACITY, 1 } ) ||
-	     registry.resolve( SIR_INPUT_TEST, 1, nullptr ) || registry.resolve( SIR_INPUT_TEST, 1, &hDevice ) ||
-	     registry.describe( {}, &descriptor ) || registry.authorize( SIR_INPUT_TEST, {}, &eClass ) ||
-	     registry.authorize( SIR_INPUT_TEST, { SIR_INPUT_DEVICE_CAPACITY, 1 }, &eClass ) || registry.inspectSlot( 0, nullptr ) ||
+	     registry.resolve( InputTest, 1, nullptr ) || registry.resolve( InputTest, 1, &hDevice ) ||
+	     registry.describe( {}, &descriptor ) || registry.authorize( InputTest, {}, &eClass ) ||
+	     registry.authorize( InputTest, { SIR_INPUT_DEVICE_CAPACITY, 1 }, &eClass ) || registry.inspectSlot( 0, nullptr ) ||
 	     registry.inspectSlot( SIR_INPUT_DEVICE_CAPACITY, &descriptor ) || registry.pairUser( {}, 0 ) || registry.disconnect( {} ) ||
-	     registry.connect( key, nullptr ) || registry.connect( { 0x1234, 0, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER }, &hDevice ) ||
-	     registry.connect( { 0x1234, 1, ( sirInputBackendId_t )0, SIR_INPUT_CONTROLLER }, &hDevice ) ||
-	     registry.connect( { 0x1234, 1, SIR_INPUT_TEST, ( sirInputDeviceClass_t )255 }, &hDevice ) ) {
+	     registry.connect( key, nullptr ) || registry.connect( { 0x1234, 0, InputTest, InputController }, &hDevice ) ||
+	     registry.connect( { 0x1234, 1, ( sirInputBackendId_t )0, InputController }, &hDevice ) ||
+	     registry.connect( { 0x1234, 1, InputTest, ( sirInputDeviceClass_t )255 }, &hDevice ) ) {
 		return false;
 	}
 	if ( !registry.connect( key, &hDevice ) || !registry.valid( hDevice ) || registry.count() != 1 || registry.connect( key, &hOther ) ||
-	     registry.connect( { 0x1234, 2, SIR_INPUT_LINUX_EVDEV, SIR_INPUT_CONTROLLER }, &hOther ) ||
-	     !registry.resolve( SIR_INPUT_TEST, 1, &hOther ) || hDevice.nSlot != hOther.nSlot ||
-	     registry.resolve( SIR_INPUT_LINUX_EVDEV, 1, &hOther ) || registry.describe( hDevice, nullptr ) ||
+	     registry.connect( { 0x1234, 2, InputLinuxEvdev, InputController }, &hOther ) ||
+	     !registry.resolve( InputTest, 1, &hOther ) || hDevice.nSlot != hOther.nSlot ||
+	     registry.resolve( InputLinuxEvdev, 1, &hOther ) || registry.describe( hDevice, nullptr ) ||
 	     !registry.describe( hDevice, &descriptor ) || !registry.inspectSlot( hDevice.nSlot, &descriptor ) ||
-	     registry.authorize( SIR_INPUT_TEST, hDevice, nullptr ) || registry.authorize( SIR_INPUT_LINUX_EVDEV, hDevice, &eClass ) ||
-	     registry.authorize( SIR_INPUT_TEST, { hDevice.nSlot, hDevice.nGeneration + 1 }, &eClass ) ||
-	     !registry.authorize( SIR_INPUT_TEST, hDevice, &eClass ) || eClass != SIR_INPUT_CONTROLLER ||
+	     registry.authorize( InputTest, hDevice, nullptr ) || registry.authorize( InputLinuxEvdev, hDevice, &eClass ) ||
+	     registry.authorize( InputTest, { hDevice.nSlot, hDevice.nGeneration + 1 }, &eClass ) ||
+	     !registry.authorize( InputTest, hDevice, &eClass ) || eClass != InputController ||
 	     registry.pairUser( hDevice, SIR_INPUT_USER_CAPACITY ) || !registry.pairUser( hDevice, 2 ) ||
 	     !registry.describe( hDevice, &descriptor ) || descriptor.nUserId != 2 ) {
 		return false;
 	}
-	sirInputDeviceId_t hPointer = {};
-	if ( !registry.connect( { 0x1234, 2, SIR_INPUT_TEST, SIR_INPUT_POINTER }, &hPointer ) ||
+	SIRInputDeviceId hPointer = {};
+	if ( !registry.connect( { 0x1234, 2, InputTest, InputPointer }, &hPointer ) ||
 	     !registry.pairUser( hPointer, SIR_INPUT_NO_USER ) || registry.count() != 2 ) {
 		return false;
 	}
 	for ( uint32_t i = 2; i < SIR_INPUT_DEVICE_CAPACITY; ++i ) {
-		sirInputDeviceId_t hNew = {};
-		if ( !registry.connect( { 1000 + i, 1000 + i, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER }, &hNew ) || !registry.valid( hNew ) ) {
+		SIRInputDeviceId hNew = {};
+		if ( !registry.connect( { 1000 + i, 1000 + i, InputTest, InputController }, &hNew ) || !registry.valid( hNew ) ) {
 			return false;
 		}
 	}
 	if ( registry.count() != SIR_INPUT_DEVICE_CAPACITY ||
-	     registry.connect( { 9999, 9999, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER }, &hOther ) ) {
+	     registry.connect( { 9999, 9999, InputTest, InputController }, &hOther ) ) {
 		return false;
 	}
-	sirInputFrame_t snapshot = {};
+	SIRInputFrame snapshot = {};
 	registry.snapshot( snapshot );
 	if ( snapshot.nConnected[hDevice.nSlot] != 1 || snapshot.nUsers[hDevice.nSlot] != 2 || snapshot.nConnected[hPointer.nSlot] != 1 ||
 	     snapshot.nUsers[hPointer.nSlot] != SIR_INPUT_NO_USER ) {
 		return false;
 	}
-	const sirInputDeviceId_t stale = hDevice;
+	const SIRInputDeviceId stale = hDevice;
 	if ( !registry.disconnect( hDevice ) || registry.disconnect( hDevice ) || registry.valid( stale ) ||
-	     registry.describe( stale, &descriptor ) || registry.pairUser( stale, 1 ) || registry.authorize( SIR_INPUT_TEST, stale, &eClass ) ||
+	     registry.describe( stale, &descriptor ) || registry.pairUser( stale, 1 ) || registry.authorize( InputTest, stale, &eClass ) ||
 	     !registry.connect( key, &hDevice ) || hDevice.nSlot != stale.nSlot || hDevice.nGeneration == stale.nGeneration ||
 	     !registry.valid( hDevice ) || registry.count() != SIR_INPUT_DEVICE_CAPACITY ) {
 		return false;
@@ -248,17 +247,16 @@ static bool sirInputGapDeviceRegistry( void ) noexcept
 	return true;
 }
 
-typedef struct sirInputGapUICounters_s
+struct SIRInputGapUICounters
 {
 	uint32_t nFocus;
 	uint32_t nActions;
 	uint32_t nPreedit;
 	bool bFocused;
-} sirInputGapUICounters_t;
-
+};
 static void sirInputGapUICountFocus( void *pContext, bool bFocused ) noexcept
 {
-	sirInputGapUICounters_t *pCount = ( sirInputGapUICounters_t * )pContext;
+	SIRInputGapUICounters *pCount = ( SIRInputGapUICounters * )pContext;
 	++pCount->nFocus;
 	pCount->bFocused = bFocused;
 }
@@ -266,7 +264,7 @@ static void sirInputGapUICountFocus( void *pContext, bool bFocused ) noexcept
 static void sirInputGapUICountAction( void *pContext, const sirInputActionState_t *pState ) noexcept
 {
 	( void )pState;
-	++( ( sirInputGapUICounters_t * )pContext )->nActions;
+	++( ( SIRInputGapUICounters * )pContext )->nActions;
 }
 
 static void sirInputGapUICountPreedit( void *pContext, const uint32_t *pCodepoints, uint32_t nCount, uint32_t nCaret,
@@ -276,14 +274,14 @@ static void sirInputGapUICountPreedit( void *pContext, const uint32_t *pCodepoin
 	( void )nCount;
 	( void )nCaret;
 	( void )nSelection;
-	++( ( sirInputGapUICounters_t * )pContext )->nPreedit;
+	++( ( SIRInputGapUICounters * )pContext )->nPreedit;
 }
 
 static bool sirInputGapUIDispatchBoundaries( void ) noexcept
 {
 	SIRInputService input;
 	SIRInputUIDispatch dispatch;
-	sirInputGapUICounters_t counts = {};
+	SIRInputGapUICounters counts = {};
 	const uint32_t nMissingAction = UINT32_C( 0x12345678 );
 	sirInputUIConsumer_t consumer = {};
 	consumer.pContext = &counts;
@@ -351,27 +349,27 @@ static bool sirInputGapUIDispatchBoundaries( void ) noexcept
 int main( void )
 {
 	if ( !sirInputGapHistoryAndTape() ) {
-		fputs( "input contracts: history/tape FAILED\n", stderr );
+		fputs( "input contracts: history/tape Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirInputGapFrameAndUIDispatch() ) {
-		fputs( "input contracts: frame/UI FAILED\n", stderr );
+		fputs( "input contracts: frame/UI Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirInputGapBackendAndHaptics() ) {
-		fputs( "input contracts: backend/haptics FAILED\n", stderr );
+		fputs( "input contracts: backend/haptics Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirInputGapX11Output() ) {
-		fputs( "input contracts: X11 output FAILED\n", stderr );
+		fputs( "input contracts: X11 output Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirInputGapDeviceRegistry() ) {
-		fputs( "input contracts: device registry FAILED\n", stderr );
+		fputs( "input contracts: device registry Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirInputGapUIDispatchBoundaries() ) {
-		fputs( "input contracts: UI boundary dispatch FAILED\n", stderr );
+		fputs( "input contracts: UI boundary dispatch Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRInputContractGapTests PASS" );

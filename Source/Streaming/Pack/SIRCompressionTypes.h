@@ -13,19 +13,27 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_COMPRESSIONTYPES_H__
-#define __SIR_COMPRESSIONTYPES_H__
+#ifndef __SIR_COMPRESSION_TYPES_H__
+#define __SIR_COMPRESSION_TYPES_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include <Streaming/Pack/SIRPackFormat.h>
 #include <Resources/SIRResourceTypes.h>
 
-typedef struct sirCompressionDesc_s
+struct SIRCompressionDesc
 {
 	SIRResourceConstBytes source;
 	SIRResourceMutableBytes destination;
 	SIRResourceMutableBytes scratch;
 	uint16_t nCodecVersion;
 	uint32_t nDictionaryId;
-} sirCompressionDesc_t;
+};
 
-#endif // __SIR_COMPRESSIONTYPES_H__
+#endif // __SIR_COMPRESSION_TYPES_H__

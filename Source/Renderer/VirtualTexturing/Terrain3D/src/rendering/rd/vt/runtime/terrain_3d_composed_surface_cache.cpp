@@ -30,8 +30,7 @@ static int t3d_comp_surf_compare_page( const t3dComposedSurfacePageRecord_t& a, 
 	return 0;
 }
 
-bool t3d_comp_surf_sidecar_record( const t3dComposedSurfaceSidecarView_t& view, const uint32_t nPageIndex,
-                                   t3dComposedSurfacePageRecord_t& out )
+bool t3d_comp_surf_sidecar_record( const SIRComposedSurfaceSidecarView& view, const uint32_t nPageIndex, t3dComposedSurfacePageRecord_t& out )
 {
 	if ( !view.m_pFile || nPageIndex >= view.m_header.m_nPageCount )
 		return false;
@@ -42,13 +41,17 @@ bool t3d_comp_surf_sidecar_record( const t3dComposedSurfaceSidecarView_t& view, 
 	return true;
 }
 
-bool t3d_comp_surf_open_sidecar_cold( const uint8_t *pBytes, const size_t nBytes, const uint64_t nExpectedSourceFingerprint,
-                                      t3dComposedSurfaceSidecarView_t& out )
+bool t3d_comp_surf_open_sidecar_cold(
+	const uint8_t *pBytes,
+	const size_t nBytes,
+	const uint64_t nExpectedSourceFingerprint,
+	SIRComposedSurfaceSidecarView& out
+)
 {
 	out = {};
 	if ( !t3d_comp_surf_validate_sidecar_bytes( pBytes, nBytes, false ) )
 		return false;
-	t3dComposedSurfaceSidecarView_t next;
+	SIRComposedSurfaceSidecarView next;
 	next.m_pFile = pBytes;
 	next.m_nFileBytes = nBytes;
 	memcpy( &next.m_header, pBytes, sizeof( next.m_header ) );
@@ -64,8 +67,15 @@ bool t3d_comp_surf_open_sidecar_cold( const uint8_t *pBytes, const size_t nBytes
 	return true;
 }
 
-bool t3d_comp_surf_find_page( const t3dComposedSurfaceSidecarView_t& view, const uint64_t nRegionKey, const uint32_t nMip,
-                              const uint32_t nX, const uint32_t nY, const uint64_t nRevision, uint32_t& rPageIndex )
+bool t3d_comp_surf_find_page(
+	const SIRComposedSurfaceSidecarView& view,
+	const uint64_t nRegionKey,
+	const uint32_t nMip,
+	const uint32_t nX,
+	const uint32_t nY,
+	const uint64_t nRevision,
+	uint32_t& rPageIndex
+)
 {
 	rPageIndex = T3D_COMP_SURF_INVALID_SLOT;
 	if ( !nRevision || !t3d_comp_surf_find_page_location( view, nRegionKey, nMip, nX, nY, rPageIndex ) )
@@ -78,8 +88,14 @@ bool t3d_comp_surf_find_page( const t3dComposedSurfaceSidecarView_t& view, const
 	return true;
 }
 
-bool t3d_comp_surf_find_page_location( const t3dComposedSurfaceSidecarView_t& view, const uint64_t nRegionKey, const uint32_t nMip,
-                                       const uint32_t nX, const uint32_t nY, uint32_t& rPageIndex )
+bool t3d_comp_surf_find_page_location(
+	const SIRComposedSurfaceSidecarView& view,
+	const uint64_t nRegionKey,
+	const uint32_t nMip,
+	const uint32_t nX,
+	const uint32_t nY,
+	uint32_t& rPageIndex
+)
 {
 	rPageIndex = T3D_COMP_SURF_INVALID_SLOT;
 	if ( !nRegionKey || !view.m_pFile )
@@ -107,9 +123,14 @@ bool t3d_comp_surf_find_page_location( const t3dComposedSurfaceSidecarView_t& vi
 	return true;
 }
 
-bool Terrain3DComposedSurfaceCache::initializeCold( const t3dComposedSurfaceSidecarView_t& view, t3dComposedSurfaceSlot_t *pSlots,
-                                                    const uint32_t nSlots, t3dComposedSurfaceRequest_t *pQueue,
-                                                    const uint32_t nQueueCapacity, const uint32_t nDeviceGeneration )
+bool Terrain3DComposedSurfaceCache::initializeCold(
+	const SIRComposedSurfaceSidecarView& view,
+	SIRComposedSurfaceSlot *pSlots,
+	const uint32_t nSlots,
+	SIRComposedSurfaceRequest *pQueue,
+	const uint32_t nQueueCapacity,
+	const uint32_t nDeviceGeneration
+)
 {
 	if ( !view.m_pFile || !pSlots || !pQueue || !nSlots || !nQueueCapacity || !nDeviceGeneration )
 		return false;
@@ -177,40 +198,39 @@ bool Terrain3DComposedSurfaceCache::demandHot( const uint32_t nPageIndex, const 
 	return true;
 }
 
-bool Terrain3DComposedSurfaceCache::owns( const t3dComposedSurfaceJob_t& job, const uint32_t nState ) const
+bool Terrain3DComposedSurfaceCache::owns( const SIRComposedSurfaceJob& job, const uint32_t nState ) const
 {
 	if ( job.m_nSlot >= m_nCapacity || !job.m_nToken || !m_nDeviceGeneration || job.m_nDeviceGeneration != m_nDeviceGeneration )
 		return false;
-	const t3dComposedSurfaceSlot_t& slot = m_pSlots[job.m_nSlot];
+	const SIRComposedSurfaceSlot& slot = m_pSlots[job.m_nSlot];
 	return slot.m_nToken == job.m_nToken && slot.m_nPageIndex == job.m_nPageIndex && slot.m_nDeviceGeneration == job.m_nDeviceGeneration &&
-	       slot.m_nState == nState;
+		   slot.m_nState == nState;
 }
 
-bool Terrain3DComposedSurfaceCache::beginEvictionHot( t3dComposedSurfaceJob_t& rRetirement )
+bool Terrain3DComposedSurfaceCache::beginEvictionHot( SIRComposedSurfaceJob& rRetirement )
 {
 	rRetirement = {};
 	if ( !m_pSlots || m_stats.m_nPending == 0u )
 		return false;
 	uint32_t victim = T3D_COMP_SURF_INVALID_SLOT;
 	for ( uint32_t i = 0u; i < m_nCapacity; ++i ) {
-		const t3dComposedSurfaceSlot_t& slot = m_pSlots[i];
+		const SIRComposedSurfaceSlot& slot = m_pSlots[i];
 		if ( slot.m_nState == T3D_COMP_SURF_SLOT_FREE )
 			return false; // Can dispatch instead.
-		if ( slot.m_nState == T3D_COMP_SURF_SLOT_RESIDENT &&
-		     ( victim == T3D_COMP_SURF_INVALID_SLOT || slot.m_nLastTouch < m_pSlots[victim].m_nLastTouch ) ) {
+		if ( slot.m_nState == T3D_COMP_SURF_SLOT_RESIDENT && ( victim == T3D_COMP_SURF_INVALID_SLOT || slot.m_nLastTouch < m_pSlots[victim].m_nLastTouch ) ) {
 			victim = i;
 		}
 	}
 	if ( victim == T3D_COMP_SURF_INVALID_SLOT )
 		return false;
-	t3dComposedSurfaceSlot_t& slot = m_pSlots[victim];
+	SIRComposedSurfaceSlot& slot = m_pSlots[victim];
 	slot.m_nState = T3D_COMP_SURF_SLOT_RETIRING; // Invalidate mapping immediately.
 	rRetirement = { slot.m_nToken, slot.m_nPageIndex, victim, m_nDeviceGeneration };
 	++m_stats.m_nRetirements;
 	return true;
 }
 
-bool Terrain3DComposedSurfaceCache::beginInvalidationHot( const uint32_t nPageIndex, t3dComposedSurfaceJob_t& rRetirement )
+bool Terrain3DComposedSurfaceCache::beginInvalidationHot( const uint32_t nPageIndex, SIRComposedSurfaceJob& rRetirement )
 {
 	rRetirement = {};
 	if ( !m_pSlots || nPageIndex >= m_view.m_header.m_nPageCount )
@@ -218,19 +238,19 @@ bool Terrain3DComposedSurfaceCache::beginInvalidationHot( const uint32_t nPageIn
 	const uint32_t slotIndex = locate( nPageIndex );
 	if ( slotIndex == T3D_COMP_SURF_INVALID_SLOT || m_pSlots[slotIndex].m_nState != T3D_COMP_SURF_SLOT_RESIDENT )
 		return false;
-	t3dComposedSurfaceSlot_t& slot = m_pSlots[slotIndex];
+	SIRComposedSurfaceSlot& slot = m_pSlots[slotIndex];
 	slot.m_nState = T3D_COMP_SURF_SLOT_RETIRING;
 	rRetirement = { slot.m_nToken, slot.m_nPageIndex, slotIndex, m_nDeviceGeneration };
 	++m_stats.m_nRetirements;
 	return true;
 }
 
-bool Terrain3DComposedSurfaceCache::retirementPendingHot( const t3dComposedSurfaceJob_t& retirement ) const
+bool Terrain3DComposedSurfaceCache::retirementPendingHot( const SIRComposedSurfaceJob& retirement ) const
 {
 	return owns( retirement, T3D_COMP_SURF_SLOT_RETIRING );
 }
 
-bool Terrain3DComposedSurfaceCache::cancelRetirementHot( const t3dComposedSurfaceJob_t& retirement )
+bool Terrain3DComposedSurfaceCache::cancelRetirementHot( const SIRComposedSurfaceJob& retirement )
 {
 	if ( !retirementPendingHot( retirement ) )
 		return false;
@@ -238,7 +258,7 @@ bool Terrain3DComposedSurfaceCache::cancelRetirementHot( const t3dComposedSurfac
 	return true;
 }
 
-bool Terrain3DComposedSurfaceCache::confirmEvictionHot( const t3dComposedSurfaceJob_t& retirement )
+bool Terrain3DComposedSurfaceCache::confirmEvictionHot( const SIRComposedSurfaceJob& retirement )
 {
 	if ( !owns( retirement, T3D_COMP_SURF_SLOT_RETIRING ) )
 		return false;
@@ -246,7 +266,7 @@ bool Terrain3DComposedSurfaceCache::confirmEvictionHot( const t3dComposedSurface
 	return true;
 }
 
-bool Terrain3DComposedSurfaceCache::claimNextHot( const bool bTransferBudgetGranted, t3dComposedSurfaceJob_t& rJob )
+bool Terrain3DComposedSurfaceCache::claimNextHot( const bool bTransferBudgetGranted, SIRComposedSurfaceJob& rJob )
 {
 	rJob = {};
 	if ( !bTransferBudgetGranted || !m_pSlots || !m_stats.m_nPending || !m_nDeviceGeneration || m_nNextToken == UINT64_MAX )
@@ -269,7 +289,7 @@ bool Terrain3DComposedSurfaceCache::claimNextHot( const bool bTransferBudgetGran
 	for ( uint32_t i = best + 1u; i < m_stats.m_nPending; ++i )
 		m_pRequests[i - 1u] = m_pRequests[i];
 	--m_stats.m_nPending;
-	t3dComposedSurfaceSlot_t& slot = m_pSlots[slot_id];
+	SIRComposedSurfaceSlot& slot = m_pSlots[slot_id];
 	slot = {};
 	slot.m_nPageIndex = page;
 	slot.m_nDeviceGeneration = m_nDeviceGeneration;
@@ -279,7 +299,7 @@ bool Terrain3DComposedSurfaceCache::claimNextHot( const bool bTransferBudgetGran
 	return true;
 }
 
-bool Terrain3DComposedSurfaceCache::readJobCold( const t3dComposedSurfaceJob_t& job, uint8_t *pOutput, const uint32_t nOutputCapacity )
+bool Terrain3DComposedSurfaceCache::readJobCold( const SIRComposedSurfaceJob& job, uint8_t *pOutput, const uint32_t nOutputCapacity )
 {
 	if ( !owns( job, T3D_COMP_SURF_SLOT_READING ) || !pOutput || nOutputCapacity < T3D_COMP_SURF_PAGE_PAYLOAD_BYTES )
 		return false;
@@ -291,8 +311,8 @@ bool Terrain3DComposedSurfaceCache::readJobCold( const t3dComposedSurfaceJob_t& 
 	for ( uint32_t i = 0u; i < T3D_COMP_SURF_CHANNEL_COUNT; ++i ) {
 		const t3dComposedSurfaceChannelRecord_t& channel = page.m_channels[i];
 		if ( !t3d_comp_surf_range_within( channel.m_nFileOffset, channel.m_nByteCount, m_view.m_nFileBytes ) ||
-		     channel.m_nByteCount != t3d_comp_surf_channel_bytes( i ) ||
-		     !t3d_comp_surf_validate_channel_payload( channel, m_view.m_pFile + channel.m_nFileOffset, channel.m_nByteCount ) ) {
+			 channel.m_nByteCount != t3d_comp_surf_channel_bytes( i ) ||
+			 !t3d_comp_surf_validate_channel_payload( channel, m_view.m_pFile + channel.m_nFileOffset, channel.m_nByteCount ) ) {
 			++m_stats.m_nCorruptPages;
 			return false;
 		}
@@ -306,19 +326,19 @@ bool Terrain3DComposedSurfaceCache::readJobCold( const t3dComposedSurfaceJob_t& 
 	return true;
 }
 
-bool Terrain3DComposedSurfaceCache::readyForUploadHot( const t3dComposedSurfaceJob_t& job, t3dComposedSurfacePageRecord_t& rRecord ) const
+bool Terrain3DComposedSurfaceCache::readyForUploadHot( const SIRComposedSurfaceJob& job, t3dComposedSurfacePageRecord_t& rRecord ) const
 {
 	rRecord = {};
 	return owns( job, T3D_COMP_SURF_SLOT_READY ) && t3d_comp_surf_sidecar_record( m_view, job.m_nPageIndex, rRecord );
 }
 
-bool Terrain3DComposedSurfaceCache::uploadingRecordHot( const t3dComposedSurfaceJob_t& job, t3dComposedSurfacePageRecord_t& rRecord ) const
+bool Terrain3DComposedSurfaceCache::uploadingRecordHot( const SIRComposedSurfaceJob& job, t3dComposedSurfacePageRecord_t& rRecord ) const
 {
 	rRecord = {};
 	return owns( job, T3D_COMP_SURF_SLOT_UPLOADING ) && t3d_comp_surf_sidecar_record( m_view, job.m_nPageIndex, rRecord );
 }
 
-bool Terrain3DComposedSurfaceCache::markUploadSubmittedHot( const t3dComposedSurfaceJob_t& job )
+bool Terrain3DComposedSurfaceCache::markUploadSubmittedHot( const SIRComposedSurfaceJob& job )
 {
 	if ( !owns( job, T3D_COMP_SURF_SLOT_READY ) )
 		return false;
@@ -326,8 +346,7 @@ bool Terrain3DComposedSurfaceCache::markUploadSubmittedHot( const t3dComposedSur
 	return true;
 }
 
-bool Terrain3DComposedSurfaceCache::completeUploadHot( const t3dComposedSurfaceJob_t& job, const uint32_t nUploadedChannelMask,
-                                                       const bool bSubmissionConfirmed )
+bool Terrain3DComposedSurfaceCache::completeUploadHot( const SIRComposedSurfaceJob& job, const uint32_t nUploadedChannelMask, const bool bSubmissionConfirmed )
 {
 	if ( !owns( job, T3D_COMP_SURF_SLOT_UPLOADING ) ) {
 		++m_stats.m_nStaleCompletions;
@@ -339,7 +358,7 @@ bool Terrain3DComposedSurfaceCache::completeUploadHot( const t3dComposedSurfaceJ
 	return true;
 }
 
-bool Terrain3DComposedSurfaceCache::cancelJobHot( const t3dComposedSurfaceJob_t& job )
+bool Terrain3DComposedSurfaceCache::cancelJobHot( const SIRComposedSurfaceJob& job )
 {
 	if ( !owns( job, T3D_COMP_SURF_SLOT_READING ) && !owns( job, T3D_COMP_SURF_SLOT_READY ) && !owns( job, T3D_COMP_SURF_SLOT_UPLOADING ) )
 		return false;
@@ -361,7 +380,7 @@ bool Terrain3DComposedSurfaceCache::cancelUnsubmittedPageHot( const uint32_t nPa
 		return false;
 	const uint32_t slot = locate( nPageIndex );
 	if ( slot == T3D_COMP_SURF_INVALID_SLOT ||
-	     ( m_pSlots[slot].m_nState != T3D_COMP_SURF_SLOT_READING && m_pSlots[slot].m_nState != T3D_COMP_SURF_SLOT_READY ) )
+		 ( m_pSlots[slot].m_nState != T3D_COMP_SURF_SLOT_READING && m_pSlots[slot].m_nState != T3D_COMP_SURF_SLOT_READY ) )
 		return false;
 	m_pSlots[slot] = {};
 	return true;

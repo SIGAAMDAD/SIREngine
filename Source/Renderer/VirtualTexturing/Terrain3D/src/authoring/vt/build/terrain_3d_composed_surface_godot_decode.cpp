@@ -22,17 +22,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <cstring>
 
-bool t3d_composed_surface_pack_decode_godot_image( void *, uint32_t format, const uint8_t *bytes, uint32_t size, uint8_t *out,
-                                                   uint32_t capacity )
+bool t3d_composed_surface_pack_decode_godot_image( void *, uint32_t format, const uint8_t *bytes, uint32_t size, uint8_t *out, uint32_t capacity )
 {
 	using godot::Image;
 	using godot::PackedByteArray;
 	using godot::Ref;
-	if ( !bytes || !out || capacity != T3D_VT_PHYSICAL_TILE * T3D_VT_PHYSICAL_TILE * 4u ||
-	     size != t3d_vt_pack_expected_physical_tile_bytes( format ) )
+	if ( !bytes || !out || capacity != T3D_VT_PHYSICAL_TILE * T3D_VT_PHYSICAL_TILE * 4u || size != t3d_vt_pack_expected_physical_tile_bytes( format ) )
 		return false;
-	if ( format == T3D_VT_PHYSICAL_FORMAT_R8_UNORM || format == T3D_VT_PHYSICAL_FORMAT_BC1_UNORM ||
-	     format == T3D_VT_PHYSICAL_FORMAT_BC5_UNORM )
+	if ( format == T3D_VT_PHYSICAL_FORMAT_R8_UNORM || format == T3D_VT_PHYSICAL_FORMAT_BC1_UNORM || format == T3D_VT_PHYSICAL_FORMAT_BC5_UNORM )
 		return t3d_comp_surf_decode_reference_tile( format, bytes, size, out, capacity );
 	if ( format != T3D_VT_PHYSICAL_FORMAT_BC7_UNORM )
 		return false;
@@ -52,8 +49,7 @@ bool t3d_composed_surface_pack_decode_godot_image( void *, uint32_t format, cons
 	PackedByteArray encoded;
 	encoded.resize( int64_t( size ) );
 	std::memcpy( encoded.ptrw(), bytes, size );
-	Ref<Image> image =
-	    Image::create_from_data( int32_t( T3D_VT_PHYSICAL_TILE ), int32_t( T3D_VT_PHYSICAL_TILE ), false, godot_format, encoded );
+	Ref<Image> image = Image::create_from_data( int32_t( T3D_VT_PHYSICAL_TILE ), int32_t( T3D_VT_PHYSICAL_TILE ), false, godot_format, encoded );
 	if ( image.is_null() || image->is_empty() || image->decompress() != godot::OK )
 		return false;
 	image->convert( Image::FORMAT_RGBA8 );

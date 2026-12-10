@@ -29,20 +29,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // Generated procedure inventory: Vulkan SDK 1.4.363.1.
 // Compile all users with the same Vulkan platform/beta macros.
-typedef struct sirVulkanProcs_s
+struct SIRVulkanProcs
 {
 #define SIR_VK_PROC( Name, Proc, ReturnType, Parameters, Arguments ) PFN_##Proc Proc = nullptr;
 
 #include "SIRVulkanProcs.inl"
 
 #undef SIR_VK_PROC
-} sirVulkanProcs_t;
+};
 
 // Load in global -> instance -> device order. Rebuild the table on instance replacement.
 // The Vulkan runtime must remain loaded for the lifetime of the table.
 // Success validates Vulkan 1.0 core commands only; optional commands can be null.
-bool SIR_Vulkan_LoadGlobalProcs(sirVulkanProcs_t& procs, PFN_vkGetInstanceProcAddr getProc) noexcept;
-bool SIR_Vulkan_LoadInstanceProcs(sirVulkanProcs_t& procs, VkInstance instance) noexcept;
-bool SIR_Vulkan_LoadDeviceProcs(sirVulkanProcs_t& procs, VkDevice device) noexcept;
+bool SIR_Vulkan_LoadGlobalProcs( SIRVulkanProcs& procs, PFN_vkGetInstanceProcAddr getProc ) noexcept;
+bool SIR_Vulkan_LoadInstanceProcs( SIRVulkanProcs& procs, VkInstance instance ) noexcept;
+bool SIR_Vulkan_LoadDeviceProcs( SIRVulkanProcs& procs, VkDevice device ) noexcept;
 
 #endif // __SIR_VULKAN_SHARED_H__

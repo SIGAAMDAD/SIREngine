@@ -20,7 +20,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <limits.h>
 #include <string.h>
 
-void t3d_vt_file_source_close( t3dVTFileSource_s& rSource )
+void t3d_vt_file_source_close( SIRVTFileSource& rSource )
 {
 	if ( rSource.pNativeFile != NULL ) {
 		fclose( rSource.pNativeFile );
@@ -34,8 +34,7 @@ void t3d_vt_file_source_close( t3dVTFileSource_s& rSource )
 	rSource.nReadCount = 0u;
 }
 
-bool t3d_vt_file_source_open_cold( const godot::String& rPath, t3dVTFileSource_s& rSource, godot::PackedByteArray& rMetadata,
-                                   const bool bStrictHash )
+bool t3d_vt_file_source_open_cold( const godot::String& rPath, SIRVTFileSource& rSource, godot::PackedByteArray& rMetadata, const bool bStrictHash )
 {
 	t3d_vt_file_source_close( rSource );
 	rMetadata.clear();
@@ -57,14 +56,14 @@ bool t3d_vt_file_source_open_cold( const godot::String& rPath, t3dVTFileSource_s
 	t3dVTPackHeader_t Header{};
 	memcpy( &Header, headerBytes.ptr(), sizeof( Header ) );
 	if ( Header.m_nMagic != T3D_VT_FILE_MAGIC || Header.m_nVersion != T3D_VT_FILE_FORMAT_VERSION || Header.m_nPackageBytes != nLength ||
-	     Header.m_nPayloadDataOffset < T3D_VT_PACK_HEADER_BYTES || Header.m_nPayloadDataOffset > nLength ||
-	     Header.m_nPayloadDataOffset > 256u * 1024u * 1024u || Header.m_nPayloadDataBytes != nLength - Header.m_nPayloadDataOffset ) {
+		 Header.m_nPayloadDataOffset < T3D_VT_PACK_HEADER_BYTES || Header.m_nPayloadDataOffset > nLength ||
+		 Header.m_nPayloadDataOffset > 256u * 1024u * 1024u || Header.m_nPayloadDataBytes != nLength - Header.m_nPayloadDataOffset ) {
 		return false;
 	}
 	// Bound resident package memory to the directory size rather than the texture payload.
 	file->seek( 0u );
 	rMetadata = file->get_buffer( Header.m_nPayloadDataOffset );
-	if ( static_cast<uint64_t>(rMetadata.size() != Header.m_nPayloadDataOffset )) {
+	if ( static_cast<uint64_t>( rMetadata.size() != Header.m_nPayloadDataOffset ) ) {
 		return false;
 	}
 	if ( bStrictHash ) {
@@ -76,7 +75,7 @@ bool t3d_vt_file_source_open_cold( const godot::String& rPath, t3dVTFileSource_s
 		while ( nRemaining != 0u ) {
 			const uint64_t nChunk = nRemaining < 65536u ? nRemaining : 65536u;
 			const godot::PackedByteArray chunk = file->get_buffer( nChunk );
-			if ( static_cast<uint64_t>(chunk.size() != nChunk )) {
+			if ( static_cast<uint64_t>( chunk.size() != nChunk ) ) {
 				rMetadata.clear();
 				return false;
 			}
@@ -105,8 +104,8 @@ bool t3d_vt_file_source_open_cold( const godot::String& rPath, t3dVTFileSource_s
 			// a PCK metadata directory with bytes from an unrelated loose file.
 			t3dVTPackHeader_t nativeHeader{};
 			bool same = fread( &nativeHeader, 1u, sizeof( nativeHeader ), rSource.pNativeFile ) == sizeof( nativeHeader ) &&
-			            nativeHeader.m_nPackageBytes == nLength && nativeHeader.m_nHeaderChecksum == Header.m_nHeaderChecksum &&
-			            nativeHeader.m_nContentSignature == Header.m_nContentSignature;
+						nativeHeader.m_nPackageBytes == nLength && nativeHeader.m_nHeaderChecksum == Header.m_nHeaderChecksum &&
+						nativeHeader.m_nContentSignature == Header.m_nContentSignature;
 			if ( !same ) {
 				fclose( rSource.pNativeFile );
 				rSource.pNativeFile = NULL;
@@ -116,21 +115,20 @@ bool t3d_vt_file_source_open_cold( const godot::String& rPath, t3dVTFileSource_s
 	return true;
 }
 
-bool t3d_vt_file_source_read_payload( t3dVTFileSource_s& rSource, const uint64_t nOffset, uint8_t *const pDestination,
-                                      const uint32_t nLength )
+bool t3d_vt_file_source_read_payload( SIRVTFileSource& rSource, const uint64_t nOffset, uint8_t *const pDestination, const uint32_t nLength )
 {
-	if ( pDestination == NULL || nLength == 0u || rSource.nFileBytes == 0u || nOffset > rSource.nPayloadBytes ||
-	     nLength > rSource.nPayloadBytes - nOffset || rSource.nPayloadOffset > UINT64_MAX - nOffset ) {
+	if ( pDestination == NULL || nLength == 0u || rSource.nFileBytes == 0u || nOffset > rSource.nPayloadBytes || nLength > rSource.nPayloadBytes - nOffset ||
+		 rSource.nPayloadOffset > UINT64_MAX - nOffset ) {
 		return false;
 	}
 	const uint64_t nPhysical = rSource.nPayloadOffset + nOffset;
 	if ( rSource.pNativeFile != NULL ) {
 #if defined( _WIN32 )
-		if ( _fseeki64( rSource.pNativeFile, static_cast<__int64>(nPhysical), SEEK_SET ) != 0 ) {
+		if ( _fseeki64( rSource.pNativeFile, static_cast<__int64>( nPhysical ), SEEK_SET ) != 0 ) {
 			return false;
 		}
 #else
-		if ( nPhysical > static_cast<uint64_t>(INT64_MAX) || fseeko( rSource.pNativeFile, static_cast<off_t>(nPhysical), SEEK_SET ) != 0 ) {
+		if ( nPhysical > static_cast<uint64_t>( INT64_MAX ) || fseeko( rSource.pNativeFile, static_cast<off_t>( nPhysical ), SEEK_SET ) != 0 ) {
 			return false;
 		}
 #endif
@@ -143,7 +141,7 @@ bool t3d_vt_file_source_read_payload( t3dVTFileSource_s& rSource, const uint64_t
 		}
 		rSource.m_File->seek( nPhysical );
 		const godot::PackedByteArray bytes = rSource.m_File->get_buffer( nLength );
-		if ( static_cast<uint32_t>(bytes.size() != nLength )) {
+		if ( static_cast<uint32_t>( bytes.size() != nLength ) ) {
 			return false;
 		}
 		memcpy( pDestination, bytes.ptr(), nLength );

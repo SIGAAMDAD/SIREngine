@@ -8,7 +8,7 @@ License, v2. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 ===========================================================================
 */
-#include <Renderer/Drivers/D3D9/SIRD3D9Barriers.h>
+#include <Renderer/Drivers/D3d9/SIRD3D9Barriers.h>
 
 int main( void )
 {

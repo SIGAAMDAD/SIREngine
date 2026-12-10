@@ -42,13 +42,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 static constexpr const char *SIR_INTEGRATION_FILE = "sir_infrastructure_stress_fixture.bin";
 static constexpr uint64_t SIR_INTEGRATION_FILE_SIZE = 2 * 1024 * 1024;
 
-typedef struct sirInfrastructureAllocStats_s
+struct SIRInfrastructureAllocStats
 {
 	std::atomic<int64_t> nLiveAllocations;
 	std::atomic<int64_t> nLiveBytes;
 	std::atomic<uint64_t> nTotalAllocations;
-} sirInfrastructureAllocStats_t;
-
+};
 static void *sirInfrastructureAllocate( void *pContext, uint64_t nBytes, uint32_t nAlignment, uint32_t ) noexcept
 {
 	if ( nBytes == 0 || nBytes > SIZE_MAX ) {
@@ -64,7 +63,7 @@ static void *sirInfrastructureAllocate( void *pContext, uint64_t nBytes, uint32_
 	}
 #endif
 	if ( pResult != nullptr ) {
-		sirInfrastructureAllocStats_t *pStats = ( sirInfrastructureAllocStats_t * )pContext;
+		SIRInfrastructureAllocStats *pStats = ( SIRInfrastructureAllocStats * )pContext;
 		pStats->nLiveAllocations.fetch_add( 1, std::memory_order_relaxed );
 		pStats->nLiveBytes.fetch_add( ( int64_t )nBytes, std::memory_order_relaxed );
 		pStats->nTotalAllocations.fetch_add( 1, std::memory_order_relaxed );
@@ -74,7 +73,7 @@ static void *sirInfrastructureAllocate( void *pContext, uint64_t nBytes, uint32_
 
 static void sirInfrastructureRelease( void *pContext, void *pData, uint64_t nBytes, uint32_t, uint32_t ) noexcept
 {
-	sirInfrastructureAllocStats_t *pStats = ( sirInfrastructureAllocStats_t * )pContext;
+	SIRInfrastructureAllocStats *pStats = ( SIRInfrastructureAllocStats * )pContext;
 	pStats->nLiveAllocations.fetch_sub( 1, std::memory_order_relaxed );
 	pStats->nLiveBytes.fetch_sub( ( int64_t )nBytes, std::memory_order_relaxed );
 #if defined( _WIN32 )
@@ -84,7 +83,7 @@ static void sirInfrastructureRelease( void *pContext, void *pData, uint64_t nByt
 #endif
 }
 
-static SIRResourceGraphConfig sirInfrastructureConfig( sirInfrastructureAllocStats_t& rStats, uint32_t nResources,
+static SIRResourceGraphConfig sirInfrastructureConfig( SIRInfrastructureAllocStats& rStats, uint32_t nResources,
                                                        uint32_t nStaging ) noexcept
 {
 	SIRResourceGraphConfig config = {};
@@ -103,14 +102,14 @@ static void sirInfrastructureMemory( SIRMemoryManager& rMemory )
 	SIR_INTEGRATION_CHECK( rMemory.init( { 64ULL * 1024 * 1024, 32ULL * 1024 * 1024, 8ULL * 1024 * 1024, 32 } ) );
 }
 
-static sirResourceFileLoadRequest_t sirInfrastructureRequest( uint64_t nAsset, sirResourceFileReadMode_t eMode, uint64_t nOffset,
+static SIRResourceFileLoadRequest sirInfrastructureRequest( uint64_t nAsset, sirResourceFileReadMode_t eMode, uint64_t nOffset,
                                                               uint64_t nBytes, uint64_t nExpectedRevision = 0 ) noexcept
 {
-	sirResourceFileLoadRequest_t request = {};
+	SIRResourceFileLoadRequest request = {};
 	request.keyResource = { nAsset, 71, 0 };
 	request.keyContent = { nAsset ^ UINT64_C( 0x9e3779b97f4a7c15 ), nOffset ^ nBytes, 71, 0 };
 	request.idChunk = { 0 };
-	request.eKind = SIR_RESOURCE_KIND_BLOB;
+	request.eKind = ResourceKindBlob;
 	request.eMode = eMode;
 	request.nSchemaVersion = 1;
 	request.nFormatId = 71;
@@ -126,12 +125,12 @@ static void sirInfrastructureMakeFile( const std::vector<uint8_t>& rBytes )
 {
 	SIRPlatformFileSystem::removeFile( SIR_INTEGRATION_FILE );
 	SIRPlatformFile file;
-	SIR_INTEGRATION_CHECK( file.open( SIR_INTEGRATION_FILE, static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_WRITE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_CREATE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_TRUNCATE ) ) ==
-	                       sirFileResult::SIR_FILE_OK );
+	SIR_INTEGRATION_CHECK( file.open( SIR_INTEGRATION_FILE, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenWrite ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenCreate ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenTruncate ) ) ==
+	                       SIRFileResult::FileOk );
 	uint64_t nWritten = 0;
-	SIR_INTEGRATION_CHECK( file.writeAt( 0, rBytes.data(), rBytes.size(), &nWritten ) == sirFileResult::SIR_FILE_OK );
+	SIR_INTEGRATION_CHECK( file.writeAt( 0, rBytes.data(), rBytes.size(), &nWritten ) == SIRFileResult::FileOk );
 	SIR_INTEGRATION_CHECK( nWritten == rBytes.size() );
-	SIR_INTEGRATION_CHECK( file.close() == sirFileResult::SIR_FILE_OK );
+	SIR_INTEGRATION_CHECK( file.close() == SIRFileResult::FileOk );
 }
 
 static void sirInfrastructureVerify( SIRResourceGraph& rGraph, SIRResourceHandle hResource, const std::vector<uint8_t>& rBytes,
@@ -140,17 +139,17 @@ static void sirInfrastructureVerify( SIRResourceGraph& rGraph, SIRResourceHandle
 	SIRResourceReadScope scope( rGraph );
 	SIR_INTEGRATION_CHECK( scope.isActive() );
 	SIRResourceView view;
-	SIR_INTEGRATION_CHECK( rGraph.resolve( scope, hResource, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
+	SIR_INTEGRATION_CHECK( rGraph.resolve( scope, hResource, &view ) == ResourceResultSuccess );
 	SIR_INTEGRATION_CHECK( view.getRevision() == nRevision );
 	SIRResourceConstBytes bytes = {};
-	SIR_INTEGRATION_CHECK( view.getChunk( { 0 }, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+	SIR_INTEGRATION_CHECK( view.getChunk( { 0 }, &bytes ) == ResourceResultSuccess );
 	SIR_INTEGRATION_CHECK( bytes.m_nSize == nCount );
 	SIR_INTEGRATION_CHECK( memcmp( bytes.m_pData, rBytes.data() + nOffset, ( size_t )nCount ) == 0 );
 }
 
 static void sirInfrastructureRunMatrix( const std::vector<uint8_t>& rBytes )
 {
-	sirInfrastructureAllocStats_t alloc = {};
+	SIRInfrastructureAllocStats alloc = {};
 	SIRMemoryManager memory;
 	sirInfrastructureMemory( memory );
 	{
@@ -166,16 +165,16 @@ static void sirInfrastructureRunMatrix( const std::vector<uint8_t>& rBytes )
 			for ( uint64_t nOffset : offsets ) {
 				for ( uint64_t nCount : lengths ) {
 					const sirResourceFileReadMode_t mode = eMode == 0 ? SIR_RESOURCE_FILE_READ_AT : SIR_RESOURCE_FILE_READ_MAPPED;
-					sirResourceFileLoadRequest_t request = sirInfrastructureRequest( nAsset++, mode, nOffset, nCount );
-					SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == SIR_RESOURCE_RESULT_SUCCESS );
+					SIRResourceFileLoadRequest request = sirInfrastructureRequest( nAsset++, mode, nOffset, nCount );
+					SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == ResourceResultSuccess );
 					SIRResourceHandle pending = {};
-					SIR_INTEGRATION_CHECK( load.poll( &pending ) == SIR_RESOURCE_RESULT_BUSY );
+					SIR_INTEGRATION_CHECK( load.poll( &pending ) == ResourceResultBusy );
 					SIR_INTEGRATION_CHECK( scheduler.pumpCPU( 1 ) == 1 );
 					SIRResourceHandle published = {};
-					SIR_INTEGRATION_CHECK( load.poll( &published ) == SIR_RESOURCE_RESULT_SUCCESS );
+					SIR_INTEGRATION_CHECK( load.poll( &published ) == ResourceResultSuccess );
 					sirInfrastructureVerify( graph, published, rBytes, nOffset, nCount, 1 );
 					SIR_INTEGRATION_CHECK( !load.isActive() );
-					SIR_INTEGRATION_CHECK( load.getLastFileResult() == sirFileResult::SIR_FILE_OK );
+					SIR_INTEGRATION_CHECK( load.getLastFileResult() == SIRFileResult::FileOk );
 				}
 			}
 		}
@@ -190,7 +189,7 @@ static void sirInfrastructureRunMatrix( const std::vector<uint8_t>& rBytes )
 
 static void sirInfrastructureRunBackpressureAndCancellation( void )
 {
-	sirInfrastructureAllocStats_t alloc = {};
+	SIRInfrastructureAllocStats alloc = {};
 	SIRMemoryManager memory;
 	sirInfrastructureMemory( memory );
 	{
@@ -199,20 +198,20 @@ static void sirInfrastructureRunBackpressureAndCancellation( void )
 		SIR_INTEGRATION_CHECK( scheduler.init( &memory, { 1, 0, 2 } ) );
 		SIRResourceFileLoad first( graph, scheduler );
 		SIRResourceFileLoad second( graph, scheduler );
-		const sirResourceFileLoadRequest_t a = sirInfrastructureRequest( 2001, SIR_RESOURCE_FILE_READ_AT, 17, 16384 );
-		const sirResourceFileLoadRequest_t b = sirInfrastructureRequest( 2002, SIR_RESOURCE_FILE_READ_MAPPED, 97, 16384 );
-		SIR_INTEGRATION_CHECK( first.begin( SIR_INTEGRATION_FILE, a ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIR_INTEGRATION_CHECK( first.begin( SIR_INTEGRATION_FILE, a ) == SIR_RESOURCE_RESULT_BUSY );
-		SIR_INTEGRATION_CHECK( second.begin( SIR_INTEGRATION_FILE, b ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		const SIRResourceFileLoadRequest a = sirInfrastructureRequest( 2001, SIR_RESOURCE_FILE_READ_AT, 17, 16384 );
+		const SIRResourceFileLoadRequest b = sirInfrastructureRequest( 2002, SIR_RESOURCE_FILE_READ_MAPPED, 97, 16384 );
+		SIR_INTEGRATION_CHECK( first.begin( SIR_INTEGRATION_FILE, a ) == ResourceResultSuccess );
+		SIR_INTEGRATION_CHECK( first.begin( SIR_INTEGRATION_FILE, a ) == ResourceResultBusy );
+		SIR_INTEGRATION_CHECK( second.begin( SIR_INTEGRATION_FILE, b ) == ResourceResultOutOfBudget );
 		SIR_INTEGRATION_CHECK( !second.isActive() );
-		SIR_INTEGRATION_CHECK( first.cancel() == SIR_RESOURCE_RESULT_SUCCESS );
+		SIR_INTEGRATION_CHECK( first.cancel() == ResourceResultSuccess );
 		SIR_INTEGRATION_CHECK( scheduler.pumpCPU( 4 ) == 0 );
 		SIRResourceHandle ignored = {};
-		SIR_INTEGRATION_CHECK( first.poll( &ignored ) == SIR_RESOURCE_RESULT_FAILED );
+		SIR_INTEGRATION_CHECK( first.poll( &ignored ) == ResourceResultFailed );
 		SIR_INTEGRATION_CHECK( scheduler.getActiveCount() == 0 );
-		SIR_INTEGRATION_CHECK( second.begin( SIR_INTEGRATION_FILE, b ) == SIR_RESOURCE_RESULT_SUCCESS );
+		SIR_INTEGRATION_CHECK( second.begin( SIR_INTEGRATION_FILE, b ) == ResourceResultSuccess );
 		SIR_INTEGRATION_CHECK( scheduler.pumpCPU( 1 ) == 1 );
-		SIR_INTEGRATION_CHECK( second.poll( &ignored ) == SIR_RESOURCE_RESULT_SUCCESS );
+		SIR_INTEGRATION_CHECK( second.poll( &ignored ) == ResourceResultSuccess );
 		SIR_INTEGRATION_CHECK( scheduler.shutdown() );
 	}
 	SIR_INTEGRATION_CHECK( alloc.nLiveAllocations.load() == 0 );
@@ -221,7 +220,7 @@ static void sirInfrastructureRunBackpressureAndCancellation( void )
 
 static void sirInfrastructureRunConcurrentWorkers( const std::vector<uint8_t>& rBytes )
 {
-	sirInfrastructureAllocStats_t alloc = {};
+	SIRInfrastructureAllocStats alloc = {};
 	SIRMemoryManager memory;
 	sirInfrastructureMemory( memory );
 	{
@@ -229,20 +228,20 @@ static void sirInfrastructureRunConcurrentWorkers( const std::vector<uint8_t>& r
 		SIRTaskScheduler scheduler;
 		SIR_INTEGRATION_CHECK( scheduler.init( &memory, { 32, 4, 64 } ) );
 		std::vector<std::unique_ptr<SIRResourceFileLoad>> jobs;
-		std::vector<sirTaskHandle_t> handles( 12 );
+		std::vector<SIRTaskHandle> handles( 12 );
 		for ( uint32_t i = 0; i < handles.size(); ++i ) {
 			jobs.emplace_back( new SIRResourceFileLoad( graph, scheduler ) );
 			const uint64_t nOffset = i * 131;
 			const uint64_t nCount = 4096 + i * 173;
 			auto mode = i & 1 ? SIR_RESOURCE_FILE_READ_MAPPED : SIR_RESOURCE_FILE_READ_AT;
 			auto request = sirInfrastructureRequest( 3000 + i, mode, nOffset, nCount );
-			SIR_INTEGRATION_CHECK( jobs.back()->begin( SIR_INTEGRATION_FILE, request ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIR_INTEGRATION_CHECK( jobs.back()->begin( SIR_INTEGRATION_FILE, request ) == ResourceResultSuccess );
 			SIR_INTEGRATION_CHECK( jobs.back()->getTaskHandle( &handles[i] ) );
 		}
 		for ( uint32_t i = 0; i < handles.size(); ++i ) {
 			SIR_INTEGRATION_CHECK( scheduler.waitTask( handles[i] ) );
 			SIRResourceHandle resource = {};
-			SIR_INTEGRATION_CHECK( jobs[i]->poll( &resource ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIR_INTEGRATION_CHECK( jobs[i]->poll( &resource ) == ResourceResultSuccess );
 			sirInfrastructureVerify( graph, resource, rBytes, i * 131, 4096 + i * 173, 1 );
 		}
 		SIR_INTEGRATION_CHECK( scheduler.getActiveCount() == 0 );
@@ -254,7 +253,7 @@ static void sirInfrastructureRunConcurrentWorkers( const std::vector<uint8_t>& r
 
 static void sirInfrastructureRunRevisionChurn( const std::vector<uint8_t>& rBytes )
 {
-	sirInfrastructureAllocStats_t alloc = {};
+	SIRInfrastructureAllocStats alloc = {};
 	SIRMemoryManager memory;
 	sirInfrastructureMemory( memory );
 	{
@@ -267,10 +266,10 @@ static void sirInfrastructureRunRevisionChurn( const std::vector<uint8_t>& rByte
 			                                         ( i * 67 ) % 8192, 1024, i );
 			request.keyContent.m_nHashLo += i;
 			request.keyContent.m_nHashHi += i;
-			SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == ResourceResultSuccess );
 			SIR_INTEGRATION_CHECK( scheduler.pumpCPU( 1 ) == 1 );
 			SIRResourceHandle published = {};
-			SIR_INTEGRATION_CHECK( load.poll( &published ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIR_INTEGRATION_CHECK( load.poll( &published ) == ResourceResultSuccess );
 			sirInfrastructureVerify( graph, published, rBytes, request.nFileOffset, 1024, i + 1 );
 			graph.getWriter()->collectRetired( UINT32_MAX );
 			SIR_INTEGRATION_CHECK( graph.getStats().m_nLiveResources == 1 );
@@ -285,7 +284,7 @@ static void sirInfrastructureRunRevisionChurn( const std::vector<uint8_t>& rByte
 
 static void sirInfrastructureRunRejections( void )
 {
-	sirInfrastructureAllocStats_t alloc = {};
+	SIRInfrastructureAllocStats alloc = {};
 	SIRMemoryManager memory;
 	sirInfrastructureMemory( memory );
 	{
@@ -294,38 +293,38 @@ static void sirInfrastructureRunRejections( void )
 		SIR_INTEGRATION_CHECK( scheduler.init( &memory, { 8, 0, 16 } ) );
 		SIRResourceFileLoad load( graph, scheduler );
 		auto request = sirInfrastructureRequest( 6001, SIR_RESOURCE_FILE_READ_AT, 0, 4096 );
-		SIR_INTEGRATION_CHECK( load.begin( nullptr, request ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		SIR_INTEGRATION_CHECK( load.begin( "", request ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		SIR_INTEGRATION_CHECK( load.begin( nullptr, request ) == ResourceResultInvalidArgument );
+		SIR_INTEGRATION_CHECK( load.begin( "", request ) == ResourceResultInvalidArgument );
 		request.nAlignment = 3;
-		SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == ResourceResultInvalidArgument );
 		request.nAlignment = 16;
 		request.nFileBytes = 0;
-		SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == ResourceResultInvalidArgument );
 		request.nFileBytes = 4096;
 		request.nFileOffset = UINT64_MAX;
-		SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == ResourceResultInvalidArgument );
 		request.nFileOffset = 0;
 		request.eMode = ( sirResourceFileReadMode_t )255;
-		SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == ResourceResultInvalidArgument );
 		request.eMode = SIR_RESOURCE_FILE_READ_AT;
 		request.nDependencyCount = 1;
-		SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == ResourceResultInvalidArgument );
 		request.nDependencyCount = 0;
 		std::atomic<uint32_t> nOther( 0 );
 		std::thread wrongWriter( [&]() { nOther.store( ( uint32_t )load.begin( SIR_INTEGRATION_FILE, request ) ); } );
 		wrongWriter.join();
-		SIR_INTEGRATION_CHECK( nOther.load() == SIR_RESOURCE_RESULT_WRITER_VIOLATION );
+		SIR_INTEGRATION_CHECK( nOther.load() == ResourceResultWriterViolation );
 		SIR_INTEGRATION_CHECK( !load.getTaskHandle( nullptr ) );
-		SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == SIR_RESOURCE_RESULT_SUCCESS );
+		SIR_INTEGRATION_CHECK( load.begin( SIR_INTEGRATION_FILE, request ) == ResourceResultSuccess );
 		std::thread wrongPoller( [&]() {
 			SIRResourceHandle ignored = {};
 			nOther.store( ( uint32_t )load.poll( &ignored ) );
 		} );
 		wrongPoller.join();
-		SIR_INTEGRATION_CHECK( nOther.load() == SIR_RESOURCE_RESULT_WRITER_VIOLATION );
+		SIR_INTEGRATION_CHECK( nOther.load() == ResourceResultWriterViolation );
 		SIR_INTEGRATION_CHECK( scheduler.pumpCPU( 1 ) == 1 );
 		SIRResourceHandle published = {};
-		SIR_INTEGRATION_CHECK( load.poll( &published ) == SIR_RESOURCE_RESULT_SUCCESS );
+		SIR_INTEGRATION_CHECK( load.poll( &published ) == ResourceResultSuccess );
 		SIR_INTEGRATION_CHECK( scheduler.shutdown() );
 	}
 	SIR_INTEGRATION_CHECK( alloc.nLiveAllocations.load() == 0 );
@@ -344,7 +343,7 @@ int main( void )
 	sirInfrastructureRunConcurrentWorkers( bytes );
 	sirInfrastructureRunRevisionChurn( bytes );
 	sirInfrastructureRunRejections();
-	SIR_INTEGRATION_CHECK( SIRPlatformFileSystem::removeFile( SIR_INTEGRATION_FILE ) == sirFileResult::SIR_FILE_OK );
+	SIR_INTEGRATION_CHECK( SIRPlatformFileSystem::removeFile( SIR_INTEGRATION_FILE ) == SIRFileResult::FileOk );
 	printf( "PASS: GRDG/native I/O matrix, scheduler backpressure, multithreaded reads, revision churn and failures\n" );
 	return 0;
 }

@@ -1,10 +1,10 @@
-#include <Renderer/Drivers/D3D9/SIRD3D9UploadRing.h>
+#include <Renderer/Drivers/D3d9/SIRD3D9UploadRing.h>
 #include <assert.h>
 
 int main( void )
 {
-	sirD3D9UploadRing_t ring = {};
-	sirD3D9UploadRange_t range = {};
+	SIRD3D9UploadRing ring = {};
+	SIRD3D9UploadRange range = {};
 	assert( sirD3D9RingInitialize( nullptr, 64 ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	assert( sirD3D9RingInitialize( &ring, 0 ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	assert( sirD3D9RingInitialize( &ring, 64 ) == SIR_GRAPHICS_SUCCESS );

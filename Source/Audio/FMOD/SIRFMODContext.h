@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FMODCONTEXT_H__
-#define __SIR_FMODCONTEXT_H__
+#ifndef __SIR_FMOD_CONTEXT_H__
+#define __SIR_FMOD_CONTEXT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,27 +25,29 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Audio/SIRAudioTypes.h>
-#include <Core/Platform/Shared/Diagnostics/SIRPlatformContext.h>
+#include <Core/Platform/Shared/SIRPlatformContext.h>
 #include <atomic>
 
-enum class SIRFMODContextState : uint8_t {
-	SIR_FMOD_CONTEXT_EMPTY = 0,
-	SIR_FMOD_CONTEXT_CREATED = 1,
-	SIR_FMOD_CONTEXT_READY = 2,
-	SIR_FMOD_CONTEXT_RELEASE_FAILED = 3
+enum class SIRFMODContextState : uint8_t
+{
+	FmodContextEmpty = 0,
+	FmodContextCreated = 1,
+	FmodContextReady = 2,
+	FmodContextReleaseFailed = 3
 };
 
-enum class SIRFMODContextResult : uint8_t {
-	SIR_FMOD_OK = 0,
-	SIR_FMOD_INVALID_ARGUMENT = 1,
-	SIR_FMOD_BAD_STATE = 2,
-	SIR_FMOD_NATIVE_ERROR = 3,
-	SIR_FMOD_VERSION_MISMATCH = 4,
-	SIR_FMOD_INVALID_DRIVER = 5,
-	SIR_FMOD_RELEASE_ERROR = 6
+enum class SIRFMODContextResult : uint8_t
+{
+	FmodOk = 0,
+	FmodInvalidArgument = 1,
+	FmodBadState = 2,
+	FmodNativeError = 3,
+	FmodVersionMismatch = 4,
+	FmodInvalidDriver = 5,
+	FmodReleaseError = 6
 };
 
-typedef struct sirFMODContextConfig_s
+struct SIRFMODContextConfig
 {
 	int32_t nMaxChannels;
 	int32_t iOutputDriver;
@@ -53,12 +55,12 @@ typedef struct sirFMODContextConfig_s
 	uint8_t bSynchronousUpdate;
 	uint8_t bRightHanded;
 	uint8_t nReserved;
-} sirFMODContextConfig_t;
+};
 
 // Private FMOD provider bridge. All opaque native objects belong exclusively
 // to the Studio owner. The Core System pointer is borrowed, never released.
 // Callback return values are native FMOD_RESULT codes; 0 means FMOD_OK.
-typedef struct sirFMODNativeOps_s
+struct SIRFMODNativeOps
 {
 	uint32_t nAbiVersion;
 	uint32_t nSDKVersion;
@@ -70,11 +72,11 @@ typedef struct sirFMODNativeOps_s
 	int32_t ( *setDriver )( void *pUserData, void *pCore, int32_t iDriver ) noexcept;
 	int32_t ( *queryOutputDevice )( void *pUserData, void *pCore, int32_t *pDriver, uint64_t *pPhysicalId ) noexcept;
 	int32_t ( *setNoSound )( void *pUserData, void *pCore ) noexcept;
-	int32_t ( *initializeStudio )( void *pUserData, void *pStudio, const sirFMODContextConfig_t *pConfig ) noexcept;
+	int32_t ( *initializeStudio )( void *pUserData, void *pStudio, const SIRFMODContextConfig *pConfig ) noexcept;
 	int32_t ( *updateStudio )( void *pUserData, void *pStudio ) noexcept;
 	int32_t ( *releaseStudio )( void *pUserData, void *pStudio ) noexcept;
 	int32_t ( *registerDeviceLoss )( void *pUserData, void *pCore, void *pOwner, void ( *pfnSignal )( void *pOwner ) noexcept ) noexcept;
-} sirFMODNativeOps_t;
+};
 
 // The owner thread exclusively invokes all methods and quiesces callbacks
 // before shutdown. Failure to release retains native ownership for retry.
@@ -85,7 +87,7 @@ private:
 	friend class SIRFMODBankStore;
 	friend class SIRFMODMixerBackend;
 	friend class SIRFMODSnapshotBackend;
-	sirFMODNativeOps_t m_Ops {};
+	SIRFMODNativeOps m_Ops{};
 	void *m_pStudio = nullptr;
 	void *m_pCoreBorrowed = nullptr;
 	uint32_t m_nRuntimeVersion = 0;
@@ -101,7 +103,7 @@ private:
 	uint32_t m_nRecoveryAttempts = 0;
 	uint32_t m_nSuccessfulRecoveries = 0;
 	bool m_bNoSound = false;
-	SIRFMODContextState m_eState = SIRFMODContextState::SIR_FMOD_CONTEXT_EMPTY;
+	SIRFMODContextState m_eState = SIRFMODContextState::FmodContextEmpty;
 
 	SIRFMODContextResult rollback( SIRFMODContextResult eOriginalError, int32_t nNativeError ) noexcept;
 	bool pinBorrowedBankObject( bool bBankScoped = false ) noexcept;
@@ -113,7 +115,7 @@ public:
 	SIRFMODContext( const SIRFMODContext& ) = delete;
 	SIRFMODContext& operator=( const SIRFMODContext& ) = delete;
 
-	SIRFMODContextResult initialize( const sirFMODContextConfig_t& config, const sirFMODNativeOps_t& ops ) noexcept;
+	SIRFMODContextResult initialize( const SIRFMODContextConfig& config, const SIRFMODNativeOps& ops ) noexcept;
 	SIRFMODContextResult update( void ) noexcept;
 	SIRFMODContextResult shutdown( void ) noexcept;
 	SIRFMODContextResult getDriverCount( int32_t& nCount ) noexcept;
@@ -128,13 +130,13 @@ public:
 	int32_t getLastNativeResult( void ) const noexcept;
 	uint32_t getRuntimeVersion( void ) const noexcept;
 	uint64_t getEpoch( void ) const noexcept;
-	sirPlatformDeviceIdentity_t getOutputDeviceIdentity( void ) const noexcept;
+	SIRPlatformDeviceIdentity getOutputDeviceIdentity( void ) const noexcept;
 	uint32_t getBorrowedBankObjectCount( void ) const noexcept;
 	uint32_t getUnscopedBankObjectCount( void ) const noexcept;
 };
 
-// Defined only in the SDK-enabled SIRFMODNativeApi.cpp translation unit.
+// Defined only in the SDK-SIREnabled SIRFMODNativeApi.cpp translation unit.
 // Does not require an FMOD SDK header at the call site.
-sirFMODNativeOps_t sirGetFMODNativeOps( void ) noexcept;
+SIRFMODNativeOps sirGetFMODNativeOps( void ) noexcept;
 
-#endif // __SIR_FMODCONTEXT_H__
+#endif // __SIR_FMOD_CONTEXT_H__

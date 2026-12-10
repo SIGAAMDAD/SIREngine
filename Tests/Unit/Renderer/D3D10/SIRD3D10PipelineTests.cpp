@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D10/SIRD3D10Pipelines.h>
+#include <Renderer/Drivers/D3d10/SIRD3D10Pipelines.h>
 #include <Renderer/SIRGraphicsTypes.h>
 #include <cstddef>
 #include <cstdint>
@@ -31,10 +31,10 @@ static void sirD3D10Require( bool bCondition, const char *pszMsg ) noexcept
 	}
 }
 
-// Simple DXBC-like shader bytecode for testing
+// Simple Dxbc-like shader bytecode for testing
 static const uint8_t s_validVS40[] = {
 	'D', 'X', 'B', 'C', // FourCC
-	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, // Hash
+	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, // SIRHash
 	0x00, 0x04, 0x00, 0x00, // Version: VS 4.0 (0x4000)
 	0x40, 0x00, 0x00, 0x00, // Size
 	// ... rest would be actual bytecode
@@ -55,7 +55,7 @@ static const uint8_t s_validGS40[] = {
 };
 
 static const uint8_t s_invalidDXIL[] = {
-	'D', 'X', 'I', 'L', // DXIL FourCC
+	'D', 'X', 'I', 'L', // Dxil FourCC
 	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 	0x00, 0x05, 0x00, 0x00, // SM 5.0
 	0x40, 0x00, 0x00, 0x00,
@@ -63,9 +63,9 @@ static const uint8_t s_invalidDXIL[] = {
 
 int main( void )
 {
-	std::printf( "D3D10 Pipeline validation tests (CPU mock)\n" );
+	std::printf( "D3d10 Pipeline validation tests (CPU mock)\n" );
 
-	// Test DXBC shader validation
+	// Test Dxbc shader validation
 	{
 		sirGraphicsResult_t eResult = sirD3D10ValidateDXBCShader( s_validVS40, sizeof( s_validVS40 ),
 		                                                           SIR_GRAPHICS_STAGE_VERTEX, SIR_D3D10_FEATURE_LEVEL_10_0,
@@ -87,12 +87,12 @@ int main( void )
 		sirD3D10Require( eResult == SIR_GRAPHICS_SUCCESS, "valid GS 4.0 accepted" );
 	}
 
-	// Test DXIL rejection
+	// Test Dxil rejection
 	{
 		sirGraphicsResult_t eResult = sirD3D10ValidateDXBCShader( s_invalidDXIL, sizeof( s_invalidDXIL ),
 		                                                           SIR_GRAPHICS_STAGE_VERTEX, SIR_D3D10_FEATURE_LEVEL_10_0,
 		                                                           SIR_D3D10_SHADER_PROFILE_4_0, "main" );
-		sirD3D10Require( eResult == SIR_GRAPHICS_UNSUPPORTED, "DXIL rejected on D3D10" );
+		sirD3D10Require( eResult == SIR_GRAPHICS_UNSUPPORTED, "Dxil rejected on D3d10" );
 	}
 
 	// Test SM 5.0 rejection
@@ -106,7 +106,7 @@ int main( void )
 		sirGraphicsResult_t eResult = sirD3D10ValidateDXBCShader( s_sm50, sizeof( s_sm50 ),
 		                                                           SIR_GRAPHICS_STAGE_VERTEX, SIR_D3D10_FEATURE_LEVEL_10_0,
 		                                                           SIR_D3D10_SHADER_PROFILE_4_0, "main" );
-		sirD3D10Require( eResult == SIR_GRAPHICS_UNSUPPORTED, "SM 5.0 rejected on D3D10 10.0" );
+		sirD3D10Require( eResult == SIR_GRAPHICS_UNSUPPORTED, "SM 5.0 rejected on D3d10 10.0" );
 	}
 
 	// Test stage mismatch
@@ -145,6 +145,6 @@ int main( void )
 		sirD3D10Require( eResult == SIR_GRAPHICS_UNSUPPORTED, "PS 4.1 rejected on 10.0" );
 	}
 
-	std::printf( "\nAll D3D10 Pipeline validation tests passed!\n" );
+	std::printf( "\nAll D3d10 Pipeline validation tests passed!\n" );
 	return 0;
 }

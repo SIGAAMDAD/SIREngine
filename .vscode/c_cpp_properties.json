@@ -7,7 +7,7 @@
       "intelliSenseMode": "linux-gcc-x64",
       "cppStandard": "c++23",
       "cStandard": "c17",
-      "configurationProvider": "ms-vscode.cmake-tools",
+      "configurationProvider": "llvm-vs-code-extensions.vscode-clangd",
       "includePath": ["${workspaceFolder}/Source"]
     },
     {
@@ -16,7 +16,7 @@
       "intelliSenseMode": "linux-clang-x64",
       "cppStandard": "c++23",
       "cStandard": "c17",
-      "configurationProvider": "ms-vscode.cmake-tools",
+      "configurationProvider": "llvm-vs-code-extensions.vscode-clangd",
       "includePath": ["${workspaceFolder}/Source"]
     },
     {
@@ -25,8 +25,8 @@
       "intelliSenseMode": "windows-msvc-x64",
       "cppStandard": "c++23",
       "cStandard": "c17",
-      "configurationProvider": "ms-vscode.cmake-tools",
-      "includePath": ["${workspaceFolder}/Source"]
+      "configurationProvider": "llvm-vs-code-extensions.vscode-clangd",
+      "includePath": ["${workspaceFolder}/Source", "${workspaceFolder}/ThirdParty/slang/include"]
     },
     {
       "name": "Windows Clang",
@@ -34,8 +34,8 @@
       "intelliSenseMode": "windows-clang-x64",
       "cppStandard": "c++23",
       "cStandard": "c17",
-      "configurationProvider": "ms-vscode.cmake-tools",
-      "includePath": ["${workspaceFolder}/Source"]
+      "configurationProvider": "llvm-vs-code-extensions.vscode-clangd",
+      "includePath": ["${workspaceFolder}/Source", "${workspaceFolder}/ThirdParty/slang/include"]
     }
   ]
 }

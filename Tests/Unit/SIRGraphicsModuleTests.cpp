@@ -607,7 +607,7 @@ static bool testDeviceRequestPreflightMatrix( sirGraphicsABIModule_t *pModule, c
 	output.nSize = sizeof( output );
 #define CHECK_DEVICE_REQUEST( expression, expected, label )                                                                                \
 	if ( ( expression ) != expected ) {                                                                                                    \
-		fputs( "Device request contract: " label "\n", stderr );                                                                           \
+		fputs( "SIRDevice request contract: " label "\n", stderr );                                                                           \
 		return false;                                                                                                                      \
 	}
 	CHECK_DEVICE_REQUEST( sirGraphicsCreateABIDevice( nullptr, &valid, &output ), SIR_GRAPHICS_INVALID_ARGUMENT, "null module" );
@@ -1099,7 +1099,7 @@ static bool testAdapterRankingBoundaries( const sirGraphicsABIModule_t *pModule 
 	d3d12.driver.nBackend = SIR_GRAPHICS_BACKEND_D3D12;
 	const sirGraphicsABIModule_t *both[] = { &d3d12, &synthetic };
 	s_nSyntheticAdapterMode = 0;
-	// D3D12 would also return Vulkan-advertised adapters in this shared
+	// D3d12 would also return Vulkan-advertised adapters in this shared
 	// callback variant; explicit requests must reject a backend mismatch.
 	CHECK_ADAPTER( sirGraphicsSelectABIModuleAdapter( both, 2, &policy, &choice ), SIR_GRAPHICS_DRIVER_ERROR,
 	               "provider adapter/backend identity mismatch" );
@@ -1365,7 +1365,7 @@ static bool testAdditionalAdmissionCoverage( sirGraphicsABIDevice_t *pDevice, si
 	}
 	view.nUsage = SIR_GRAPHICS_USAGE_STORAGE;
 	if ( sirGraphicsCreateABIView( pDevice, &view, &hView ) != SIR_GRAPHICS_SUCCESS || hView.eType != SIR_GRAPHICS_HANDLE_VIEW ) {
-		fputs( "Storage view failed despite enabled device and format bits\n", stderr );
+		fputs( "Storage view failed despite SIREnabled device and format bits\n", stderr );
 		return false;
 	}
 	pMode( 0 );
@@ -2303,7 +2303,7 @@ static bool testBinaryModule( void ) noexcept
 	}
 	pMode( 10 );
 
-	// Pipeline formats are device-enabled facts: a valid recipe may still be
+	// Pipeline formats are device-SIREnabled facts: a valid recipe may still be
 	// unsuitable for the native attachment format or sample-count mask.
 	programmablePipeline.nDepthFormat = SIR_GRAPHICS_FORMAT_D16_UNORM;
 	if ( sirGraphicsCreateABIPipeline( &device, &programmablePipeline, &hPipeline ) != SIR_GRAPHICS_SUCCESS ) {
@@ -2831,7 +2831,7 @@ static bool testBinaryModule( void ) noexcept
 	pMode( 0 );
 
 	// Deferred retirement honors only completion fences belonging to the
-	// current device and one of its actually enabled queues.
+	// current device and one of its actually SIREnabled queues.
 	sirGraphicsCompletionSet_t retire = {};
 	retire.nDeviceGeneration = 5;
 	retire.nQueueMask = 1U << SIR_GRAPHICS_QUEUE_DIRECT;
@@ -2915,7 +2915,7 @@ static bool testBinaryModule( void ) noexcept
 int main( void )
 {
 	if ( !testBinaryModule() ) {
-		fputs( "graphics.abi.module FAILED\n", stderr );
+		fputs( "graphics.abi.module Failed\n", stderr );
 		return 1;
 	}
 	puts( "PASS: dynamic graphics ABI module, software gating, device lifetime and malformed native responses" );

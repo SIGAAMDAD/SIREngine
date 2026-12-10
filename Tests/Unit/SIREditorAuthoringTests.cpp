@@ -5,9 +5,9 @@
 #include <stdio.h>
 #include <string.h>
 
-static sirEditorNode_t sirTestNode( uint64_t nId, uint64_t nParentId, uint32_t nTypeId ) noexcept
+static SIREditorNode sirTestNode( uint64_t nId, uint64_t nParentId, uint32_t nTypeId ) noexcept
 {
-	sirEditorNode_t node = {};
+	SIREditorNode node = {};
 	node.nId = nId;
 	node.nParentId = nParentId;
 	node.nTypeId = nTypeId;
@@ -16,138 +16,138 @@ static sirEditorNode_t sirTestNode( uint64_t nId, uint64_t nParentId, uint32_t n
 
 static void sirTestEditorSceneTransactions( void )
 {
-	sirEditorNode_t szNodes[16] = {};
-	sirEditorNode_t szStaging[16] = {};
-	sirEditorMutation_t szPending[8] = {};
-	sirEditorDelta_t szPendingDeltas[8] = {};
-	sirEditorDelta_t szHistoryDeltas[32] = {};
-	sirEditorHistoryFrame_t szHistoryFrames[8] = {};
-	sirEditorIndexEntry_t szIndex[32] = {};
-	sirEditorDocumentStorage_t storage = { szNodes, szStaging, szPending, szPendingDeltas, szHistoryDeltas, szHistoryFrames, szIndex, 16, 8,
+	SIREditorNode szNodes[16] = {};
+	SIREditorNode szStaging[16] = {};
+	SIREditorMutation szPending[8] = {};
+	SIREditorDelta szPendingDeltas[8] = {};
+	SIREditorDelta szHistoryDeltas[32] = {};
+	SIREditorHistoryFrame szHistoryFrames[8] = {};
+	SIREditorIndexEntry szIndex[32] = {};
+	SIREditorDocumentStorage storage = { szNodes, szStaging, szPending, szPendingDeltas, szHistoryDeltas, szHistoryFrames, szIndex, 16, 8,
 	                                       32,      8,         32 };
 	SIREditorSceneDocument document;
-	sirEditorNode_t node = {};
-	assert( document.initialize( storage ) == SIR_EDITOR_OK );
+	SIREditorNode node = {};
+	assert( document.initialize( storage ) == EditorOk );
 	assert( document.getRevision() == 1 );
-	assert( document.queueUpsert( sirTestNode( 1, 0, 1 ) ) == SIR_EDITOR_NO_TRANSACTION );
-	assert( document.beginEdit( 0 ) == SIR_EDITOR_STALE_REVISION );
-	assert( document.beginEdit( 1 ) == SIR_EDITOR_OK );
-	assert( document.beginEdit( 1 ) == SIR_EDITOR_TRANSACTION_ACTIVE );
-	assert( document.queueUpsert( sirTestNode( 2, 1, 2 ) ) == SIR_EDITOR_OK );
-	assert( document.queueUpsert( sirTestNode( 1, 0, 1 ) ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_OK );
+	assert( document.queueUpsert( sirTestNode( 1, 0, 1 ) ) == EditorNoTransaction );
+	assert( document.beginEdit( 0 ) == EditorStaleRevision );
+	assert( document.beginEdit( 1 ) == EditorOk );
+	assert( document.beginEdit( 1 ) == EditorTransactionActive );
+	assert( document.queueUpsert( sirTestNode( 2, 1, 2 ) ) == EditorOk );
+	assert( document.queueUpsert( sirTestNode( 1, 0, 1 ) ) == EditorOk );
+	assert( document.commitEdit() == EditorOk );
 	assert( document.getRevision() == 2 );
-	assert( document.findNode( 2, &node ) == SIR_EDITOR_OK && node.nParentId == 1 );
+	assert( document.findNode( 2, &node ) == EditorOk && node.nParentId == 1 );
 	assert( node.nGeneration == 1 );
 	assert( document.canUndo() );
 
 	uint32_t nCount = 0;
 	uint64_t nRevision = 0;
-	sirEditorNode_t szSnapshot[16] = {};
-	assert( document.copySnapshot( szSnapshot, 1, &nCount, &nRevision ) == SIR_EDITOR_OUT_OF_CAPACITY );
+	SIREditorNode szSnapshot[16] = {};
+	assert( document.copySnapshot( szSnapshot, 1, &nCount, &nRevision ) == EditorOutOfCapacity );
 	assert( nCount == 2 && nRevision == 2 );
-	assert( document.copySnapshot( szSnapshot, 16, &nCount, &nRevision ) == SIR_EDITOR_OK );
+	assert( document.copySnapshot( szSnapshot, 16, &nCount, &nRevision ) == EditorOk );
 	assert( szSnapshot[0].nId == 1 && szSnapshot[1].nId == 2 );
 
-	assert( document.beginEdit( 2 ) == SIR_EDITOR_OK );
-	assert( document.queueUpsert( sirTestNode( 1, 2, 1 ) ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_INVALID_HIERARCHY );
+	assert( document.beginEdit( 2 ) == EditorOk );
+	assert( document.queueUpsert( sirTestNode( 1, 2, 1 ) ) == EditorOk );
+	assert( document.commitEdit() == EditorInvalidHierarchy );
 	assert( document.getRevision() == 2 );
-	assert( document.findNode( 1, &node ) == SIR_EDITOR_OK && node.nParentId == 0 );
-	assert( document.cancelEdit() == SIR_EDITOR_OK );
-	assert( document.beginEdit( 2 ) == SIR_EDITOR_OK );
-	assert( document.queueRemove( 1 ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_INVALID_HIERARCHY );
-	assert( document.cancelEdit() == SIR_EDITOR_OK );
+	assert( document.findNode( 1, &node ) == EditorOk && node.nParentId == 0 );
+	assert( document.cancelEdit() == EditorOk );
+	assert( document.beginEdit( 2 ) == EditorOk );
+	assert( document.queueRemove( 1 ) == EditorOk );
+	assert( document.commitEdit() == EditorInvalidHierarchy );
+	assert( document.cancelEdit() == EditorOk );
 
-	assert( document.undo() == SIR_EDITOR_OK );
-	assert( document.findNode( 1, &node ) == SIR_EDITOR_NOT_FOUND );
+	assert( document.undo() == EditorOk );
+	assert( document.findNode( 1, &node ) == EditorNotFound );
 	assert( document.canRedo() );
-	assert( document.redo() == SIR_EDITOR_OK );
-	assert( document.findNode( 1, &node ) == SIR_EDITOR_OK );
+	assert( document.redo() == EditorOk );
+	assert( document.findNode( 1, &node ) == EditorOk );
 	assert( document.getRevision() == 4 );
 
-	assert( document.beginEdit( 4 ) == SIR_EDITOR_OK );
-	assert( document.queueRemove( 2 ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_OK );
-	assert( document.beginEdit( 5 ) == SIR_EDITOR_OK );
-	assert( document.queueRemove( 1 ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_OK );
-	assert( document.findNode( 1, &node ) == SIR_EDITOR_NOT_FOUND );
-	assert( document.undo() == SIR_EDITOR_OK );
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	assert( document.queueUpsert( sirTestNode( 3, 0, 3 ) ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_OK );
+	assert( document.beginEdit( 4 ) == EditorOk );
+	assert( document.queueRemove( 2 ) == EditorOk );
+	assert( document.commitEdit() == EditorOk );
+	assert( document.beginEdit( 5 ) == EditorOk );
+	assert( document.queueRemove( 1 ) == EditorOk );
+	assert( document.commitEdit() == EditorOk );
+	assert( document.findNode( 1, &node ) == EditorNotFound );
+	assert( document.undo() == EditorOk );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	assert( document.queueUpsert( sirTestNode( 3, 0, 3 ) ) == EditorOk );
+	assert( document.commitEdit() == EditorOk );
 	assert( !document.canRedo() );
 
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	assert( document.queueUpsert( sirTestNode( 4, 999, 1 ) ) == SIR_EDITOR_OK );
-	assert( document.commitEdit() == SIR_EDITOR_INVALID_HIERARCHY );
-	assert( document.cancelEdit() == SIR_EDITOR_OK );
-	assert( document.findNode( 4, &node ) == SIR_EDITOR_NOT_FOUND );
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
-	assert( document.queueUpsert( sirTestNode( 0, 0, 1 ) ) == SIR_EDITOR_INVALID_ID );
-	assert( document.cancelEdit() == SIR_EDITOR_OK );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	assert( document.queueUpsert( sirTestNode( 4, 999, 1 ) ) == EditorOk );
+	assert( document.commitEdit() == EditorInvalidHierarchy );
+	assert( document.cancelEdit() == EditorOk );
+	assert( document.findNode( 4, &node ) == EditorNotFound );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
+	assert( document.queueUpsert( sirTestNode( 0, 0, 1 ) ) == EditorInvalidId );
+	assert( document.cancelEdit() == EditorOk );
 	document.shutdown();
-	assert( document.findNode( 1, &node ) == SIR_EDITOR_NOT_INITIALIZED );
+	assert( document.findNode( 1, &node ) == EditorNotInitialized );
 }
 
 static void sirTestEditorVirtualList( void )
 {
-	sirEditorVirtualRow_t szRows[16] = {};
+	SIREditorVirtualRow szRows[16] = {};
 	uint64_t szTree[17] = {};
 	SIREditorVirtualList list;
-	assert( list.initialize( szRows, szTree, 16 ) == SIR_EDITOR_LIST_OK );
-	const sirEditorVirtualRow_t szInput[] = { { 1, 10, 0 }, { 2, 20, 0 }, { 3, 30, 0 }, { 4, 40, 0 } };
-	assert( list.setRows( szInput, 4 ) == SIR_EDITOR_LIST_OK );
+	assert( list.initialize( szRows, szTree, 16 ) == EditorListOk );
+	const SIREditorVirtualRow szInput[] = { { 1, 10, 0 }, { 2, 20, 0 }, { 3, 30, 0 }, { 4, 40, 0 } };
+	assert( list.setRows( szInput, 4 ) == EditorListOk );
 	assert( list.getTotalHeight() == 100 );
 	uint64_t nOffset = 0;
-	assert( list.getRowOffset( 2, &nOffset ) == SIR_EDITOR_LIST_OK && nOffset == 30 );
-	sirEditorVirtualRange_t range = {};
-	assert( list.getVisibleRange( 10, 20, 0, &range ) == SIR_EDITOR_LIST_OK );
+	assert( list.getRowOffset( 2, &nOffset ) == EditorListOk && nOffset == 30 );
+	SIREditorVirtualRange range = {};
+	assert( list.getVisibleRange( 10, 20, 0, &range ) == EditorListOk );
 	assert( range.iBegin == 1 && range.iEnd == 2 );
-	assert( list.getVisibleRange( 10, 21, 0, &range ) == SIR_EDITOR_LIST_OK );
+	assert( list.getVisibleRange( 10, 21, 0, &range ) == EditorListOk );
 	assert( range.iBegin == 1 && range.iEnd == 3 );
-	assert( list.setHeight( 1, 50 ) == SIR_EDITOR_LIST_OK );
+	assert( list.setHeight( 1, 50 ) == EditorListOk );
 	assert( list.getTotalHeight() == 130 );
-	assert( list.getRowOffset( 2, &nOffset ) == SIR_EDITOR_LIST_OK && nOffset == 60 );
-	assert( list.getVisibleRange( 11, 40, 0, &range ) == SIR_EDITOR_LIST_OK );
+	assert( list.getRowOffset( 2, &nOffset ) == EditorListOk && nOffset == 60 );
+	assert( list.getVisibleRange( 11, 40, 0, &range ) == EditorListOk );
 	assert( range.iBegin == 1 && range.iEnd == 2 );
-	assert( list.setHeight( 0, 0 ) == SIR_EDITOR_LIST_INVALID_ARGUMENT );
+	assert( list.setHeight( 0, 0 ) == EditorListInvalidArgument );
 	assert( list.getTotalHeight() == 130 );
-	assert( list.getVisibleRange( UINT64_MAX, UINT64_MAX, UINT64_MAX, &range ) == SIR_EDITOR_LIST_OK );
+	assert( list.getVisibleRange( UINT64_MAX, UINT64_MAX, UINT64_MAX, &range ) == EditorListOk );
 	assert( range.iBegin <= range.iEnd && range.iEnd <= 4 );
-	assert( list.setRows( nullptr, 0 ) == SIR_EDITOR_LIST_OK );
+	assert( list.setRows( nullptr, 0 ) == EditorListOk );
 	assert( list.getTotalHeight() == 0 && list.getSize() == 0 );
 	list.shutdown();
-	assert( list.getRowOffset( 0, &nOffset ) == SIR_EDITOR_LIST_NOT_INITIALIZED );
+	assert( list.getRowOffset( 0, &nOffset ) == EditorListNotInitialized );
 }
 
 static void sirTestVirtualListDifferential( void )
 {
 	constexpr uint32_t N_ROWS = 101;
-	sirEditorVirtualRow_t szRows[N_ROWS] = {};
-	sirEditorVirtualRow_t szStorage[N_ROWS] = {};
+	SIREditorVirtualRow szRows[N_ROWS] = {};
+	SIREditorVirtualRow szStorage[N_ROWS] = {};
 	uint64_t szTree[N_ROWS + 1] = {};
 	SIREditorVirtualList list;
-	assert( list.initialize( szStorage, szTree, N_ROWS ) == SIR_EDITOR_LIST_OK );
+	assert( list.initialize( szStorage, szTree, N_ROWS ) == EditorListOk );
 	uint32_t nSeed = 0x539123u;
 	for ( uint32_t iRow = 0; iRow < N_ROWS; ++iRow ) {
 		nSeed = nSeed * 1664525u + 1013904223u;
 		szRows[iRow].nId = iRow + 1;
 		szRows[iRow].nHeight = nSeed % 37u + 1u;
 	}
-	assert( list.setRows( szRows, N_ROWS ) == SIR_EDITOR_LIST_OK );
+	assert( list.setRows( szRows, N_ROWS ) == EditorListOk );
 	for ( uint32_t iTrial = 0; iTrial < 400; ++iTrial ) {
 		nSeed = nSeed * 1664525u + 1013904223u;
 		uint32_t iRow = nSeed % N_ROWS;
 		uint32_t nHeight = ( nSeed >> 16 ) % 49u + 1u;
-		assert( list.setHeight( iRow, nHeight ) == SIR_EDITOR_LIST_OK );
+		assert( list.setHeight( iRow, nHeight ) == EditorListOk );
 		szRows[iRow].nHeight = nHeight;
 		uint64_t nExpectedTotal = 0;
 		for ( uint32_t iNode = 0; iNode < N_ROWS; ++iNode ) {
 			uint64_t nOffset = 0;
-			assert( list.getRowOffset( iNode, &nOffset ) == SIR_EDITOR_LIST_OK );
+			assert( list.getRowOffset( iNode, &nOffset ) == EditorListOk );
 			assert( nOffset == nExpectedTotal );
 			nExpectedTotal += szRows[iNode].nHeight;
 		}
@@ -169,8 +169,8 @@ static void sirTestVirtualListDifferential( void )
 			}
 			nPrefix = nNext;
 		}
-		sirEditorVirtualRange_t range = {};
-		assert( list.getVisibleRange( nScroll, nViewport, 0, &range ) == SIR_EDITOR_LIST_OK );
+		SIREditorVirtualRange range = {};
+		assert( list.getVisibleRange( nScroll, nViewport, 0, &range ) == EditorListOk );
 		assert( range.iBegin == iExpectedBegin && range.iEnd == iExpectedEnd );
 	}
 }

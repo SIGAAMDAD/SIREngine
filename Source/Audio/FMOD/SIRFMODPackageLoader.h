@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FMODPACKAGELOADER_H__
-#define __SIR_FMODPACKAGELOADER_H__
+#ifndef __SIR_FMOD_PACKAGE_LOADER_H__
+#define __SIR_FMOD_PACKAGE_LOADER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -30,27 +30,27 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // The callback only supplies a bank path for the duration of the synchronous
 // loadBank call. Provider keys are cooked, stable IDs, not file paths.
-typedef struct sirFMODPackagePathResolver_s
+struct SIRFMODPackagePathResolver
 {
 	void *pUserData;
 	SIRAudioResult ( *resolve )( void *pUserData, uint64_t nPackageId, uint64_t nProviderKey, const char **pszBankPath ) noexcept;
-} sirFMODPackagePathResolver_t;
+};
 
-typedef struct sirFMODPackageEntry_s
+struct SIRFMODPackageEntry
 {
 	uint64_t nPackageId;
-	uint8_t eState;   // 0 = absent, 1 = resident, 2 = failed native load with retained handle.
+	uint8_t eState; // 0 = absent, 1 = resident, 2 = failed native load with retained handle.
 	uint8_t bVisited; // Transient iterative DFS state.
 	uint8_t nReserved[6];
-	uint32_t nReferences;     // One reference per distinct root acquisition reaching this package.
+	uint32_t nReferences; // One reference per distinct root acquisition reaching this package.
 	uint32_t nRootReferences; // Explicit owner-held leases on this package itself.
-} sirFMODPackageEntry_t;
+};
 
-typedef struct sirFMODPackageFrame_s
+struct SIRFMODPackageFrame
 {
 	uint32_t iPackage;
 	uint32_t iNextDependency;
-} sirFMODPackageFrame_t;
+};
 
 // One owner-thread orchestrator owns the bank store's complete set of banks.
 // Each loadPackage call acquires a logical root lease; common dependencies
@@ -61,10 +61,10 @@ class SIRFMODPackageLoader
 private:
 	const SIRAudioResourceStore *m_pManifest = nullptr;
 	SIRFMODBankStore *m_pBanks = nullptr;
-	const sirContainerAllocator_t *m_pAllocator = nullptr;
-	sirFMODPackagePathResolver_t m_Resolver {};
-	sirFMODPackageEntry_t *m_pEntries = nullptr;
-	sirFMODPackageFrame_t *m_pFrames = nullptr;
+	const SIRContainerAllocator *m_pAllocator = nullptr;
+	SIRFMODPackagePathResolver m_Resolver{};
+	SIRFMODPackageEntry *m_pEntries = nullptr;
+	SIRFMODPackageFrame *m_pFrames = nullptr;
 	uint32_t *m_pPlan = nullptr;
 	uint32_t *m_pLoadOrder = nullptr;
 	uint64_t m_nManifestEpoch = 0;
@@ -76,7 +76,7 @@ private:
 	uint32_t m_nAsyncStep = 0;
 	uint32_t m_nAsyncOldCount = 0;
 	bool m_bAsyncPreloadSamples = false;
-	SIRAudioResult m_eAsyncTerminalResult = SIRAudioResult::SIR_AUDIO_PENDING;
+	SIRAudioResult m_eAsyncTerminalResult = SIRAudioResult::AudioPending;
 
 	void clearAsync( void ) noexcept;
 	SIRAudioResult failAsync( SIRAudioResult eError ) noexcept;
@@ -92,8 +92,12 @@ public:
 	SIRFMODPackageLoader( const SIRFMODPackageLoader& ) = delete;
 	SIRFMODPackageLoader& operator=( const SIRFMODPackageLoader& ) = delete;
 
-	SIRAudioResult initialize( const SIRAudioResourceStore *pManifest, SIRFMODBankStore *pBanks,
-	                             const sirContainerAllocator_t *pAllocator, sirFMODPackagePathResolver_t resolver ) noexcept;
+	SIRAudioResult initialize(
+		const SIRAudioResourceStore *pManifest,
+		SIRFMODBankStore *pBanks,
+		const SIRContainerAllocator *pAllocator,
+		SIRFMODPackagePathResolver resolver
+	) noexcept;
 	SIRAudioResult loadPackage( uint64_t nPackageId, bool bPreloadSamples ) noexcept;
 	SIRAudioResult beginLoadPackage( uint64_t nPackageId, bool bPreloadSamples ) noexcept;
 	SIRAudioResult pollLoadPackage( void ) noexcept;
@@ -109,4 +113,4 @@ public:
 	uint64_t getLastFailedPackageId( void ) const noexcept;
 };
 
-#endif // __SIR_FMODPACKAGELOADER_H__
+#endif // __SIR_FMOD_PACKAGE_LOADER_H__

@@ -21,50 +21,50 @@ of merchantability, fitness for a particular purpose and noninfringement.
 static void testTypedEffects( void ) noexcept
 {
 	const char szSource[] = "fn source(): mutate World: call native()";
-	sirLangToken_t szTokens[] = { { SIR_LANG_TOKEN_IDENTIFIER, SIR_LANG_LEX_OK, 3, 6, 1, 4 } };
-	sirLangSyntaxNode_t szNodes[] = { { SIR_LANG_SYNTAX_FUNCTION, 0, 10, UINT32_MAX, UINT32_MAX, UINT32_MAX },
-	                                  { SIR_LANG_SYNTAX_MUTATE, 1, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX },
-	                                  { SIR_LANG_SYNTAX_CALL, 4, 7, UINT32_MAX, UINT32_MAX, UINT32_MAX } };
-	sirLangSyntaxTree_t tree = {};
+	SIRLangToken szTokens[] = { { LangTokenIdentifier, LangLexOk, 3, 6, 1, 4 } };
+	SIRLangSyntaxNode szNodes[] = { { LangSyntaxFunction, 0, 10, UINT32_MAX, UINT32_MAX, UINT32_MAX },
+	                                  { LangSyntaxMutate, 1, 8, UINT32_MAX, UINT32_MAX, UINT32_MAX },
+	                                  { LangSyntaxCall, 4, 7, UINT32_MAX, UINT32_MAX, UINT32_MAX } };
+	SIRLangSyntaxTree tree = {};
 	tree.source = { ( const uint8_t * )szSource, ( uint32_t )strlen( szSource ) };
 	tree.pNodes = szNodes;
 	tree.nNodeCount = 3;
 	tree.pTokens = szTokens;
 	tree.nTokenCount = 1;
-	sirLangHIRNode_t szHIR[] = { { 0, UINT32_MAX, 0, 0, 0, SIR_LANG_VALUE_UNKNOWN, SIR_LANG_SYNTAX_FUNCTION },
-	                             { 1, UINT32_MAX, 0, 0, SIR_LANG_EFFECT_STATE_WRITE, SIR_LANG_VALUE_UNKNOWN, SIR_LANG_SYNTAX_MUTATE },
-	                             { 2, UINT32_MAX, 999, 123, 0, SIR_LANG_VALUE_U16, SIR_LANG_SYNTAX_CALL } };
-	sirLangHIRProgram_t hir = { szHIR, 3, 3, 0, false };
-	sirLangFunctionSignature_t function = {};
+	SIRLangHIRNode szHIR[] = { { 0, UINT32_MAX, 0, 0, 0, LangValueUnknown, LangSyntaxFunction },
+	                             { 1, UINT32_MAX, 0, 0, LangEffectStateWrite, LangValueUnknown, LangSyntaxMutate },
+	                             { 2, UINT32_MAX, 999, 123, 0, LangValueU16, LangSyntaxCall } };
+	SIRLangHIRProgram hir = { szHIR, 3, 3, 0, false };
+	SIRLangFunctionSignature function = {};
 	function.iDeclarationNode = 0;
 	function.result.iTypeNode = UINT32_MAX;
-	sirLangSignatureOutput_t signatures = {};
+	SIRLangSignatureOutput signatures = {};
 	signatures.pFunctions = &function;
 	signatures.nFunctionCount = 1;
-	sirLangCIRCapability_t capability = {
-	    999, 123, 1, 2, SIR_LANG_EFFECT_SUSPEND | SIR_LANG_EFFECT_NONDETERMINISTIC, 0, 0, SIR_LANG_VALUE_U16 };
-	sirLangCIRFunction_t programFunction = { 1, 0, 1, 1, 0, 0, SIR_LANG_VALUE_U16 };
-	sirLangCIRProgram_t program = {};
+	SIRLangCIRCapability capability = {
+	    999, 123, 1, 2, LangEffectSuspend | LangEffectNondeterministic, 0, 0, LangValueU16 };
+	SIRLangCIRFunction programFunction = { 1, 0, 1, 1, 0, 0, LangValueU16 };
+	SIRLangCIRProgram program = {};
 	program.pFunctions = &programFunction;
 	program.nFunctionCount = 1;
 	program.pCapabilities = &capability;
 	program.nCapabilityCount = 1;
-	sirLangEffectInputs_t inputs = { &tree, &hir, &signatures, &program };
-	sirLangEffectFunction_t szFunctions[2] = {};
-	sirLangEffectOutput_t output = { szFunctions, 2, 0, UINT32_MAX, SIR_LANG_EFFECT_OK, false };
-	assert( SIRLangAnalyzeEffects( inputs, &output ) == SIR_LANG_EFFECT_UNSAFE_SUSPEND );
-	capability.nEffects = SIR_LANG_EFFECT_STATE_READ | SIR_LANG_EFFECT_NONDETERMINISTIC;
-	assert( SIRLangAnalyzeEffects( inputs, &output ) == SIR_LANG_EFFECT_OK );
+	SIRLangEffectInputs inputs = { &tree, &hir, &signatures, &program };
+	SIRLangEffectFunction szFunctions[2] = {};
+	SIRLangEffectOutput output = { szFunctions, 2, 0, UINT32_MAX, LangEffectOk, false };
+	assert( SIRLangAnalyzeEffects( inputs, &output ) == LangEffectUnsafeSuspend );
+	capability.nEffects = LangEffectStateRead | LangEffectNondeterministic;
+	assert( SIRLangAnalyzeEffects( inputs, &output ) == LangEffectOk );
 	assert( output.nCount == 1 );
-	assert( output.pFunctions[0].nDirectEffects & SIR_LANG_EFFECT_STATE_READ );
+	assert( output.pFunctions[0].nDirectEffects & LangEffectStateRead );
 	assert( output.pFunctions[0].nOwnerLane == 2 );
 	output.bRequireDeterministic = true;
-	assert( SIRLangAnalyzeEffects( inputs, &output ) == SIR_LANG_EFFECT_NONDETERMINISTIC_CALL );
-	capability.nEffects = SIR_LANG_EFFECT_STATE_READ;
-	assert( SIRLangAnalyzeEffects( inputs, &output ) == SIR_LANG_EFFECT_OK );
+	assert( SIRLangAnalyzeEffects( inputs, &output ) == LangEffectNondeterministicCall );
+	capability.nEffects = LangEffectStateRead;
+	assert( SIRLangAnalyzeEffects( inputs, &output ) == LangEffectOk );
 	assert( output.pFunctions[0].bDeterministic );
 	capability.nFunctionId = 1000;
-	assert( SIRLangAnalyzeEffects( inputs, &output ) == SIR_LANG_EFFECT_UNKNOWN_CAPABILITY );
+	assert( SIRLangAnalyzeEffects( inputs, &output ) == LangEffectUnknownCapability );
 }
 
 int main( void )

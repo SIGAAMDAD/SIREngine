@@ -13,8 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef TERRAIN3D_SHARED_VT_RUNTIME_H
-#define TERRAIN3D_SHARED_VT_RUNTIME_H
+#ifndef __SIR_TERRAIN_3D_SHARED_VT_RUNTIME_H__
+#define __SIR_TERRAIN_3D_SHARED_VT_RUNTIME_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include "Terrain3DTypes.h"
 
@@ -37,27 +45,36 @@ public:
 	// residency, typed BC banks, page table, transfer budget and eviction.
 	// Only cold/startup callers may query a package stable key.
 	bool findComposedRegionAllocationCold( uint32_t nRegionMapIndex, uint32_t& rAllocation ) const;
+
 	Terrain3DVirtualTexture& virtualTexture()
 	{
 		return m_VirtualTexture;
 	}
+
 	const Terrain3DVirtualTexture& virtualTexture() const
 	{
 		return m_VirtualTexture;
 	}
-	bool prepare_shared_vt_cpu_cold( t3dVTSharedResourceClass_t eResourceClass = T3D_VT_SHARED_RESOURCES_PRODUCTION,
-	                                 uint32_t nPreviewMaterialCapacity = 0u, uint32_t nPreviewVirtualPageCapacity = 0u,
-	                                 const t3dWorldResourceLimits_t *pProductionWorldLimits = NULL );
+
+	bool prepare_shared_vt_cpu_cold(
+		t3dVTSharedResourceClass_t eResourceClass = T3D_VT_SHARED_RESOURCES_PRODUCTION,
+		uint32_t nPreviewMaterialCapacity = 0u,
+		uint32_t nPreviewVirtualPageCapacity = 0u,
+		const t3dWorldResourceLimits_t *pProductionWorldLimits = NULL
+	);
 	bool prepare_shared_vt_storage_cold( Terrain3DRdContext& rContext );
 	bool service_shared_vt_storage_cold( Terrain3DRdContext& rContext, uint32_t nMaxWorkUnits );
 	bool bind_shared_vt_executable_cold();
 	bool service_shared_vt_executable_cold( uint32_t nMaxWorkUnits );
 	bool publish_shared_vt_cold();
 	bool service_shared_vt_publication_cold( uint64_t nMaxBytes, uint32_t nMaxWorkUnits );
-	bool ensure_shared_resources_cold( Terrain3DRdContext& rContext,
-	                                   t3dVTSharedResourceClass_t eResourceClass = T3D_VT_SHARED_RESOURCES_PRODUCTION,
-	                                   uint32_t nPreviewMaterialCapacity = 0u, uint32_t nPreviewVirtualPageCapacity = 0u,
-	                                   const t3dWorldResourceLimits_t *pProductionWorldLimits = NULL );
+	bool ensure_shared_resources_cold(
+		Terrain3DRdContext& rContext,
+		t3dVTSharedResourceClass_t eResourceClass = T3D_VT_SHARED_RESOURCES_PRODUCTION,
+		uint32_t nPreviewMaterialCapacity = 0u,
+		uint32_t nPreviewVirtualPageCapacity = 0u,
+		const t3dWorldResourceLimits_t *pProductionWorldLimits = NULL
+	);
 	// A cold resource replacement closes acquisition and invalidates all VT-backed
 	// descriptor recipes before any backing RID can be freed. Only the render
 	// thread may run these transitions.
@@ -66,9 +83,14 @@ public:
 	void abortVtResourceReplacementCold();
 	void shutdown_cold( bool bPreserveTailStaging = false );
 	// Render-thread capacity fallback; graphics consumers retain their pipelines.
-	bool replacePackageResourcesCold( Terrain3DRdContext& rContext, const void *pBytes, uint64_t nBytes, bool bNeutral,
-	                                  t3dVTSharedResourceClass_t eResourceClass,
-	                                  const t3dWorldResourceLimits_t *pProductionWorldLimits = NULL );
+	bool replacePackageResourcesCold(
+		Terrain3DRdContext& rContext,
+		const void *pBytes,
+		uint64_t nBytes,
+		bool bNeutral,
+		t3dVTSharedResourceClass_t eResourceClass,
+		const t3dWorldResourceLimits_t *pProductionWorldLimits = NULL
+	);
 	bool stagePackageWarm( const void *pBytes, uint64_t nBytes );
 	bool stagePackageFileWarm( const godot::String& rPath );
 	bool servicePackageRepublishWarm( uint64_t nMaxBytes, uint32_t nMaxWorkUnits );
@@ -77,16 +99,16 @@ public:
 	t3dVTSharedResourceClass_t get_shared_resource_class() const;
 	const t3dWorldLimits_t& get_limits() const;
 	const Terrain3DVTResourceImage& get_resources() const;
-	SIRVTAcquireStatus acquirePublishedBindingsHot( t3dVTSharedResourceClass_t eRequestedClass, t3dSharedVTBindings_t& rBindings ) const;
+	SIRVTAcquireStatus acquirePublishedBindingsHot( t3dVTSharedResourceClass_t eRequestedClass, SIRSharedVTBindings& rBindings ) const;
 
 private:
 	bool refresh_shared_vt_bindings_hot();
 	void invalidateBoundDescriptorsCold( Terrain3DRdContext& rContext );
 	Terrain3DVTResourceImage m_Resources;
-	t3dSharedVTBindings_t m_SharedVTBindings {};
+	SIRSharedVTBindings m_SharedVTBindings{};
 	uint64_t m_nPublishedDeviceGeneration = 0u;
-	t3dWorldLimits_t m_Limits {};
-	t3dVTGpuProfile_t m_Profile {};
+	t3dWorldLimits_t m_Limits{};
+	t3dVTGpuProfile_t m_Profile{};
 	Terrain3DMemoryZone *m_pRuntimeAllocatorZone = NULL;
 	Terrain3DVirtualTexture m_VirtualTexture;
 	t3dVTSharedResourceClass_t m_eSharedResourceClass = T3D_VT_SHARED_RESOURCES_NONE;
@@ -95,4 +117,4 @@ private:
 	bool m_bResourceReplacementInProgress = false;
 };
 
-#endif // TERRAIN3D_SHARED_VT_RUNTIME_H
+#endif // __SIR_TERRAIN_3D_SHARED_VT_RUNTIME_H__

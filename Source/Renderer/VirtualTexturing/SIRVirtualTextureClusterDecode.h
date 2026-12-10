@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VIRTUALTEXTURECLUSTERDECODE_H__
-#define __SIR_VIRTUALTEXTURECLUSTERDECODE_H__
+#ifndef __SIR_VIRTUAL_TEXTURE_CLUSTER_DECODE_H__
+#define __SIR_VIRTUAL_TEXTURE_CLUSTER_DECODE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,36 +29,40 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // Terrain3D Sparse V1 stores outer Zstd compression on a whole cluster,
 // while payload records remain uncompressed physical GPU tile descriptors.
 // No second texture package ABI, resident-cache model, or heap staging.
-typedef struct sirVirtualTextureCodecFrame_s
+struct SIRVirtualTextureCodecFrame
 {
 	const uint8_t *pInput;
 	uint32_t nInputBytes;
 	uint8_t *pOutput;
 	uint32_t nOutputCapacity;
-} sirVirtualTextureCodecFrame_t;
+};
 
 // Same caller-provided codec model as Terrain3D's cooked pack encoder.
 // The codec owner supplies a genuine Zstd implementation; this module only
 // owns frozen package layout, encoded checksums and decoded tile validation.
-typedef struct sirVirtualTextureClusterCodec_s
+struct SIRVirtualTextureClusterCodec
 {
 	void *pContext;
-	bool ( *pfnDecodeZstd )( void *pContext, const sirVirtualTextureCodecFrame_t& frame, uint32_t *pProducedBytes ) noexcept;
-} sirVirtualTextureClusterCodec_t;
+	bool ( *pfnDecodeZstd )( void *pContext, const SIRVirtualTextureCodecFrame& frame, uint32_t *pProducedBytes ) noexcept;
+};
 
-typedef struct sirVirtualTextureClusterBuffers_s
+struct SIRVirtualTextureClusterBuffers
 {
 	uint8_t *pStoredBytes;
 	uint32_t nStoredCapacity;
 	uint8_t *pDecodedBytes;
 	uint32_t nDecodedCapacity;
-} sirVirtualTextureClusterBuffers_t;
+};
 
 // Requires a previously validated native Sparse V1 view. Caller supplies
 // the exact stored cluster bytes and bounded decoded workspace. All checks
 // and output publication happen synchronously; no pointers are retained.
 // Failure after a decode starts clears the expected decoded byte interval.
-bool sirVTDecodePackCluster( const sirVirtualTexturePackView_t& view, uint32_t nClusterId, const sirVirtualTextureClusterBuffers_t& buffers,
-                             const sirVirtualTextureClusterCodec_t *pCodec ) noexcept;
+bool sirVTDecodePackCluster(
+	const SIRVirtualTexturePackView& view,
+	uint32_t nClusterId,
+	const SIRVirtualTextureClusterBuffers& buffers,
+	const SIRVirtualTextureClusterCodec *pCodec
+) noexcept;
 
-#endif // __SIR_VIRTUALTEXTURECLUSTERDECODE_H__
+#endif // __SIR_VIRTUAL_TEXTURE_CLUSTER_DECODE_H__

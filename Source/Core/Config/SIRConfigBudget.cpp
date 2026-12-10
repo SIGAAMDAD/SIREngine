@@ -14,13 +14,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Config/SIRConfigBudget.h>
+
+#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 #include <assert.h>
 #include <limits.h>
 #include <stdint.h>
 
 // A header immediately precedes the aligned user region. The original callback
 // receives exactly the base address, size and alignment it returned.
-typedef struct sirConfigAllocationHeader_s
+struct SIRConfigAllocationHeader
 {
 	SIRConfigBudget *pOwner;
 	void *pBase;
@@ -28,22 +30,27 @@ typedef struct sirConfigAllocationHeader_s
 	size_t nBackingAlignment;
 	size_t nUserBytes;
 	size_t nUserAlignment;
-} sirConfigAllocationHeader_t;
+};
 
 SIRConfigBudget::SIRConfigBudget( void ) noexcept
-    : m_pBacking( nullptr ), m_Allocator{}, m_nLimit( 0 ), m_nLive( 0 ), m_nPeak( 0 ), m_nAllocations( 0 ), m_nRejected( 0 )
+	: m_pBacking( nullptr ),
+	  m_Allocator{},
+	  m_nLimit( 0 ),
+	  m_nLive( 0 ),
+	  m_nPeak( 0 ),
+	  m_nAllocations( 0 ),
+	  m_nRejected( 0 )
 {
 }
 
 SIRConfigBudget::~SIRConfigBudget( void ) noexcept
 {
-	assert( m_nLive == 0 );
+	SIR_ASSERT( m_nLive == 0 );
 }
 
-bool SIRConfigBudget::init( const sirContainerAllocator_t *pBacking, uint64_t nHardLimitBytes ) noexcept
+bool SIRConfigBudget::init( const SIRContainerAllocator *pBacking, uint64_t nHardLimitBytes ) noexcept
 {
-	if ( m_pBacking != nullptr || pBacking == nullptr || pBacking->pfnAllocate == nullptr || pBacking->pfnDeallocate == nullptr ||
-	     nHardLimitBytes == 0 ) {
+	if ( m_pBacking != nullptr || pBacking == nullptr || pBacking->pfnAllocate == nullptr || pBacking->pfnDeallocate == nullptr || nHardLimitBytes == 0 ) {
 		return false;
 	}
 
@@ -69,7 +76,7 @@ bool SIRConfigBudget::shutdown( void ) noexcept
 	return true;
 }
 
-const sirContainerAllocator_t *SIRConfigBudget::getAllocator( void ) const noexcept
+const SIRContainerAllocator *SIRConfigBudget::getAllocator( void ) const noexcept
 {
 	return m_pBacking != nullptr ? &m_Allocator : nullptr;
 }
@@ -96,7 +103,7 @@ uint64_t SIRConfigBudget::getRejectedAllocations( void ) const noexcept
 
 void *SIRConfigBudget::allocate( void *pContext, size_t nBytes, size_t nAlignment ) noexcept
 {
-	SIRConfigBudget *pBudget = static_cast<SIRConfigBudget *>(pContext);
+	SIRConfigBudget *pBudget = static_cast<SIRConfigBudget *>( pContext );
 	if ( pBudget == nullptr || pBudget->m_pBacking == nullptr ) {
 		return nullptr;
 	}
@@ -107,9 +114,8 @@ void *SIRConfigBudget::allocate( void *pContext, size_t nBytes, size_t nAlignmen
 		return nullptr;
 	}
 
-	const size_t nEffectiveAlignment =
-	    nAlignment < alignof( sirConfigAllocationHeader_t ) ? alignof( sirConfigAllocationHeader_t ) : nAlignment;
-	const size_t nOverhead = sizeof( sirConfigAllocationHeader_t ) + nEffectiveAlignment - 1;
+	const size_t nEffectiveAlignment = nAlignment < alignof( SIRConfigAllocationHeader ) ? alignof( SIRConfigAllocationHeader ) : nAlignment;
+	const size_t nOverhead = sizeof( SIRConfigAllocationHeader ) + nEffectiveAlignment - 1;
 	if ( nOverhead < nEffectiveAlignment || nBytes > SIZE_MAX - nOverhead ) {
 		++pBudget->m_nRejected;
 		return nullptr;
@@ -122,9 +128,9 @@ void *SIRConfigBudget::allocate( void *pContext, size_t nBytes, size_t nAlignmen
 		return nullptr;
 	}
 
-	const uintptr_t nStart = reinterpret_cast<uintptr_t>(pBase) + sizeof( sirConfigAllocationHeader_t );
-	const uintptr_t nAligned = ( nStart + nEffectiveAlignment - 1 ) & ~( static_cast<uintptr_t>(nEffectiveAlignment) - 1 );
-	sirConfigAllocationHeader_t *pHeader = reinterpret_cast<sirConfigAllocationHeader_t *>(  nAligned - sizeof( sirConfigAllocationHeader_t )  );
+	const uintptr_t nStart = reinterpret_cast<uintptr_t>( pBase ) + sizeof( SIRConfigAllocationHeader );
+	const uintptr_t nAligned = ( nStart + nEffectiveAlignment - 1 ) & ~( static_cast<uintptr_t>( nEffectiveAlignment ) - 1 );
+	SIRConfigAllocationHeader *pHeader = reinterpret_cast<SIRConfigAllocationHeader *>( nAligned - sizeof( SIRConfigAllocationHeader ) );
 	pHeader->pOwner = pBudget;
 	pHeader->pBase = pBase;
 	pHeader->nTotalBytes = nTotal;
@@ -137,7 +143,7 @@ void *SIRConfigBudget::allocate( void *pContext, size_t nBytes, size_t nAlignmen
 		pBudget->m_nPeak = pBudget->m_nLive;
 	}
 
-	return reinterpret_cast<void *>(nAligned);
+	return reinterpret_cast<void *>( nAligned );
 }
 
 void SIRConfigBudget::deallocate( void *pContext, void *pMemory, size_t nBytes, size_t nAlignment ) noexcept
@@ -146,20 +152,19 @@ void SIRConfigBudget::deallocate( void *pContext, void *pMemory, size_t nBytes, 
 		return;
 	}
 
-	SIRConfigBudget *pBudget = static_cast<SIRConfigBudget *>(pContext);
+	SIRConfigBudget *pBudget = static_cast<SIRConfigBudget *>( pContext );
 	if ( pBudget == nullptr || pBudget->m_pBacking == nullptr ) {
-		assert( false );
+		SIR_ASSERT( false );
 		return;
 	}
 
-	sirConfigAllocationHeader_t *pHeader =
-	    ( sirConfigAllocationHeader_t * )( static_cast<uint8_t *>(pMemory) - sizeof(  sirConfigAllocationHeader_t  ) );
+	SIRConfigAllocationHeader *pHeader = ( SIRConfigAllocationHeader * )( static_cast<uint8_t *>( pMemory ) - sizeof( SIRConfigAllocationHeader ) );
 	if ( pHeader->pOwner != pBudget || pHeader->nUserBytes != nBytes || pHeader->nUserAlignment != nAlignment ) {
-		assert( false );
+		SIR_ASSERT( false );
 		return;
 	}
 
-	assert( pBudget->m_nLive >= pHeader->nUserBytes );
+	SIR_ASSERT( pBudget->m_nLive >= pHeader->nUserBytes );
 	pBudget->m_nLive -= pHeader->nUserBytes;
 	pBudget->m_pBacking->pfnDeallocate( pBudget->m_pBacking->pContext, pHeader->pBase, pHeader->nTotalBytes, pHeader->nBackingAlignment );
 }

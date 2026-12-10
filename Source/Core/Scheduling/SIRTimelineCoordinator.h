@@ -13,23 +13,28 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_TIMELINECOORDINATOR_H__
-#define __SIR_TIMELINECOORDINATOR_H__
+#ifndef __SIR_TIMELINE_COORDINATOR_H__
+#define __SIR_TIMELINE_COORDINATOR_H__
+
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
 #include <atomic>
 
-typedef struct sirTimelineConfig_s
+struct SIRTimelineConfig
 {
 	uint64_t nFixedStepNs;
 	uint32_t nMaxFixedStepsPerFrame;
 	// Zero disables presentation backpressure for headless/server operation.
 	uint32_t nMaxFramesAhead;
-} sirTimelineConfig_t;
+};
 
-typedef struct sirTimelineSnapshot_s
+struct SIRTimelineSnapshot
 {
 	uint64_t nFrame;
 	uint64_t nSimulationTick;
@@ -37,7 +42,7 @@ typedef struct sirTimelineSnapshot_s
 	uint64_t nFrameTimeNs;
 	uint64_t nDroppedTimeNs;
 	double fInterpolationAlpha;
-} sirTimelineSnapshot_t;
+};
 
 // One simulation owner; the presentation thread may only acknowledge frames.
 // Clock domains are explicit. No platform waits or global frame barriers.
@@ -48,14 +53,17 @@ public:
 	SIRTimelineCoordinator( const SIRTimelineCoordinator& ) = delete;
 	SIRTimelineCoordinator& operator=( const SIRTimelineCoordinator& ) = delete;
 
-	bool init( const sirTimelineConfig_t& config ) noexcept;
+	bool init( const SIRTimelineConfig& config ) noexcept;
+	// Capacity for logical frames admitted but not yet published.
+	bool canQueueFrames( uint32_t nPending ) const noexcept;
+	uint32_t availableFixedSteps( void ) const noexcept;
 	bool beginFrame( uint64_t nFrameTimeNs, uint64_t nDeltaNs ) noexcept;
 	bool canAdvanceFixed( void ) const noexcept;
 	bool completeFixedStep( void ) noexcept;
 	bool publishFrame( void ) noexcept;
 	void cancelFrame( void ) noexcept;
 	bool acknowledgePresentedFrame( uint64_t nFrame ) noexcept;
-	bool getSnapshot( sirTimelineSnapshot_t *pSnapshot ) const noexcept;
+	bool getSnapshot( SIRTimelineSnapshot *pSnapshot ) const noexcept;
 	uint64_t getFrame( void ) const noexcept;
 	uint64_t getSimulationTick( void ) const noexcept;
 	bool isFrameOpen( void ) const noexcept;
@@ -63,7 +71,7 @@ public:
 private:
 	std::atomic<uint64_t> m_nPublishedFrame;
 	std::atomic<uint64_t> m_nPresentedFrame;
-	sirTimelineConfig_t m_Config;
+	SIRTimelineConfig m_Config;
 	uint64_t m_nTick;
 	uint64_t m_nRevision;
 	uint64_t m_nAccumulatorNs;
@@ -77,4 +85,5 @@ private:
 	bool m_bInitialized;
 	bool m_bFrameOpen;
 };
-#endif // __SIR_TIMELINECOORDINATOR_H__
+
+#endif // __SIR_TIMELINE_COORDINATOR_H__

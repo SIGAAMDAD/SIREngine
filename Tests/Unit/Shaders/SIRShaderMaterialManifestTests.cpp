@@ -28,10 +28,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static bool testCanonicalManifest( void ) noexcept
 {
-	sirShaderMaterialPassRecord_t szPasses[2] = {};
-	szPasses[0] = { SIR_SHADER_PASS_SHADOW, 1, SIR_GRAPHICS_FEATURE_GRAPHICS, 0x77, 0x31 };
-	szPasses[1] = { SIR_SHADER_PASS_COLOR, 0, SIR_GRAPHICS_FEATURE_GRAPHICS, 0x22, 0x25 };
-	sirShaderMaterialManifestRequest_t request = { 0x11, 0x28, szPasses, 2, 2 };
+	SIRShaderMaterialPassRecord szPasses[2] = {};
+	szPasses[0] = { ShaderPassShadow, 1, SIR_GRAPHICS_FEATURE_GRAPHICS, 0x77, 0x31 };
+	szPasses[1] = { ShaderPassColor, 0, SIR_GRAPHICS_FEATURE_GRAPHICS, 0x22, 0x25 };
+	SIRShaderMaterialManifestRequest request = { 0x11, 0x28, szPasses, 2, 2 };
 	uint32_t nRequiredBytes = 0;
 	REQUIRE( sirShaderBuildMaterialManifest( request, nullptr, 0, &nRequiredBytes ) == SIR_GRAPHICS_CAPACITY_EXCEEDED );
 	REQUIRE( nRequiredBytes == SIR_SHADER_MATERIAL_HEADER_BYTES + 2 * SIR_SHADER_MATERIAL_PASS_BYTES );
@@ -39,22 +39,22 @@ static bool testCanonicalManifest( void ) noexcept
 	uint8_t szReordered[128] = {};
 	REQUIRE( sirShaderBuildMaterialManifest( request, szManifest, sizeof( szManifest ), &nRequiredBytes ) == SIR_GRAPHICS_SUCCESS );
 	REQUIRE( sirShaderValidateMaterial( szManifest, nRequiredBytes ) == SIR_GRAPHICS_SUCCESS );
-	sirShaderMaterialHeader_t header = {};
+	SIRShaderMaterialHeader header = {};
 	REQUIRE( sirShaderDecodeMaterialHeader( szManifest, nRequiredBytes, &header ) == SIR_GRAPHICS_SUCCESS );
 	REQUIRE( header.nAssetId == 0x11 && header.nSourceRevision == 0x28 && header.nDependencyCount == 2 );
 	REQUIRE( header.nPassCount == 2 && header.nTotalBytes == nRequiredBytes && header.nManifestHash != 0 );
-	sirShaderMaterialPassRecord_t pass = {};
+	SIRShaderMaterialPassRecord pass = {};
 	REQUIRE( sirShaderDecodeMaterialPass( szManifest + SIR_SHADER_MATERIAL_HEADER_BYTES, SIR_SHADER_MATERIAL_PASS_BYTES, &pass ) ==
 	         SIR_GRAPHICS_SUCCESS );
-	REQUIRE( pass.nPass == SIR_SHADER_PASS_COLOR && pass.iShaderDependency == 0 && pass.nPermutationKey == 0x22 );
+	REQUIRE( pass.nPass == ShaderPassColor && pass.iShaderDependency == 0 && pass.nPermutationKey == 0x22 );
 	REQUIRE( sirShaderDecodeMaterialPass( szManifest + SIR_SHADER_MATERIAL_HEADER_BYTES + SIR_SHADER_MATERIAL_PASS_BYTES,
 	                                      SIR_SHADER_MATERIAL_PASS_BYTES, &pass ) == SIR_GRAPHICS_SUCCESS );
-	REQUIRE( pass.nPass == SIR_SHADER_PASS_SHADOW && pass.iShaderDependency == 1 && pass.nRenderStateHash == 0x31 );
+	REQUIRE( pass.nPass == ShaderPassShadow && pass.iShaderDependency == 1 && pass.nRenderStateHash == 0x31 );
 	uint64_t nManifestHash = 0;
 	REQUIRE( sirShaderBuildMaterialHash( header, szManifest + SIR_SHADER_MATERIAL_HEADER_BYTES,
 	                                     nRequiredBytes - SIR_SHADER_MATERIAL_HEADER_BYTES, &nManifestHash ) == SIR_GRAPHICS_SUCCESS );
 	REQUIRE( nManifestHash == header.nManifestHash );
-	const sirShaderMaterialPassRecord_t first = szPasses[0];
+	const SIRShaderMaterialPassRecord first = szPasses[0];
 	szPasses[0] = szPasses[1];
 	szPasses[1] = first;
 	REQUIRE( sirShaderBuildMaterialManifest( request, szReordered, sizeof( szReordered ), nullptr ) == SIR_GRAPHICS_SUCCESS );
@@ -66,10 +66,10 @@ static bool testCanonicalManifest( void ) noexcept
 
 static bool testInvalidInputsLeaveBytesUntouched( void ) noexcept
 {
-	sirShaderMaterialPassRecord_t szPasses[2] = {};
-	szPasses[0] = { SIR_SHADER_PASS_COLOR, 0, SIR_GRAPHICS_FEATURE_GRAPHICS, 1, 2 };
-	szPasses[1] = { SIR_SHADER_PASS_DEPTH, 0, SIR_GRAPHICS_FEATURE_GRAPHICS, 3, 4 };
-	sirShaderMaterialManifestRequest_t request = { 7, 8, szPasses, 2, 1 };
+	SIRShaderMaterialPassRecord szPasses[2] = {};
+	szPasses[0] = { ShaderPassColor, 0, SIR_GRAPHICS_FEATURE_GRAPHICS, 1, 2 };
+	szPasses[1] = { ShaderPassDepth, 0, SIR_GRAPHICS_FEATURE_GRAPHICS, 3, 4 };
+	SIRShaderMaterialManifestRequest request = { 7, 8, szPasses, 2, 1 };
 	uint8_t szOutput[128] = {};
 	memset( szOutput, 0xA5, sizeof( szOutput ) );
 	uint32_t nRequiredBytes = 999;
@@ -79,10 +79,10 @@ static bool testInvalidInputsLeaveBytesUntouched( void ) noexcept
 		REQUIRE( szOutput[iByte] == 0xA5 );
 	}
 	nRequiredBytes = 999;
-	szPasses[1].nPass = SIR_SHADER_PASS_COLOR;
+	szPasses[1].nPass = ShaderPassColor;
 	REQUIRE( sirShaderBuildMaterialManifest( request, szOutput, sizeof( szOutput ), &nRequiredBytes ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	REQUIRE( nRequiredBytes == 999 && szOutput[0] == 0xA5 );
-	szPasses[1].nPass = SIR_SHADER_PASS_DEPTH;
+	szPasses[1].nPass = ShaderPassDepth;
 	szPasses[1].iShaderDependency = 1;
 	REQUIRE( sirShaderBuildMaterialManifest( request, szOutput, sizeof( szOutput ), nullptr ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	szPasses[1].iShaderDependency = 0;
@@ -111,15 +111,15 @@ static bool testInvalidInputsLeaveBytesUntouched( void ) noexcept
 
 static bool testFixedFunctionWithoutShaderDependency( void ) noexcept
 {
-	sirShaderMaterialPassRecord_t pass = { SIR_SHADER_PASS_COLOR, SIR_SHADER_MATERIAL_NO_SHADER, SIR_GRAPHICS_FEATURE_FIXED_FUNCTION, 0,
+	SIRShaderMaterialPassRecord pass = { ShaderPassColor, SIR_SHADER_MATERIAL_NO_SHADER, SIR_GRAPHICS_FEATURE_FIXED_FUNCTION, 0,
 	                                       9 };
-	sirShaderMaterialManifestRequest_t request = { 19, 21, &pass, 1, 0 };
+	SIRShaderMaterialManifestRequest request = { 19, 21, &pass, 1, 0 };
 	uint8_t szOutput[80] = {};
 	REQUIRE( sirShaderBuildMaterialManifest( request, szOutput, sizeof( szOutput ), nullptr ) == SIR_GRAPHICS_SUCCESS );
 	REQUIRE( sirShaderValidateMaterial( szOutput, sizeof( szOutput ) ) == SIR_GRAPHICS_SUCCESS );
-	pass.nPass = SIR_SHADER_PASS_COMPUTE;
+	pass.nPass = ShaderPassCompute;
 	REQUIRE( sirShaderBuildMaterialManifest( request, szOutput, sizeof( szOutput ), nullptr ) == SIR_GRAPHICS_INVALID_ARGUMENT );
-	pass.nPass = SIR_SHADER_PASS_COLOR;
+	pass.nPass = ShaderPassColor;
 	pass.nRequiredFeatures = SIR_GRAPHICS_FEATURE_GRAPHICS;
 	REQUIRE( sirShaderBuildMaterialManifest( request, szOutput, sizeof( szOutput ), nullptr ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	return true;

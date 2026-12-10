@@ -25,6 +25,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Streaming/Pack/SIRPackFormat.h>
+#include "SIRPackTypes.h"
+#include <Core/VFS/SIRVFSPath.h>
 
 // Non-owning immutable view into one validated SIRM generation. The source
 // bytes must be pinned by the future VFS/IO source owner while this view lives.
@@ -32,7 +34,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRPackCatalog
 {
 public:
-	SIRPackCatalog( void ) noexcept;
+	SIRPackCatalog( const SIRVFSPath& path ) noexcept;
 	SIRPackCatalog( const SIRPackCatalog& ) noexcept = delete;
 	SIRPackCatalog( SIRPackCatalog&& ) noexcept = delete;
 	~SIRPackCatalog() noexcept;
@@ -42,38 +44,7 @@ public:
 
 	bool isOpen( void ) const noexcept;
 
-	uint32_t getResourceCount( void ) const noexcept;
-	uint32_t getChunkCount( void ) const noexcept;
-	uint32_t getShardCount( void ) const noexcept;
-	uint32_t getDependencyCount( void ) const noexcept;
-
-	uint64_t getGeneration( void ) const noexcept;
-	uint64_t getPackageId( void ) const noexcept;
-
-	static uint64_t requiredScratch( uint32_t nResources, uint32_t nShards ) noexcept;
-	SIRPackResult open( const void *pBytes, uint64_t nBytes, void *pScratch, uint64_t nScratchBytes ) noexcept;
-	void reset( void ) noexcept;
-	SIRPackResult findResource( const SIRResourceKey& key, sirPackResource_t *pResource ) const noexcept;
-	SIRPackResult resourceAt( uint32_t iResource, sirPackResource_t *pResource ) const noexcept;
-	SIRPackResult chunkAt( uint32_t iChunk, sirPackChunk_t *pChunk ) const noexcept;
-	SIRPackResult shardAt( uint32_t iShard, sirPackShard_t *pShard ) const noexcept;
-	SIRPackResult dependencyAt( uint32_t iEdge, sirPackDependency_t *pEdge ) const noexcept;
-	SIRPackResult validateShard( uint32_t iShard, const void *pBytes, uint64_t nBytes ) const noexcept;
-	SIRPackResult verifyDecodedChunk( uint32_t iChunk, const void *pBytes, uint64_t nBytes ) const noexcept;
-
 private:
-	SIRSpan<const uint8_t> m_Bytes;
-	uint64_t m_nPackageId;
-	uint64_t m_nGeneration;
-	uint64_t m_nShardOffset;
-	uint64_t m_nResourceOffset;
-	uint64_t m_nChunkOffset;
-	uint64_t m_nDependencyOffset;
-	uint32_t m_nShards;
-	uint32_t m_nResources;
-	uint32_t m_nChunks;
-	uint32_t m_nDependencies;
-
 	uint32_t findIndex( const SIRResourceKey& key ) const noexcept;
 	SIRPackResult validateTables( uint8_t *pScratch, uint64_t nScratchBytes ) const noexcept;
 };

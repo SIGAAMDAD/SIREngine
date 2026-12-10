@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_TLSFALLOCATOR_H__
-#define __SIR_TLSFALLOCATOR_H__
+#ifndef __SIR_TLSF_ALLOCATOR_H__
+#define __SIR_TLSF_ALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,7 +24,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Memory/Allocators/SIRHeapBlock.h>
+#include <Core/Memory/Heaps/SIRHeapBlock.h>
+#include <Core/Memory/Heaps/SIRExternalFreeHeaders.h>
+
+#include <Core/Memory/Heaps/SIRSmallBlockHeap.h>
 
 class SIRMemorySegment;
 
@@ -37,10 +40,21 @@ public:
 	SIRTLSFAllocator( const SIRTLSFAllocator& ) = delete;
 	SIRTLSFAllocator& operator=( const SIRTLSFAllocator& ) = delete;
 
-	bool init( SIRMemorySegment *pSegment, uint32_t nCommitIncrementBytes = 65536 );
+	bool init(
+		SIRMemorySegment *pSegment,
+		uint32_t nCommitIncrementBytes = 65536,
+		uint32_t nSmallReserveBytes = 0,
+		const SIRSmallBlockHeapConfig& config = {}
+	);
+	// Cold configuration only; never invalidates committed or live storage.
+	bool releaseUnusedSmallReservation( void );
 	void *alloc( uint32_t nBytes, uint32_t nAlignment = 16 );
 	bool free( void *pMemory );
+	// Preserve the address and existing payload; failure leaves the allocation live.
+	bool resizeInPlace( void *pMemory, uint32_t nBytes );
 	uint32_t getUsableSize( const void *pMemory ) const;
+	// Optional cold configuration; external headers reclaim additional full pages.
+	bool enableExternalFreeHeaders( void );
 	bool trimUnusedPages( void );
 	bool shutdown( void );
 
@@ -49,19 +63,29 @@ public:
 	uint32_t getAllocatedBlockBytes( void ) const;
 
 private:
-	static uint32_t firstSet( uint32_t nWord );
-	static uint32_t highestSet( uint32_t nWord );
+	friend class SIRGeneralHeap;
+	friend class SIRBoundaryHeapOps;
+
+	void removeSelectedFree( uint32_t nOffset, uint32_t )
+	{
+		removeFree( nOffset );
+	}
+
 	static bool mapSize( uint32_t nSize, bool bRoundUp, uint32_t *pFirstLevel, uint32_t *pSecondLevel );
 	uint32_t findSuitable( uint32_t nBytes ) const;
-	sirHeapBlock_t *block( uint32_t nOffset ) const;
+	void *allocateAfterBackingDenial( uint32_t nBytes, uint32_t nAlignment, uint32_t nWorst, uint32_t iRejected );
+	SIRHeapBlockDescriptor *block( uint32_t nOffset ) const;
 	void insertFree( uint32_t nOffset );
 	void removeFree( uint32_t nOffset );
 	void updateNextPrev( uint32_t nOffset );
+	void flushPending( void );
 	bool grow( uint32_t nMinimumBytes );
 	bool requiredBytes( uint32_t nBytes, uint32_t nAlignment, uint32_t *pBytes ) const;
 	uint32_t usedBytes( uint32_t nOffset, uint32_t nBytes, uint32_t nAlignment, uint32_t *pUserOffset ) const;
 	void *allocateBlock( uint32_t nOffset, uint32_t nUsed, uint32_t nUserOffset );
 
+	SIRSmallBlockHeap m_SmallHeap;
+	SIRExternalFreeHeaders<SIRHeapBlockDescriptor> m_ExternalHeaders;
 	SIRMemorySegment *m_pSegment;
 	uint8_t *m_pBase;
 	uint32_t m_nCommittedBytes;
@@ -71,9 +95,11 @@ private:
 	uint32_t m_nLastBlock;
 	uint32_t m_nAllocatedBlockBytes;
 	uint32_t m_nAllocationCount;
+	uint32_t m_nPendingOffset = SIRHeapBlock::NONE;
+	bool m_bSparse = false;
 	uint32_t m_nFirstLevelBitmap;
 	uint32_t m_nSecondLevelBitmap[32];
 	uint32_t m_nFreeHeads[32][16];
 };
 
-#endif // __SIR_TLSFALLOCATOR_H__
+#endif // __SIR_TLSF_ALLOCATOR_H__

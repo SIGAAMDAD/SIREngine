@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FREELISTALLOCATOR_H__
-#define __SIR_FREELISTALLOCATOR_H__
+#ifndef __SIR_FREE_LIST_ALLOCATOR_H__
+#define __SIR_FREE_LIST_ALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,8 +24,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Memory/Allocators/SIRHeapBlock.h>
+#include <Core/Memory/Heaps/SIRHeapBlock.h>
+#include <Core/Memory/Heaps/SIRExternalFreeHeaders.h>
 #include <cstdint>
+
+#include <Core/Memory/Heaps/SIRSmallBlockHeap.h>
 
 class SIRMemorySegment;
 
@@ -38,10 +41,21 @@ public:
 	SIRFreeListAllocator( const SIRFreeListAllocator& ) = delete;
 	SIRFreeListAllocator& operator=( const SIRFreeListAllocator& ) = delete;
 
-	bool init( SIRMemorySegment *pSegment, uint32_t nCommitIncrementBytes = 65536 );
+	bool init(
+		SIRMemorySegment *pSegment,
+		uint32_t nCommitIncrementBytes = 65536,
+		uint32_t nSmallReserveBytes = 0,
+		const SIRSmallBlockHeapConfig& config = {}
+	);
+	// Cold configuration only; never invalidates committed or live storage.
+	bool releaseUnusedSmallReservation( void );
 	void *alloc( uint32_t nBytes, uint32_t nAlignment = 16 );
 	bool free( void *pMemory );
+	// Preserve the address and existing payload; failure leaves the allocation live.
+	bool resizeInPlace( void *pMemory, uint32_t nBytes );
 	uint32_t getUsableSize( const void *pMemory ) const;
+	// Optional cold configuration; external headers reclaim additional full pages.
+	bool enableExternalFreeHeaders( void );
 	bool trimUnusedPages( void );
 	bool shutdown( void );
 
@@ -50,30 +64,44 @@ public:
 	uint32_t getAllocatedBlockBytes( void ) const;
 
 private:
-	sirHeapBlock_t *block( uint32_t nOffset ) const;
+	friend class SIRGeneralHeap;
+	friend class SIRBoundaryHeapOps;
+
+	void removeSelectedFree( uint32_t nOffset, uint32_t nClass )
+	{
+		removeFreeAtClass( nOffset, nClass );
+	}
+
+	SIRHeapBlockDescriptor *block( uint32_t nOffset ) const;
 	static constexpr uint32_t SIR_FREE_CLASSES = 64;
 
 	static uint32_t classForSize( uint32_t nBytes );
-	static uint32_t lowestSetBit( uint64_t nMask );
+
 	void insertFree( uint32_t nOffset );
 	void removeFree( uint32_t nOffset );
 	void removeFreeAtClass( uint32_t nOffset, uint32_t nClass );
 	void updateNextPrev( uint32_t nOffset );
+	void flushPending( void );
 	bool grow( uint32_t nMinimumBytes );
 	bool requiredBytes( uint32_t nBytes, uint32_t nAlignment, uint32_t *pBytes ) const;
 	uint32_t usedBytes( uint32_t nOffset, uint32_t nBytes, uint32_t nAlignment, uint32_t *pUserOffset ) const;
 	void *allocateBlock( uint32_t nOffset, uint32_t nUsed, uint32_t nUserOffset, uint32_t nClass );
 
+	SIRSmallBlockHeap m_SmallHeap;
+	SIRExternalFreeHeaders<SIRHeapBlockDescriptor> m_ExternalHeaders;
 	SIRMemorySegment *m_pSegment;
 	uint8_t *m_pBase;
 	uint32_t m_nCommittedBytes;
 	uint32_t m_nCapacityBytes;
+	uint64_t m_nPageSize = 0;
 	uint32_t m_nIncrementBytes;
 	uint64_t m_nNonemptyClasses;
 	uint32_t m_nFreeHeads[SIR_FREE_CLASSES];
 	uint32_t m_nLastBlock;
+	uint32_t m_nPendingOffset = SIRHeapBlock::NONE;
 	uint32_t m_nAllocatedBlockBytes;
 	uint32_t m_nAllocationCount;
+	bool m_bSparse = false;
 };
 
-#endif // __SIR_FREELISTALLOCATOR_H__
+#endif // __SIR_FREE_LIST_ALLOCATOR_H__

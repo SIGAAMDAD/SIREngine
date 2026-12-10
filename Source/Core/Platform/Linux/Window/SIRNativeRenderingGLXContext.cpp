@@ -1,46 +1,46 @@
 #include "SIRNativeRenderingGLXContext.h"
 #include <Core/Platform/Shared/Threading/SIRScopedLock.h>
 #include <Core/Platform/Shared/Threading/SIRSync.h>
-#include <Core/Platform/Shared/Window/SIRNativeRenderingGLContext.h>
+#include <Core/Platform/Shared/Rendering/SIRNativeRenderingGLContext.h>
 
 static SIRMutex s_ContextLock;
 static GLXContext s_hCurrentContext = nullptr;
 
 SIRNativeRenderingGLXContext::SIRNativeRenderingGLXContext( Display *pDisplay, Window hWindow, const SIRGLContext& context ) noexcept
-    : SIRNativeRenderingGLContext( context )
+	: SIRNativeRenderingGLContext( context )
 {
 	const int szAttributes[] = { GLX_X_RENDERABLE,
-	                             True,
-	                             GLX_DRAWABLE_TYPE,
-	                             GLX_WINDOW_BIT,
-	                             GLX_RENDER_TYPE,
-	                             GLX_RGBA_BIT,
+		True,
+		GLX_DRAWABLE_TYPE,
+		GLX_WINDOW_BIT,
+		GLX_RENDER_TYPE,
+		GLX_RGBA_BIT,
 
-	                             GLX_X_VISUAL_TYPE,
-	                             GLX_TRUE_COLOR,
+		GLX_X_VISUAL_TYPE,
+		GLX_TRUE_COLOR,
 
-	                             GLX_RED_SIZE,
-	                             context.nRedSize,
+		GLX_RED_SIZE,
+		context.nRedSize,
 
-	                             GLX_GREEN_SIZE,
-	                             context.nGreenSize,
+		GLX_GREEN_SIZE,
+		context.nGreenSize,
 
-	                             GLX_BLUE_SIZE,
-	                             context.nBlueSize,
+		GLX_BLUE_SIZE,
+		context.nBlueSize,
 
-	                             GLX_ALPHA_SIZE,
-	                             context.nAlphaSize,
+		GLX_ALPHA_SIZE,
+		context.nAlphaSize,
 
-	                             GLX_DEPTH_SIZE,
-	                             context.nDepthSize,
+		GLX_DEPTH_SIZE,
+		context.nDepthSize,
 
-	                             GLX_STENCIL_SIZE,
-	                             context.nStencilSize,
+		GLX_STENCIL_SIZE,
+		context.nStencilSize,
 
-	                             GLX_DOUBLEBUFFER,
-	                             context.bDoubleBuffer,
+		GLX_DOUBLEBUFFER,
+		context.bDoubleBuffer,
 
-	                             None };
+		None };
 	int nCount = 0;
 
 	const int nScreen = DefaultScreen( hWindow );

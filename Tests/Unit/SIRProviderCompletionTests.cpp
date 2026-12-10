@@ -28,8 +28,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static void testMultilaneCompletion( void ) noexcept
 {
-	sirProviderCompletionSet_t required = { 7, 3, 0x5u, 4, { 17, 0, 9, 0 } };
-	sirProviderCompletionSet_t observed = { 7, 3, 0x5u, 4, { 17, 0, 8, 0 } };
+	SIRProviderCompletionSet required = { 7, 3, 0x5u, 4, { 17, 0, 9, 0 } };
+	SIRProviderCompletionSet observed = { 7, 3, 0x5u, 4, { 17, 0, 8, 0 } };
 	REQUIRE( sirProviderCompletionValid( required ) );
 	REQUIRE( !sirProviderCompletionSatisfied( required, observed ) );
 	observed.szCompletedValues[2] = 9;
@@ -41,8 +41,8 @@ static void testMultilaneCompletion( void ) noexcept
 
 static void testGenerationAndMaskValidation( void ) noexcept
 {
-	sirProviderCompletionSet_t required = { 7, 3, 0x3u, 3, { 2, 4, 0, 0 } };
-	sirProviderCompletionSet_t observed = { 7, 4, 0x3u, 3, { 20, 40, 0, 0 } };
+	SIRProviderCompletionSet required = { 7, 3, 0x3u, 3, { 2, 4, 0, 0 } };
+	SIRProviderCompletionSet observed = { 7, 4, 0x3u, 3, { 20, 40, 0, 0 } };
 	REQUIRE( !sirProviderCompletionSatisfied( required, observed ) );
 	observed.nProviderGeneration = 3;
 	observed.nProviderId = 9;

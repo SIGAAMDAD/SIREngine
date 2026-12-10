@@ -13,11 +13,22 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_RENDER_AUTHORING_COMPANION_H__
+#define __SIR_TERRAIN_3D_RENDER_AUTHORING_COMPANION_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Editor-only owner for long-lived terrain VT cooking and export state.
-#ifndef TERRAIN3D_RENDER_AUTHORING_COMPANION_H
-#define TERRAIN3D_RENDER_AUTHORING_COMPANION_H
+
 #include "authoring/vt/build/terrain_3d_incremental_megavt_cooker.h"
 #include "authoring/vt/integration/terrain_3d_composed_surface_editor_source.h"
+
 class Terrain3DRenderAuthoringCompanion
 {
 public:
@@ -45,11 +56,12 @@ public:
 	uint64_t m_nApprovedComposedEditStamp = 0u;
 	String m_approvedComposedStatus = "none";
 	PackedByteArray m_composedCandidateSourcePack;
-	t3dCompSurfEditorCandidateResult_t m_composedCandidate;
+	SIRCompSurfEditorCandidateResult m_composedCandidate;
 	bool m_bComposedCandidatePending = false;
 	String m_composedCandidateState = "idle";
 	uint64_t m_nComposedCandidateRequestSerial = 0u;
 	uint64_t m_nComposedCandidateCompletionSerial = 0u;
 	uint64_t m_nComposedCandidateEditStamp = 0u;
 };
-#endif // TERRAIN3D_RENDER_AUTHORING_COMPANION_H
+
+#endif // __SIR_TERRAIN_3D_RENDER_AUTHORING_COMPANION_H__

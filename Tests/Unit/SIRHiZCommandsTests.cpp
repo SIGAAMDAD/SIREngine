@@ -22,7 +22,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		return false;                                                                                                                      \
 	}
 
-typedef struct sirHiZRecordedCommand_s
+struct SIRHiZRecordedCommand
 {
 	uint32_t nKind;
 	sirGraphicsBarrier_t barriers[2];
@@ -30,8 +30,7 @@ typedef struct sirHiZRecordedCommand_s
 	uint32_t nX;
 	uint32_t nY;
 	sirGraphicsHandle_t handle;
-} sirHiZRecordedCommand_t;
-
+};
 class SIRHiZMockCommands final : public SIRGraphicsCommandList
 {
 public:
@@ -54,7 +53,7 @@ public:
 		if ( m_nCalls == m_nFailAt ) {
 			return SIR_GRAPHICS_DRIVER_ERROR;
 		}
-		sirHiZRecordedCommand_t& command = m_szCalls[m_nCalls++];
+		SIRHiZRecordedCommand& command = m_szCalls[m_nCalls++];
 		command.nKind = 1;
 		command.nCount = nCount;
 		for ( uint32_t i = 0; i < nCount; ++i ) {
@@ -143,16 +142,16 @@ public:
 	sirGraphicsQueue_t m_eQueue = SIR_GRAPHICS_QUEUE_COMPUTE;
 	uint32_t m_nFailAt = UINT32_MAX;
 	uint32_t m_nCalls = 0;
-	sirHiZRecordedCommand_t m_szCalls[160] = {};
+	SIRHiZRecordedCommand m_szCalls[160] = {};
 
 protected:
 private:
 };
 
-static sirHiZCommandResources_t sirHiZTestResources( uint32_t nWidth, uint32_t nHeight, sirHiZDispatchPlan_t *pPlan,
+static SIRHiZCommandResources sirHiZTestResources( uint32_t nWidth, uint32_t nHeight, SIRHiZDispatchPlan *pPlan,
                                                      sirGraphicsHandle_t *pSets ) noexcept
 {
-	sirHiZLayout_t layout = {};
+	SIRHiZLayout layout = {};
 	( void )sirHiZCalculateLayout( nWidth, nHeight, &layout );
 	pPlan->pyramid = { nWidth,
 	                   nHeight,
@@ -166,7 +165,7 @@ static sirHiZCommandResources_t sirHiZTestResources( uint32_t nWidth, uint32_t n
 	                   SIR_GRAPHICS_MEMORY_GPU_LOCAL };
 	pPlan->nPassCount = layout.nMipCount;
 	for ( uint32_t iMip = 0; iMip < layout.nMipCount; ++iMip ) {
-		sirHiZDispatch_t& pass = pPlan->szPasses[iMip];
+		SIRHiZDispatch& pass = pPlan->szPasses[iMip];
 		pass.nSourceMip = iMip == 0 ? 0 : iMip - 1;
 		pass.nDestinationMip = iMip;
 		pass.bCopyDepth = iMip == 0;
@@ -178,7 +177,7 @@ static sirHiZCommandResources_t sirHiZTestResources( uint32_t nWidth, uint32_t n
 		pass.nWorkgroupsY = layout.szMips[iMip].nHeight / 8 + ( layout.szMips[iMip].nHeight % 8 != 0 );
 		pSets[iMip] = { iMip + 10, 1, 4, SIR_GRAPHICS_HANDLE_BINDING_SET };
 	}
-	sirHiZCommandResources_t r = {};
+	SIRHiZCommandResources r = {};
 	r.pPlan = pPlan;
 	r.pPassSets = pSets;
 	r.nPassSetCount = layout.nMipCount;
@@ -196,14 +195,14 @@ static bool sirHiZVerifyCommands( void ) noexcept
 	const uint32_t szWidths[] = { 1, 1, 7, 13, 1920, 2560, 3840 };
 	const uint32_t szHeights[] = { 1, 17, 3, 9, 1080, 1440, 2160 };
 	for ( uint32_t iCase = 0; iCase < sizeof( szWidths ) / sizeof( szWidths[0] ); ++iCase ) {
-		sirHiZDispatchPlan_t plan = {};
+		SIRHiZDispatchPlan plan = {};
 		sirGraphicsHandle_t szSets[32] = {};
-		sirHiZCommandResources_t resources = sirHiZTestResources( szWidths[iCase], szHeights[iCase], &plan, szSets );
+		SIRHiZCommandResources resources = sirHiZTestResources( szWidths[iCase], szHeights[iCase], &plan, szSets );
 		SIRHiZMockCommands commands;
 		REQUIRE( sirHiZRecordPyramid( commands, resources ) == SIR_GRAPHICS_SUCCESS );
 		REQUIRE( commands.m_nCalls == plan.nPassCount * 4 + 1 );
 		for ( uint32_t iMip = 0; iMip < plan.nPassCount; ++iMip ) {
-			const sirHiZRecordedCommand_t& transition = commands.m_szCalls[iMip * 4];
+			const SIRHiZRecordedCommand& transition = commands.m_szCalls[iMip * 4];
 			REQUIRE( transition.nKind == 1 && transition.nCount == 2 );
 			REQUIRE( transition.barriers[0].nBaseMip == ( iMip == 0 ? 0 : iMip - 1 ) );
 			REQUIRE( transition.barriers[0].eBefore == ( iMip == 0 ? SIR_GRAPHICS_STATE_DEPTH_WRITE : SIR_GRAPHICS_STATE_SHADER_WRITE ) );
@@ -227,9 +226,9 @@ static bool sirHiZVerifyCommands( void ) noexcept
 
 static bool sirHiZVerifyRejections( void ) noexcept
 {
-	sirHiZDispatchPlan_t plan = {};
+	SIRHiZDispatchPlan plan = {};
 	sirGraphicsHandle_t szSets[32] = {};
-	sirHiZCommandResources_t resources = sirHiZTestResources( 13, 9, &plan, szSets );
+	SIRHiZCommandResources resources = sirHiZTestResources( 13, 9, &plan, szSets );
 	SIRHiZMockCommands commands;
 	resources.nPassSetCount = 1;
 	REQUIRE( sirHiZRecordPyramid( commands, resources ) == SIR_GRAPHICS_INVALID_ARGUMENT );
@@ -272,9 +271,9 @@ static bool sirHiZVerifyRejections( void ) noexcept
 
 static bool sirHiZVerifyDriverFailure( void ) noexcept
 {
-	sirHiZDispatchPlan_t plan = {};
+	SIRHiZDispatchPlan plan = {};
 	sirGraphicsHandle_t szSets[32] = {};
-	const sirHiZCommandResources_t resources = sirHiZTestResources( 13, 9, &plan, szSets );
+	const SIRHiZCommandResources resources = sirHiZTestResources( 13, 9, &plan, szSets );
 	for ( uint32_t iFail = 0; iFail < plan.nPassCount * 4 + 1; ++iFail ) {
 		SIRHiZMockCommands commands;
 		commands.m_nFailAt = iFail;

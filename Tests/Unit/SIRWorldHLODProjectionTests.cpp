@@ -33,13 +33,13 @@ static bool sirHLODNear( float fA, float fB ) noexcept
 
 int main( void )
 {
-	sirWorldHLODManifestBounds_t szBounds[3] = {
+	SIRWorldHLODManifestBounds szBounds[3] = {
 	    { { -2.0f, -2.0f, 10.0f }, { 2.0f, 2.0f, 12.0f } },
 	    { { -2.0f, -2.0f, 10.0f }, { 0.0f, 2.0f, 12.0f } },
 	    { { 0.0f, -2.0f, 10.0f }, { 2.0f, 2.0f, 12.0f } },
 	};
 	float szGeomErrors[3] = { 1.0f, 0.2f, 0.2f };
-	sirWorldHLODProjectionInput_t projection = {};
+	SIRWorldHLODProjectionInput projection = {};
 	projection.pBounds = szBounds;
 	projection.pGeometricErrors = szGeomErrors;
 	projection.nNodeCount = 3;
@@ -50,7 +50,7 @@ int main( void )
 	projection.view.nViewportHeightPixels = 1000;
 	projection.view.eMode = SIR_WORLD_HLOD_PROJECTION_PERSPECTIVE;
 	float szPixelErrors[3] = { -1.0f, -1.0f, -1.0f };
-	sirWorldHLODProjectionOutput_t pixelOutput = { szPixelErrors, 3 };
+	SIRWorldHLODProjectionOutput pixelOutput = { szPixelErrors, 3 };
 
 	SIR_HLOD_CHECK( sirWorldHLODProjectErrors( projection, pixelOutput ) == SIRWorldHLODResult::SIR_WORLD_HLOD_OK );
 	SIR_HLOD_CHECK( sirHLODNear( szPixelErrors[0], 50.0f ) );
@@ -121,20 +121,20 @@ int main( void )
 	}
 	projection.view.fCameraPosition[2] = -15.0;
 	SIR_HLOD_CHECK( sirWorldHLODProjectErrors( projection, pixelOutput ) == SIRWorldHLODResult::SIR_WORLD_HLOD_OK );
-	sirWorldHLODNode_t szNodes[] = { { { 11, 3, 0 }, 7, 1, 2 }, { { 12, 3, 0 }, 7, 0, 0 }, { { 13, 3, 0 }, 7, 0, 0 } };
-	sirWorldHLODResidency_t szResidency[] = { { 7, 11, true }, { 7, 11, true }, { 7, 11, true } };
-	sirWorldHLODScratch_t szScratch[3] = {};
+	SIRWorldHLODNode szNodes[] = { { { 11, 3, 0 }, 7, 1, 2 }, { { 12, 3, 0 }, 7, 0, 0 }, { { 13, 3, 0 }, 7, 0, 0 } };
+	SIRWorldHLODResidency szResidency[] = { { 7, 11, true }, { 7, 11, true }, { 7, 11, true } };
+	SIRWorldHLODScratch szScratch[3] = {};
 	uint32_t szSelected[3] = {};
-	sirWorldHLODDemand_t szDemands[3] = {};
+	SIRWorldHLODDemand szDemands[3] = {};
 	uint32_t nSelected = 0;
 	uint32_t nDemands = 0;
-	sirWorldHLODInput_t cutInput = { szNodes, szResidency, szPixelErrors, 3, 11, 30.0f };
-	sirWorldHLODOutput_t cutOutput = { szScratch, 3, szSelected, 3, &nSelected, szDemands, 3, &nDemands };
+	SIRWorldHLODInput cutInput = { szNodes, szResidency, szPixelErrors, 3, 11, 30.0f };
+	SIRWorldHLODOutput cutOutput = { szScratch, 3, szSelected, 3, &nSelected, szDemands, 3, &nDemands };
 
 	SIR_HLOD_CHECK( sirWorldHLODPlan( cutInput, cutOutput ) == SIRWorldHLODResult::SIR_WORLD_HLOD_OK );
 	SIR_HLOD_CHECK( nSelected == 1 && szSelected[0] == 0 );
 	uint8_t szPreviouslySplit[] = { 1, 0, 0 };
-	sirWorldHLODHistory_t history = { szPreviouslySplit, 11, 15.0f };
+	SIRWorldHLODHistory history = { szPreviouslySplit, 11, 15.0f };
 	SIR_HLOD_CHECK( sirWorldHLODPlanHysteretic( cutInput, history, cutOutput ) == SIRWorldHLODResult::SIR_WORLD_HLOD_OK );
 	SIR_HLOD_CHECK( nSelected == 2 && szSelected[0] == 1 && szSelected[1] == 2 );
 	SIR_HLOD_CHECK( szScratch[0].bActive && szScratch[0].bUseChildren );

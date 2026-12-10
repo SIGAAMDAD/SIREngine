@@ -53,124 +53,124 @@ static void sirBundleTestRepairHashes( std::vector<uint8_t>& bytes, uint32_t nCo
 
 int main( void )
 {
-	const sirTerrainRegionDescriptor_t descriptors[3] = {
+	const SIRTerrainRegionDescriptor descriptors[3] = {
 	    { -12, 7, 2, -100.0f, 100.0f, 4 }, { -12, 8, 3, 0.0f, 15.0f, 5 }, { 5, -2, 2, -20.0f, 20.0f, 6 } };
 	const float szFirst[4] = { -100.0f, -25.0f, 25.0f, 100.0f };
 	const float szSecond[9] = { 0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 15.0f };
 	const float szThird[4] = { -20.0f, -10.0f, 10.0f, 20.0f };
-	const sirTerrainConstHeightSpan_t heights[3] = { { szFirst, 4 }, { szSecond, 9 }, { szThird, 4 } };
+	const SIRTerrainConstHeightSpan heights[3] = { { szFirst, 4 }, { szSecond, 9 }, { szThird, 4 } };
 	std::vector<uint8_t> encoded[3];
-	sirTerrainConstByteSpan_t source[3] = {};
+	SIRTerrainConstByteSpan source[3] = {};
 	for ( uint32_t nIndex = 0; nIndex < 3; ++nIndex ) {
 		encoded[nIndex].resize( SIRTerrainHeightfieldCodec::getEncodedByteCount( descriptors[nIndex].nResolution ) );
 		CHECK( SIRTerrainHeightfieldCodec::encode( descriptors[nIndex], heights[nIndex],
-		                                           { encoded[nIndex].data(), encoded[nIndex].size() } ) == SIR_TERRAIN_CODEC_SUCCESS );
+		                                           { encoded[nIndex].data(), encoded[nIndex].size() } ) == TerrainCodecSuccess );
 		source[nIndex] = { encoded[nIndex].data(), encoded[nIndex].size() };
 	}
 
 	size_t nBytes = 11;
-	CHECK( SIRTerrainRegionBundle::measure( source, 3, nBytes ) == SIR_TERRAIN_BUNDLE_SUCCESS );
+	CHECK( SIRTerrainRegionBundle::measure( source, 3, nBytes ) == TerrainBundleSuccess );
 	CHECK( nBytes == 64 + 3 * 40 + encoded[0].size() + encoded[1].size() + encoded[2].size() );
-	CHECK( SIRTerrainRegionBundle::measure( nullptr, 3, nBytes ) == SIR_TERRAIN_BUNDLE_INVALID_ARGUMENT );
-	CHECK( SIRTerrainRegionBundle::measure( source, 0, nBytes ) == SIR_TERRAIN_BUNDLE_INVALID_ARGUMENT );
-	CHECK( SIRTerrainRegionBundle::measure( source, 65536, nBytes ) == SIR_TERRAIN_BUNDLE_INVALID_ARGUMENT );
-	const sirTerrainConstByteSpan_t unsorted[2] = { source[2], source[0] };
-	CHECK( SIRTerrainRegionBundle::measure( unsorted, 2, nBytes ) == SIR_TERRAIN_BUNDLE_DUPLICATE_OR_UNSORTED );
-	const sirTerrainConstByteSpan_t repeated[2] = { source[0], source[0] };
-	CHECK( SIRTerrainRegionBundle::measure( repeated, 2, nBytes ) == SIR_TERRAIN_BUNDLE_DUPLICATE_OR_UNSORTED );
-	CHECK( SIRTerrainRegionBundle::measure( source, 3, nBytes ) == SIR_TERRAIN_BUNDLE_SUCCESS );
+	CHECK( SIRTerrainRegionBundle::measure( nullptr, 3, nBytes ) == TerrainBundleInvalidArgument );
+	CHECK( SIRTerrainRegionBundle::measure( source, 0, nBytes ) == TerrainBundleInvalidArgument );
+	CHECK( SIRTerrainRegionBundle::measure( source, 65536, nBytes ) == TerrainBundleInvalidArgument );
+	const SIRTerrainConstByteSpan unsorted[2] = { source[2], source[0] };
+	CHECK( SIRTerrainRegionBundle::measure( unsorted, 2, nBytes ) == TerrainBundleDuplicateOrUnsorted );
+	const SIRTerrainConstByteSpan repeated[2] = { source[0], source[0] };
+	CHECK( SIRTerrainRegionBundle::measure( repeated, 2, nBytes ) == TerrainBundleDuplicateOrUnsorted );
+	CHECK( SIRTerrainRegionBundle::measure( source, 3, nBytes ) == TerrainBundleSuccess );
 
 	std::vector<uint8_t> packed( nBytes + 1, 0xA5 );
 	size_t nWritten = 17;
-	CHECK( SIRTerrainRegionBundle::write( source, 3, { packed.data(), nBytes - 1 }, nWritten ) == SIR_TERRAIN_BUNDLE_BUFFER_TOO_SMALL );
+	CHECK( SIRTerrainRegionBundle::write( source, 3, { packed.data(), nBytes - 1 }, nWritten ) == TerrainBundleBufferTooSmall );
 	CHECK( nWritten == 17 && packed[0] == 0xA5 );
-	CHECK( SIRTerrainRegionBundle::write( source, 3, { packed.data(), packed.size() }, nWritten ) == SIR_TERRAIN_BUNDLE_SUCCESS );
+	CHECK( SIRTerrainRegionBundle::write( source, 3, { packed.data(), packed.size() }, nWritten ) == TerrainBundleSuccess );
 	CHECK( nWritten == nBytes && packed[nBytes] == 0xA5 );
 	CHECK( packed[0] == 'S' && packed[1] == 'T' && packed[2] == 'R' && packed[3] == 'B' );
 	std::vector<uint8_t> second( nBytes );
 	size_t nSecond = 0;
-	CHECK( SIRTerrainRegionBundle::write( source, 3, { second.data(), second.size() }, nSecond ) == SIR_TERRAIN_BUNDLE_SUCCESS );
+	CHECK( SIRTerrainRegionBundle::write( source, 3, { second.data(), second.size() }, nSecond ) == TerrainBundleSuccess );
 	CHECK( nWritten == nSecond && memcmp( packed.data(), second.data(), nBytes ) == 0 );
 
-	sirTerrainRegionBundleView_t view = {};
-	CHECK( SIRTerrainRegionBundle::open( { packed.data(), nBytes }, view ) == SIR_TERRAIN_BUNDLE_SUCCESS );
+	SIRTerrainRegionBundleView view = {};
+	CHECK( SIRTerrainRegionBundle::open( { packed.data(), nBytes }, view ) == TerrainBundleSuccess );
 	CHECK( view.nRegionCount == 3 && view.nBytes == nBytes );
 	for ( uint32_t nIndex = 0; nIndex < 3; ++nIndex ) {
-		sirTerrainConstByteSpan_t found = {};
+		SIRTerrainConstByteSpan found = {};
 		CHECK( SIRTerrainRegionBundle::find( view, descriptors[nIndex].iRegionX, descriptors[nIndex].iRegionZ, found ) ==
-		       SIR_TERRAIN_BUNDLE_SUCCESS );
+		       TerrainBundleSuccess );
 		CHECK( found.nCapacity == source[nIndex].nCapacity );
 		CHECK( memcmp( found.pData, source[nIndex].pData, found.nCapacity ) == 0 );
-		sirTerrainRegionDescriptor_t decoded = {};
-		CHECK( SIRTerrainHeightfieldCodec::inspect( found, decoded ) == SIR_TERRAIN_CODEC_SUCCESS );
+		SIRTerrainRegionDescriptor decoded = {};
+		CHECK( SIRTerrainHeightfieldCodec::inspect( found, decoded ) == TerrainCodecSuccess );
 		CHECK( decoded.nRevision == descriptors[nIndex].nRevision );
 	}
-	sirTerrainConstByteSpan_t missing = { source[0].pData, 777 };
-	CHECK( SIRTerrainRegionBundle::find( view, -12, 9, missing ) == SIR_TERRAIN_BUNDLE_NOT_FOUND );
+	SIRTerrainConstByteSpan missing = { source[0].pData, 777 };
+	CHECK( SIRTerrainRegionBundle::find( view, -12, 9, missing ) == TerrainBundleNotFound );
 	CHECK( missing.nCapacity == 777 );
-	CHECK( SIRTerrainRegionBundle::find( view, 7, -2, missing ) == SIR_TERRAIN_BUNDLE_NOT_FOUND );
-	CHECK( SIRTerrainRegionBundle::find( { nullptr, nBytes, 3 }, -12, 7, missing ) == SIR_TERRAIN_BUNDLE_INVALID_ARGUMENT );
-	CHECK( SIRTerrainRegionBundle::find( { packed.data(), 64, 3 }, -12, 7, missing ) == SIR_TERRAIN_BUNDLE_INVALID_ARGUMENT );
-	CHECK( SIRTerrainRegionBundle::write( source, 3, { packed.data(), nBytes }, nWritten ) == SIR_TERRAIN_BUNDLE_SUCCESS );
+	CHECK( SIRTerrainRegionBundle::find( view, 7, -2, missing ) == TerrainBundleNotFound );
+	CHECK( SIRTerrainRegionBundle::find( { nullptr, nBytes, 3 }, -12, 7, missing ) == TerrainBundleInvalidArgument );
+	CHECK( SIRTerrainRegionBundle::find( { packed.data(), 64, 3 }, -12, 7, missing ) == TerrainBundleInvalidArgument );
+	CHECK( SIRTerrainRegionBundle::write( source, 3, { packed.data(), nBytes }, nWritten ) == TerrainBundleSuccess );
 	std::vector<uint8_t> aliased( 64 + 40 + source[0].nCapacity );
 	memcpy( aliased.data(), source[0].pData, source[0].nCapacity );
-	const sirTerrainConstByteSpan_t overlap[] = { { aliased.data(), source[0].nCapacity } };
+	const SIRTerrainConstByteSpan overlap[] = { { aliased.data(), source[0].nCapacity } };
 	CHECK( SIRTerrainRegionBundle::write( overlap, 1, { aliased.data(), aliased.size() }, nWritten ) ==
-	       SIR_TERRAIN_BUNDLE_OVERLAPPING_BUFFERS );
+	       TerrainBundleOverlappingBuffers );
 	CHECK( nWritten == nBytes && aliased[0] == 'S' );
 
 	std::vector<uint8_t> altered = second;
-	sirTerrainRegionBundleView_t sentinel = { ( const uint8_t * )0x1, 99, 77 };
+	SIRTerrainRegionBundleView sentinel = { ( const uint8_t * )0x1, 99, 77 };
 	altered[0] = 'X';
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_INVALID_FORMAT );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleInvalidFormat );
 	CHECK( sentinel.nRegionCount == 77 );
 	altered = second;
 	altered[4] = 2;
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_UNSUPPORTED_VERSION );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleUnsupportedVersion );
 	altered = second;
 	altered[48] = 1;
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_INVALID_FORMAT );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleInvalidFormat );
 	altered = second;
 	altered[64] ^= 1;
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_BAD_CHECKSUM );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleBadChecksum );
 	altered = second;
 	altered[nBytes - 1] ^= 1;
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_BAD_CHECKSUM );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleBadChecksum );
 	altered = second;
 	altered[41] ^= 1;
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_BAD_CHECKSUM );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleBadChecksum );
 	altered = second;
 	altered[64 + 40 + 4] = 7;
 	sirBundleTestRepairHashes( altered, 3 );
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_DUPLICATE_OR_UNSORTED );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleDuplicateOrUnsorted );
 	altered = second;
 	altered[64 + 16] += 1;
 	sirBundleTestRepairHashes( altered, 3 );
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_INVALID_FORMAT );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleInvalidFormat );
 	altered = second;
 	altered[64 + 40] = altered[64];
 	altered[64 + 40 + 4] = altered[64 + 4];
 	sirBundleTestRepairHashes( altered, 3 );
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) != SIR_TERRAIN_BUNDLE_SUCCESS );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) != TerrainBundleSuccess );
 	altered = second;
 	altered[64 + 36] = 1;
 	sirBundleTestRepairHashes( altered, 3 );
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_INVALID_FORMAT );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleInvalidFormat );
 	altered = second;
 	altered[64 + 8] += 1;
 	sirBundleTestRepairHashes( altered, 3 );
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_INVALID_FORMAT );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleInvalidFormat );
 	altered = second;
 	altered[64 + 3 * 40 + 5] ^= 1;
 	sirBundleTestRepairHashes( altered, 3 );
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_INVALID_FORMAT );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleInvalidFormat );
 	altered = second;
 	altered[64 + 32] = 7;
 	sirBundleTestRepairHashes( altered, 3 );
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_INVALID_FORMAT );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleInvalidFormat );
 	altered = second;
 	altered.resize( altered.size() - 1 );
-	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == SIR_TERRAIN_BUNDLE_INVALID_FORMAT );
+	CHECK( SIRTerrainRegionBundle::open( { altered.data(), altered.size() }, sentinel ) == TerrainBundleInvalidFormat );
 	CHECK( sentinel.nRegionCount == 77 );
 	return 0;
 }

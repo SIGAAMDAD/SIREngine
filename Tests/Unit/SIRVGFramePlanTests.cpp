@@ -20,34 +20,34 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdlib.h>
 #include <type_traits>
 
-static_assert( std::is_standard_layout<sirVGFramePlan_t>::value, "frame plan must be standard layout" );
-static_assert( std::is_trivially_copyable<sirVGFramePlan_t>::value, "frame plan must be trivially copyable" );
-static_assert( std::is_standard_layout<sirVGDrawRange_t>::value, "draw range must be standard layout" );
-static_assert( std::is_trivially_copyable<sirVGSelectedGroup_t>::value, "selected group must be trivially copyable" );
-static_assert( sizeof( sirVGPageDemand_t ) == 32, "page demands require a fixed 32-byte ABI" );
-static_assert( sizeof( sirMeshKey_t ) == 32, "mesh key must stay separate from runtime handles" );
-static_assert( offsetof( sirVGDrawRange_t, nBaseVertex ) < offsetof( sirVGDrawRange_t, nFirstInstance ),
+static_assert( std::is_standard_layout<SIRVGFramePlan>::value, "frame plan must be standard layout" );
+static_assert( std::is_trivially_copyable<SIRVGFramePlan>::value, "frame plan must be trivially copyable" );
+static_assert( std::is_standard_layout<SIRVGDrawRange>::value, "draw range must be standard layout" );
+static_assert( std::is_trivially_copyable<SIRVGSelectedGroup>::value, "selected group must be trivially copyable" );
+static_assert( sizeof( SIRVGPageDemand ) == 32, "page demands require a fixed 32-byte ABI" );
+static_assert( sizeof( SIRMeshKey ) == 32, "mesh key must stay separate from runtime handles" );
+static_assert( offsetof( SIRVGDrawRange, nBaseVertex ) < offsetof( SIRVGDrawRange, nFirstInstance ),
                "baseVertex/firstInstance draw arguments must remain distinct" );
 
 static void checkVG( bool bPass, const char *pszDescription ) noexcept
 {
 	if ( !bPass ) {
-		fprintf( stderr, "VG frame plan FAILED: %s\n", pszDescription );
+		fprintf( stderr, "VG frame plan Failed: %s\n", pszDescription );
 		abort();
 	}
 }
 
-static void expectVG( const sirVGFramePlan_t& plan, sirVGPlanResult_t eResult, const char *pszDescription ) noexcept
+static void expectVG( const SIRVGFramePlan& plan, sirVGPlanResult_t eResult, const char *pszDescription ) noexcept
 {
 	checkVG( sirVGValidateFramePlan( plan ) == eResult, pszDescription );
 }
 
 int main( void )
 {
-	sirVGSelectedGroup_t groups[2] = {};
-	sirVGDrawRange_t ranges[3] = {};
-	sirVGPageDemand_t demands[2] = {};
-	sirVGFramePlan_t plan = { groups, ranges, demands, 100, SIR_VG_FRAME_PLAN_VERSION, 4, 2, 3, 2, 0 };
+	SIRVGSelectedGroup groups[2] = {};
+	SIRVGDrawRange ranges[3] = {};
+	SIRVGPageDemand demands[2] = {};
+	SIRVGFramePlan plan = { groups, ranges, demands, 100, SIR_VG_FRAME_PLAN_VERSION, 4, 2, 3, 2, 0 };
 	groups[0] = { { 42, 7, 3, 0 }, 1001, 70, 99, 4, 0, 2, 3, 3 };
 	groups[1] = { { 42, 7, 3, 0 }, 1002, 71, 100, 4, 2, 1, 1, 1 };
 	ranges[0] = { { 42, 7, 3, 0 }, 1001, 70, 9, 100, 99, 4, 2, 3, 6, -4, 7, 2 };

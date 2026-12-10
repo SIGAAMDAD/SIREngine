@@ -58,8 +58,8 @@ int main( int nArguments, char **pszArguments )
 		if ( !fixtureReadExact( szWire, sizeof( szWire ) ) ) {
 			return 0;
 		}
-		sirScriptOptimizationRequest_t request = {};
-		if ( SIRScriptOptimizationProtocol::decodeRequest( szWire, sizeof( szWire ), &request ) != SIR_SCRIPT_OK ) {
+		SIRScriptOptimizationRequest request = {};
+		if ( SIRScriptOptimizationProtocol::decodeRequest( szWire, sizeof( szWire ), &request ) != ScriptOk ) {
 			return 3;
 		}
 		if ( strcmp( pszArguments[1], "stall" ) == 0 ) {
@@ -71,11 +71,11 @@ int main( int nArguments, char **pszArguments )
 			( void )fwrite( szTruncated, 1, sizeof( szTruncated ), stdout );
 			return 0;
 		}
-		sirScriptOptimizationReply_t reply = {};
+		SIRScriptOptimizationReply reply = {};
 		reply.nJobId = request.nJobId;
-		reply.eResult = SIR_SCRIPT_BACKEND_FAILURE;
+		reply.eResult = ScriptBackendFailure;
 		uint8_t szReply[SIRScriptOptimizationProtocol::REPLY_BYTES] = {};
-		if ( SIRScriptOptimizationProtocol::encodeReply( reply, szReply ) != SIR_SCRIPT_OK ) {
+		if ( SIRScriptOptimizationProtocol::encodeReply( reply, szReply ) != ScriptOk ) {
 			return 4;
 		}
 		if ( strcmp( pszArguments[1], "split" ) == 0 ) {

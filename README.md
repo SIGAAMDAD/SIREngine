@@ -31,17 +31,16 @@ Development issues and milestones are tracked on [GitHub](https://github.com/SIG
 
 ## Building
 
-Requirements: CMake 4.4.5, FASTBuild 1.20, a C++17 compiler, and Git. Ninja is optional for compiler tooling. The native foundation build has no mandatory external SDK or scripting runtime.
+Requirements: CMake 4.4.5 or newer, Ninja, Git, and a supported Windows or Linux C/C++ toolchain. C++23 is selected when available; C++17 is supported as a fallback. FASTBuild is only needed for the optional `fastbuild-dev` preset. The native build has no mandatory external SDK or scripting runtime.
 
 ```sh
 git clone --branch develop https://github.com/SIGAAMDAD/SIREngine.git
 cd SIREngine
-cmake --preset dev
-cmake --build --preset dev
-ctest --preset dev
+cmake --workflow --preset dev
+cmake --workflow --preset test
 ```
 
-The same `dev` preset works on Windows and Linux. `debug`, `profile` and `release` provide other build types; `cmake --build --preset release --target package` packages the executable. macOS is an experimental build target. Optional dependencies are fetched separately for the corresponding development milestones.
+`dev` performs a fast build without tests. `test` builds and runs the native test suite in one command. `release` builds an optimized executable; use `cmake --build --preset release --target package` to package it. To include the optional pinned GoogleTest cases, initialize `ThirdParty/GoogleTest` and configure with `-DSIR_WITH_GOOGLETEST=ON` before building. The current CMake configuration supports Windows and Linux; macOS is not yet supported. Optional SDKs are enabled separately when needed.
 
 ## Source organization
 

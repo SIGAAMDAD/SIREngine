@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SUBSCRIPTIONGROUP_H__
-#define __SIR_SUBSCRIPTIONGROUP_H__
+#ifndef __SIR_SUBSCRIPTION_GROUP_H__
+#define __SIR_SUBSCRIPTION_GROUP_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,37 +29,41 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // Fixed-capacity subscription owner. Event objects must outlive their group.
 // Group mutation is performed by the same owner as the subscribed signals.
-typedef struct sirSubscriptionGroupEntry_s
+struct SIRSubscriptionGroupEntry
 {
 	void *pOwner;
-	sirSubscriptionHandle_t handle;
-	void ( *pUnsubscribe )( void *, sirSubscriptionHandle_t ) noexcept;
-} sirSubscriptionGroupEntry_t;
+	SIRSubscriptionHandle handle;
+	void ( *pUnsubscribe )( void *, SIRSubscriptionHandle ) noexcept;
+};
 
 template <uint32_t Capacity = 16>
 class SIRSubscriptionGroup
 {
 public:
 	static_assert( Capacity > 0, "Subscription group requires storage" );
-	SIRSubscriptionGroup( void ) noexcept : m_nCount( 0 )
+
+	SIRSubscriptionGroup( void ) noexcept
+		: m_nCount( 0 )
 	{
 	}
+
 	~SIRSubscriptionGroup() noexcept
 	{
 		clear();
 	}
+
 	SIRSubscriptionGroup( const SIRSubscriptionGroup& ) = delete;
 	SIRSubscriptionGroup& operator=( const SIRSubscriptionGroup& ) = delete;
 
 	template <typename TPayload, uint32_t EventCapacity>
-	bool add( SIREvent<TPayload, EventCapacity>& event, sirSubscriptionHandle_t handle ) noexcept
+	bool add( SIREvent<TPayload, EventCapacity>& event, SIRSubscriptionHandle handle ) noexcept
 	{
 		if ( !handle.isValid() || handle.pOwner != &event || m_nCount == Capacity || !event.contains( handle ) ) {
 			return false;
 		}
-		m_Entries[m_nCount++] = { &event, handle, []( void *pOwner, sirSubscriptionHandle_t item ) noexcept {
-			                         ( ( SIREvent<TPayload, EventCapacity> * )pOwner )->unsubscribe( item );
-		                         } };
+		m_Entries[m_nCount++] = { &event, handle, []( void *pOwner, SIRSubscriptionHandle item ) noexcept {
+									 ( ( SIREvent<TPayload, EventCapacity> * )pOwner )->unsubscribe( item );
+								 } };
 		return true;
 	}
 
@@ -67,18 +71,19 @@ public:
 	{
 		// Reversing order allows callbacks to unsubscribe each other safely.
 		while ( m_nCount != 0 ) {
-			const sirSubscriptionGroupEntry_t entry = m_Entries[--m_nCount];
+			const SIRSubscriptionGroupEntry entry = m_Entries[--m_nCount];
 			entry.pUnsubscribe( entry.pOwner, entry.handle );
 		}
 	}
+
 	uint32_t count( void ) const noexcept
 	{
 		return m_nCount;
 	}
 
 private:
-	sirSubscriptionGroupEntry_t m_Entries[Capacity]{};
+	SIRSubscriptionGroupEntry m_Entries[Capacity]{};
 	uint32_t m_nCount;
 };
 
-#endif // __SIR_SUBSCRIPTIONGROUP_H__
+#endif // __SIR_SUBSCRIPTION_GROUP_H__

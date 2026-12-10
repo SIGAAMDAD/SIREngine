@@ -16,17 +16,17 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 int main( void )
 {
-	sirVulkanImage_t color = {};
+	SIRVulkanImage color = {};
 	color.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	color.nUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 	color.nWidth = color.nHeight = 16;
 	color.nMips = color.nLayers = 1;
-	sirVulkanComputePipeline_t pipeline = {};
+	SIRVulkanComputePipeline pipeline = {};
 	pipeline.hPipeline = ( VkPipeline )1;
 	pipeline.bGraphics = true;
 	pipeline.nColorFormatCount = 1;
 	pipeline.szColorFormats[0] = color.eFormat;
-	sirVulkanRecordedCommand_t ops[7] = {};
+	SIRVulkanRecordedCommand ops[7] = {};
 	ops[0].eKind = SIR_VULKAN_RECORDED_RENDER_BEGIN;
 	ops[0].nColorCount = 1;
 	ops[0].szColorImages[0] = &color;
@@ -58,7 +58,7 @@ int main( void )
 	ops[3].eKind = SIR_VULKAN_RECORDED_DRAW_INDEXED;
 	if ( sirVulkanValidateRecordedCommands( ops, 5 ) != SIR_VULKAN_INVALID_ARGUMENT )
 		return 5;
-	sirVulkanBuffer_t index = {};
+	SIRVulkanBuffer index = {};
 	index.hBuffer = ( VkBuffer )1;
 	index.nSize = 128;
 	index.nUsage = VK_BUFFER_USAGE_INDEX_BUFFER_BIT;

@@ -24,14 +24,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-enum class sirPipeResult : uint8_t
+#if SIR_PLATFORM_WIN32
+#elif !PlatformLinux
+#error "SIRPlatformPipe currently supports Windows and Linux only"
+#endif
+
+enum class SIRPipeResult : uint8_t
 {
-	SIR_PIPE_OK = 0,
-	SIR_PIPE_END_OF_STREAM = 1,
-	SIR_PIPE_CLOSED = 2,
-	SIR_PIPE_BROKEN = 3,
-	SIR_PIPE_INVALID_ARGUMENT = 4,
-	SIR_PIPE_IO_ERROR = 5
+	PipeOk = 0,
+	PipeEndOfStream = 1,
+	PipeClosed = 2,
+	PipeBroken = 3,
+	PipeInvalidArgument = 4,
+	PipeIoError = 5
 };
 
 // Blocking, unidirectional anonymous byte stream (one read end, one write end).
@@ -50,19 +55,23 @@ public:
 	SIRPlatformPipe& operator=( SIRPlatformPipe&& ) = delete;
 	SIRPlatformPipe& operator=( const SIRPlatformPipe& ) = delete;
 
-
-	[[nodiscard]] sirPipeResult create( void ) noexcept;
-	[[nodiscard]] sirPipeResult read( void *pDestination, uint64_t nBytes, uint64_t *pTransferred ) noexcept;
-	[[nodiscard]] sirPipeResult write( const void *pSource, uint64_t nBytes, uint64_t *pTransferred ) noexcept;
-	[[nodiscard]] sirPipeResult closeRead( void ) noexcept;
-	[[nodiscard]] sirPipeResult closeWrite( void ) noexcept;
-	[[nodiscard]] sirPipeResult close( void ) noexcept;
+	[[nodiscard]] SIRPipeResult create( void ) noexcept;
+	[[nodiscard]] SIRPipeResult read( void *pDestination, uint64_t nBytes, uint64_t *pTransferred ) noexcept;
+	[[nodiscard]] SIRPipeResult write( const void *pSource, uint64_t nBytes, uint64_t *pTransferred ) noexcept;
+	[[nodiscard]] SIRPipeResult closeRead( void ) noexcept;
+	[[nodiscard]] SIRPipeResult closeWrite( void ) noexcept;
+	[[nodiscard]] SIRPipeResult close( void ) noexcept;
 	bool isReadOpen( void ) const noexcept;
 	bool isWriteOpen( void ) const noexcept;
 
 private:
-	uintptr_t m_nReadHandle;
-	uintptr_t m_nWriteHandle;
+#if SIR_PLATFORM_WIN32
+	HANDLE m_hReadHandle;
+	HANDLE m_hWriteHandle;
+#elif PlatformLinux
+	int m_hReadHandle;
+	int m_hWriteHandle;
+#endif
 };
 
 #endif // __SIR_PLATFORM_PIPE_H__

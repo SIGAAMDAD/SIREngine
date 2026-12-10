@@ -20,7 +20,7 @@ int main( void )
 	if ( sirVulkanValidatePoolBudget( nullptr ) ) {
 		return 1;
 	}
-	sirVulkanPoolBudget_t budget = {};
+	SIRVulkanPoolBudget budget = {};
 	if ( sirVulkanValidatePoolBudget( &budget ) ) {
 		return 2;
 	}
@@ -28,7 +28,7 @@ int main( void )
 	if ( !sirVulkanValidatePoolBudget( &budget ) ) {
 		return 3;
 	}
-	const sirVulkanPoolBudget_t overflowing = { UINT64_MAX - 65535ULL, 65536, 65536 };
+	const SIRVulkanPoolBudget overflowing = { UINT64_MAX - 65535ULL, 65536, 65536 };
 	if ( sirVulkanValidatePoolBudget( &overflowing ) ) {
 		return 16;
 	}

@@ -13,8 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PACKMOUNTSERVICE_H__
-#define __SIR_PACKMOUNTSERVICE_H__
+#ifndef __SIR_PACK_MOUNT_SERVICE_H__
+#define __SIR_PACK_MOUNT_SERVICE_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include <Streaming/Pack/SIRPack.h>
 #include <Streaming/Pack/SIRCompressionRegistry.h>
@@ -35,20 +43,20 @@ public:
 	bool isValid( void ) const noexcept;
 	bool hasChunk( void ) const noexcept;
 	const SIRPack *getPack( void ) const noexcept;
-	const sirPackChunkSource_t& getSource( void ) const noexcept;
+	const SIRPackChunkSource& getSource( void ) const noexcept;
 	void reset( void ) noexcept;
 
 private:
 	friend class SIRPackMountService;
 	SIRPackMountService *m_pOwner;
 	SIRPack *m_pPack;
-	sirVFSMountLease_t m_Lease;
-	sirVFSPath_t m_NameSpace;
-	sirPackChunkSource_t m_Source;
+	SIRVFSMountLease m_Lease;
+	SIRVFSPathData m_NameSpace;
+	SIRPackChunkSource m_Source;
 	bool m_bHasChunk;
 };
 
-typedef struct sirPackMountConfig_s
+struct SIRPackMountConfig
 {
 	SIRVFSMountTable *pVfs;
 	SIRPack *pPackageStorage;
@@ -56,14 +64,14 @@ typedef struct sirPackMountConfig_s
 	uint32_t nPackageCapacity;
 	void *pRecordStorage;
 	uint64_t nRecordStorageBytes;
-} sirPackMountConfig_t;
+};
 
-typedef struct sirPackMountDesc_s
+struct SIRPackMountDesc
 {
-	sirVFSMountDescriptor_t vfs;
+	SIRVFSMountDescriptor vfs;
 	SIRPack *pPackage;
-	sirPackOpenDesc_t package;
-} sirPackMountDesc_t;
+	SIRPackOpenDesc package;
+};
 
 class SIRPackMountService final
 {
@@ -75,26 +83,27 @@ public:
 	SIRPackMountService& operator=( const SIRPackMountService& ) = delete;
 	static uint64_t requiredBytes( uint32_t nPackageCapacity ) noexcept;
 
-	sirPackRuntimeResult_t initialize( const sirPackMountConfig_t& config ) noexcept;
-	sirPackRuntimeResult_t mount( const sirPackMountDesc_t& desc, sirVFSMountHandle_t *pHandle ) noexcept;
-	sirPackRuntimeResult_t unmount( sirVFSMountHandle_t handle ) noexcept;
-	sirPackRuntimeResult_t resolveResource( const sirPackLookup_t& lookup, sirPackResource_t *pResource, SIRPackSourceLease *pLease ) noexcept;
-	sirPackRuntimeResult_t resolveChunk( const sirPackLookup_t& lookup, uint32_t nChunkId, SIRPackSourceLease *pLease ) noexcept;
+	SIRPackRuntimeResult initialize( const SIRPackMountConfig& config ) noexcept;
+	SIRPackRuntimeResult mount( const SIRPackMountDesc& desc, SIRVFSMountHandle *pHandle ) noexcept;
+	SIRPackRuntimeResult unmount( SIRVFSMountHandle handle ) noexcept;
+	SIRPackRuntimeResult resolveResource( const SIRPackLookup& lookup, SIRPackResource *pResource, SIRPackSourceLease *pLease ) noexcept;
+	SIRPackRuntimeResult resolveChunk( const SIRPackLookup& lookup, uint32_t nChunkId, SIRPackSourceLease *pLease ) noexcept;
 	bool isCurrent( const SIRPackSourceLease& lease ) const noexcept;
 	uint32_t collectRetired( uint32_t nMaximum ) noexcept;
-	sirPackRuntimeResult_t shutdown( void ) noexcept;
+	SIRPackRuntimeResult shutdown( void ) noexcept;
 
 private:
 	void releaseLease( SIRPackSourceLease& lease ) noexcept;
 
-	public:
-	struct MountRecord;
-	private:
+public:
+	struct SIRMountRecord;
+
+private:
 	SIRVFSMountTable *m_pVfs;
 	const SIRCompressionRegistry *m_pCodecRegistry;
-	MountRecord *m_pRecords;
+	SIRMountRecord *m_pRecords;
 	uint32_t m_nCapacity;
 	bool m_bInitialized;
 };
 
-#endif // __SIR_PACKMOUNTSERVICE_H__
+#endif // __SIR_PACK_MOUNT_SERVICE_H__

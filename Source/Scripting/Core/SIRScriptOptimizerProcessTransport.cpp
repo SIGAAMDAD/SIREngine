@@ -15,7 +15,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Scripting/Core/SIRScriptOptimizerProcessTransport.h>
 
-#include <Core/Platform/Shared/Threading/SIRScopedLock.h>
+#include <Core/Platform/Shared/SIRScopedLock.h>
 
 #include <string.h>
 
@@ -37,15 +37,36 @@ extern char **environ;
 #endif
 
 SIRScriptOptimizerProcessTransport::SIRScriptOptimizerProcessTransport( void ) noexcept
-    : m_Config{}, m_OwnerThread( SIRThread::currentThreadId() ), m_Writer{}, m_Reader{}, m_Mutex{}, m_CV{}, m_bStopping( false ),
-      m_bFailed( false ), m_LastActivity{}, m_szRequests{}, m_szReplies{}, m_nRequestHead( 0 ), m_nRequestTail( 0 ), m_nRequestCount( 0 ),
-      m_nReplyHead( 0 ), m_nReplyTail( 0 ), m_nReplyCount( 0 ), m_nOutstanding( 0 ), m_bConfigured( false ), m_bRunning( false )
+	: m_Config{},
+	  m_OwnerThread( SIRThread::currentThreadId() ),
+	  m_Writer{},
+	  m_Reader{},
+	  m_Mutex{},
+	  m_CV{},
+	  m_bStopping( false ),
+	  m_bFailed( false ),
+	  m_LastActivity{},
+	  m_szRequests{},
+	  m_szReplies{},
+	  m_nRequestHead( 0 ),
+	  m_nRequestTail( 0 ),
+	  m_nRequestCount( 0 ),
+	  m_nReplyHead( 0 ),
+	  m_nReplyTail( 0 ),
+	  m_nReplyCount( 0 ),
+	  m_nOutstanding( 0 ),
+	  m_bConfigured( false ),
+	  m_bRunning( false )
 #if defined( _WIN32 )
-      ,
-      m_hChildProcess( nullptr ), m_hReadPipe( nullptr ), m_hWritePipe( nullptr )
+	  ,
+	  m_hChildProcess( nullptr ),
+	  m_hReadPipe( nullptr ),
+	  m_hWritePipe( nullptr )
 #else
-      ,
-      m_nChildPid( -1 ), m_nReadFd( -1 ), m_nWriteFd( -1 )
+	  ,
+	  m_nChildPid( -1 ),
+	  m_nReadFd( -1 ),
+	  m_nWriteFd( -1 )
 #endif
 {
 }
@@ -55,7 +76,7 @@ SIRScriptOptimizerProcessTransport::~SIRScriptOptimizerProcessTransport( void ) 
 	stop();
 }
 
-sirScriptOptimizationTransportAPI_t SIRScriptOptimizerProcessTransport::getAPI( void ) noexcept
+SIRScriptOptimizationTransportAPI SIRScriptOptimizerProcessTransport::getAPI( void ) noexcept
 {
 	return { SIR_SCRIPT_OPT_TRANSPORT_ABI_REVISION, this, &apiStart, &apiStop, &apiSend, &apiReceive };
 }
@@ -70,35 +91,35 @@ bool SIRScriptOptimizerProcessTransport::hasFailed( void ) const noexcept
 	return m_bFailed.load( std::memory_order_acquire );
 }
 
-SIRScriptResult SIRScriptOptimizerProcessTransport::configure( const sirScriptOptimizerProcessConfig_t& config ) noexcept
+SIRScriptResult SIRScriptOptimizerProcessTransport::configure( const SIRScriptOptimizerProcessConfig& config ) noexcept
 {
 	if ( !SIRThread::isCurrentThread( m_OwnerThread ) ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	if ( m_bRunning ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
 	if ( config.nArgumentCount > SIR_SCRIPT_OPT_MAX_ARGUMENTS || config.szExecutable[0] == '\0' ||
-	     memchr( config.szExecutable, '\0', sizeof( config.szExecutable ) ) == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		 memchr( config.szExecutable, '\0', sizeof( config.szExecutable ) ) == nullptr ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	for ( uint32_t i = 0; i < config.nArgumentCount; ++i ) {
 		if ( memchr( config.szArguments[i], '\0', sizeof( config.szArguments[i] ) ) == nullptr ) {
-			return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+			return SIRScriptResult::ScriptInvalidArgument;
 		}
 	}
 	m_Config = config;
 	m_bConfigured = true;
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
 SIRScriptResult SIRScriptOptimizerProcessTransport::start( void ) noexcept
 {
 	if ( !SIRThread::isCurrentThread( m_OwnerThread ) ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	if ( !m_bConfigured || m_bRunning ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
 	m_bStopping.store( false, std::memory_order_release );
 	m_bFailed.store( false, std::memory_order_release );
@@ -111,15 +132,15 @@ SIRScriptResult SIRScriptOptimizerProcessTransport::start( void ) noexcept
 	m_LastActivity = std::chrono::steady_clock::now();
 	if ( !spawn() ) {
 		closePipes();
-		return SIRScriptResult::SIR_SCRIPT_BACKEND_FAILURE;
+		return SIRScriptResult::ScriptBackendFailure;
 	}
 	m_bRunning = true;
 	if ( !m_Writer.start( &SIRScriptOptimizerProcessTransport::writerEntry, this ) ||
-	     !m_Reader.start( &SIRScriptOptimizerProcessTransport::readerEntry, this ) ) {
+		 !m_Reader.start( &SIRScriptOptimizerProcessTransport::readerEntry, this ) ) {
 		stop();
-		return SIRScriptResult::SIR_SCRIPT_BACKEND_FAILURE;
+		return SIRScriptResult::ScriptBackendFailure;
 	}
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
 void SIRScriptOptimizerProcessTransport::stop( void ) noexcept
@@ -135,10 +156,10 @@ void SIRScriptOptimizerProcessTransport::stop( void ) noexcept
 #if defined( _WIN32 )
 	// Interrupt any remaining Win32 pipe operations before joining threads.
 	if ( m_Writer.isJoinable() ) {
-		static_cast<void>(m_Writer.cancelSynchronousIo());
+		static_cast<void>( m_Writer.cancelSynchronousIo() );
 	}
 	if ( m_Reader.isJoinable() ) {
-		static_cast<void>(m_Reader.cancelSynchronousIo());
+		static_cast<void>( m_Reader.cancelSynchronousIo() );
 	}
 #endif
 	if ( m_Writer.isJoinable() ) {
@@ -160,23 +181,23 @@ void SIRScriptOptimizerProcessTransport::stop( void ) noexcept
 SIRScriptResult SIRScriptOptimizerProcessTransport::send( const uint8_t *pWire, uint32_t nBytes ) noexcept
 {
 	if ( !SIRThread::isCurrentThread( m_OwnerThread ) ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	if ( !m_bRunning ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
 	if ( pWire == nullptr || nBytes != SIRScriptOptimizationProtocol::REQUEST_BYTES ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	if ( m_bFailed.load( std::memory_order_acquire ) ) {
-		return SIRScriptResult::SIR_SCRIPT_BACKEND_FAILURE;
+		return SIRScriptResult::ScriptBackendFailure;
 	}
 	{
 		SIRScopedLock<SIRMutex> guard( m_Mutex );
 		// Bound work that has been sent but not yet consumed by the owner.
 		// Writer-side queue drainage alone does not free reply capacity.
 		if ( m_nRequestCount == SIR_SCRIPT_OPT_MAX_QUEUED_FRAMES || m_nOutstanding == SIR_SCRIPT_OPT_MAX_QUEUED_FRAMES ) {
-			return SIRScriptResult::SIR_SCRIPT_BUSY;
+			return SIRScriptResult::ScriptBusy;
 		}
 		memcpy( m_szRequests[m_nRequestTail], pWire, nBytes );
 		m_nRequestTail = ( m_nRequestTail + 1 ) % SIR_SCRIPT_OPT_MAX_QUEUED_FRAMES;
@@ -185,19 +206,19 @@ SIRScriptResult SIRScriptOptimizerProcessTransport::send( const uint8_t *pWire, 
 	++m_nOutstanding;
 	m_LastActivity = std::chrono::steady_clock::now();
 	m_CV.notifyAll();
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
 SIRScriptResult SIRScriptOptimizerProcessTransport::receive( uint8_t *pWire, uint32_t nCapacity, uint32_t *pReceived ) noexcept
 {
 	if ( !SIRThread::isCurrentThread( m_OwnerThread ) ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	if ( !m_bRunning ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
 	if ( pWire == nullptr || pReceived == nullptr || nCapacity < SIRScriptOptimizationProtocol::REPLY_BYTES ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	*pReceived = 0;
 	{
@@ -212,20 +233,20 @@ SIRScriptResult SIRScriptOptimizerProcessTransport::receive( uint8_t *pWire, uin
 			}
 			m_LastActivity = std::chrono::steady_clock::now();
 			m_CV.notifyAll();
-			return SIRScriptResult::SIR_SCRIPT_OK;
+			return SIRScriptResult::ScriptOk;
 		}
 	}
 	if ( m_bFailed.load( std::memory_order_acquire ) ) {
-		return SIRScriptResult::SIR_SCRIPT_BACKEND_FAILURE;
+		return SIRScriptResult::ScriptBackendFailure;
 	}
 	if ( m_nOutstanding > 0 && m_Config.nWatchdogMilliseconds > 0 ) {
 		const auto nElapsed = std::chrono::duration_cast<std::chrono::milliseconds>( std::chrono::steady_clock::now() - m_LastActivity );
 		if ( nElapsed.count() >= m_Config.nWatchdogMilliseconds ) {
 			failTransport();
-			return SIRScriptResult::SIR_SCRIPT_BACKEND_FAILURE;
+			return SIRScriptResult::ScriptBackendFailure;
 		}
 	}
-	return SIRScriptResult::SIR_SCRIPT_BUSY;
+	return SIRScriptResult::ScriptBusy;
 }
 
 void SIRScriptOptimizerProcessTransport::failTransport( void ) noexcept
@@ -238,12 +259,12 @@ void SIRScriptOptimizerProcessTransport::failTransport( void ) noexcept
 
 void SIRScriptOptimizerProcessTransport::writerEntry( void *pUserData ) noexcept
 {
-	static_cast<SIRScriptOptimizerProcessTransport *>(pUserData)->writerMain();
+	static_cast<SIRScriptOptimizerProcessTransport *>( pUserData )->writerMain();
 }
 
 void SIRScriptOptimizerProcessTransport::readerEntry( void *pUserData ) noexcept
 {
-	static_cast<SIRScriptOptimizerProcessTransport *>(pUserData)->readerMain();
+	static_cast<SIRScriptOptimizerProcessTransport *>( pUserData )->readerMain();
 }
 
 void SIRScriptOptimizerProcessTransport::writerMain( void ) noexcept
@@ -253,7 +274,7 @@ void SIRScriptOptimizerProcessTransport::writerMain( void ) noexcept
 	sigset_t block;
 	sigemptyset( &block );
 	sigaddset( &block, SIGPIPE );
-	static_cast<void>(pthread_sigmask( SIG_BLOCK, &block, nullptr ));
+	static_cast<void>( pthread_sigmask( SIG_BLOCK, &block, nullptr ) );
 #endif
 	uint8_t szFrame[SIRScriptOptimizationProtocol::REQUEST_BYTES];
 	memset( szFrame, 0, sizeof( szFrame ) );
@@ -304,23 +325,22 @@ void SIRScriptOptimizerProcessTransport::readerMain( void ) noexcept
 
 SIRScriptResult SIRScriptOptimizerProcessTransport::apiStart( void *pUser ) noexcept
 {
-	return static_cast<SIRScriptOptimizerProcessTransport *>(pUser)->start();
+	return static_cast<SIRScriptOptimizerProcessTransport *>( pUser )->start();
 }
 
 void SIRScriptOptimizerProcessTransport::apiStop( void *pUser ) noexcept
 {
-	static_cast<SIRScriptOptimizerProcessTransport *>(pUser)->stop();
+	static_cast<SIRScriptOptimizerProcessTransport *>( pUser )->stop();
 }
 
 SIRScriptResult SIRScriptOptimizerProcessTransport::apiSend( void *pUser, const uint8_t *pWire, uint32_t nBytes ) noexcept
 {
-	return static_cast<SIRScriptOptimizerProcessTransport *>(pUser)->send( pWire, nBytes );
+	return static_cast<SIRScriptOptimizerProcessTransport *>( pUser )->send( pWire, nBytes );
 }
 
-SIRScriptResult SIRScriptOptimizerProcessTransport::apiReceive( void *pUser, uint8_t *pWire, uint32_t nCapacity,
-                                                                  uint32_t *pReceived ) noexcept
+SIRScriptResult SIRScriptOptimizerProcessTransport::apiReceive( void *pUser, uint8_t *pWire, uint32_t nCapacity, uint32_t *pReceived ) noexcept
 {
-	return static_cast<SIRScriptOptimizerProcessTransport *>(pUser)->receive( pWire, nCapacity, pReceived );
+	return static_cast<SIRScriptOptimizerProcessTransport *>( pUser )->receive( pWire, nCapacity, pReceived );
 }
 
 #if !defined( _WIN32 )
@@ -342,7 +362,7 @@ bool SIRScriptOptimizerProcessTransport::spawn( void ) noexcept
 		return false;
 	}
 	bool bSuccess = scriptTransportSetCloseOnExec( szInput[0] ) && scriptTransportSetCloseOnExec( szInput[1] ) &&
-	                scriptTransportSetCloseOnExec( szOutput[0] ) && scriptTransportSetCloseOnExec( szOutput[1] );
+					scriptTransportSetCloseOnExec( szOutput[0] ) && scriptTransportSetCloseOnExec( szOutput[1] );
 	posix_spawn_file_actions_t actions;
 	bool bActionsInitialized = false;
 	if ( bSuccess ) {
@@ -351,11 +371,9 @@ bool SIRScriptOptimizerProcessTransport::spawn( void ) noexcept
 	}
 	if ( bSuccess ) {
 		bSuccess = posix_spawn_file_actions_adddup2( &actions, szInput[0], STDIN_FILENO ) == 0 &&
-		           posix_spawn_file_actions_adddup2( &actions, szOutput[1], STDOUT_FILENO ) == 0 &&
-		           posix_spawn_file_actions_addclose( &actions, szInput[0] ) == 0 &&
-		           posix_spawn_file_actions_addclose( &actions, szInput[1] ) == 0 &&
-		           posix_spawn_file_actions_addclose( &actions, szOutput[0] ) == 0 &&
-		           posix_spawn_file_actions_addclose( &actions, szOutput[1] ) == 0;
+				   posix_spawn_file_actions_adddup2( &actions, szOutput[1], STDOUT_FILENO ) == 0 &&
+				   posix_spawn_file_actions_addclose( &actions, szInput[0] ) == 0 && posix_spawn_file_actions_addclose( &actions, szInput[1] ) == 0 &&
+				   posix_spawn_file_actions_addclose( &actions, szOutput[0] ) == 0 && posix_spawn_file_actions_addclose( &actions, szOutput[1] ) == 0;
 	}
 	if ( bSuccess ) {
 		char *szArguments[SIR_SCRIPT_OPT_MAX_ARGUMENTS + 2] = {};
@@ -366,11 +384,11 @@ bool SIRScriptOptimizerProcessTransport::spawn( void ) noexcept
 		pid_t nPid = -1;
 		bSuccess = posix_spawnp( &nPid, m_Config.szExecutable, &actions, nullptr, szArguments, environ ) == 0;
 		if ( bSuccess ) {
-			m_nChildPid = static_cast<int>(nPid);
+			m_nChildPid = static_cast<int>( nPid );
 		}
 	}
 	if ( bActionsInitialized ) {
-		static_cast<void>(posix_spawn_file_actions_destroy( &actions ));
+		static_cast<void>( posix_spawn_file_actions_destroy( &actions ) );
 	}
 	close( szInput[0] );
 	close( szOutput[1] );
@@ -388,9 +406,9 @@ void SIRScriptOptimizerProcessTransport::terminateChild( void ) noexcept
 {
 	if ( m_nChildPid > 0 ) {
 		int nStatus = 0;
-		if ( waitpid( static_cast<pid_t>(m_nChildPid), &nStatus, WNOHANG ) == 0 ) {
-			static_cast<void>(kill( static_cast<pid_t>(m_nChildPid), SIGKILL ));
-			while ( waitpid( static_cast<pid_t>(m_nChildPid), &nStatus, 0 ) < 0 && errno == EINTR ) {
+		if ( waitpid( static_cast<pid_t>( m_nChildPid ), &nStatus, WNOHANG ) == 0 ) {
+			static_cast<void>( kill( static_cast<pid_t>( m_nChildPid ), SIGKILL ) );
+			while ( waitpid( static_cast<pid_t>( m_nChildPid ), &nStatus, 0 ) < 0 && errno == EINTR ) {
 			}
 		}
 		m_nChildPid = -1;
@@ -420,7 +438,7 @@ bool SIRScriptOptimizerProcessTransport::writeFrame( const uint8_t *pData, uint3
 		if ( nWritten <= 0 ) {
 			return false;
 		}
-		nOffset += static_cast<uint32_t>(nWritten);
+		nOffset += static_cast<uint32_t>( nWritten );
 	}
 	return true;
 }
@@ -436,7 +454,7 @@ bool SIRScriptOptimizerProcessTransport::readFrame( uint8_t *pData, uint32_t nBy
 		if ( nRead <= 0 ) {
 			return false;
 		}
-		nOffset += static_cast<uint32_t>(nRead);
+		nOffset += static_cast<uint32_t>( nRead );
 	}
 	return true;
 }
@@ -485,8 +503,7 @@ bool SIRScriptOptimizerProcessTransport::spawn( void ) noexcept
 		CloseHandle( hInputWrite );
 		return false;
 	}
-	bool bSuccess =
-	    SetHandleInformation( hInputWrite, HANDLE_FLAG_INHERIT, 0 ) && SetHandleInformation( hOutputRead, HANDLE_FLAG_INHERIT, 0 );
+	bool bSuccess = SetHandleInformation( hInputWrite, HANDLE_FLAG_INHERIT, 0 ) && SetHandleInformation( hOutputRead, HANDLE_FLAG_INHERIT, 0 );
 	char szCommandLine[4096];
 	memset( szCommandLine, 0, sizeof( szCommandLine ) );
 	size_t nOffset = 0;
@@ -497,16 +514,15 @@ bool SIRScriptOptimizerProcessTransport::spawn( void ) noexcept
 			bSuccess = scriptTransportAppendWindowsArgument( szCommandLine, sizeof( szCommandLine ), &nOffset, m_Config.szArguments[i] );
 		}
 	}
-	PROCESS_INFORMATION process {};
-	STARTUPINFOA startup {};
+	PROCESS_INFORMATION process{};
+	STARTUPINFOA startup{};
 	startup.cb = sizeof( startup );
 	startup.dwFlags = STARTF_USESTDHANDLES;
 	startup.hStdInput = hInputRead;
 	startup.hStdOutput = hOutputWrite;
 	startup.hStdError = GetStdHandle( STD_ERROR_HANDLE );
 	if ( bSuccess ) {
-		bSuccess = CreateProcessA( m_Config.szExecutable, szCommandLine, nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr,
-		                           &startup, &process ) != 0;
+		bSuccess = CreateProcessA( m_Config.szExecutable, szCommandLine, nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process ) != 0;
 	}
 	CloseHandle( hInputRead );
 	CloseHandle( hOutputWrite );
@@ -526,11 +542,11 @@ void SIRScriptOptimizerProcessTransport::terminateChild( void ) noexcept
 {
 	if ( m_hChildProcess != nullptr ) {
 		DWORD nExit = STILL_ACTIVE;
-		if ( GetExitCodeProcess( static_cast<HANDLE>(m_hChildProcess), &nExit ) && nExit == STILL_ACTIVE ) {
-			static_cast<void>(TerminateProcess( static_cast<HANDLE>(m_hChildProcess), 1 ));
+		if ( GetExitCodeProcess( static_cast<HANDLE>( m_hChildProcess ), &nExit ) && nExit == STILL_ACTIVE ) {
+			static_cast<void>( TerminateProcess( static_cast<HANDLE>( m_hChildProcess ), 1 ) );
 		}
-		static_cast<void>(WaitForSingleObject( static_cast<HANDLE>(m_hChildProcess), 5000 ));
-		CloseHandle( static_cast<HANDLE>(m_hChildProcess) );
+		static_cast<void>( WaitForSingleObject( static_cast<HANDLE>( m_hChildProcess ), 5000 ) );
+		CloseHandle( static_cast<HANDLE>( m_hChildProcess ) );
 		m_hChildProcess = nullptr;
 	}
 }
@@ -538,11 +554,11 @@ void SIRScriptOptimizerProcessTransport::terminateChild( void ) noexcept
 void SIRScriptOptimizerProcessTransport::closePipes( void ) noexcept
 {
 	if ( m_hReadPipe != nullptr ) {
-		CloseHandle( static_cast<HANDLE>(m_hReadPipe) );
+		CloseHandle( static_cast<HANDLE>( m_hReadPipe ) );
 		m_hReadPipe = nullptr;
 	}
 	if ( m_hWritePipe != nullptr ) {
-		CloseHandle( static_cast<HANDLE>(m_hWritePipe) );
+		CloseHandle( static_cast<HANDLE>( m_hWritePipe ) );
 		m_hWritePipe = nullptr;
 	}
 }
@@ -552,7 +568,7 @@ bool SIRScriptOptimizerProcessTransport::writeFrame( const uint8_t *pData, uint3
 	uint32_t nOffset = 0;
 	while ( nOffset < nBytes ) {
 		DWORD nWritten = 0;
-		if ( !WriteFile( static_cast<HANDLE>(m_hWritePipe), pData + nOffset, nBytes - nOffset, &nWritten, nullptr ) || nWritten == 0 ) {
+		if ( !WriteFile( static_cast<HANDLE>( m_hWritePipe ), pData + nOffset, nBytes - nOffset, &nWritten, nullptr ) || nWritten == 0 ) {
 			return false;
 		}
 		nOffset += nWritten;
@@ -565,7 +581,7 @@ bool SIRScriptOptimizerProcessTransport::readFrame( uint8_t *pData, uint32_t nBy
 	uint32_t nOffset = 0;
 	while ( nOffset < nBytes ) {
 		DWORD nRead = 0;
-		if ( !ReadFile( static_cast<HANDLE>(m_hReadPipe), pData + nOffset, nBytes - nOffset, &nRead, nullptr ) || nRead == 0 ) {
+		if ( !ReadFile( static_cast<HANDLE>( m_hReadPipe ), pData + nOffset, nBytes - nOffset, &nRead, nullptr ) || nRead == 0 ) {
 			return false;
 		}
 		nOffset += nRead;

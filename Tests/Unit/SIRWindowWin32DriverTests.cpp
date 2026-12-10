@@ -33,21 +33,20 @@ static sirWindowResult sirAcquireTestLease( SIRWindowSystem& system, sirWindowHa
     return result;
 }
 
-static sirWindowWin32Dispatch_t sirConsumeNativeClose( const sirWindowWin32Message_t& message, void *pContext ) noexcept
+static SIRWindowWin32Dispatch sirConsumeNativeClose( const SIRWindowWin32Message& message, void *pContext ) noexcept
 {
 	( void )pContext;
 	return { 0, message.nMessage == WM_CLOSE };
 }
 
-typedef struct sirWin32NativePumpCount_s
+struct SIRWin32NativePumpCount
 {
 	uint32_t nDelivered;
 	uint32_t nClose;
-} sirWin32NativePumpCount_t;
-
+};
 static void sirCountNativeWin32( void *pContext, const sirWindowBackendEvent_t& event ) noexcept
 {
-	sirWin32NativePumpCount_t *pCount = ( sirWin32NativePumpCount_t * )pContext;
+	SIRWin32NativePumpCount *pCount = ( SIRWin32NativePumpCount * )pContext;
 	++pCount->nDelivered;
 	if ( event.eKind == sirWindowEventKind::SIR_WINDOW_EVENT_CLOSE_REQUESTED ) {
 		++pCount->nClose;
@@ -70,7 +69,7 @@ static bool sirTestWin32BoundedNativeEvents( void ) noexcept
 		( void )SendMessageW( ( HWND )view.nNativeWindow, WM_KILLFOCUS, 0, 0 );
 	}
 	( void )SendMessageW( ( HWND )view.nNativeWindow, WM_CLOSE, 0, 0 );
-	sirWin32NativePumpCount_t count = {};
+	SIRWin32NativePumpCount count = {};
 	const bool bFirst = driver.pumpEvents( 1, sirCountNativeWin32, &count ) == sirWindowResult::SIR_WINDOW_OK && count.nDelivered == 1 && count.nClose == 1;
 	for ( uint32_t i = 0; i < 32; ++i ) {
 		( void )driver.pumpEvents( 2, sirCountNativeWin32, &count );
@@ -81,10 +80,10 @@ static bool sirTestWin32BoundedNativeEvents( void ) noexcept
 	return bFirst && bClosed && bDestroyed;
 }
 
-static sirWindowWin32Dispatch_t sirRouteWin32Input( const sirWindowWin32Message_t& message, void *pContext ) noexcept
+static SIRWindowWin32Dispatch sirRouteWin32Input( const SIRWindowWin32Message& message, void *pContext ) noexcept
 {
 	SIRWin32InputBridge *pBridge = ( SIRWin32InputBridge * )pContext;
-	sirWindowWin32Dispatch_t result = {};
+	SIRWindowWin32Dispatch result = {};
 	result.nResult = pBridge->processWindowMessage( message, &result.bHandled );
 	return result;
 }
@@ -96,7 +95,7 @@ static bool sirTestWin32MultiwindowInputRouting( void ) noexcept
 	SIRInputService input;
 	SIRWindowsRawBackend native;
 	SIRWin32InputBridge bridge;
-	if ( windows.initialize() != SIR_SYSTEM_OK ) {
+	if ( windows.initialize() != SystemOk ) {
 		return false;
 	}
 	sirWindowHandle_t first = {}, second = {};
@@ -125,7 +124,7 @@ static bool sirTestWin32MultiwindowInputRouting( void ) noexcept
 	bridge.unbind();
 	if ( secondLease.reset() != sirWindowResult::SIR_WINDOW_OK || firstLease.reset() != sirWindowResult::SIR_WINDOW_OK ||
 	     windows.destroyWindow( second ) != sirWindowResult::SIR_WINDOW_OK || windows.destroyWindow( first ) != sirWindowResult::SIR_WINDOW_OK ||
-	     windows.shutdown() != SIR_SYSTEM_OK ) {
+	     windows.shutdown() != SystemOk ) {
 		return false;
 	}
 	input.shutdown();
@@ -134,14 +133,14 @@ static bool sirTestWin32MultiwindowInputRouting( void ) noexcept
 
 // A consumer that marks ordinary focus/size messages handled must not
 // prevent the platform owner from recording native state transitions.
-static sirWindowWin32Dispatch_t sirConsumeNativeState( const sirWindowWin32Message_t& message, void *pContext ) noexcept
+static SIRWindowWin32Dispatch sirConsumeNativeState( const SIRWindowWin32Message& message, void *pContext ) noexcept
 {
 	( void )pContext;
 	const bool bHandled = message.nMessage == WM_SIZE || message.nMessage == WM_SETFOCUS || message.nMessage == WM_KILLFOCUS;
 	return { 0, bHandled };
 }
 
-static sirWindowWin32Dispatch_t sirTryToConsumeForegroundRawInput( const sirWindowWin32Message_t& message, void *pContext ) noexcept
+static SIRWindowWin32Dispatch sirTryToConsumeForegroundRawInput( const SIRWindowWin32Message& message, void *pContext ) noexcept
 {
 	( void )pContext;
 	return { 0x7342, message.nMessage == WM_INPUT };
@@ -151,7 +150,7 @@ static bool sirTestWindowStateCannotBeSwallowedByInput( void ) noexcept
 {
 	SIRWindowDriverWin32 driver;
 	SIRWindowSystem windows( driver );
-	if ( windows.initialize() != SIR_SYSTEM_OK ) {
+	if ( windows.initialize() != SystemOk ) {
 		return false;
 	}
 	sirWindowHandle_t hWindow = {};
@@ -182,14 +181,14 @@ static bool sirTestWindowStateCannotBeSwallowedByInput( void ) noexcept
 	}
 	( void )driver.setMessageSink( nullptr, nullptr );
 	return lease.reset() == sirWindowResult::SIR_WINDOW_OK && windows.destroyWindow( hWindow ) == sirWindowResult::SIR_WINDOW_OK &&
-	       windows.shutdown() == SIR_SYSTEM_OK;
+	       windows.shutdown() == SystemOk;
 }
 
 static bool sirTestFullscreenRoundTrip( void ) noexcept
 {
 	SIRWindowDriverWin32 driver;
 	SIRWindowSystem windows( driver );
-	if ( windows.initialize() != SIR_SYSTEM_OK ) {
+	if ( windows.initialize() != SystemOk ) {
 		return false;
 	}
 	sirWindowHandle_t handle = {};
@@ -213,7 +212,7 @@ static bool sirTestFullscreenRoundTrip( void ) noexcept
 	     ( DWORD )GetWindowLongPtrW( hWindow, GWL_STYLE ) != nOriginalStyle ||
 	     windows.mutateWindow( handle, { sirWindowMutationKind::SIR_WINDOW_MUTATION_FULLSCREEN_EXIT, nullptr, 0, 0 } ) != sirWindowResult::SIR_WINDOW_OK ||
 	     lease.reset() != sirWindowResult::SIR_WINDOW_OK || windows.destroyWindow( handle ) != sirWindowResult::SIR_WINDOW_OK ||
-	     windows.shutdown() != SIR_SYSTEM_OK ) {
+	     windows.shutdown() != SystemOk ) {
 		return false;
 	}
 	return true;
@@ -242,7 +241,7 @@ static bool sirTestConcurrentWin32WindowClassOwners( void ) noexcept
 	SIRWindowDriverWin32 secondDriver;
 	SIRWindowSystem first( firstDriver );
 	SIRWindowSystem second( secondDriver );
-	if ( first.initialize() != SIR_SYSTEM_OK || second.initialize() != SIR_SYSTEM_OK ) {
+	if ( first.initialize() != SystemOk || second.initialize() != SystemOk ) {
 		return false;
 	}
 	const sirWindowCreateDesc_t description = { "native-window-registration", 640, 480 };
@@ -267,7 +266,7 @@ static bool sirTestConcurrentWin32WindowClassOwners( void ) noexcept
 	     !snapshot.bCloseRequested || snapshot.bReady || second.destroyWindow( secondWindow ) != sirWindowResult::SIR_WINDOW_BUSY ||
 	     sirAcquireTestLease( second, secondWindow, rejected, rejectedView ) != sirWindowResult::SIR_WINDOW_NOT_READY ||
 	     lease.reset() != sirWindowResult::SIR_WINDOW_OK || second.destroyWindow( secondWindow ) != sirWindowResult::SIR_WINDOW_OK ||
-	     second.shutdown() != SIR_SYSTEM_OK ) {
+	     second.shutdown() != SystemOk ) {
 		return false;
 	}
 	SIRNativeWindowLease firstLease;
@@ -288,7 +287,7 @@ static bool sirTestConcurrentWin32WindowClassOwners( void ) noexcept
 	// Shutting down the second user must not unregister the first user's class.
 	const sirWindowMutation_t title = { sirWindowMutationKind::SIR_WINDOW_MUTATION_TITLE, "still-registered", 0, 0 };
 	if ( first.mutateWindow( firstWindow, title ) != sirWindowResult::SIR_WINDOW_OK || first.pumpEvents( 32 ) != sirWindowResult::SIR_WINDOW_OK ||
-	     first.destroyWindow( firstWindow ) != sirWindowResult::SIR_WINDOW_OK || first.shutdown() != SIR_SYSTEM_OK ) {
+	     first.destroyWindow( firstWindow ) != sirWindowResult::SIR_WINDOW_OK || first.shutdown() != SystemOk ) {
 		return false;
 	}
 	return true;

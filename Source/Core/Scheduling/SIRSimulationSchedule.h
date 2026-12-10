@@ -13,23 +13,28 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIMULATIONSCHEDULE_H__
-#define __SIR_SIMULATIONSCHEDULE_H__
+#ifndef __SIR_SIMULATION_SCHEDULE_H__
+#define __SIR_SIMULATION_SCHEDULE_H__
+
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
 #include <Core/Jobs/SIRTaskGraph.h>
 
 class SIRMemoryManager;
 class SIRTaskScheduler;
 
-typedef struct sirSimulationPassDesc_s
+struct SIRSimulationPassDesc
 {
-	sirTaskGraphPass_t pass;
-	const sirTaskGraphAccess_t *pAccesses;
+	SIRTaskGraphPass pass;
+	const SIRTaskGraphAccess *pAccesses;
 	uint32_t nAccesses;
-} sirSimulationPassDesc_t;
+};
 
 // One owner builds a dependency graph, then the existing scheduler executes it.
 // Provider-affine work completes at registered safe points, not on this owner.
@@ -41,9 +46,11 @@ public:
 	SIRSimulationSchedule( const SIRSimulationSchedule& ) = delete;
 	SIRSimulationSchedule& operator=( const SIRSimulationSchedule& ) = delete;
 
-	bool init( SIRMemoryManager *pMemory, SIRTaskScheduler *pScheduler, const sirTaskGraphConfig_t& config ) noexcept;
-	bool begin( const sirSimulationPassDesc_t *pPasses, uint32_t nPasses, const sirTaskGraphEdge_t *pEdges, uint32_t nEdges ) noexcept;
-	bool poll( sirTaskGraphExecutionSummary_t *pSummary ) noexcept;
+	bool init( SIRMemoryManager *pMemory, SIRTaskScheduler *pScheduler, const SIRTaskGraphConfig& config ) noexcept;
+	// Shared registration path for standalone and GRDG-owned schedules.
+	static bool appendPass( SIRTaskGraph& rGraph, const SIRSimulationPassDesc& rPass, uint32_t& rIndex ) noexcept;
+	bool begin( const SIRSimulationPassDesc *pPasses, uint32_t nPasses, const SIRTaskGraphEdge *pEdges, uint32_t nEdges ) noexcept;
+	bool poll( SIRTaskGraphExecutionSummary *pSummary ) noexcept;
 	bool finish( void ) noexcept;
 	bool cancel( void ) noexcept;
 	uint32_t pumpMain( uint32_t nMaximum ) noexcept;
@@ -56,4 +63,5 @@ private:
 	bool m_bInitialized;
 	bool m_bActive;
 };
-#endif // __SIR_SIMULATIONSCHEDULE_H__
+
+#endif // __SIR_SIMULATION_SCHEDULE_H__

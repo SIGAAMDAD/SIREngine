@@ -52,24 +52,22 @@ private:
 	uint32_t m_nValue;
 };
 
-typedef struct alignas( 32 ) sirTransientTestValue_s
+struct SIRTransientTestValue
 {
 	uint32_t nValue;
-	explicit sirTransientTestValue_s( uint32_t nInput ) noexcept : nValue( nInput )
+	explicit SIRTransientTestValue( uint32_t nInput ) noexcept : nValue( nInput )
 	{
 	}
-} sirTransientTestValue_t;
-
-typedef struct sirRelocationTestBlob_s
+};
+struct SIRRelocationTestBlob
 {
 	SIRSelfRelativePtr<uint32_t> pTarget;
 	uint32_t nValue;
-} sirRelocationTestBlob_t;
-
+};
 #define SIR_TEST_CHECK( condition )                                                                                                        \
 	do {                                                                                                                                   \
 		if ( !( condition ) ) {                                                                                                            \
-			fprintf( stderr, "Allocation pointer test failed at %d: %s\n", __LINE__, #condition );                                         \
+			fprintf( stderr, "SIRAllocation pointer test failed at %d: %s\n", __LINE__, #condition );                                         \
 			abort();                                                                                                                       \
 		}                                                                                                                                  \
 	} while ( 0 )
@@ -81,12 +79,12 @@ typedef struct sirRelocationTestBlob_s
 #define EXPECT_FALSE( condition ) SIR_TEST_CHECK( !( condition ) )
 #define EXPECT_EQ( a, b ) SIR_TEST_CHECK( ( a ) == ( b ) )
 
-static_assert( !std::is_copy_constructible<SIRPoolPtr<SIRPoolTestObject>>::value, "Pool ownership cannot be copied" );
-static_assert( std::is_move_constructible<SIRPoolPtr<SIRPoolTestObject>>::value, "Pool ownership can move" );
+static_assert( !std::is_copy_constructible<SIRPoolPtr<SIRPoolTestObject>>::value, "SIRPool ownership cannot be copied" );
+static_assert( std::is_move_constructible<SIRPoolPtr<SIRPoolTestObject>>::value, "SIRPool ownership can move" );
 #define SIR_TEST_CHECK( condition )                                                                                                        \
 	do {                                                                                                                                   \
 		if ( !( condition ) ) {                                                                                                            \
-			fprintf( stderr, "Allocation pointer test failed at %d: %s\n", __LINE__, #condition );                                         \
+			fprintf( stderr, "SIRAllocation pointer test failed at %d: %s\n", __LINE__, #condition );                                         \
 			abort();                                                                                                                       \
 		}                                                                                                                                  \
 	} while ( 0 )
@@ -98,8 +96,8 @@ static_assert( std::is_move_constructible<SIRPoolPtr<SIRPoolTestObject>>::value,
 #define EXPECT_FALSE( condition ) SIR_TEST_CHECK( !( condition ) )
 #define EXPECT_EQ( a, b ) SIR_TEST_CHECK( ( a ) == ( b ) )
 
-static_assert( !std::is_copy_constructible<SIRAllocationPin<uint32_t>>::value, "Heap pins cannot be copied" );
-static_assert( std::is_trivially_copyable<sirRelocationTestBlob_t>::value, "Cooked blobs must remain trivially copyable" );
+static_assert( !std::is_copy_constructible<SIRAllocationPin<uint32_t>>::value, "SIRHeap pins cannot be copied" );
+static_assert( std::is_trivially_copyable<SIRRelocationTestBlob>::value, "Cooked blobs must remain trivially copyable" );
 
 static void sirTestPoolOwnershipAndSlotReuse( void )
 {
@@ -143,21 +141,21 @@ static void sirTestArenaGenerationRejectsRewindResetAndReinitialize( void )
 	ASSERT_TRUE( allocator.init( pSegment ) );
 
 	const uint64_t nStart = allocator.getMark();
-	auto first = SIRArenaPtr<sirTransientTestValue_t>::create( &allocator, 13u );
+	auto first = SIRArenaPtr<SIRTransientTestValue>::create( &allocator, 13u );
 	ASSERT_TRUE( first );
 	EXPECT_EQ( first->nValue, 13u );
 	EXPECT_TRUE( allocator.rewind( nStart ) );
 	EXPECT_FALSE( first );
 	EXPECT_EQ( first.get(), nullptr );
 
-	auto second = SIRArenaPtr<sirTransientTestValue_t>::create( &allocator, 19u );
+	auto second = SIRArenaPtr<SIRTransientTestValue>::create( &allocator, 19u );
 	ASSERT_TRUE( second );
 	EXPECT_FALSE( first );
 	EXPECT_TRUE( allocator.reset() );
 	EXPECT_FALSE( second );
 	EXPECT_TRUE( allocator.shutdown() );
 	ASSERT_TRUE( allocator.init( pSegment ) );
-	auto third = SIRArenaPtr<sirTransientTestValue_t>::create( &allocator, 29u );
+	auto third = SIRArenaPtr<SIRTransientTestValue>::create( &allocator, 29u );
 	ASSERT_TRUE( third );
 	EXPECT_FALSE( second );
 	EXPECT_TRUE( allocator.reset() );
@@ -174,9 +172,9 @@ static void sirTestFrameEpochAndAllocatorLifecycle( void )
 	SIRFrameAllocator allocator;
 	ASSERT_TRUE( allocator.init( szSegments, 2 ) );
 
-	EXPECT_FALSE( SIRFramePtr<sirTransientTestValue_t>::create( &allocator, 2u ) );
+	EXPECT_FALSE( SIRFramePtr<SIRTransientTestValue>::create( &allocator, 2u ) );
 	ASSERT_TRUE( allocator.beginEpoch( 11, 0 ) );
-	auto first = SIRFramePtr<sirTransientTestValue_t>::create( &allocator, 51u );
+	auto first = SIRFramePtr<SIRTransientTestValue>::create( &allocator, 51u );
 	ASSERT_TRUE( first );
 	EXPECT_EQ( first->nValue, 51u );
 	EXPECT_EQ( first.getEpoch(), 11u );
@@ -194,13 +192,13 @@ static void sirTestFrameEpochAndAllocatorLifecycle( void )
 
 static void sirTestSelfRelativeRebasesWhenBlobIsRelocated( void )
 {
-	sirRelocationTestBlob_t source = {};
+	SIRRelocationTestBlob source = {};
 	source.nValue = 57;
 	ASSERT_TRUE( source.pTarget.set( &source.nValue ) );
 	EXPECT_EQ( source.pTarget.get(), &source.nValue );
-	EXPECT_EQ( source.pTarget.getOffset(), ( int32_t )offsetof( sirRelocationTestBlob_t, nValue ) );
+	EXPECT_EQ( source.pTarget.getOffset(), ( int32_t )offsetof( SIRRelocationTestBlob, nValue ) );
 
-	sirRelocationTestBlob_t relocated = {};
+	SIRRelocationTestBlob relocated = {};
 	memcpy( &relocated, &source, sizeof( source ) );
 	EXPECT_EQ( relocated.pTarget.get(), &relocated.nValue );
 	EXPECT_EQ( *relocated.pTarget, 57u );
@@ -210,7 +208,7 @@ static void sirTestSelfRelativeRebasesWhenBlobIsRelocated( void )
 	ASSERT_TRUE( relocated.pTarget.set( nullptr ) );
 	EXPECT_EQ( relocated.pTarget.get(), nullptr );
 
-	sirRelocationTestBlob_t backwards = {};
+	SIRRelocationTestBlob backwards = {};
 	SIRSelfRelativePtr<uint32_t> *pBackward = &backwards.pTarget;
 	uint32_t nPrior = 105;
 	// The target is allowed on either side of the embedded relative pointer.
@@ -227,7 +225,7 @@ static void sirTestHandleIsGenerationalAndPinnedAgainstCompaction( void )
 	SIRHandleHeap heap;
 	ASSERT_TRUE( heap.init( pSegment, 32 ) );
 
-	auto first = SIRAllocationHandle<sirTransientTestValue_t>::allocate( &heap, 23u );
+	auto first = SIRAllocationHandle<SIRTransientTestValue>::allocate( &heap, 23u );
 	ASSERT_TRUE( first.isValid() );
 	auto stale = first;
 	{
@@ -249,13 +247,13 @@ static void sirTestHandleIsGenerationalAndPinnedAgainstCompaction( void )
 	EXPECT_FALSE( stale.pin() );
 	EXPECT_FALSE( stale.release() );
 
-	auto second = SIRAllocationHandle<sirTransientTestValue_t>::allocate( &heap, 62u );
+	auto second = SIRAllocationHandle<SIRTransientTestValue>::allocate( &heap, 62u );
 	ASSERT_TRUE( second.isValid() );
 	EXPECT_FALSE( stale.isValid() );
 	EXPECT_TRUE( second.release() );
 	EXPECT_TRUE( heap.shutdown() );
 	ASSERT_TRUE( heap.init( pSegment, 32 ) );
-	const auto afterReinit = SIRAllocationHandle<sirTransientTestValue_t>::allocate( &heap, 72u );
+	const auto afterReinit = SIRAllocationHandle<SIRTransientTestValue>::allocate( &heap, 72u );
 	ASSERT_TRUE( afterReinit.isValid() );
 	EXPECT_FALSE( stale.isValid() );
 	EXPECT_FALSE( second.isValid() );

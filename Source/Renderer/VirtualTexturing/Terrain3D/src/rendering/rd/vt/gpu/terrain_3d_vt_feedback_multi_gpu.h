@@ -13,9 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_VT_FEEDBACK_MULTI_GPU_H__
+#define __SIR_TERRAIN_3D_VT_FEEDBACK_MULTI_GPU_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Copyright (c) 2023-2026 Terrain3D contributors.
-#ifndef TERRAIN3D_VT_FEEDBACK_MULTI_GPU_H
-#define TERRAIN3D_VT_FEEDBACK_MULTI_GPU_H
 
 #include "rendering/rd/vt/core/terrain_3d_vt_feedback_multi_capture.h"
 #include "rendering/rd/vt/core/terrain_3d_vt_feedback_grid.h"
@@ -34,41 +43,67 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class Terrain3DVTFeedbackMultiGpu
 {
 public:
-	bool initializeCold( Terrain3DRdContext& rContext, const t3dVTFeedbackGridLayout_t& rLayout, const godot::RID& rPages,
-	                     const godot::RID& rCounts, uint32_t nViewportWidth, uint32_t nViewportHeight, uint32_t nSourceLayers,
-	                     uint32_t nPageCount );
+	bool initializeCold(
+		Terrain3DRdContext& rContext,
+		const SIRVTFeedbackGridLayout& rLayout,
+		const godot::RID& rPages,
+		const godot::RID& rCounts,
+		uint32_t nViewportWidth,
+		uint32_t nViewportHeight,
+		uint32_t nSourceLayers,
+		uint32_t nPageCount
+	);
 	// P31d: debug/capture-replay source owned by this service, not a live raster
 	// producer. Allocations and staging are completed before the HOT seal.
-	bool initializeOwnedCold( Terrain3DRdContext& rContext, const t3dVTFeedbackGridLayout_t& rLayout, uint32_t nViewportWidth,
-	                          uint32_t nViewportHeight, uint32_t nSourceLayers, uint32_t nPageCount );
-	bool publishOwnedCaptureHot( Terrain3DRdContext& rContext, const t3dVTFeedbackMultiCaptureView_t& rCapture,
-	                             const t3dVTFeedbackMultiSourceProof_t& rProof );
+	bool initializeOwnedCold(
+		Terrain3DRdContext& rContext,
+		const SIRVTFeedbackGridLayout& rLayout,
+		uint32_t nViewportWidth,
+		uint32_t nViewportHeight,
+		uint32_t nSourceLayers,
+		uint32_t nPageCount
+	);
+	bool publishOwnedCaptureHot( Terrain3DRdContext& rContext, const SIRVTFeedbackMultiCaptureView& rCapture, const SIRVTFeedbackMultiSourceProof& rProof );
+
 	bool hasOwnedSource() const
 	{
 		return m_ownedPages.isValid() && m_ownedCounts.isValid();
 	}
-	bool dispatchHot( Terrain3DRdContext& rContext, const t3dVTFeedbackMultiSourceProof_t& rProof, uint32_t nFrame, uint32_t nEpoch,
-	                  uint32_t nDatabase, uint32_t nDevice, uint64_t nViewport, uint32_t& rSlot );
+
+	bool dispatchHot(
+		Terrain3DRdContext& rContext,
+		const SIRVTFeedbackMultiSourceProof& rProof,
+		uint32_t nFrame,
+		uint32_t nEpoch,
+		uint32_t nDatabase,
+		uint32_t nDevice,
+		uint64_t nViewport,
+		uint32_t& rSlot
+	);
 	bool requestReadbackHot( Terrain3DRdContext& rContext, uint32_t nSlot, const godot::Callable& rCallback );
 	bool consumeReadbackHot( const godot::PackedByteArray& rBytes );
-	const uint8_t *peekReadyHot( uint32_t nSlot, t3dVTFeedbackGridHeader_t& rHeader ) const;
+	const uint8_t *peekReadyHot( uint32_t nSlot, SIRVTFeedbackGridHeader& rHeader ) const;
 	bool retireReadyHot( uint32_t nSlot );
 	void invalidateHot();
 	// Caller must have completed all submitted GPU work before normal shutdown.
 	void shutdownCold( Terrain3DRdContext& rContext );
 	void abandonDevice();
+
 	bool ready() const
 	{
 		return m_pipeline.isValid() && m_shader.isValid() && m_output.isValid();
 	}
-	const t3dVTFeedbackMultiParams_t& params() const
+
+	const SIRVTFeedbackMultiParams& params() const
 	{
 		return m_params;
 	}
-	const t3dVTFeedbackGridLayout_t& layout() const
+
+	const SIRVTFeedbackGridLayout& layout() const
 	{
 		return m_layout;
 	}
+
 	uint32_t skipped() const
 	{
 		return m_nSkipped;
@@ -82,13 +117,13 @@ private:
 	Terrain3DRdTexture m_ownedCounts;
 	godot::PackedByteArray m_pageUpload[T3D_VT_FEEDBACK_MULTI_MAX_LAYERS];
 	godot::PackedByteArray m_countUpload;
-	t3dVTFeedbackMultiSourceProof_t m_publishedProof{};
+	SIRVTFeedbackMultiSourceProof m_publishedProof{};
 	bool m_bOwnedCapturePublished = false;
 	Terrain3DRdGpuBuffer m_output;
 	t3dRdDescriptorLease_t m_lease{};
-	t3dVTFeedbackGridLayout_t m_layout{};
-	t3dVTFeedbackMultiParams_t m_params{};
-	t3dVTFeedbackMultiSlot_t m_slots[T3D_VT_FEEDBACK_GRID_SLOT_COUNT];
+	SIRVTFeedbackGridLayout m_layout{};
+	SIRVTFeedbackMultiParams m_params{};
+	SIRVTFeedbackMultiSlot m_slots[T3D_VT_FEEDBACK_GRID_SLOT_COUNT];
 	godot::PackedByteArray m_readback[T3D_VT_FEEDBACK_GRID_SLOT_COUNT];
 	godot::PackedByteArray m_headerBytes;
 	godot::PackedByteArray m_pushBytes;
@@ -99,4 +134,4 @@ private:
 	uint32_t m_nSkipped = 0u;
 };
 
-#endif // TERRAIN3D_VT_FEEDBACK_MULTI_GPU_H
+#endif // __SIR_TERRAIN_3D_VT_FEEDBACK_MULTI_GPU_H__

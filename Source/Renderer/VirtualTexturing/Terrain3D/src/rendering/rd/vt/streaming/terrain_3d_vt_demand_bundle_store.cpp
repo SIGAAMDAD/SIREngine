@@ -42,18 +42,18 @@ void Terrain3DVTDemandBundleStore::resetCold()
 		++m_nEpoch;
 	m_directory.resetCold();
 	m_path = String();
-	for ( Slot& s : m_slots ) {
+	for ( SIRSlot& s : m_slots ) {
 		s.records.clear();
 		s.records.shrink_to_fit();
 		s.nBundle = UINT32_MAX;
 		s.nPriority = 0u;
 		s.nAge = s.nEpoch = 0u;
-		s.state = SIRState::FREE;
+		s.state = SIRState::Free;
 	}
 	m_bOpen = false;
 	m_bStop = false;
 	m_nUseClock = 0u;
-	m_stats = t3dVTDemandBundleStats_t{};
+	m_stats = SIRVTDemandBundleStats{};
 }
 
 bool Terrain3DVTDemandBundleStore::openCold( const String& path, const uint64_t packageSignature, const uint64_t assetIdentity )
@@ -74,18 +74,18 @@ bool Terrain3DVTDemandBundleStore::openCold( const String& path, const uint64_t 
 	// validate every count, signature, offset and directory checksum.
 	uint64_t directoryBytes = 0u;
 	for ( uint32_t i = 0u; i < 8u; ++i )
-		directoryBytes |= static_cast<uint64_t>(head[104 + i]) << ( i * 8u );
+		directoryBytes |= static_cast<uint64_t>( head[104 + i] ) << ( i * 8u );
 	if ( directoryBytes < T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES || directoryBytes > size ||
-	     directoryBytes > T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES +
-	                          static_cast<uint64_t>(T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_CELLS) *
-	                              ( T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES + T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES ) )
+		 directoryBytes >
+			 T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<uint64_t>( T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_CELLS ) *
+															   ( T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES + T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES ) )
 		return false;
 	file->seek( 0u );
-	const PackedByteArray directory = file->get_bufferstatic_cast<int64_t>(directoryBytes);
-	if ( directory.size() != static_cast<int64_t>(directoryBytes) ||
-	     !m_directory.loadCold( directory.ptr(), directoryBytes, size, packageSignature, assetIdentity ) )
+	const PackedByteArray directory = file->get_bufferstatic_cast<int64_t>( directoryBytes );
+	if ( directory.size() != static_cast<int64_t>( directoryBytes ) ||
+		 !m_directory.loadCold( directory.ptr(), directoryBytes, size, packageSignature, assetIdentity ) )
 		return false;
-	for ( Slot& s : m_slots )
+	for ( SIRSlot& s : m_slots )
 		s.records.resize( T3D_VT_BUNDLE_MAX_RECORDS );
 	m_path = path;
 	m_bOpen = true;
@@ -101,8 +101,8 @@ bool Terrain3DVTDemandBundleStore::validFor( const uint64_t signature ) const
 int32_t Terrain3DVTDemandBundleStore::findSlotLocked( const uint32_t bundle ) const
 {
 	for ( uint32_t i = 0u; i < T3D_VT_BUNDLE_CACHE_SLOTS; ++i )
-		if ( m_slots[i].state != SIRState::FREE && m_slots[i].nBundle == bundle && m_slots[i].nEpoch == m_nEpoch )
-			return static_cast<int32_t>(i);
+		if ( m_slots[i].state != SIRState::Free && m_slots[i].nBundle == bundle && m_slots[i].nEpoch == m_nEpoch )
+			return static_cast<int32_t>( i );
 	return -1;
 }
 
@@ -117,8 +117,8 @@ void Terrain3DVTDemandBundleStore::requestCellHot( const int32_t x, const int32_
 		return;
 	const int32_t previous = findSlotLocked( bundle );
 	if ( previous >= 0 ) {
-		Slot& s = m_slots[previous];
-		if ( s.state != SIRState::FAILED ) {
+		SIRSlot& s = m_slots[previous];
+		if ( s.state != SIRState::Failed ) {
 			s.nPriority = priority > s.nPriority ? priority : s.nPriority;
 			s.nAge = ++m_nUseClock;
 			++m_stats.nCoalesced;
@@ -127,23 +127,23 @@ void Terrain3DVTDemandBundleStore::requestCellHot( const int32_t x, const int32_
 	}
 	int32_t victim = -1;
 	for ( uint32_t i = 0u; i < T3D_VT_BUNDLE_CACHE_SLOTS; ++i ) {
-		if ( m_slots[i].state == SIRState::FREE || m_slots[i].state == SIRState::FAILED ) {
-			victim = static_cast<int32_t>(i);
+		if ( m_slots[i].state == SIRState::Free || m_slots[i].state == SIRState::Failed ) {
+			victim = static_cast<int32_t>( i );
 			break;
 		}
-		if ( m_slots[i].state == SIRState::READY && ( victim < 0 || m_slots[i].nAge < m_slots[victim].nAge ) )
-			victim = static_cast<int32_t>(i);
+		if ( m_slots[i].state == SIRState::Ready && ( victim < 0 || m_slots[i].nAge < m_slots[victim].nAge ) )
+			victim = static_cast<int32_t>( i );
 	}
 	if ( victim < 0 )
 		return; // all slots pinned by queued/worker jobs
-	Slot& s = m_slots[victim];
-	if ( s.state == SIRState::READY )
+	SIRSlot& s = m_slots[victim];
+	if ( s.state == SIRState::Ready )
 		++m_stats.nEvictions;
 	s.nBundle = bundle;
 	s.nPriority = priority;
 	s.nAge = ++m_nUseClock;
 	s.nEpoch = m_nEpoch;
-	s.state = SIRState::QUEUED;
+	s.state = SIRState::Queued;
 	m_wake.notifyOne();
 }
 
@@ -151,12 +151,11 @@ int32_t Terrain3DVTDemandBundleStore::selectQueuedLocked() const
 {
 	int32_t selected = -1;
 	for ( uint32_t i = 0u; i < T3D_VT_BUNDLE_CACHE_SLOTS; ++i ) {
-		const Slot& s = m_slots[i];
-		if ( s.state != SIRState::QUEUED )
+		const SIRSlot& s = m_slots[i];
+		if ( s.state != SIRState::Queued )
 			continue;
-		if ( selected < 0 || s.nPriority > m_slots[selected].nPriority ||
-		     ( s.nPriority == m_slots[selected].nPriority && s.nAge < m_slots[selected].nAge ) )
-			selected = static_cast<int32_t>(i);
+		if ( selected < 0 || s.nPriority > m_slots[selected].nPriority || ( s.nPriority == m_slots[selected].nPriority && s.nAge < m_slots[selected].nAge ) )
+			selected = static_cast<int32_t>( i );
 	}
 	return selected;
 }
@@ -177,8 +176,8 @@ void Terrain3DVTDemandBundleStore::workerMain()
 				m_wake.wait( lock );
 			if ( m_bStop )
 				return;
-			Slot& slot = m_slots[chosen];
-			slot.state = SIRState::LOADING;
+			SIRSlot& slot = m_slots[chosen];
+			slot.state = SIRState::Loading;
 			bundle = slot.nBundle;
 			epoch = slot.nEpoch;
 		}
@@ -190,8 +189,15 @@ void Terrain3DVTDemandBundleStore::workerMain()
 			const PackedByteArray bytes = file->get_buffer( entry.nEncodedBytes );
 			if ( bytes.size() == entry.nEncodedBytes ) {
 				memcpy( encoded.data(), bytes.ptr(), entry.nEncodedBytes );
-				ok = t3d_vt_demand_decode_bundle( encoded.data(), entry.nEncodedBytes, entry, scratch.data(), static_cast<uint32_t>(scratch.size()),
-				                                  m_slots[chosen].records.data(), T3D_VT_BUNDLE_MAX_RECORDS );
+				ok = t3d_vt_demand_decode_bundle(
+					encoded.data(),
+					entry.nEncodedBytes,
+					entry,
+					scratch.data(),
+					static_cast<uint32_t>( scratch.size() ),
+					m_slots[chosen].records.data(),
+					T3D_VT_BUNDLE_MAX_RECORDS
+				);
 			}
 		}
 		// Validate per-cell key/view ordering before publishing any decoded
@@ -205,7 +211,7 @@ void Terrain3DVTDemandBundleStore::workerMain()
 					const auto& a = m_slots[chosen].records[first + k - 1u];
 					const auto& b = m_slots[chosen].records[first + k];
 					if ( a.m_nStableMaterialKey > b.m_nStableMaterialKey ||
-					     ( a.m_nStableMaterialKey == b.m_nStableMaterialKey && a.m_nViewBin >= b.m_nViewBin ) ) {
+						 ( a.m_nStableMaterialKey == b.m_nStableMaterialKey && a.m_nViewBin >= b.m_nViewBin ) ) {
 						ok = false;
 						break;
 					}
@@ -216,25 +222,24 @@ void Terrain3DVTDemandBundleStore::workerMain()
 		}
 		{
 			Terrain3DScopedLock lock( m_mutex );
-			Slot& slot = m_slots[chosen];
+			SIRSlot& slot = m_slots[chosen];
 			++m_stats.nReads;
 			if ( ok )
 				m_stats.nBytes += entry.nEncodedBytes;
 			else
 				++m_stats.nInvalid;
-			// Slot storage is never recycled during LOADING; reset first
+			// SIRSlot storage is never recycled during Loading; reset first
 			// joins this thread, and epoch prevents stale publication.
 			if ( m_bStop || slot.nEpoch != epoch ) {
-				slot.state = SIRState::FREE;
+				slot.state = SIRState::Free;
 				++m_stats.nCancelled;
 			} else
-				slot.state = ok ? SIRState::READY : SIRState::FAILED;
+				slot.state = ok ? SIRState::Ready : SIRState::Failed;
 		}
 	}
 }
 
-const t3dVTDemandBakedVisibilityRecord_t *Terrain3DVTDemandBundleStore::findCellHot( const int32_t x, const int32_t z, uint32_t& count,
-                                                                                     uint32_t& flags )
+const SIRVTDemandBakedVisibilityRecord *Terrain3DVTDemandBundleStore::findCellHot( const int32_t x, const int32_t z, uint32_t& count, uint32_t& flags )
 {
 	count = 0u;
 	flags = 0u;
@@ -244,11 +249,11 @@ const t3dVTDemandBakedVisibilityRecord_t *Terrain3DVTDemandBundleStore::findCell
 	const auto& c = m_directory.cells()[id];
 	Terrain3DScopedLock lock( m_mutex );
 	const int32_t slotId = findSlotLocked( c.nBundle );
-	if ( slotId < 0 || m_slots[slotId].state != SIRState::READY ) {
+	if ( slotId < 0 || m_slots[slotId].state != SIRState::Ready ) {
 		++m_stats.nCacheMisses;
 		return nullptr;
 	}
-	Slot& s = m_slots[slotId];
+	SIRSlot& s = m_slots[slotId];
 	++m_stats.nCacheHits;
 	s.nAge = ++m_nUseClock;
 	flags = c.nFlags;
@@ -256,13 +261,13 @@ const t3dVTDemandBakedVisibilityRecord_t *Terrain3DVTDemandBundleStore::findCell
 	return s.records.data() + c.nByteOffset / T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES;
 }
 
-t3dVTDemandBundleStats_t Terrain3DVTDemandBundleStore::stats() const
+SIRVTDemandBundleStats Terrain3DVTDemandBundleStore::stats() const
 {
 	Terrain3DScopedLock lock( m_mutex );
-	t3dVTDemandBundleStats_t stats = m_stats;
-	for ( const Slot& s : m_slots ) {
-		stats.nQueued += s.state == SIRState::QUEUED || s.state == SIRState::LOADING;
-		stats.nResident += s.state == SIRState::READY;
+	SIRVTDemandBundleStats stats = m_stats;
+	for ( const SIRSlot& s : m_slots ) {
+		stats.nQueued += s.state == SIRState::Queued || s.state == SIRState::Loading;
+		stats.nResident += s.state == SIRState::Ready;
 	}
 	return stats;
 }

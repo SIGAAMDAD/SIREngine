@@ -25,16 +25,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // A deterministic synthetic compiler fixture, never shipped as a production
 // optimizer. It transforms input bytes so IPC success proves actual processing.
-static sirScriptResult_t testCompile( void *pUser, const sirScriptOptimizerWorkView_t *pWork, sirScriptOptimizerOutput_t *pOutput ) noexcept
+static sirScriptResult_t testCompile( void *pUser, const SIRScriptOptimizerWorkView *pWork, SIRScriptOptimizerOutput *pOutput ) noexcept
 {
 	( void )pUser;
 	if ( pWork == nullptr || pOutput == nullptr || pWork->nInputBytes == 0 || pWork->nInputBytes > 4096 || pWork->pRecipe == nullptr ||
 	     pWork->nRecipeBytes == 0 ) {
-		return SIR_SCRIPT_INVALID_ARGUMENT;
+		return ScriptInvalidArgument;
 	}
 	const uint8_t *pInput = ( const uint8_t * )pWork->pInput;
 	if ( pInput[0] == 0xff ) {
-		return SIR_SCRIPT_BACKEND_FAILURE;
+		return ScriptBackendFailure;
 	}
 	const size_t nAlignedBytes = ( size_t )( ( pWork->nInputBytes + 63 ) & ~( uint64_t )63 );
 #if defined( _WIN32 )
@@ -43,17 +43,17 @@ static sirScriptResult_t testCompile( void *pUser, const sirScriptOptimizerWorkV
 	void *pData = aligned_alloc( 64, nAlignedBytes );
 #endif
 	if ( pData == nullptr ) {
-		return SIR_SCRIPT_CAPACITY_EXCEEDED;
+		return ScriptCapacityExceeded;
 	}
 	uint8_t *pCompiled = ( uint8_t * )pData;
 	for ( uint64_t i = 0; i < pWork->nInputBytes; ++i ) {
 		pCompiled[i] = ( uint8_t )( pInput[pWork->nInputBytes - 1 - i] ^ 0x5a );
 	}
 	*pOutput = { pData, pWork->nInputBytes, 64 };
-	return SIR_SCRIPT_OK;
+	return ScriptOk;
 }
 
-static void testRelease( void *pUser, sirScriptOptimizerOutput_t *pOutput ) noexcept
+static void testRelease( void *pUser, SIRScriptOptimizerOutput *pOutput ) noexcept
 {
 	( void )pUser;
 	if ( pOutput == nullptr ) {
@@ -67,8 +67,8 @@ static void testRelease( void *pUser, sirScriptOptimizerOutput_t *pOutput ) noex
 	*pOutput = {};
 }
 
-extern "C" SIR_SCRIPT_TEST_EXPORT const sirScriptOptimizerBackendAPI_t *SIRScriptOptimizerBackendGetAPI( void )
+extern "C" SIR_SCRIPT_TEST_EXPORT const SIRScriptOptimizerBackendAPI *SIRScriptOptimizerBackendGetAPI( void )
 {
-	static const sirScriptOptimizerBackendAPI_t s_API = { SIR_SCRIPT_OPT_BACKEND_ABI_REVISION, nullptr, testCompile, testRelease };
+	static const SIRScriptOptimizerBackendAPI s_API = { SIR_SCRIPT_OPT_BACKEND_ABI_REVISION, nullptr, testCompile, testRelease };
 	return &s_API;
 }

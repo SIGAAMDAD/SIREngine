@@ -18,18 +18,23 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 #ifndef SIR_PRAGMA_ONCE_SUPPORTED
 #define SIR_PRAGMA_ONCE_SUPPORTED 1
 #endif
 
 // clang-format off
 #if SIR_PRAGMA_ONCE_SUPPORTED
-    #pragma once
 #endif
 // clang-format on
 
 // ===========================================================================
-// Active C++ language mode. MSVC without /Zc:__cplusplus reports 199711L in
+// SIRActive C++ language mode. MSVC without /Zc:__cplusplus reports 199711L in
 // __cplusplus; _MSVC_LANG is the authoritative language mode there.
 // ===========================================================================
 #ifndef __cplusplus
@@ -79,7 +84,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #if SIR_CPP_VERSION < SIR_CPP_MINIMUM
 #error "SIREngine requires C++17 or later"
 #elif SIR_CPP_VERSION < SIR_CPP_REQUIRED_VERSION
-#error "Active C++ mode is below SIR_CPP_REQUIRED_VERSION"
+#error "SIRActive C++ mode is below SIR_CPP_REQUIRED_VERSION"
 #endif
 
 #if defined( _MSVC_LANG ) && defined( __cplusplus ) && _MSVC_LANG != __cplusplus
@@ -842,125 +847,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define SIR_PACK_POP() SIR_COMPILER_DO_PRAGMA( pack( pop ) )
 #endif
 
-// ========================================================================================================
-// Utility functionality
-//
-
-template<typename T>
-struct enabled : std::true_type
-{
-};
-
-template<typename T>
-using underlying_t = std::underlying_type_t<T>;
-
-// Do not enable these operators for arbitrary enum classes.
-#if SIR_CPP_HAS_CONCEPTS == 1
-template<typename T>
-concept bitmask_enum = std::is_enum_v<T> && enabled<T>::value;
-
-#define SIR_FLAGS_TEMPLATE(T) template<bitmask_enum T>
-
-#else
-
-template<typename T>
-using enable_t = std::enable_if_t<std::is_enum<T>::value && enabled<T>::value, int>;
-
-#define SIR_FLAGS_TEMPLATE(T) template<typename T, enable_t<T> = 0>
-#endif // SIR_CPP_HAS_CONCEPTS
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr T operator|(T lhs, T rhs) noexcept
-{
-    return static_cast<T>(static_cast<underlying_t<T>>(lhs) | static_cast<underlying_t<T>>(rhs));
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr T operator&(T lhs, T rhs) noexcept
-{
-    return static_cast<T>(static_cast<underlying_t<T>>(lhs) & static_cast<underlying_t<T>>(rhs));
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr T operator^(T lhs, T rhs) noexcept
-{
-    return static_cast<T>(static_cast<underlying_t<T>>(lhs) ^ static_cast<underlying_t<T>>(rhs));
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr T operator~(T value) noexcept
-{
-    return static_cast<T>(~static_cast<underlying_t<T>>(value));
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr T& operator|=(T& lhs, T rhs) noexcept
-{
-    lhs = lhs | rhs;
-    return lhs;
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr T& operator&=(T& lhs, T rhs) noexcept
-{
-    lhs = lhs & rhs;
-    return lhs;
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr T& operator^=(T& lhs, T rhs) noexcept
-{
-    lhs = lhs ^ rhs;
-    return lhs;
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr bool any(T value) noexcept
-{
-    return static_cast<underlying_t<T>>(value) != underlying_t<T>{0};
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr bool none(T value) noexcept
-{
-    return !any(value);
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr bool has_all(T value, T mask) noexcept
-{
-    return (value & mask) == mask;
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr bool has_any(T value, T mask) noexcept
-{
-    return any(value & mask);
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr T set(T value, T mask) noexcept
-{
-    return value | mask;
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr T clear(T value, T mask) noexcept
-{
-    return value & ~mask;
-}
-
-SIR_FLAGS_TEMPLATE(T)
-constexpr T toggle(T value, T mask) noexcept
-{
-    return value ^ mask;
-}
-
-#undef SIR_FLAGS_TEMPLATE
-
-// Declare at global namespace scope, after the enum definition.
-// The semicolon is supplied at the call site.
-#define SIR_ENABLE_ENUM_FLAGS(EnumType) \
-    template<> struct enabled<EnumType> : std::true_type {}
+#include "SIREnums.h"
 
 #endif // __SIR_COMPILER_H__

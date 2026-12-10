@@ -1,13 +1,12 @@
 # SIREngine clangd workspace policy (LLVM/clangd 18 and newer).
-# VS Code uses the published root compile_commands.json.
-# For other editors: cmake --preset linux-gcc (or linux-clang/windows-msvc),
-# then cmake --build --preset linux-gcc --target sir-clangd-db.
+# VS Code clangd uses the active CMake build directory from workspace settings.
+# Other editors can publish the root database with the sir-clangd-db target.
 # Compilation flags are taken from the real CMake database. Never force -std,
 # -target, GCC include paths, or Clang driver mode: MSVC/clang-cl and Linux
 # Clang/GCC builds each need their own authentic flags.
 # Publish again after changing presets so clangd uses the selected compiler.
 Index:
-  Background: Build
+  Background: Skip
   StandardLibrary: true
 
 Style:
@@ -23,6 +22,15 @@ Diagnostics:
   Includes:
     # Every first-party header explicitly includes this engine PCH by policy.
     IgnoreHeader: ['(^|/)Core/SIRPCH\.h$']
+
+CompileFlags:
+  Add:
+    - -I.
+    - -IThirdParty/stb
+    - -IThirdParty/slang/include
+    - -IThirdParty/meshoptimizer/src
+    - -IThirdParty/RTXNTC/libraries/RTXNTC-Library/include
+    - -IThirdParty/json/include
 
 Completion:
   AllScopes: true

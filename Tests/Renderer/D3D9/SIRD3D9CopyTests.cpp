@@ -8,7 +8,7 @@ License, v2. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 ===========================================================================
 */
-#include <Renderer/Drivers/D3D9/SIRD3D9Copies.h>
+#include <Renderer/Drivers/D3d9/SIRD3D9Copies.h>
 
 #include <stdio.h>
 
@@ -59,7 +59,7 @@ static int sirD3D9TestBufferCopy( void )
 		return nResult;
 	}
 
-	// A copy from a buffer onto itself is rejected: D3D9 cannot hold a read
+	// A copy from a buffer onto itself is rejected: D3d9 cannot hold a read
 	// lock and a write lock on the same resource.
 	copy.nBytes = 256;
 	copy.bSameResource = true;
@@ -252,7 +252,7 @@ static int sirD3D9TestTextureTransfer( void )
 static int sirD3D9TestTransferExtents( void )
 {
 	// A transfer that addresses a slice other than the first is rejected:
-	// D3D9 exposes a surface only for the two-dimensional levels.
+	// D3d9 exposes a surface only for the two-dimensional levels.
 	sirD3D9TextureTransfer_t transfer = {};
 	transfer.eFormat = SIR_GRAPHICS_FORMAT_BGRA8_UNORM;
 	transfer.nTextureWidth = 64;
@@ -305,7 +305,7 @@ static int sirD3D9TestTransferExtents( void )
 	}
 	transfer.nBufferBytes = 8 * 4 * 4;
 
-	// The row and row-count helpers report zero for a format D3D9 cannot
+	// The row and row-count helpers report zero for a format D3d9 cannot
 	// transfer.
 	nResult = sirD3D9Require( sirD3D9TransferRowBytes( SIR_GRAPHICS_FORMAT_BC3_UNORM, 16 ) == 0, 53 );
 	if ( nResult != 0 ) {

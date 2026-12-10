@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D11/SIRD3D11TextureValidation.h>
+#include <Renderer/Drivers/D3d11/SIRD3D11TextureValidation.h>
 #include <stdio.h>
 #include <stdint.h>
 
@@ -25,13 +25,13 @@ static void sirD3D11TextureCheck( bool bExpected, const char *pszCase ) noexcept
 	++s_nChecks;
 	if ( !bExpected ) {
 		++s_nFailures;
-		fprintf( stderr, "D3D11 texture validation: %s\n", pszCase );
+		fprintf( stderr, "D3d11 texture validation: %s\n", pszCase );
 	}
 }
 
 int main( void )
 {
-	sirD3D11FormatSupport_t support = {};
+	SIRD3D11FormatSupport support = {};
 	support.nSize = sizeof( support );
 	support.eFormat = SIR_GRAPHICS_FORMAT_RGBA8_UNORM;
 	support.nDimensionMask = 0xF;
@@ -49,7 +49,7 @@ int main( void )
 	desc.eDimension = SIR_GRAPHICS_TEXTURE_2D;
 	desc.eFormat = SIR_GRAPHICS_FORMAT_RGBA8_UNORM;
 	desc.eMemory = SIR_GRAPHICS_MEMORY_GPU_LOCAL;
-	sirD3D11TexturePlan_t plan = {};
+	SIRD3D11TexturePlan plan = {};
 	sirD3D11TextureCheck( sirD3D11PlanTexture( &desc, &support, 0, 0, &plan ) == SIR_GRAPHICS_SUCCESS, "basic color allocation" );
 	sirD3D11TextureCheck( plan.nLogicalBytes == 512, "exact 16x8 rgba8" );
 	sirD3D11TextureCheck( sirD3D11PlanTexture( &desc, &support, 8, 520, &plan ) == SIR_GRAPHICS_SUCCESS, "bounded remaining capacity" );
@@ -68,7 +68,7 @@ int main( void )
 	                      "readback needs staging policy" );
 	desc.eMemory = SIR_GRAPHICS_MEMORY_GPU_UPLOAD;
 	sirD3D11TextureCheck( sirD3D11PlanTexture( &desc, &support, 0, 0, &plan ) == SIR_GRAPHICS_UNSUPPORTED,
-	                      "GPU_UPLOAD not a D3D11 resource type" );
+	                      "GPU_UPLOAD not a D3d11 resource type" );
 	desc.eMemory = SIR_GRAPHICS_MEMORY_TRANSIENT;
 	sirD3D11TextureCheck( sirD3D11PlanTexture( &desc, &support, 0, 0, &plan ) == SIR_GRAPHICS_UNSUPPORTED, "unadmitted transient backing" );
 	desc.eMemory = SIR_GRAPHICS_MEMORY_GPU_LOCAL;
@@ -203,7 +203,7 @@ int main( void )
 	view.nMipLevels = 2;
 	sirD3D11TextureCheck( sirD3D11ValidateTextureView( &view, &desc ) == SIR_GRAPHICS_INVALID_ARGUMENT, "MSAA mip range" );
 	// Exhaust the native format byte-width switch through the complete shared
-	// D3D11 format set; depth and block-compressed variants use legal usages.
+	// D3d11 format set; depth and block-compressed variants use legal usages.
 	const sirGraphicsFormat_t szFormats[] = {
 	    SIR_GRAPHICS_FORMAT_R8_UNORM,          SIR_GRAPHICS_FORMAT_RG8_UNORM,    SIR_GRAPHICS_FORMAT_R16_FLOAT,
 	    SIR_GRAPHICS_FORMAT_D16_UNORM,         SIR_GRAPHICS_FORMAT_RGBA8_UNORM,  SIR_GRAPHICS_FORMAT_BGRA8_UNORM,
@@ -299,6 +299,6 @@ int main( void )
 	view.nUsage = SIR_GRAPHICS_USAGE_DEPTH_STENCIL;
 	desc.nUsage |= SIR_GRAPHICS_USAGE_DEPTH_STENCIL;
 	sirD3D11TextureCheck( sirD3D11ValidateTextureView( &view, &desc ) == SIR_GRAPHICS_SUCCESS, "depth view range on admitted texture" );
-	printf( "D3D11 texture validation: %u assertions, %u failures\n", s_nChecks, s_nFailures );
+	printf( "D3d11 texture validation: %u assertions, %u failures\n", s_nChecks, s_nFailures );
 	return s_nFailures == 0 ? 0 : 1;
 }

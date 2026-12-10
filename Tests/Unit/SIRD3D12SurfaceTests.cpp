@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D12/SIRD3D12Driver.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Driver.h>
 #include <stdio.h>
 
 static LRESULT CALLBACK sirD3D12SurfaceWindowProc( HWND hWindow, UINT nMessage, WPARAM nWParam, LPARAM nLParam )
@@ -188,7 +188,7 @@ int main( void )
 	if ( RegisterClassW( &wndClass ) == 0 ) {
 		return 1;
 	}
-	HWND hWindow = CreateWindowExW( 0, wndClass.lpszClassName, L"SIREngine D3D12 WARP Surface Test", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
+	HWND hWindow = CreateWindowExW( 0, wndClass.lpszClassName, L"SIREngine D3d12 WARP Surface Test", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
 	                                CW_USEDEFAULT, 96, 96, nullptr, nullptr, hInstance, nullptr );
 	if ( hWindow == nullptr ) {
 		UnregisterClassW( wndClass.lpszClassName, hInstance );
@@ -229,7 +229,7 @@ int main( void )
 	if ( nTest == 0 && eShutdown == SIR_GRAPHICS_SUCCESS ) {
 		// The five D3D12MA pools remain fixed; DXGI images are separately
 		// admitted against the total resident budget and released on retirement.
-		sirD3D12SealedPoolConfig_t sealedPools = {};
+		SIRD3D12SealedPoolConfig sealedPools = {};
 		sealedPools.nDeviceBufferBytes = 4 * 1024 * 1024;
 		sealedPools.nSampledTextureBytes = 4 * 1024 * 1024;
 		sealedPools.nAttachmentTextureBytes = 4 * 1024 * 1024;
@@ -270,7 +270,7 @@ int main( void )
 	DestroyWindow( hWindow );
 	UnregisterClassW( wndClass.lpszClassName, hInstance );
 	if ( nTest != 0 ) {
-		fprintf( stderr, "D3D12 DXGI surface test failed at stage %d\\n", nTest );
+		fprintf( stderr, "D3d12 DXGI surface test failed at stage %d\\n", nTest );
 		return nTest;
 	}
 	return eShutdown == SIR_GRAPHICS_SUCCESS ? 0 : 7;

@@ -245,11 +245,11 @@ protected:
 private:
 };
 
-static sirHiZBindingsDesc_t sirHiZMakeDesc( uint32_t nWidth, uint32_t nHeight, sirHiZDispatchPlan_t *pPlan ) noexcept
+static SIRHiZBindingsDesc sirHiZMakeDesc( uint32_t nWidth, uint32_t nHeight, SIRHiZDispatchPlan *pPlan ) noexcept
 {
-	sirHiZLayout_t layout = {};
+	SIRHiZLayout layout = {};
 	( void )sirHiZCalculateLayout( nWidth, nHeight, &layout );
-	sirHiZDepthInput_t input = {};
+	SIRHiZDepthInput input = {};
 	input.texture = { nWidth,
 	                  nHeight,
 	                  1,
@@ -261,9 +261,9 @@ static sirHiZBindingsDesc_t sirHiZMakeDesc( uint32_t nWidth, uint32_t nHeight, s
 	                  SIR_GRAPHICS_FORMAT_D32_FLOAT,
 	                  SIR_GRAPHICS_MEMORY_GPU_LOCAL };
 	input.viewport = { 0, 0, ( int32_t )nWidth, ( int32_t )nHeight };
-	input.eConvention = SIR_VISIBILITY_REVERSE_Z;
+	input.eConvention = VisibilityReverseZ;
 	( void )sirHiZPlanDispatches( layout, input, pPlan );
-	sirHiZBindingsDesc_t desc = {};
+	SIRHiZBindingsDesc desc = {};
 	desc.pPlan = pPlan;
 	desc.depth = input;
 	desc.hDepthTexture = { 10, 1, 4, SIR_GRAPHICS_HANDLE_TEXTURE };
@@ -280,12 +280,12 @@ static bool sirHiZTestBindings( void ) noexcept
 	const uint32_t szHeights[] = { 1, 3, 9, 1080, 1440, 2160 };
 	for ( uint32_t iCase = 0; iCase < 6; ++iCase ) {
 		SIRHiZBindingMockDevice device;
-		sirHiZDispatchPlan_t plan = {};
-		sirHiZBindingsDesc_t desc = sirHiZMakeDesc( szWidths[iCase], szHeights[iCase], &plan );
+		SIRHiZDispatchPlan plan = {};
+		SIRHiZBindingsDesc desc = sirHiZMakeDesc( szWidths[iCase], szHeights[iCase], &plan );
 		if ( iCase == 2 ) {
 			desc.nParameterAlignment = 512;
 		}
-		sirHiZBindings_t bindings = {};
+		SIRHiZBindings bindings = {};
 		REQUIRE( sirHiZBindingsCreate( device, desc, &bindings ) == SIR_GRAPHICS_SUCCESS );
 		REQUIRE( bindings.bReady && !bindings.bMapped );
 		REQUIRE( device.m_nLiveHandles == plan.nPassCount * 3 + 2 );
@@ -300,16 +300,16 @@ static bool sirHiZTestBindings( void ) noexcept
 			REQUIRE( device.m_szViews[iMip * 2 + 2].nUsage == SIR_GRAPHICS_USAGE_STORAGE );
 			const sirGraphicsDescriptorWrite_t *pWrites = device.m_szWrites[iMip];
 			REQUIRE( pWrites[0].nBinding == 0 && pWrites[0].nOffsetBytes == ( uint64_t )iMip * desc.nParameterAlignment );
-			REQUIRE( pWrites[0].nRangeBytes == sizeof( sirHiZShaderParameters_t ) );
+			REQUIRE( pWrites[0].nRangeBytes == sizeof( SIRHiZShaderParameters ) );
 			REQUIRE( pWrites[1].nBinding == 1 && pWrites[2].nBinding == 2 );
 			REQUIRE( pWrites[2].hResource.nSlot == bindings.szStorageViews[iMip].nSlot );
 			const uint32_t nSource = iMip == 0 ? bindings.hDepthView.nSlot : bindings.szSampleViews[iMip - 1].nSlot;
 			REQUIRE( pWrites[1].hResource.nSlot == nSource );
 			const uint8_t *pBytes = device.m_szUpload + ( uint64_t )iMip * desc.nParameterAlignment;
-			REQUIRE( memcmp( pBytes, &plan.szPasses[iMip].parameters, sizeof( sirHiZShaderParameters_t ) ) == 0 );
+			REQUIRE( memcmp( pBytes, &plan.szPasses[iMip].parameters, sizeof( SIRHiZShaderParameters ) ) == 0 );
 			REQUIRE( pBytes[desc.nParameterAlignment - 1] == 0 );
 		}
-		sirHiZCommandResources_t commands = {};
+		SIRHiZCommandResources commands = {};
 		commands.eDepthBefore = SIR_GRAPHICS_STATE_DEPTH_WRITE;
 		commands.ePyramidBefore = SIR_GRAPHICS_STATE_UNDEFINED;
 		REQUIRE( sirHiZBindingsGetCommands( bindings, &commands ) == SIR_GRAPHICS_SUCCESS );
@@ -332,9 +332,9 @@ static bool sirHiZTestFailures( void ) noexcept
 	for ( uint32_t iFail = 0; iFail < 25; ++iFail ) {
 		SIRHiZBindingMockDevice device;
 		device.m_nFailOperation = iFail;
-		sirHiZDispatchPlan_t plan = {};
-		sirHiZBindingsDesc_t desc = sirHiZMakeDesc( 13, 9, &plan );
-		sirHiZBindings_t bindings = {};
+		SIRHiZDispatchPlan plan = {};
+		SIRHiZBindingsDesc desc = sirHiZMakeDesc( 13, 9, &plan );
+		SIRHiZBindings bindings = {};
 		const sirGraphicsResult_t eResult = sirHiZBindingsCreate( device, desc, &bindings );
 		REQUIRE( eResult != SIR_GRAPHICS_SUCCESS );
 		REQUIRE( !bindings.bReady );
@@ -347,9 +347,9 @@ static bool sirHiZTestFailures( void ) noexcept
 static bool sirHiZTestInvalid( void ) noexcept
 {
 	SIRHiZBindingMockDevice device;
-	sirHiZDispatchPlan_t plan = {};
-	sirHiZBindingsDesc_t desc = sirHiZMakeDesc( 13, 9, &plan );
-	sirHiZBindings_t bindings = {};
+	SIRHiZDispatchPlan plan = {};
+	SIRHiZBindingsDesc desc = sirHiZMakeDesc( 13, 9, &plan );
+	SIRHiZBindings bindings = {};
 	REQUIRE( sirHiZBindingsCreate( device, desc, nullptr ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	desc.nParameterAlignment = 64;
 	REQUIRE( sirHiZBindingsCreate( device, desc, &bindings ) == SIR_GRAPHICS_INVALID_ARGUMENT );
@@ -377,9 +377,9 @@ static bool sirHiZTestInvalid( void ) noexcept
 static bool sirHiZTestDeviceLoss( void ) noexcept
 {
 	SIRHiZBindingMockDevice device;
-	sirHiZDispatchPlan_t plan = {};
-	sirHiZBindingsDesc_t desc = sirHiZMakeDesc( 1, 1, &plan );
-	sirHiZBindings_t bindings = {};
+	SIRHiZDispatchPlan plan = {};
+	SIRHiZBindingsDesc desc = sirHiZMakeDesc( 1, 1, &plan );
+	SIRHiZBindings bindings = {};
 	REQUIRE( sirHiZBindingsCreate( device, desc, &bindings ) == SIR_GRAPHICS_SUCCESS );
 	device.m_nGeneration = 5;
 	REQUIRE( sirHiZBindingsRetire( device, { 4, 0, {} }, &bindings ) == SIR_GRAPHICS_DEVICE_LOST );

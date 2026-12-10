@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCRIPTSERVER_H__
-#define __SIR_SCRIPTSERVER_H__
+#ifndef __SIR_SCRIPT_SERVER_H__
+#define __SIR_SCRIPT_SERVER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -46,4 +46,4 @@ private:
 	SIRScriptRuntime m_Runtime;
 };
 
-#endif // __SIR_SCRIPTSERVER_H__
+#endif // __SIR_SCRIPT_SERVER_H__

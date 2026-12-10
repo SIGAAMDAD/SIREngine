@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Platform/Shared/Window/SIRWindowDriver.h>
+#include <Core/Platform/Shared/SIRWindowDriver.h>
 
 class SIRWindowDriverHeadless final : public SIRWindowDriver
 {

@@ -25,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <map>
 #include <new>
 
-struct sirDisplacementVertex_t
+struct SIRDisplacementVertex
 {
 	float base[3];
 	float normal[3];
@@ -34,7 +34,7 @@ struct sirDisplacementVertex_t
 	uint32_t nWeld;
 };
 
-struct sirDisplacementTriangle_t
+struct SIRDisplacementTriangle
 {
 	uint32_t vertices[3];
 	uint32_t material;
@@ -51,25 +51,25 @@ static bool sirDisplacementNormalize( float *pVector ) noexcept
 	return true;
 }
 
-static float sirDisplacementCoordinate( float f, sirDisplacementSampler_t sampler ) noexcept
+static float sirDisplacementCoordinate( float f, SIRDisplacementSampler sampler ) noexcept
 {
-	if ( sampler == SIR_DISPLACEMENT_REPEAT ) {
+	if ( sampler == SIRDisplacementSampler::Repeat ) {
 		f -= std::floor( f );
 		return f;
 	}
 	return std::max( 0.0f, std::min( 1.0f, f ) );
 }
 
-static float sirDisplacementSample( const sirDisplacementImage_t& image, sirDisplacementSampler_t sampler, const float *pUV ) noexcept
+static float sirDisplacementSample( const SIRDisplacementImage& image, SIRDisplacementSampler sampler, const float *pUV ) noexcept
 {
 	const float u = sirDisplacementCoordinate( pUV[0], sampler );
 	const float v = sirDisplacementCoordinate( pUV[1], sampler );
-	const float x = u * ( sampler == SIR_DISPLACEMENT_REPEAT ? image.nWidth : image.nWidth - 1 );
-	const float y = v * ( sampler == SIR_DISPLACEMENT_REPEAT ? image.nHeight : image.nHeight - 1 );
+	const float x = u * ( sampler == SIRDisplacementSampler::Repeat ? image.nWidth : image.nWidth - 1 );
+	const float y = v * ( sampler == SIRDisplacementSampler::Repeat ? image.nHeight : image.nHeight - 1 );
 	const uint32_t ix = ( uint32_t )x;
 	const uint32_t iy = ( uint32_t )y;
-	const uint32_t nextX = sampler == SIR_DISPLACEMENT_REPEAT ? ( ix + 1 ) % image.nWidth : std::min( ix + 1, image.nWidth - 1 );
-	const uint32_t nextY = sampler == SIR_DISPLACEMENT_REPEAT ? ( iy + 1 ) % image.nHeight : std::min( iy + 1, image.nHeight - 1 );
+	const uint32_t nextX = sampler == SIRDisplacementSampler::Repeat ? ( ix + 1 ) % image.nWidth : std::min( ix + 1, image.nWidth - 1 );
+	const uint32_t nextY = sampler == SIRDisplacementSampler::Repeat ? ( iy + 1 ) % image.nHeight : std::min( iy + 1, image.nHeight - 1 );
 	const float fx = x - ix;
 	const float fy = y - iy;
 	const float *h = image.pHeights;
@@ -80,8 +80,8 @@ static float sirDisplacementSample( const sirDisplacementImage_t& image, sirDisp
 	return ( a * ( 1.0f - fx ) + b * fx ) * ( 1.0f - fy ) + ( c * ( 1.0f - fx ) + d * fx ) * fy;
 }
 
-static bool sirDisplacementApply( sirDisplacementVertex_t *pVertex, const sirDisplacementImage_t& image,
-                                  const sirDisplacementRecipe_t& recipe ) noexcept
+static bool sirDisplacementApply( SIRDisplacementVertex *pVertex, const SIRDisplacementImage& image,
+                                  const SIRDisplacementRecipe& recipe ) noexcept
 {
 	const double height = ( double )sirDisplacementSample( image, recipe.sampler, pVertex->uv );
 	const double distance = ( height - ( double )recipe.fMidpoint ) * ( double )recipe.fAmplitude;
@@ -94,8 +94,8 @@ static bool sirDisplacementApply( sirDisplacementVertex_t *pVertex, const sirDis
 	return true;
 }
 
-static bool sirDisplacementInterpolate( const sirDisplacementVertex_t& a, const sirDisplacementVertex_t& b,
-                                        sirDisplacementVertex_t *pVertex ) noexcept
+static bool sirDisplacementInterpolate( const SIRDisplacementVertex& a, const SIRDisplacementVertex& b,
+                                        SIRDisplacementVertex *pVertex ) noexcept
 {
 	for ( uint32_t i = 0; i < 3; ++i ) {
 		pVertex->base[i] = 0.5f * a.base[i] + 0.5f * b.base[i];
@@ -106,8 +106,8 @@ static bool sirDisplacementInterpolate( const sirDisplacementVertex_t& a, const 
 	return sirDisplacementNormalize( pVertex->normal );
 }
 
-static bool sirDisplacementCentroid( const sirDisplacementVertex_t& a, const sirDisplacementVertex_t& b, const sirDisplacementVertex_t& c,
-                                     sirDisplacementVertex_t *pVertex ) noexcept
+static bool sirDisplacementCentroid( const SIRDisplacementVertex& a, const SIRDisplacementVertex& b, const SIRDisplacementVertex& c,
+                                     SIRDisplacementVertex *pVertex ) noexcept
 {
 	for ( uint32_t i = 0; i < 3; ++i ) {
 		pVertex->base[i] = ( a.base[i] + b.base[i] + c.base[i] ) / 3.0f;
@@ -118,8 +118,8 @@ static bool sirDisplacementCentroid( const sirDisplacementVertex_t& a, const sir
 	return sirDisplacementNormalize( pVertex->normal );
 }
 
-static double sirDisplacementError( const sirDisplacementVertex_t& a, const sirDisplacementVertex_t& b,
-                                    const sirDisplacementVertex_t& sampled ) noexcept
+static double sirDisplacementError( const SIRDisplacementVertex& a, const SIRDisplacementVertex& b,
+                                    const SIRDisplacementVertex& sampled ) noexcept
 {
 	double e = 0;
 	for ( uint32_t i = 0; i < 3; ++i ) {
@@ -147,10 +147,10 @@ static std::array<uint32_t, 3> sirDisplacementPositionKey( const float *pPositio
 	return key;
 }
 
-static bool sirDisplacementWeldPositions( std::vector<sirDisplacementVertex_t>& vertices )
+static bool sirDisplacementWeldPositions( std::vector<SIRDisplacementVertex>& vertices )
 {
 	std::map<uint32_t, std::array<float, 3>> canonical;
-	for ( sirDisplacementVertex_t& vertex : vertices ) {
+	for ( SIRDisplacementVertex& vertex : vertices ) {
 		const auto inserted =
 		    canonical.emplace( vertex.nWeld, std::array<float, 3>{ vertex.position[0], vertex.position[1], vertex.position[2] } );
 		if ( !inserted.second ) {
@@ -186,8 +186,8 @@ static void sirDisplacementHashFloat( std::vector<uint8_t>& bytes, float value )
 	sirDisplacementHash32( bytes, bits );
 }
 
-static bool sirDisplacementValidate( const sirGeometryCookInput_t& input, const sirDisplacementImage_t& image,
-                                     const sirDisplacementRecipe_t& recipe ) noexcept
+static bool sirDisplacementValidate( const SIRGeometryCookInput& input, const SIRDisplacementImage& image,
+                                     const SIRDisplacementRecipe& recipe ) noexcept
 {
 	if ( input.key.nAssetId == 0 || input.key.nRevision == 0 || input.pPositionsXYZ == nullptr || input.pIndices == nullptr ||
 	     input.pTexcoordsUV == nullptr || input.pMaterials == nullptr || input.nVertexCount < 3 || input.nIndexCount < 3 ||
@@ -196,7 +196,7 @@ static bool sirDisplacementValidate( const sirGeometryCookInput_t& input, const 
 	     recipe.nMaxDepth > 8 || recipe.nMaxTriangles == 0 || recipe.nMaxTriangles > SIR_MESH_PACK_MAX_RECORDS ||
 	     recipe.nMaxVertices < input.nVertexCount || recipe.nMaxVertices > SIR_MESH_PACK_MAX_RECORDS ||
 	     input.nIndexCount / 3 > recipe.nMaxTriangles || !std::isfinite( recipe.fAmplitude ) || !std::isfinite( recipe.fMidpoint ) ||
-	     !std::isfinite( recipe.fMaxGeometricError ) || recipe.fMaxGeometricError <= 0 || recipe.sampler > SIR_DISPLACEMENT_REPEAT )
+	     !std::isfinite( recipe.fMaxGeometricError ) || recipe.fMaxGeometricError <= 0 || recipe.sampler > SIRDisplacementSampler::Repeat )
 		return false;
 	for ( uint64_t i = 0; i < ( uint64_t )image.nWidth * image.nHeight; ++i )
 		if ( !std::isfinite( image.pHeights[i] ) )
@@ -209,7 +209,7 @@ static bool sirDisplacementValidate( const sirGeometryCookInput_t& input, const 
 			return false;
 	uint32_t end = 0;
 	for ( uint32_t material = 0; material < input.nMaterialCount; ++material ) {
-		const sirGeometryCookMaterial_t& m = input.pMaterials[material];
+		const SIRGeometryCookMaterial& m = input.pMaterials[material];
 		if ( m.nFirstIndex != end || m.nIndexCount == 0 || m.nIndexCount % 3 != 0 || m.nIndexCount > input.nIndexCount - end ||
 		     m.nMaterialId == 0xffffffffU || ( material && input.pMaterials[material - 1].nMaterialId >= m.nMaterialId ) )
 			return false;
@@ -225,13 +225,13 @@ static bool sirDisplacementValidate( const sirGeometryCookInput_t& input, const 
 	return true;
 }
 
-sirPackResult_t SIRDisplacementCooker::bake( const sirGeometryCookInput_t& input, const sirDisplacementImage_t& image,
-                                             const sirDisplacementRecipe_t& recipe, sirDisplacementBakeResult_t *pResult ) noexcept
+sirPackResult_t SIRDisplacementCooker::bake( const SIRGeometryCookInput& input, const SIRDisplacementImage& image,
+                                             const SIRDisplacementRecipe& recipe, SIRDisplacementBakeResult *pResult ) noexcept
 {
 	if ( pResult == nullptr || !sirDisplacementValidate( input, image, recipe ) )
-		return SIR_PACK_INVALID_ARGUMENT;
+		return PackInvalidArgument;
 	try {
-		std::vector<sirDisplacementVertex_t> vertices( input.nVertexCount );
+		std::vector<SIRDisplacementVertex> vertices( input.nVertexCount );
 		for ( uint32_t v = 0; v < input.nVertexCount; ++v ) {
 			for ( uint32_t k = 0; k < 3; ++k ) {
 				vertices[v].base[k] = input.pPositionsXYZ[3 * v + k];
@@ -243,26 +243,26 @@ sirPackResult_t SIRDisplacementCooker::bake( const sirGeometryCookInput_t& input
 		if ( input.pNormalsXYZ == nullptr ) {
 			for ( uint32_t t = 0; t < input.nIndexCount; t += 3 ) {
 				const uint32_t a = input.pIndices[t], b = input.pIndices[t + 1], c = input.pIndices[t + 2];
-				const sirDisplacementVertex_t& A = vertices[a];
-				const sirDisplacementVertex_t& B = vertices[b];
-				const sirDisplacementVertex_t& C = vertices[c];
+				const SIRDisplacementVertex& A = vertices[a];
+				const SIRDisplacementVertex& B = vertices[b];
+				const SIRDisplacementVertex& C = vertices[c];
 				const double e1[3] = { ( double )B.base[0] - A.base[0], ( double )B.base[1] - A.base[1], ( double )B.base[2] - A.base[2] };
 				const double e2[3] = { ( double )C.base[0] - A.base[0], ( double )C.base[1] - A.base[1], ( double )C.base[2] - A.base[2] };
 				const double normal[3] = { e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0] };
 				const double length = normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2];
 				if ( length < 1.0e-24 || !std::isfinite( length ) )
-					return SIR_PACK_INVALID_FORMAT;
+					return PackInvalidFormat;
 				for ( uint32_t v : { a, b, c } )
 					for ( uint32_t k = 0; k < 3; ++k )
 						vertices[v].normal[k] += ( float )normal[k];
 			}
 		}
-		for ( sirDisplacementVertex_t& vertex : vertices )
+		for ( SIRDisplacementVertex& vertex : vertices )
 			if ( !sirDisplacementNormalize( vertex.normal ) || !sirDisplacementApply( &vertex, image, recipe ) )
-				return SIR_PACK_INVALID_FORMAT;
+				return PackInvalidFormat;
 		std::map<std::array<uint32_t, 3>, uint32_t> weldedPositions;
 		uint32_t nextWeld = 0;
-		for ( sirDisplacementVertex_t& vertex : vertices ) {
+		for ( SIRDisplacementVertex& vertex : vertices ) {
 			const auto key = sirDisplacementPositionKey( vertex.base );
 			const auto existing = weldedPositions.emplace( key, nextWeld );
 			if ( existing.second )
@@ -270,8 +270,8 @@ sirPackResult_t SIRDisplacementCooker::bake( const sirGeometryCookInput_t& input
 			vertex.nWeld = existing.first->second;
 		}
 		if ( !sirDisplacementWeldPositions( vertices ) )
-			return SIR_PACK_INVALID_FORMAT;
-		std::vector<sirDisplacementTriangle_t> triangles;
+			return PackInvalidFormat;
+		std::vector<SIRDisplacementTriangle> triangles;
 		triangles.reserve( input.nIndexCount / 3 );
 		uint32_t material = 0;
 		for ( uint32_t i = 0; i < input.nIndexCount; i += 3 ) {
@@ -282,21 +282,21 @@ sirPackResult_t SIRDisplacementCooker::bake( const sirGeometryCookInput_t& input
 		const double threshold2 = ( double )recipe.fMaxGeometricError * recipe.fMaxGeometricError;
 		for ( uint32_t depth = 0; depth <= recipe.nMaxDepth; ++depth ) {
 			std::map<uint64_t, uint32_t> physicalEdges;
-			for ( const sirDisplacementTriangle_t& triangle : triangles ) {
+			for ( const SIRDisplacementTriangle& triangle : triangles ) {
 				bool split[3] = {};
 				for ( uint32_t edge = 0; edge < 3; ++edge ) {
 					const uint32_t a = triangle.vertices[edge], b = triangle.vertices[( edge + 1 ) % 3];
-					sirDisplacementVertex_t midpoint = {};
+					SIRDisplacementVertex midpoint = {};
 					if ( !sirDisplacementInterpolate( vertices[a], vertices[b], &midpoint ) ||
 					     !sirDisplacementApply( &midpoint, image, recipe ) )
-						return SIR_PACK_INVALID_FORMAT;
+						return PackInvalidFormat;
 					split[edge] = sirDisplacementError( vertices[a], vertices[b], midpoint ) > threshold2;
 				}
-				sirDisplacementVertex_t centroid = {};
+				SIRDisplacementVertex centroid = {};
 				if ( !sirDisplacementCentroid( vertices[triangle.vertices[0]], vertices[triangle.vertices[1]],
 				                               vertices[triangle.vertices[2]], &centroid ) ||
 				     !sirDisplacementApply( &centroid, image, recipe ) )
-					return SIR_PACK_INVALID_FORMAT;
+					return PackInvalidFormat;
 				double centerError2 = 0;
 				for ( uint32_t k = 0; k < 3; ++k ) {
 					const double delta = ( double )centroid.position[k] -
@@ -317,12 +317,12 @@ sirPackResult_t SIRDisplacementCooker::bake( const sirGeometryCookInput_t& input
 			// A requested geometric-error limit is an actual admission bound.
 			// Never silently publish a mesh that still exceeds it at max depth.
 			if ( depth == recipe.nMaxDepth )
-				return SIR_PACK_OUT_OF_CAPACITY;
+				return PackOutOfCapacity;
 			// Every topological edge at the same physical seam gets its own UV
 			// midpoint but the same world-space weld identity. Split scheduling
 			// is shared across materials, UV islands and independent OBJ corners.
 			std::map<uint64_t, uint32_t> topologicalEdges;
-			for ( const sirDisplacementTriangle_t& triangle : triangles ) {
+			for ( const SIRDisplacementTriangle& triangle : triangles ) {
 				for ( uint32_t edge = 0; edge < 3; ++edge ) {
 					const uint32_t a = triangle.vertices[edge], b = triangle.vertices[( edge + 1 ) % 3];
 					const uint64_t key = sirDisplacementEdge( vertices[a].nWeld, vertices[b].nWeld );
@@ -331,24 +331,24 @@ sirPackResult_t SIRDisplacementCooker::bake( const sirGeometryCookInput_t& input
 				}
 			}
 			if ( topologicalEdges.size() > recipe.nMaxVertices - vertices.size() )
-				return SIR_PACK_OUT_OF_CAPACITY;
+				return PackOutOfCapacity;
 			for ( auto& edge : physicalEdges )
 				edge.second = nextWeld++;
 			for ( auto& edge : topologicalEdges ) {
 				const uint32_t a = ( uint32_t )( edge.first >> 32 );
 				const uint32_t b = ( uint32_t )edge.first;
-				sirDisplacementVertex_t midpoint = {};
+				SIRDisplacementVertex midpoint = {};
 				if ( !sirDisplacementInterpolate( vertices[a], vertices[b], &midpoint ) ||
 				     !sirDisplacementApply( &midpoint, image, recipe ) )
-					return SIR_PACK_INVALID_FORMAT;
+					return PackInvalidFormat;
 				midpoint.nWeld = physicalEdges.at( sirDisplacementEdge( vertices[a].nWeld, vertices[b].nWeld ) );
 				edge.second = ( uint32_t )vertices.size();
 				vertices.push_back( midpoint );
 			}
 			if ( !sirDisplacementWeldPositions( vertices ) )
-				return SIR_PACK_INVALID_FORMAT;
-			std::vector<sirDisplacementTriangle_t> next;
-			for ( const sirDisplacementTriangle_t& triangle : triangles ) {
+				return PackInvalidFormat;
+			std::vector<SIRDisplacementTriangle> next;
+			for ( const SIRDisplacementTriangle& triangle : triangles ) {
 				uint32_t mid[3] = { UINT32_MAX, UINT32_MAX, UINT32_MAX };
 				uint32_t count = 0;
 				for ( uint32_t edge = 0; edge < 3; ++edge ) {
@@ -360,7 +360,7 @@ sirPackResult_t SIRDisplacementCooker::bake( const sirGeometryCookInput_t& input
 					}
 				}
 				if ( count + 1 > recipe.nMaxTriangles - next.size() )
-					return SIR_PACK_OUT_OF_CAPACITY;
+					return PackOutOfCapacity;
 				const uint32_t *v = triangle.vertices;
 				if ( count == 0 ) {
 					next.push_back( triangle );
@@ -388,10 +388,10 @@ sirPackResult_t SIRDisplacementCooker::bake( const sirGeometryCookInput_t& input
 			triangles.swap( next );
 		}
 
-		sirDisplacementBakeResult_t baked = {};
+		SIRDisplacementBakeResult baked = {};
 		baked.positionsXYZ.reserve( vertices.size() * 3 );
 		baked.texcoordsUV.reserve( vertices.size() * 2 );
-		for ( const sirDisplacementVertex_t& vertex : vertices ) {
+		for ( const SIRDisplacementVertex& vertex : vertices ) {
 			for ( float f : vertex.position )
 				baked.positionsXYZ.push_back( f );
 			baked.texcoordsUV.push_back( vertex.uv[0] );
@@ -402,7 +402,7 @@ sirPackResult_t SIRDisplacementCooker::bake( const sirGeometryCookInput_t& input
 		for ( uint32_t m = 0; m < input.nMaterialCount; ++m ) {
 			baked.materials[m].nMaterialId = input.pMaterials[m].nMaterialId;
 			baked.materials[m].nFirstIndex = ( uint32_t )baked.indices.size();
-			for ( const sirDisplacementTriangle_t& triangle : triangles ) {
+			for ( const SIRDisplacementTriangle& triangle : triangles ) {
 				if ( triangle.material != m )
 					continue;
 				for ( uint32_t vertex : triangle.vertices )
@@ -453,10 +453,10 @@ sirPackResult_t SIRDisplacementCooker::bake( const sirGeometryCookInput_t& input
 		pResult->materials.swap( baked.materials );
 		pResult->nRevision = baked.nRevision;
 		memcpy( pResult->szAuthoringDigest, baked.szAuthoringDigest, sizeof( baked.szAuthoringDigest ) );
-		return SIR_PACK_OK;
+		return PackOk;
 	} catch ( const std::bad_alloc& ) {
-		return SIR_PACK_OUT_OF_CAPACITY;
+		return PackOutOfCapacity;
 	} catch ( ... ) {
-		return SIR_PACK_INVALID_FORMAT;
+		return PackInvalidFormat;
 	}
 }

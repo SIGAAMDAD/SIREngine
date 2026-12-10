@@ -35,13 +35,13 @@ static bool waitForReply( SIRScriptOptimizerProcessTransport *pTransport, uint64
 		uint8_t szWire[SIRScriptOptimizationProtocol::REPLY_BYTES] = {};
 		uint32_t nReceived = 0;
 		const sirScriptResult_t eResult = pTransport->receive( szWire, sizeof( szWire ), &nReceived );
-		if ( eResult == SIR_SCRIPT_OK ) {
-			sirScriptOptimizationReply_t reply = {};
+		if ( eResult == ScriptOk ) {
+			SIRScriptOptimizationReply reply = {};
 			return nReceived == sizeof( szWire ) &&
-			       SIRScriptOptimizationProtocol::decodeReply( szWire, nReceived, &reply ) == SIR_SCRIPT_OK &&
-			       reply.nJobId == nExpectedId && reply.eResult == SIR_SCRIPT_BACKEND_FAILURE;
+			       SIRScriptOptimizationProtocol::decodeReply( szWire, nReceived, &reply ) == ScriptOk &&
+			       reply.nJobId == nExpectedId && reply.eResult == ScriptBackendFailure;
 		}
-		if ( eResult != SIR_SCRIPT_BUSY ) {
+		if ( eResult != ScriptBusy ) {
 			return false;
 		}
 		std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
@@ -51,7 +51,7 @@ static bool waitForReply( SIRScriptOptimizerProcessTransport *pTransport, uint64
 
 static bool testOutstandingWindow( const char *pszWorker ) noexcept
 {
-	sirScriptOptimizerProcessConfig_t config = {};
+	SIRScriptOptimizerProcessConfig config = {};
 	if ( snprintf( config.szExecutable, sizeof( config.szExecutable ), "%s", pszWorker ) <= 0 ||
 	     strlen( pszWorker ) >= sizeof( config.szExecutable ) ) {
 		return false;
@@ -61,31 +61,31 @@ static bool testOutstandingWindow( const char *pszWorker ) noexcept
 	config.nWatchdogMilliseconds = 0;
 
 	SIRScriptOptimizerProcessTransport transport;
-	SIR_TEST_CHECK( transport.configure( config ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( transport.start() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( transport.configure( config ) == ScriptOk );
+	SIR_TEST_CHECK( transport.start() == ScriptOk );
 
 	uint8_t szWire[SIRScriptOptimizationProtocol::REQUEST_BYTES] = {};
-	sirScriptOptimizationRequest_t request = {};
+	SIRScriptOptimizationRequest request = {};
 	request.artifact = { 1, 2, 3, 4, 5, 6, 7 };
 	memset( request.key.szDigest, 0x55, sizeof( request.key.szDigest ) );
 	request.nInputBytes = 128;
-	request.eTier = SIR_SCRIPT_OPT_BASELINE;
+	request.eTier = ScriptOptBaseline;
 
 	// Not receiving any replies keeps all sent work in flight even when the
 	// background writer has already drained its small pending request queue.
 	for ( uint32_t iJob = 1; iJob <= SIR_SCRIPT_OPT_MAX_QUEUED_FRAMES; ++iJob ) {
 		request.nJobId = iJob;
-		SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( request, szWire ) == SIR_SCRIPT_OK );
-		SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == SIR_SCRIPT_OK );
+		SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( request, szWire ) == ScriptOk );
+		SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == ScriptOk );
 	}
 	request.nJobId = SIR_SCRIPT_OPT_MAX_QUEUED_FRAMES + 1;
-	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( request, szWire ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == SIR_SCRIPT_BUSY );
+	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( request, szWire ) == ScriptOk );
+	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == ScriptBusy );
 
 	// Consuming one reply frees exactly one slot in the outstanding window.
 	SIR_TEST_CHECK( waitForReply( &transport, 1 ) );
-	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == SIR_SCRIPT_BUSY );
+	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == ScriptOk );
+	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == ScriptBusy );
 	for ( uint32_t iJob = 2; iJob <= SIR_SCRIPT_OPT_MAX_QUEUED_FRAMES + 1; ++iJob ) {
 		SIR_TEST_CHECK( waitForReply( &transport, iJob ) );
 	}

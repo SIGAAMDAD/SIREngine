@@ -16,26 +16,25 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Scripting/Language/SIRLangLexer.h>
 #include <string.h>
 
-typedef struct sirLangCursor_s
+struct SIRLangCursor
 {
 	uint32_t nOffset;
 	uint32_t nLine;
 	uint32_t nColumn;
-} sirLangCursor_t;
+};
 
-static sirLangCursor_t sirLangCursor( const sirLangLexer_t *pLexer ) noexcept
+static SIRLangCursor sirLangCursor( const SIRLangLexer *pLexer ) noexcept
 {
 	return { pLexer->nOffset, pLexer->nLine, pLexer->nColumn };
 }
 
-static sirLangToken_t sirLangToken( sirLangCursor_t start, SIRLangTokenKind eKind, uint32_t nLength, SIRLangLexError eError ) noexcept
+static SIRLangToken sirLangToken( SIRLangCursor start, SIRLangTokenKind eKind, uint32_t nLength, SIRLangLexError eError ) noexcept
 {
 	return { eKind, eError, start.nOffset, nLength, start.nLine, start.nColumn };
 }
 
 static bool sirLangIsDigit( uint8_t iByte ) noexcept
 {
-
 	return iByte >= '0' && iByte <= '9';
 }
 
@@ -53,7 +52,7 @@ static bool sirLangIsPunctuation( uint8_t iByte ) noexcept
 {
 	static constexpr char s_szPunctuation[] = "()[]{}.,:;+-*/%&|^!?=<>@~";
 	for ( uint32_t iChar = 0; s_szPunctuation[iChar] != '\0'; ++iChar ) {
-		if ( iByte == static_cast<uint8_t>(s_szPunctuation[iChar]) ) {
+		if ( iByte == static_cast<uint8_t>( s_szPunctuation[iChar] ) ) {
 			return true;
 		}
 	}
@@ -65,13 +64,13 @@ static bool sirLangIsNewline( uint8_t iByte ) noexcept
 	return iByte == '\n' || iByte == '\r';
 }
 
-static void sirLangConsumeByte( sirLangLexer_t *pLexer ) noexcept
+static void sirLangConsumeByte( SIRLangLexer *pLexer ) noexcept
 {
 	++pLexer->nOffset;
 	++pLexer->nColumn;
 }
 
-static void sirLangConsumeNewline( sirLangLexer_t *pLexer ) noexcept
+static void sirLangConsumeNewline( SIRLangLexer *pLexer ) noexcept
 {
 	const uint8_t iFirst = pLexer->source.pBytes[pLexer->nOffset];
 	sirLangConsumeByte( pLexer );
@@ -126,9 +125,9 @@ static uint32_t sirLangUtf8Bytes( const uint8_t *pData, uint32_t nRemaining ) no
 	return nLength;
 }
 
-static sirLangToken_t sirLangReadIdentifier( sirLangLexer_t *pLexer ) noexcept
+static SIRLangToken sirLangReadIdentifier( SIRLangLexer *pLexer ) noexcept
 {
-	const sirLangCursor_t start = sirLangCursor( pLexer );
+	const SIRLangCursor start = sirLangCursor( pLexer );
 	const uint8_t *pBytes = pLexer->source.pBytes;
 	while ( pLexer->nOffset < pLexer->source.nBytes ) {
 		const uint8_t iByte = pBytes[pLexer->nOffset];
@@ -140,7 +139,7 @@ static sirLangToken_t sirLangReadIdentifier( sirLangLexer_t *pLexer ) noexcept
 			if ( nUtf8 == 0 ) {
 				if ( pLexer->nOffset == start.nOffset ) {
 					sirLangConsumeByte( pLexer );
-					return sirLangToken( start, SIRLangTokenKind::SIR_LANG_TOKEN_ERROR, 1, SIRLangLexError::SIR_LANG_LEX_INVALID_UTF8 );
+					return sirLangToken( start, SIRLangTokenKind::LangTokenError, 1, SIRLangLexError::LangLexInvalidUtf8 );
 				}
 				break;
 			}
@@ -153,16 +152,16 @@ static sirLangToken_t sirLangReadIdentifier( sirLangLexer_t *pLexer ) noexcept
 
 	const uint32_t nLength = pLexer->nOffset - start.nOffset;
 	const SIRLangTokenKind eKind =
-	    SIRLangIsKeyword( pBytes + start.nOffset, nLength ) ? SIRLangTokenKind::SIR_LANG_TOKEN_KEYWORD : SIRLangTokenKind::SIR_LANG_TOKEN_IDENTIFIER;
-	return sirLangToken( start, eKind, nLength, SIRLangLexError::SIR_LANG_LEX_OK );
+		SIRLangIsKeyword( pBytes + start.nOffset, nLength ) ? SIRLangTokenKind::LangTokenKeyword : SIRLangTokenKind::LangTokenIdentifier;
+	return sirLangToken( start, eKind, nLength, SIRLangLexError::LangLexOk );
 }
 
-static sirLangToken_t sirLangReadNumber( sirLangLexer_t *pLexer ) noexcept
+static SIRLangToken sirLangReadNumber( SIRLangLexer *pLexer ) noexcept
 {
-	const sirLangCursor_t start = sirLangCursor( pLexer );
+	const SIRLangCursor start = sirLangCursor( pLexer );
 	const uint8_t *pBytes = pLexer->source.pBytes;
 	const bool bPrefixed = pLexer->nOffset + 1 < pLexer->source.nBytes && pBytes[pLexer->nOffset] == '0' &&
-	                       ( pBytes[pLexer->nOffset + 1] == 'x' || pBytes[pLexer->nOffset + 1] == 'b' );
+						   ( pBytes[pLexer->nOffset + 1] == 'x' || pBytes[pLexer->nOffset + 1] == 'b' );
 	bool bFraction = false;
 	while ( pLexer->nOffset < pLexer->source.nBytes ) {
 		const uint8_t iByte = pBytes[pLexer->nOffset];
@@ -170,26 +169,25 @@ static sirLangToken_t sirLangReadNumber( sirLangLexer_t *pLexer ) noexcept
 			sirLangConsumeByte( pLexer );
 			continue;
 		}
-		if ( !bPrefixed && !bFraction && iByte == '.' && pLexer->nOffset + 1 < pLexer->source.nBytes &&
-		     sirLangIsDigit( pBytes[pLexer->nOffset + 1] ) ) {
+		if ( !bPrefixed && !bFraction && iByte == '.' && pLexer->nOffset + 1 < pLexer->source.nBytes && sirLangIsDigit( pBytes[pLexer->nOffset + 1] ) ) {
 			bFraction = true;
 			sirLangConsumeByte( pLexer );
 			continue;
 		}
 		if ( !bPrefixed && ( iByte == '-' || iByte == '+' ) && pLexer->nOffset > start.nOffset &&
-		     ( pBytes[pLexer->nOffset - 1] == 'e' || pBytes[pLexer->nOffset - 1] == 'E' ) && pLexer->nOffset + 1 < pLexer->source.nBytes &&
-		     sirLangIsDigit( pBytes[pLexer->nOffset + 1] ) ) {
+			 ( pBytes[pLexer->nOffset - 1] == 'e' || pBytes[pLexer->nOffset - 1] == 'E' ) && pLexer->nOffset + 1 < pLexer->source.nBytes &&
+			 sirLangIsDigit( pBytes[pLexer->nOffset + 1] ) ) {
 			sirLangConsumeByte( pLexer );
 			continue;
 		}
 		break;
 	}
-	return sirLangToken( start, SIRLangTokenKind::SIR_LANG_TOKEN_NUMBER, pLexer->nOffset - start.nOffset, SIRLangLexError::SIR_LANG_LEX_OK );
+	return sirLangToken( start, SIRLangTokenKind::LangTokenNumber, pLexer->nOffset - start.nOffset, SIRLangLexError::LangLexOk );
 }
 
-static sirLangToken_t sirLangReadString( sirLangLexer_t *pLexer ) noexcept
+static SIRLangToken sirLangReadString( SIRLangLexer *pLexer ) noexcept
 {
-	const sirLangCursor_t start = sirLangCursor( pLexer );
+	const SIRLangCursor start = sirLangCursor( pLexer );
 	const uint8_t *pBytes = pLexer->source.pBytes;
 	const uint8_t iQuote = pBytes[pLexer->nOffset];
 	sirLangConsumeByte( pLexer );
@@ -201,7 +199,7 @@ static sirLangToken_t sirLangReadString( sirLangLexer_t *pLexer ) noexcept
 		}
 		if ( iByte == iQuote ) {
 			sirLangConsumeByte( pLexer );
-			return sirLangToken( start, SIRLangTokenKind::SIR_LANG_TOKEN_STRING, pLexer->nOffset - start.nOffset, SIRLangLexError::SIR_LANG_LEX_OK );
+			return sirLangToken( start, SIRLangTokenKind::LangTokenString, pLexer->nOffset - start.nOffset, SIRLangLexError::LangLexOk );
 		}
 		if ( iByte == '\\' ) {
 			sirLangConsumeByte( pLexer );
@@ -214,7 +212,7 @@ static sirLangToken_t sirLangReadString( sirLangLexer_t *pLexer ) noexcept
 			const uint32_t nUtf8 = sirLangUtf8Bytes( pBytes + pLexer->nOffset, pLexer->source.nBytes - pLexer->nOffset );
 			if ( nUtf8 == 0 ) {
 				sirLangConsumeByte( pLexer );
-				return sirLangToken( start, SIRLangTokenKind::SIR_LANG_TOKEN_ERROR, pLexer->nOffset - start.nOffset, SIRLangLexError::SIR_LANG_LEX_INVALID_UTF8 );
+				return sirLangToken( start, SIRLangTokenKind::LangTokenError, pLexer->nOffset - start.nOffset, SIRLangLexError::LangLexInvalidUtf8 );
 			}
 			pLexer->nOffset += nUtf8;
 			++pLexer->nColumn;
@@ -222,7 +220,7 @@ static sirLangToken_t sirLangReadString( sirLangLexer_t *pLexer ) noexcept
 		}
 		sirLangConsumeByte( pLexer );
 	}
-	return sirLangToken( start, SIRLangTokenKind::SIR_LANG_TOKEN_ERROR, pLexer->nOffset - start.nOffset, SIRLangLexError::SIR_LANG_LEX_UNTERMINATED_STRING );
+	return sirLangToken( start, SIRLangTokenKind::LangTokenError, pLexer->nOffset - start.nOffset, SIRLangLexError::LangLexUnterminatedString );
 }
 
 bool SIRLangIsKeyword( const uint8_t *pBytes, uint32_t nBytes ) noexcept
@@ -230,11 +228,50 @@ bool SIRLangIsKeyword( const uint8_t *pBytes, uint32_t nBytes ) noexcept
 	if ( pBytes == nullptr || nBytes == 0 ) {
 		return false;
 	}
-	static constexpr const char *s_pszKeywords[] = {
-	    "behavior", "class", "uses",       "function", "returns",   "var",   "this",     "on",   "event", "if",   "else",
-	    "switch",   "case",  "default",    "return",   "for",       "in",    "mutate",   "emit", "spawn", "at",   "destroy",
-	    "after",    "state", "transition", "schema",   "condition", "bank",  "field",    "and",  "or",    "not",  "xor",
-	    "import",   "as",    "interface",  "enum",     "record",    "break", "continue", "ON",   "OFF",   "true", "false" };
+	static constexpr const char *s_pszKeywords[] = { "behavior",
+		"class",
+		"uses",
+		"function",
+		"returns",
+		"var",
+		"this",
+		"on",
+		"event",
+		"if",
+		"else",
+		"switch",
+		"case",
+		"default",
+		"return",
+		"for",
+		"in",
+		"mutate",
+		"emit",
+		"spawn",
+		"at",
+		"destroy",
+		"after",
+		"state",
+		"transition",
+		"schema",
+		"condition",
+		"bank",
+		"field",
+		"and",
+		"or",
+		"not",
+		"xor",
+		"import",
+		"as",
+		"interface",
+		"enum",
+		"record",
+		"break",
+		"continue",
+		"ON",
+		"OFF",
+		"true",
+		"false" };
 	for ( uint32_t iWord = 0; iWord < sizeof( s_pszKeywords ) / sizeof( s_pszKeywords[0] ); ++iWord ) {
 		const size_t nKeywordBytes = strlen( s_pszKeywords[iWord] );
 		if ( nBytes == nKeywordBytes && memcmp( pBytes, s_pszKeywords[iWord], nBytes ) == 0 ) {
@@ -244,7 +281,7 @@ bool SIRLangIsKeyword( const uint8_t *pBytes, uint32_t nBytes ) noexcept
 	return false;
 }
 
-void SIRLangLexerInit( sirLangLexer_t *pLexer, const sirLangSourceView_t& source ) noexcept
+void SIRLangLexerInit( SIRLangLexer *pLexer, const SIRLangSourceView& source ) noexcept
 {
 	if ( pLexer == nullptr ) {
 		return;
@@ -258,27 +295,27 @@ void SIRLangLexerInit( sirLangLexer_t *pLexer, const sirLangSourceView_t& source
 	pLexer->bInvalidSource = source.pBytes == nullptr && source.nBytes > 0;
 }
 
-sirLangToken_t SIRLangLexerNext( sirLangLexer_t *pLexer ) noexcept
+SIRLangToken SIRLangLexerNext( SIRLangLexer *pLexer ) noexcept
 {
 	if ( pLexer == nullptr ) {
-		return { SIRLangTokenKind::SIR_LANG_TOKEN_ERROR, SIRLangLexError::SIR_LANG_LEX_INVALID_SOURCE, 0, 0, 0, 0 };
+		return { SIRLangTokenKind::LangTokenError, SIRLangLexError::LangLexInvalidSource, 0, 0, 0, 0 };
 	}
-	const sirLangCursor_t initial = sirLangCursor( pLexer );
+	const SIRLangCursor initial = sirLangCursor( pLexer );
 	if ( pLexer->bInvalidSource ) {
 		pLexer->bInvalidSource = false;
 		pLexer->bFinished = true;
-		return sirLangToken( initial, SIRLangTokenKind::SIR_LANG_TOKEN_ERROR, 0, SIRLangLexError::SIR_LANG_LEX_INVALID_SOURCE );
+		return sirLangToken( initial, SIRLangTokenKind::LangTokenError, 0, SIRLangLexError::LangLexInvalidSource );
 	}
 	if ( pLexer->bFinished ) {
-		return sirLangToken( initial, SIRLangTokenKind::SIR_LANG_TOKEN_END, 0, SIRLangLexError::SIR_LANG_LEX_OK );
+		return sirLangToken( initial, SIRLangTokenKind::LangTokenEnd, 0, SIRLangLexError::LangLexOk );
 	}
 
 	const uint8_t *pBytes = pLexer->source.pBytes;
 	for ( ;; ) {
 		if ( pLexer->nOffset == pLexer->source.nBytes ) {
-			const sirLangCursor_t end = sirLangCursor( pLexer );
+			const SIRLangCursor end = sirLangCursor( pLexer );
 			pLexer->bFinished = true;
-			return sirLangToken( end, SIRLangTokenKind::SIR_LANG_TOKEN_END, 0, SIRLangLexError::SIR_LANG_LEX_OK );
+			return sirLangToken( end, SIRLangTokenKind::LangTokenEnd, 0, SIRLangLexError::LangLexOk );
 		}
 		const uint8_t iByte = pBytes[pLexer->nOffset];
 		if ( sirLangIsNewline( iByte ) ) {
@@ -297,7 +334,7 @@ sirLangToken_t SIRLangLexerNext( sirLangLexer_t *pLexer ) noexcept
 		}
 		break;
 	}
-	const sirLangCursor_t start = sirLangCursor( pLexer );
+	const SIRLangCursor start = sirLangCursor( pLexer );
 	const uint8_t iByte = pBytes[pLexer->nOffset];
 	if ( sirLangIsAsciiLetter( iByte ) || iByte == '_' || iByte >= 0x80 ) {
 		return sirLangReadIdentifier( pLexer );
@@ -310,9 +347,9 @@ sirLangToken_t SIRLangLexerNext( sirLangLexer_t *pLexer ) noexcept
 	}
 	if ( sirLangIsPunctuation( iByte ) ) {
 		sirLangConsumeByte( pLexer );
-		return sirLangToken( start, SIRLangTokenKind::SIR_LANG_TOKEN_PUNCTUATION, 1, SIRLangLexError::SIR_LANG_LEX_OK );
+		return sirLangToken( start, SIRLangTokenKind::LangTokenPunctuation, 1, SIRLangLexError::LangLexOk );
 	}
 
 	sirLangConsumeByte( pLexer );
-	return sirLangToken( start, SIRLangTokenKind::SIR_LANG_TOKEN_ERROR, 1, SIRLangLexError::SIR_LANG_LEX_INVALID_CHARACTER );
+	return sirLangToken( start, SIRLangTokenKind::LangTokenError, 1, SIRLangLexError::LangLexInvalidCharacter );
 }

@@ -20,69 +20,78 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 bool sirImGuiApplyWindowSnapshot( const sirWindowSnapshot_t *pSnapshot, float nDeltaSeconds ) noexcept
 {
-    if ( pSnapshot == nullptr || ImGui::GetCurrentContext() == nullptr || nDeltaSeconds <= 0.0f ||
-         !pSnapshot->bReady ) return false;
-    ImGuiIO& io = ImGui::GetIO();
-    io.DeltaTime = nDeltaSeconds;
-    io.DisplaySize = ImVec2( static_cast<float>( pSnapshot->nWidth ), static_cast<float>( pSnapshot->nHeight ) );
-    io.AddFocusEvent( pSnapshot->bFocused );
-    return true;
+	if ( pSnapshot == nullptr || ImGui::GetCurrentContext() == nullptr || nDeltaSeconds <= 0.0f || !pSnapshot->bReady )
+		return false;
+	ImGuiIO& io = ImGui::GetIO();
+	io.DeltaTime = nDeltaSeconds;
+	io.DisplaySize = ImVec2( static_cast<float>( pSnapshot->nWidth ), static_cast<float>( pSnapshot->nHeight ) );
+	io.AddFocusEvent( pSnapshot->bFocused );
+	return true;
 }
 
 bool sirImGuiApplyWindowEvent( const sirWindowEvent_t *pEvent ) noexcept
 {
-    if ( pEvent == nullptr || ImGui::GetCurrentContext() == nullptr ) return false;
-    ImGuiIO& io = ImGui::GetIO();
-    switch ( pEvent->eKind ) {
-    case sirWindowEventKind::SIR_WINDOW_EVENT_FOCUS_GAINED:
-        io.AddFocusEvent( true );
-        return true;
-    case sirWindowEventKind::SIR_WINDOW_EVENT_FOCUS_LOST:
-        io.AddFocusEvent( false );
-        return true;
-    case sirWindowEventKind::SIR_WINDOW_EVENT_RESIZED:
-        io.DisplaySize = ImVec2( static_cast<float>( pEvent->nWidth ), static_cast<float>( pEvent->nHeight ) );
-        return true;
-    default: return false;
-    }
+	if ( pEvent == nullptr || ImGui::GetCurrentContext() == nullptr )
+		return false;
+	ImGuiIO& io = ImGui::GetIO();
+	switch ( pEvent->eKind ) {
+	case sirWindowEventKind::SIR_WINDOW_EVENT_FOCUS_GAINED:
+		io.AddFocusEvent( true );
+		return true;
+	case sirWindowEventKind::SIR_WINDOW_EVENT_FOCUS_LOST:
+		io.AddFocusEvent( false );
+		return true;
+	case sirWindowEventKind::SIR_WINDOW_EVENT_RESIZED:
+		io.DisplaySize = ImVec2( static_cast<float>( pEvent->nWidth ), static_cast<float>( pEvent->nHeight ) );
+		return true;
+	default:
+		return false;
+	}
 }
 
 static void sirImGuiInputText( void *, uint32_t nCodepoint )
 {
-	if ( ImGui::GetCurrentContext() != nullptr ) ImGui::GetIO().AddInputCharacter( nCodepoint );
+	if ( ImGui::GetCurrentContext() != nullptr )
+		ImGui::GetIO().AddInputCharacter( nCodepoint );
 }
 
 static void sirImGuiInputFocus( void *, bool bFocused )
 {
-	if ( ImGui::GetCurrentContext() != nullptr ) ImGui::GetIO().AddFocusEvent( bFocused );
+	if ( ImGui::GetCurrentContext() != nullptr )
+		ImGui::GetIO().AddFocusEvent( bFocused );
 }
 
-static void sirImGuiInputPointer( void *pContext, const sirInputEvent_t *pEvent )
+static void sirImGuiInputPointer( void *pContext, const SIRInputEvent *pEvent )
 {
-	if ( pContext == nullptr || pEvent == nullptr || ImGui::GetCurrentContext() == nullptr ) return;
-	sirImGuiInputState_t *pState = static_cast<sirImGuiInputState_t *>( pContext );
+	if ( pContext == nullptr || pEvent == nullptr || ImGui::GetCurrentContext() == nullptr )
+		return;
+	SIRImGuiInputState *pState = static_cast<SIRImGuiInputState *>( pContext );
 	ImGuiIO& io = ImGui::GetIO();
 	switch ( pEvent->eSignal ) {
-	case SIRInputSignal::SIR_INPUT_MOTION:
+	case SIRInputSignal::InputMotion:
 		pState->nMouseX += static_cast<float>( pEvent->nValue );
 		pState->nMouseY += static_cast<float>( pEvent->nValueY );
 		io.AddMousePosEvent( pState->nMouseX, pState->nMouseY );
 		break;
-	case SIRInputSignal::SIR_INPUT_BUTTON:
-		if ( pEvent->nControl < 5 ) io.AddMouseButtonEvent( static_cast<int>( pEvent->nControl ), pEvent->nValue != 0 );
+	case SIRInputSignal::InputButton:
+		if ( pEvent->nControl < 5 )
+			io.AddMouseButtonEvent( static_cast<int>( pEvent->nControl ), pEvent->nValue != 0 );
 		break;
-	case SIRInputSignal::SIR_INPUT_WHEEL:
-		if ( pEvent->nControl == 0 ) io.AddMouseWheelEvent( 0.0f, static_cast<float>( pEvent->nValue ) / 120.0f );
-		else if ( pEvent->nControl == 1 ) io.AddMouseWheelEvent( static_cast<float>( pEvent->nValue ) / 120.0f, 0.0f );
+	case SIRInputSignal::InputWheel:
+		if ( pEvent->nControl == 0 )
+			io.AddMouseWheelEvent( 0.0f, static_cast<float>( pEvent->nValue ) / 120.0f );
+		else if ( pEvent->nControl == 1 )
+			io.AddMouseWheelEvent( static_cast<float>( pEvent->nValue ) / 120.0f, 0.0f );
 		break;
-	default: break;
+	default:
+		break;
 	}
 }
 
-bool sirImGuiConsumeInput( const SIRInputService& input, sirImGuiInputState_t *pState ) noexcept
+bool sirImGuiConsumeInput( const SIRInputService& input, SIRImGuiInputState *pState ) noexcept
 {
-	if ( pState == nullptr || ImGui::GetCurrentContext() == nullptr ) return false;
-	const sirInputUIConsumer_t consumer{ pState, nullptr, 0, SIR_INPUT_NO_USER, nullptr,
-	                                     sirImGuiInputText, nullptr, sirImGuiInputFocus, sirImGuiInputPointer };
+	if ( pState == nullptr || ImGui::GetCurrentContext() == nullptr )
+		return false;
+	const sirInputUIConsumer_t consumer{ pState, nullptr, 0, SIR_INPUT_NO_USER, nullptr, sirImGuiInputText, nullptr, sirImGuiInputFocus, sirImGuiInputPointer };
 	return pState->dispatch.dispatch( input, consumer );
 }

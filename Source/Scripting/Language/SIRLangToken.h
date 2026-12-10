@@ -13,50 +13,53 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LANGTOKEN_H__
-#define __SIR_LANGTOKEN_H__
+#ifndef __SIR_LANG_TOKEN_H__
+#define __SIR_LANG_TOKEN_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <stdint.h>
 
 // Source is borrowed for the entire lexing session. Offsets are byte offsets,
 // not UTF-8 code-point indexes. Input need not be NUL-terminated.
-typedef struct sirLangSourceView_s
+struct SIRLangSourceView
 {
 	const uint8_t *pBytes;
 	uint32_t nBytes;
-} sirLangSourceView_t;
-
-enum class SIRLangTokenKind : uint8_t {
-	SIR_LANG_TOKEN_END = 0,
-	SIR_LANG_TOKEN_ERROR = 1,
-	SIR_LANG_TOKEN_NEWLINE = 2,
-	SIR_LANG_TOKEN_INDENT = 3,
-	SIR_LANG_TOKEN_DEDENT = 4,
-	SIR_LANG_TOKEN_IDENTIFIER = 5,
-	SIR_LANG_TOKEN_KEYWORD = 6,
-	SIR_LANG_TOKEN_NUMBER = 7,
-	SIR_LANG_TOKEN_STRING = 8,
-	SIR_LANG_TOKEN_PUNCTUATION = 9
+};
+enum class SIRLangTokenKind : uint8_t
+{
+	LangTokenEnd = 0,
+	LangTokenError = 1,
+	LangTokenNewline = 2,
+	LangTokenIndent = 3,
+	LangTokenDedent = 4,
+	LangTokenIdentifier = 5,
+	LangTokenKeyword = 6,
+	LangTokenNumber = 7,
+	LangTokenString = 8,
+	LangTokenPunctuation = 9
 };
 
-enum class SIRLangLexError : uint8_t {
-	SIR_LANG_LEX_OK = 0,
-	SIR_LANG_LEX_INVALID_SOURCE = 1,
-	SIR_LANG_LEX_INVALID_UTF8 = 2,
-	SIR_LANG_LEX_INVALID_CHARACTER = 3,
-	SIR_LANG_LEX_UNTERMINATED_STRING = 4,
-	SIR_LANG_LEX_TAB_INDENT = 5,
-	SIR_LANG_LEX_INCONSISTENT_INDENT = 6,
-	SIR_LANG_LEX_INDENT_OVERFLOW = 7
+enum class SIRLangLexError : uint8_t
+{
+	LangLexOk = 0,
+	LangLexInvalidSource = 1,
+	LangLexInvalidUtf8 = 2,
+	LangLexInvalidCharacter = 3,
+	LangLexUnterminatedString = 4,
+	LangLexTabIndent = 5,
+	LangLexInconsistentIndent = 6,
+	LangLexIndentOverflow = 7
 };
 
-typedef struct sirLangToken_s
+struct SIRLangToken
 {
 	SIRLangTokenKind eKind;
 	SIRLangLexError eError;
@@ -64,12 +67,12 @@ typedef struct sirLangToken_s
 	uint32_t nLength;
 	uint32_t nLine;
 	uint32_t nColumn;
-} sirLangToken_t;
+};
 
 // The stack is compile-time bounded. This is lexer scratch, not runtime state.
-typedef struct sirLangLexer_s
+struct SIRLangLexer
 {
-	sirLangSourceView_t source;
+	SIRLangSourceView source;
 	uint32_t nOffset;
 	uint32_t nLine;
 	uint32_t nColumn;
@@ -79,6 +82,6 @@ typedef struct sirLangLexer_s
 	bool bLineStart;
 	bool bFinished;
 	bool bInvalidSource;
-} sirLangLexer_t;
+};
 
-#endif // __SIR_LANGTOKEN_H__
+#endif // __SIR_LANG_TOKEN_H__

@@ -14,7 +14,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include "SIRNativeInputDriverX11.h"
-#include <Core/Platform/Shared/Diagnostics/SIRPlatformTime.h>
+#include <Core/Platform/Shared/System/SIRPlatformTime.h>
 #include <X11/XKBlib.h>
 #include <X11/keysym.h>
 #include <X11/XF86keysym.h>
@@ -29,130 +29,130 @@ struct SIRX11KeyName
 };
 
 // XKB's physical key names stay fixed when a user switches keyboard layouts.
-// Row positions below are named by the USB HID key at that physical position.
+// SIRRow positions below are named by the USB HID key at that physical position.
 static constexpr SIRX11KeyName s_szKeyNames[] = {
-    { "AE01", SIRScancode::Num1 },
-    { "AE02", SIRScancode::Num2 },
-    { "AE03", SIRScancode::Num3 },
-    { "AE04", SIRScancode::Num4 },
-    { "AE05", SIRScancode::Num5 },
-    { "AE06", SIRScancode::Num6 },
-    { "AE07", SIRScancode::Num7 },
-    { "AE08", SIRScancode::Num8 },
-    { "AE09", SIRScancode::Num9 },
-    { "AE10", SIRScancode::Num0 },
-    { "AE11", SIRScancode::Minus },
-    { "AE12", SIRScancode::Equals },
-    { "AD01", SIRScancode::Q },
-    { "AD02", SIRScancode::W },
-    { "AD03", SIRScancode::E },
-    { "AD04", SIRScancode::R },
-    { "AD05", SIRScancode::T },
-    { "AD06", SIRScancode::Y },
-    { "AD07", SIRScancode::U },
-    { "AD08", SIRScancode::I },
-    { "AD09", SIRScancode::O },
-    { "AD10", SIRScancode::P },
-    { "AD11", SIRScancode::LeftBracket },
-    { "AD12", SIRScancode::RightBracket },
-    { "AC01", SIRScancode::A },
-    { "AC02", SIRScancode::S },
-    { "AC03", SIRScancode::D },
-    { "AC04", SIRScancode::F },
-    { "AC05", SIRScancode::G },
-    { "AC06", SIRScancode::H },
-    { "AC07", SIRScancode::J },
-    { "AC08", SIRScancode::K },
-    { "AC09", SIRScancode::L },
-    { "AC10", SIRScancode::Semicolon },
-    { "AC11", SIRScancode::Apostrophe },
-    { "AB01", SIRScancode::Z },
-    { "AB02", SIRScancode::X },
-    { "AB03", SIRScancode::C },
-    { "AB04", SIRScancode::V },
-    { "AB05", SIRScancode::B },
-    { "AB06", SIRScancode::N },
-    { "AB07", SIRScancode::M },
-    { "AB08", SIRScancode::Comma },
-    { "AB09", SIRScancode::Period },
-    { "AB10", SIRScancode::Slash },
-    { "FK01", SIRScancode::F1 },
-    { "FK02", SIRScancode::F2 },
-    { "FK03", SIRScancode::F3 },
-    { "FK04", SIRScancode::F4 },
-    { "FK05", SIRScancode::F5 },
-    { "FK06", SIRScancode::F6 },
-    { "FK07", SIRScancode::F7 },
-    { "FK08", SIRScancode::F8 },
-    { "FK09", SIRScancode::F9 },
-    { "FK10", SIRScancode::F10 },
-    { "FK11", SIRScancode::F11 },
-    { "FK12", SIRScancode::F12 },
-    { "FK13", SIRScancode::F13 },
-    { "FK14", SIRScancode::F14 },
-    { "FK15", SIRScancode::F15 },
-    { "FK16", SIRScancode::F16 },
-    { "FK17", SIRScancode::F17 },
-    { "FK18", SIRScancode::F18 },
-    { "FK19", SIRScancode::F19 },
-    { "FK20", SIRScancode::F20 },
-    { "FK21", SIRScancode::F21 },
-    { "FK22", SIRScancode::F22 },
-    { "FK23", SIRScancode::F23 },
-    { "FK24", SIRScancode::F24 },
-    { "ESC", SIRScancode::Escape },
-    { "TLDE", SIRScancode::Grave },
-    { "BKSP", SIRScancode::Backspace },
-    { "TAB", SIRScancode::Tab },
-    { "RTRN", SIRScancode::Return },
-    { "CAPS", SIRScancode::CapsLock },
-    { "LFSH", SIRScancode::LeftShift },
-    { "RTSH", SIRScancode::RightShift },
-    { "LALT", SIRScancode::LeftAlt },
-    { "RALT", SIRScancode::RightAlt },
-    { "LCTL", SIRScancode::LeftCtrl },
-    { "RCTL", SIRScancode::RightCtrl },
-    { "LWIN", SIRScancode::LeftGUI },
-    { "RWIN", SIRScancode::RightGUI },
-    { "MENU", SIRScancode::Application },
-    { "COMP", SIRScancode::Application },
-    { "SPCE", SIRScancode::Space },
-    { "BKSL", SIRScancode::Backslash },
-    { "LSGT", SIRScancode::NonUSBackslash },
-    { "PRSC", SIRScancode::PrintScreen },
-    { "SCLK", SIRScancode::ScrollLock },
-    { "PAUS", SIRScancode::Pause },
-    { "INS", SIRScancode::Insert },
-    { "HOME", SIRScancode::Home },
-    { "PGUP", SIRScancode::PageUp },
-    { "DELE", SIRScancode::Delete },
-    { "END", SIRScancode::End },
-    { "PGDN", SIRScancode::PageDown },
-    { "RGHT", SIRScancode::Right },
-    { "LEFT", SIRScancode::Left },
-    { "DOWN", SIRScancode::Down },
-    { "UP", SIRScancode::Up },
-    { "NMLK", SIRScancode::NumLockClear },
-    { "KPDV", SIRScancode::KeypadDivide },
-    { "KPMU", SIRScancode::KeypadMultiply },
-    { "KPSU", SIRScancode::KeypadMinus },
-    { "KPAD", SIRScancode::KeypadPlus },
-    { "KPEN", SIRScancode::KeypadEnter },
-    { "KPDL", SIRScancode::KeypadPeriod },
-    { "KPEQ", SIRScancode::KeypadEquals },
-    { "MUTE", SIRScancode::Mute },
-    { "VOL-", SIRScancode::VolumeDown },
-    { "VOL+", SIRScancode::VolumeUp },
-    { "KP0", SIRScancode::Keypad0 },
-    { "KP1", SIRScancode::Keypad1 },
-    { "KP2", SIRScancode::Keypad2 },
-    { "KP3", SIRScancode::Keypad3 },
-    { "KP4", SIRScancode::Keypad4 },
-    { "KP5", SIRScancode::Keypad5 },
-    { "KP6", SIRScancode::Keypad6 },
-    { "KP7", SIRScancode::Keypad7 },
-    { "KP8", SIRScancode::Keypad8 },
-    { "KP9", SIRScancode::Keypad9 },
+	{ "AE01", SIRScancode::Num1 },
+	{ "AE02", SIRScancode::Num2 },
+	{ "AE03", SIRScancode::Num3 },
+	{ "AE04", SIRScancode::Num4 },
+	{ "AE05", SIRScancode::Num5 },
+	{ "AE06", SIRScancode::Num6 },
+	{ "AE07", SIRScancode::Num7 },
+	{ "AE08", SIRScancode::Num8 },
+	{ "AE09", SIRScancode::Num9 },
+	{ "AE10", SIRScancode::Num0 },
+	{ "AE11", SIRScancode::Minus },
+	{ "AE12", SIRScancode::Equals },
+	{ "AD01", SIRScancode::Q },
+	{ "AD02", SIRScancode::W },
+	{ "AD03", SIRScancode::E },
+	{ "AD04", SIRScancode::R },
+	{ "AD05", SIRScancode::T },
+	{ "AD06", SIRScancode::Y },
+	{ "AD07", SIRScancode::U },
+	{ "AD08", SIRScancode::I },
+	{ "AD09", SIRScancode::O },
+	{ "AD10", SIRScancode::P },
+	{ "AD11", SIRScancode::LeftBracket },
+	{ "AD12", SIRScancode::RightBracket },
+	{ "AC01", SIRScancode::A },
+	{ "AC02", SIRScancode::S },
+	{ "AC03", SIRScancode::D },
+	{ "AC04", SIRScancode::F },
+	{ "AC05", SIRScancode::G },
+	{ "AC06", SIRScancode::H },
+	{ "AC07", SIRScancode::J },
+	{ "AC08", SIRScancode::K },
+	{ "AC09", SIRScancode::L },
+	{ "AC10", SIRScancode::Semicolon },
+	{ "AC11", SIRScancode::Apostrophe },
+	{ "AB01", SIRScancode::Z },
+	{ "AB02", SIRScancode::X },
+	{ "AB03", SIRScancode::C },
+	{ "AB04", SIRScancode::V },
+	{ "AB05", SIRScancode::B },
+	{ "AB06", SIRScancode::N },
+	{ "AB07", SIRScancode::M },
+	{ "AB08", SIRScancode::Comma },
+	{ "AB09", SIRScancode::Period },
+	{ "AB10", SIRScancode::Slash },
+	{ "FK01", SIRScancode::F1 },
+	{ "FK02", SIRScancode::F2 },
+	{ "FK03", SIRScancode::F3 },
+	{ "FK04", SIRScancode::F4 },
+	{ "FK05", SIRScancode::F5 },
+	{ "FK06", SIRScancode::F6 },
+	{ "FK07", SIRScancode::F7 },
+	{ "FK08", SIRScancode::F8 },
+	{ "FK09", SIRScancode::F9 },
+	{ "FK10", SIRScancode::F10 },
+	{ "FK11", SIRScancode::F11 },
+	{ "FK12", SIRScancode::F12 },
+	{ "FK13", SIRScancode::F13 },
+	{ "FK14", SIRScancode::F14 },
+	{ "FK15", SIRScancode::F15 },
+	{ "FK16", SIRScancode::F16 },
+	{ "FK17", SIRScancode::F17 },
+	{ "FK18", SIRScancode::F18 },
+	{ "FK19", SIRScancode::F19 },
+	{ "FK20", SIRScancode::F20 },
+	{ "FK21", SIRScancode::F21 },
+	{ "FK22", SIRScancode::F22 },
+	{ "FK23", SIRScancode::F23 },
+	{ "FK24", SIRScancode::F24 },
+	{ "ESC", SIRScancode::Escape },
+	{ "TLDE", SIRScancode::Grave },
+	{ "BKSP", SIRScancode::Backspace },
+	{ "TAB", SIRScancode::Tab },
+	{ "RTRN", SIRScancode::Return },
+	{ "CAPS", SIRScancode::CapsLock },
+	{ "LFSH", SIRScancode::LeftShift },
+	{ "RTSH", SIRScancode::RightShift },
+	{ "LALT", SIRScancode::LeftAlt },
+	{ "RALT", SIRScancode::RightAlt },
+	{ "LCTL", SIRScancode::LeftCtrl },
+	{ "RCTL", SIRScancode::RightCtrl },
+	{ "LWIN", SIRScancode::LeftGUI },
+	{ "RWIN", SIRScancode::RightGUI },
+	{ "MENU", SIRScancode::Application },
+	{ "COMP", SIRScancode::Application },
+	{ "SPCE", SIRScancode::Space },
+	{ "BKSL", SIRScancode::Backslash },
+	{ "LSGT", SIRScancode::NonUSBackslash },
+	{ "PRSC", SIRScancode::PrintScreen },
+	{ "SCLK", SIRScancode::ScrollLock },
+	{ "PAUS", SIRScancode::Pause },
+	{ "INS", SIRScancode::Insert },
+	{ "HOME", SIRScancode::Home },
+	{ "PGUP", SIRScancode::PageUp },
+	{ "DELE", SIRScancode::Delete },
+	{ "END", SIRScancode::End },
+	{ "PGDN", SIRScancode::PageDown },
+	{ "RGHT", SIRScancode::Right },
+	{ "LEFT", SIRScancode::Left },
+	{ "DOWN", SIRScancode::Down },
+	{ "UP", SIRScancode::Up },
+	{ "NMLK", SIRScancode::NumLockClear },
+	{ "KPDV", SIRScancode::KeypadDivide },
+	{ "KPMU", SIRScancode::KeypadMultiply },
+	{ "KPSU", SIRScancode::KeypadMinus },
+	{ "KPAD", SIRScancode::KeypadPlus },
+	{ "KPEN", SIRScancode::KeypadEnter },
+	{ "KPDL", SIRScancode::KeypadPeriod },
+	{ "KPEQ", SIRScancode::KeypadEquals },
+	{ "MUTE", SIRScancode::Mute },
+	{ "VOL-", SIRScancode::VolumeDown },
+	{ "VOL+", SIRScancode::VolumeUp },
+	{ "KP0", SIRScancode::Keypad0 },
+	{ "KP1", SIRScancode::Keypad1 },
+	{ "KP2", SIRScancode::Keypad2 },
+	{ "KP3", SIRScancode::Keypad3 },
+	{ "KP4", SIRScancode::Keypad4 },
+	{ "KP5", SIRScancode::Keypad5 },
+	{ "KP6", SIRScancode::Keypad6 },
+	{ "KP7", SIRScancode::Keypad7 },
+	{ "KP8", SIRScancode::Keypad8 },
+	{ "KP9", SIRScancode::Keypad9 },
 };
 
 static SIRKeycode logicalKeyNavigation( KeySym nKeysym ) noexcept
@@ -475,10 +475,30 @@ static SIRX11SelectionResult changeXISelection( Display *pDisplay, Window hWindo
 }
 #endif
 
-SIRNativeInputDriverX11::SIRNativeInputDriverX11( SIRSPSCEventRing<SIREventData>& eventQueue ) noexcept
-    : SIRNativeInputDriver( eventQueue ),
-      m_Gamepads( m_EventQueue )
+SIRNativeInputDriverX11::SIRNativeInputDriverX11( SIRSPSCEventRing<SIREventData, 0>& eventQueue ) noexcept
+	: SIRNativeInputDriver( eventQueue ),
+	  m_Contacts( nullptr ),
+	  m_Gamepads( m_EventQueue )
 {
+}
+
+bool SIRNativeInputDriverX11::configureStorage(
+	SIRLinearAllocator& rArena,
+	const SIRContainerAllocator& rAllocator,
+	uint32_t nGamepads,
+	uint32_t nContacts
+) noexcept
+{
+	if ( m_pDisplay || m_nContactCapacity != 0 || nContacts == 0 ) {
+		return false;
+	}
+	SIRVector<SIRTouchFingerEvent> contacts( &rAllocator );
+	if ( contacts.reserve( nContacts ) != true || !m_Gamepads.configureStorage( rArena, nGamepads ) ) {
+		return false;
+	}
+	m_Contacts = static_cast<SIRVector<SIRTouchFingerEvent>&&>( contacts );
+	m_nContactCapacity = nContacts;
+	return true;
 }
 
 SIRNativeInputDriverX11::~SIRNativeInputDriverX11() noexcept
@@ -526,7 +546,8 @@ bool SIRNativeInputDriverX11::attachWindow( Display *pDisplay, Window hWindow, u
 	int nError = 0;
 	int nMajor = 2;
 	int nMinor = 2;
-	if ( XQueryExtension( pDisplay, "XInputExtension", &nOpcode, &nXExtensionEvent, &nError ) && XIQueryVersion( pDisplay, &nMajor, &nMinor ) == Success && nMajor >= 2 ) {
+	if ( XQueryExtension( pDisplay, "XInputExtension", &nOpcode, &nXExtensionEvent, &nError ) && XIQueryVersion( pDisplay, &nMajor, &nMinor ) == Success &&
+		 nMajor >= 2 ) {
 		m_nXIOpcode = nOpcode;
 		const SIRX11SelectionResult rawSelection = changeXISelection( pDisplay, m_hRoot, 1u << XI_RawMotion, true );
 		m_bRawMotion = rawSelection.bSuccess;
@@ -646,7 +667,7 @@ void SIRNativeInputDriverX11::publish( SIREventData& eventData ) noexcept
 	// X server timestamps use a wrapping millisecond clock with an unspecified
 	// origin. The engine requires its own monotonic nanoseconds.
 	eventData.timestamp = SIRPlatformTime::getMonotonicNanoseconds();
-	if ( m_EventQueue.tryEnqueue( eventData ) != SIREventEnqueueStatus::SIR_EVENT_ENQUEUE_OK && m_nDroppedEvents != UINT32_MAX ) {
+	if ( m_EventQueue.tryEnqueue( eventData ) != SIREventEnqueueStatus::EventEnqueueOk && m_nDroppedEvents != UINT32_MAX ) {
 		++m_nDroppedEvents;
 	}
 }
@@ -678,7 +699,7 @@ void SIRNativeInputDriverX11::keyEvent( unsigned nCode, bool bDown, unsigned nSt
 	keyState.repeat = bHeld && bDown;
 
 	// A core event reports modifier state immediately before this transition.
-	// Lock keys toggle on the first press. Level selectors follow their keys.
+	// Lock keys toggle on the first press. SIRLevel selectors follow their keys.
 	if ( bDown && !bHeld ) {
 		if ( eLogical == SIRKeycode::NumLockClear ) {
 			nState ^= m_nNumMask;
@@ -754,7 +775,7 @@ void SIRNativeInputDriverX11::releaseInput( void ) noexcept
 		eventData.tfinger.deltaX = 0;
 		eventData.tfinger.deltaY = 0;
 		eventData.tfinger.pressure = 0;
-		m_Contacts.pop_back();
+		static_cast<void>( m_Contacts.pop_back() );
 		publish( eventData );
 	}
 
@@ -903,7 +924,7 @@ void SIRNativeInputDriverX11::extensionEvent( const XEvent& nativeEvent ) noexce
 			const auto nFingerId = static_cast<uint64_t>( static_cast<unsigned>( touch.detail ) );
 			const float fX = clampUnitInterval( static_cast<float>( touch.event_x / m_nWidth ) );
 			const float fY = clampUnitInterval( static_cast<float>( touch.event_y / m_nHeight ) );
-			auto contactIt = m_Contacts.begin();
+			SIRTouchFingerEvent *contactIt = m_Contacts.begin();
 			for ( ; contactIt != m_Contacts.end(); ++contactIt ) {
 				if ( contactIt->touchId == nDeviceId && contactIt->fingerId == nFingerId ) {
 					break;
@@ -912,18 +933,17 @@ void SIRNativeInputDriverX11::extensionEvent( const XEvent& nativeEvent ) noexce
 			if ( cookie.evtype == XI_TouchBegin && contactIt == m_Contacts.end() ) {
 				eventData.type = SIREventType::FingerDown;
 				eventData.tfinger = { nDeviceId, nFingerId, fX, fY, 0, 0, 1, m_nWindowId };
-				try {
-					m_Contacts.push_back( eventData.tfinger );
+				if ( m_Contacts.size() < m_nContactCapacity && m_Contacts.push_back( eventData.tfinger ) == true ) {
 					publish( eventData );
-				} catch ( const std::bad_alloc& ) {
-					// Ignore an untrackable contact and its later updates.
+				} else if ( m_nDroppedEvents != UINT32_MAX ) {
+					++m_nDroppedEvents;
 				}
 			} else if ( cookie.evtype != XI_TouchBegin && contactIt != m_Contacts.end() ) {
 				const bool bEnded = cookie.evtype == XI_TouchEnd;
 				eventData.type = bEnded ? SIREventType::FingerUp : SIREventType::FingerMotion;
 				eventData.tfinger = { nDeviceId, nFingerId, fX, fY, fX - contactIt->x, fY - contactIt->y, bEnded ? 0.f : 1.f, m_nWindowId };
 				if ( bEnded ) {
-					m_Contacts.erase( contactIt );
+					static_cast<void>( m_Contacts.erase( static_cast<uint32_t>( contactIt - m_Contacts.begin() ) ) );
 				} else {
 					*contactIt = eventData.tfinger;
 				}

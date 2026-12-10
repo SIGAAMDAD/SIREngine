@@ -70,39 +70,39 @@ static bool testCache( void )
 	const std::string szRoot = root.string();
 
 	SIRScriptArtifactCache cache;
-	SIR_TEST_CHECK( cache.configure( "", 8192 ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( cache.configure( szRoot.c_str(), 8192 ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( cache.configure( szRoot.c_str(), 8192 ) == SIR_SCRIPT_WRONG_STATE );
+	SIR_TEST_CHECK( cache.configure( "", 8192 ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( cache.configure( szRoot.c_str(), 8192 ) == ScriptOk );
+	SIR_TEST_CHECK( cache.configure( szRoot.c_str(), 8192 ) == ScriptWrongState );
 	const char szRecipe[] = "frontend=any;schema=0x1234;target=x86_64;compiler=23;settings=baseline";
-	sirScriptCacheKey_t key = {};
-	SIR_TEST_CHECK( SIRScriptArtifactCache::makeKey( nullptr, 10, &key ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( SIRScriptArtifactCache::makeKey( szRecipe, sizeof( szRecipe ) - 1, &key ) == SIR_SCRIPT_OK );
-	const sirScriptCodeArtifact_t artifact = { 7, 91, 3, 77, 0x1234, 87, 33 };
+	SIRScriptCacheKey key = {};
+	SIR_TEST_CHECK( SIRScriptArtifactCache::makeKey( nullptr, 10, &key ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( SIRScriptArtifactCache::makeKey( szRecipe, sizeof( szRecipe ) - 1, &key ) == ScriptOk );
+	const SIRScriptCodeArtifact artifact = { 7, 91, 3, 77, 0x1234, 87, 33 };
 	alignas( 64 ) uint8_t szBytes[640] = {};
 	for ( uint32_t iByte = 0; iByte < sizeof( szBytes ); ++iByte ) {
 		szBytes[iByte] = ( uint8_t )( iByte * 17 + 3 );
 	}
-	sirScriptCachedArtifact_t record = {};
-	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 64, &record ) == SIR_SCRIPT_OK );
+	SIRScriptCachedArtifact record = {};
+	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 64, &record ) == ScriptOk );
 	SIR_TEST_CHECK( record.nBytes == 640 && record.nAlignment == 64 );
-	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 64, &record ) == SIR_SCRIPT_DUPLICATE );
+	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 64, &record ) == ScriptDuplicate );
 	alignas( 64 ) uint8_t szOutput[640] = {};
-	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == ScriptOk );
 	SIR_TEST_CHECK( memcmp( szOutput, szBytes, sizeof( szBytes ) ) == 0 );
-	SIR_TEST_CHECK( cache.fetch( record, szOutput + 1, sizeof( szOutput ) - 1 ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( cache.fetch( record, szOutput, 639 ) == SIR_SCRIPT_INVALID_ARGUMENT );
+	SIR_TEST_CHECK( cache.fetch( record, szOutput + 1, sizeof( szOutput ) - 1 ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( cache.fetch( record, szOutput, 639 ) == ScriptInvalidArgument );
 
 	SIRScriptArtifactCache second;
-	SIR_TEST_CHECK( second.configure( szRoot.c_str(), 8192 ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( second.configure( szRoot.c_str(), 8192 ) == ScriptOk );
 	memset( szOutput, 0, sizeof( szOutput ) );
-	SIR_TEST_CHECK( second.fetch( record, szOutput, sizeof( szOutput ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( second.fetch( record, szOutput, sizeof( szOutput ) ) == ScriptOk );
 	SIR_TEST_CHECK( memcmp( szOutput, szBytes, sizeof( szBytes ) ) == 0 );
-	const sirScriptCodeArtifact_t incompatible = { 7, 91, 4, 77, 0x1234, 87, 33 };
-	SIR_TEST_CHECK( cache.store( incompatible, key, szBytes, sizeof( szBytes ), 64, &record ) == SIR_SCRIPT_TYPE_MISMATCH );
+	const SIRScriptCodeArtifact incompatible = { 7, 91, 4, 77, 0x1234, 87, 33 };
+	SIR_TEST_CHECK( cache.store( incompatible, key, szBytes, sizeof( szBytes ), 64, &record ) == ScriptTypeMismatch );
 	uint8_t szChanged[640] = {};
 	memcpy( szChanged, szBytes, sizeof( szChanged ) );
 	szChanged[5] ^= 1;
-	SIR_TEST_CHECK( cache.store( artifact, key, szChanged, sizeof( szChanged ), 64, &record ) == SIR_SCRIPT_TYPE_MISMATCH );
+	SIR_TEST_CHECK( cache.store( artifact, key, szChanged, sizeof( szChanged ), 64, &record ) == ScriptTypeMismatch );
 
 	std::filesystem::path file;
 	for ( const auto& entry : std::filesystem::directory_iterator( root ) ) {
@@ -116,37 +116,37 @@ static bool testCache( void )
 	SIR_TEST_CHECK( fseek( pCorrupt, 152 + 11, SEEK_SET ) == 0 );
 	SIR_TEST_CHECK( fputc( 0xaa, pCorrupt ) != EOF );
 	SIR_TEST_CHECK( fclose( pCorrupt ) == 0 );
-	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 64, &record ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( cache.erase( key ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == SIR_SCRIPT_NOT_FOUND );
-	SIR_TEST_CHECK( cache.erase( key ) == SIR_SCRIPT_NOT_FOUND );
-	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 64, &record ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 64, &record ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( cache.erase( key ) == ScriptOk );
+	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == ScriptNotFound );
+	SIR_TEST_CHECK( cache.erase( key ) == ScriptNotFound );
+	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 64, &record ) == ScriptOk );
+	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == ScriptOk );
 
 	// An extra byte after the declared payload is also a malformed entry.
 	FILE *pAppend = fopen( file.string().c_str(), "ab" );
 	SIR_TEST_CHECK( pAppend != nullptr );
 	SIR_TEST_CHECK( fputc( 0, pAppend ) != EOF );
 	SIR_TEST_CHECK( fclose( pAppend ) == 0 );
-	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( cache.erase( key ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 64, &record ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( cache.erase( key ) == ScriptOk );
+	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 64, &record ) == ScriptOk );
 
 	// A short header must never be accepted; staging replaces incomplete files.
 	FILE *pTruncate = fopen( file.string().c_str(), "wb" );
 	SIR_TEST_CHECK( pTruncate != nullptr );
 	SIR_TEST_CHECK( fputc( 0, pTruncate ) != EOF );
 	SIR_TEST_CHECK( fclose( pTruncate ) == 0 );
-	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 64, &record ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 64, &record ) == ScriptOk );
+	SIR_TEST_CHECK( cache.fetch( record, szOutput, sizeof( szOutput ) ) == ScriptOk );
 
-	sirScriptResult_t eOtherThread = SIR_SCRIPT_OK;
+	sirScriptResult_t eOtherThread = ScriptOk;
 	std::thread worker( [&]() { eOtherThread = second.fetch( record, szOutput, sizeof( szOutput ) ); } );
 	worker.join();
-	SIR_TEST_CHECK( eOtherThread == SIR_SCRIPT_BUSY );
-	SIR_TEST_CHECK( cache.erase( key ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( eOtherThread == ScriptBusy );
+	SIR_TEST_CHECK( cache.erase( key ) == ScriptOk );
 	SIR_TEST_CHECK( std::filesystem::remove_all( root ) >= 1 );
 	return true;
 }
@@ -159,17 +159,17 @@ static bool testInvalidRecords( void )
 	SIR_TEST_CHECK( std::filesystem::create_directory( root ) );
 	const std::string szRoot = root.string();
 	SIRScriptArtifactCache cache;
-	SIR_TEST_CHECK( cache.configure( szRoot.c_str(), 16 ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( cache.configure( szRoot.c_str(), 16 ) == ScriptOk );
 	alignas( 64 ) uint8_t szBytes[32] = {};
-	const sirScriptCodeArtifact_t artifact = { 1, 2, 3, 4, 5, 6, 7 };
-	sirScriptCacheKey_t key = {};
-	sirScriptCachedArtifact_t record = {};
-	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, 16, 1, &record ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( cache.makeKey( szBytes, 8, &key ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 1, &record ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, 16, 32, &record ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( cache.fetch( record, szBytes + 1, 16 ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( cache.erase( key ) == SIR_SCRIPT_OK );
+	const SIRScriptCodeArtifact artifact = { 1, 2, 3, 4, 5, 6, 7 };
+	SIRScriptCacheKey key = {};
+	SIRScriptCachedArtifact record = {};
+	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, 16, 1, &record ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( cache.makeKey( szBytes, 8, &key ) == ScriptOk );
+	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, sizeof( szBytes ), 1, &record ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( cache.store( artifact, key, szBytes, 16, 32, &record ) == ScriptOk );
+	SIR_TEST_CHECK( cache.fetch( record, szBytes + 1, 16 ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( cache.erase( key ) == ScriptOk );
 	SIR_TEST_CHECK( std::filesystem::remove_all( root ) >= 1 );
 	return true;
 }
@@ -183,17 +183,17 @@ static bool testCompetingWriters( void )
 	    ( "sir-script-cache-race-" + std::to_string( std::chrono::steady_clock::now().time_since_epoch().count() ) );
 	SIR_TEST_CHECK( std::filesystem::create_directory( root ) );
 	const std::string szRoot = root.string();
-	const sirScriptCodeArtifact_t artifact = { 7, 91, 3, 77, 0x1234, 87, 33 };
+	const SIRScriptCodeArtifact artifact = { 7, 91, 3, 77, 0x1234, 87, 33 };
 	const uint8_t szFirst[64] = { 1 };
 	const uint8_t szSecond[64] = { 2 };
 	const char szRecipe[] = "racing-two-writers-same-key";
-	sirScriptCacheKey_t key = {};
-	SIR_TEST_CHECK( SIRScriptArtifactCache::makeKey( szRecipe, sizeof( szRecipe ) - 1, &key ) == SIR_SCRIPT_OK );
+	SIRScriptCacheKey key = {};
+	SIR_TEST_CHECK( SIRScriptArtifactCache::makeKey( szRecipe, sizeof( szRecipe ) - 1, &key ) == ScriptOk );
 
 	std::atomic<uint32_t> nReady{ 0 };
 	std::atomic<bool> bStart{ false };
-	sirScriptResult_t szResults[2] = { SIR_SCRIPT_BACKEND_FAILURE, SIR_SCRIPT_BACKEND_FAILURE };
-	sirScriptCachedArtifact_t szRecords[2] = {};
+	sirScriptResult_t szResults[2] = { ScriptBackendFailure, ScriptBackendFailure };
+	SIRScriptCachedArtifact szRecords[2] = {};
 	std::thread szWorkers[2];
 	for ( uint32_t iWorker = 0; iWorker < 2; ++iWorker ) {
 		szWorkers[iWorker] = std::thread( [&, iWorker] {
@@ -203,7 +203,7 @@ static bool testCompetingWriters( void )
 			while ( !bStart.load( std::memory_order_acquire ) ) {
 				std::this_thread::yield();
 			}
-			if ( eConfigured != SIR_SCRIPT_OK ) {
+			if ( eConfigured != ScriptOk ) {
 				szResults[iWorker] = eConfigured;
 				return;
 			}
@@ -219,16 +219,16 @@ static bool testCompetingWriters( void )
 		worker.join();
 	}
 
-	const uint32_t nWinners = ( szResults[0] == SIR_SCRIPT_OK ? 1U : 0U ) + ( szResults[1] == SIR_SCRIPT_OK ? 1U : 0U );
+	const uint32_t nWinners = ( szResults[0] == ScriptOk ? 1U : 0U ) + ( szResults[1] == ScriptOk ? 1U : 0U );
 	SIR_TEST_CHECK( nWinners == 1 );
-	const uint32_t iWinner = szResults[0] == SIR_SCRIPT_OK ? 0U : 1U;
-	SIR_TEST_CHECK( szResults[1 - iWinner] == SIR_SCRIPT_TYPE_MISMATCH );
+	const uint32_t iWinner = szResults[0] == ScriptOk ? 0U : 1U;
+	SIR_TEST_CHECK( szResults[1 - iWinner] == ScriptTypeMismatch );
 	SIRScriptArtifactCache verifier;
-	SIR_TEST_CHECK( verifier.configure( szRoot.c_str(), 1024 ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( verifier.configure( szRoot.c_str(), 1024 ) == ScriptOk );
 	uint8_t szOutput[64] = {};
-	SIR_TEST_CHECK( verifier.fetch( szRecords[iWinner], szOutput, sizeof( szOutput ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( verifier.fetch( szRecords[iWinner], szOutput, sizeof( szOutput ) ) == ScriptOk );
 	SIR_TEST_CHECK( memcmp( szOutput, iWinner == 0 ? szFirst : szSecond, sizeof( szOutput ) ) == 0 );
-	SIR_TEST_CHECK( verifier.erase( key ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( verifier.erase( key ) == ScriptOk );
 	SIR_TEST_CHECK( std::filesystem::remove_all( root ) >= 1 );
 	return true;
 }

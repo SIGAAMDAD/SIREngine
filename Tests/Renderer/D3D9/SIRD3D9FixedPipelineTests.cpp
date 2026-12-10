@@ -12,7 +12,7 @@ express or implied, including but not limited to the warranties
 of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
-#include <Renderer/Drivers/D3D9/SIRD3D9FixedPipelines.h>
+#include <Renderer/Drivers/D3d9/SIRD3D9FixedPipelines.h>
 #include <stdlib.h>
 
 static void sirRequire( bool bResult )
@@ -24,7 +24,7 @@ static void sirRequire( bool bResult )
 
 int main( void )
 {
-	sirD3D9FixedPipelines_t pool = {};
+	SIRD3D9FixedPipelines pool = {};
 	sirD3D9FixedPipelinesInitialize( &pool, 4, 4, 4 );
 	sirGraphicsABIFixedStage_t stage = {};
 	stage.nTextureUnit = 0;
@@ -63,7 +63,7 @@ int main( void )
 	desc.pFixed = &recipe;
 	sirGraphicsHandle_t handle = {};
 	sirRequire( sirD3D9FixedPipelineCreate( &pool, &desc, &handle ) == SIR_GRAPHICS_SUCCESS );
-	const sirD3D9FixedPipeline_t *pFound = nullptr;
+	const SIRD3D9FixedPipeline *pFound = nullptr;
 	sirRequire( sirD3D9FixedPipelineLookup( &pool, handle, &pFound ) == SIR_GRAPHICS_SUCCESS );
 	sirRequire( pFound->recipe.pStages == pFound->stages );
 	sirRequire( pFound->nFVF == ( 0x004U | 0x100U ) && pFound->nVertexStride == 24 );

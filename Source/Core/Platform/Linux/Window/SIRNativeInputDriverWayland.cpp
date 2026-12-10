@@ -27,7 +27,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
  */
 #include "SIRNativeInputDriverWayland.h"
 
-#include <Core/Platform/Shared/Diagnostics/SIRPlatformTime.h>
+#include <Core/Platform/Shared/System/SIRPlatformTime.h>
 #include <linux/input-event-codes.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -44,60 +44,128 @@ struct SIRWaylandScanEntry
 
 static SIRScancode scancodeForLinuxKey( uint32_t nKey ) noexcept
 {
-	static constexpr SIRWaylandScanEntry s_szMap[] = {
-		{ KEY_A, SIRScancode::A }, { KEY_B, SIRScancode::B }, { KEY_C, SIRScancode::C },
-		{ KEY_D, SIRScancode::D }, { KEY_E, SIRScancode::E }, { KEY_F, SIRScancode::F },
-		{ KEY_G, SIRScancode::G }, { KEY_H, SIRScancode::H }, { KEY_I, SIRScancode::I },
-		{ KEY_J, SIRScancode::J }, { KEY_K, SIRScancode::K }, { KEY_L, SIRScancode::L },
-		{ KEY_M, SIRScancode::M }, { KEY_N, SIRScancode::N }, { KEY_O, SIRScancode::O },
-		{ KEY_P, SIRScancode::P }, { KEY_Q, SIRScancode::Q }, { KEY_R, SIRScancode::R },
-		{ KEY_S, SIRScancode::S }, { KEY_T, SIRScancode::T }, { KEY_U, SIRScancode::U },
-		{ KEY_V, SIRScancode::V }, { KEY_W, SIRScancode::W }, { KEY_X, SIRScancode::X },
-		{ KEY_Y, SIRScancode::Y }, { KEY_Z, SIRScancode::Z },
-		{ KEY_1, SIRScancode::Num1 }, { KEY_2, SIRScancode::Num2 }, { KEY_3, SIRScancode::Num3 },
-		{ KEY_4, SIRScancode::Num4 }, { KEY_5, SIRScancode::Num5 }, { KEY_6, SIRScancode::Num6 },
-		{ KEY_7, SIRScancode::Num7 }, { KEY_8, SIRScancode::Num8 }, { KEY_9, SIRScancode::Num9 },
-		{ KEY_0, SIRScancode::Num0 }, { KEY_MINUS, SIRScancode::Minus }, { KEY_EQUAL, SIRScancode::Equals },
-		{ KEY_LEFTBRACE, SIRScancode::LeftBracket }, { KEY_RIGHTBRACE, SIRScancode::RightBracket },
-		{ KEY_BACKSLASH, SIRScancode::Backslash }, { KEY_102ND, SIRScancode::NonUSBackslash },
-		{ KEY_SEMICOLON, SIRScancode::Semicolon }, { KEY_APOSTROPHE, SIRScancode::Apostrophe },
-		{ KEY_GRAVE, SIRScancode::Grave }, { KEY_COMMA, SIRScancode::Comma },
-		{ KEY_DOT, SIRScancode::Period }, { KEY_SLASH, SIRScancode::Slash },
-		{ KEY_ESC, SIRScancode::Escape }, { KEY_BACKSPACE, SIRScancode::Backspace },
-		{ KEY_TAB, SIRScancode::Tab }, { KEY_ENTER, SIRScancode::Return },
-		{ KEY_SPACE, SIRScancode::Space }, { KEY_CAPSLOCK, SIRScancode::CapsLock },
-		{ KEY_LEFTSHIFT, SIRScancode::LeftShift }, { KEY_RIGHTSHIFT, SIRScancode::RightShift },
-		{ KEY_LEFTCTRL, SIRScancode::LeftCtrl }, { KEY_RIGHTCTRL, SIRScancode::RightCtrl },
-		{ KEY_LEFTALT, SIRScancode::LeftAlt }, { KEY_RIGHTALT, SIRScancode::RightAlt },
-		{ KEY_LEFTMETA, SIRScancode::LeftGUI }, { KEY_RIGHTMETA, SIRScancode::RightGUI },
-		{ KEY_COMPOSE, SIRScancode::Application }, { KEY_MENU, SIRScancode::Application },
-		{ KEY_F1, SIRScancode::F1 }, { KEY_F2, SIRScancode::F2 }, { KEY_F3, SIRScancode::F3 },
-		{ KEY_F4, SIRScancode::F4 }, { KEY_F5, SIRScancode::F5 }, { KEY_F6, SIRScancode::F6 },
-		{ KEY_F7, SIRScancode::F7 }, { KEY_F8, SIRScancode::F8 }, { KEY_F9, SIRScancode::F9 },
-		{ KEY_F10, SIRScancode::F10 }, { KEY_F11, SIRScancode::F11 }, { KEY_F12, SIRScancode::F12 },
-		{ KEY_F13, SIRScancode::F13 }, { KEY_F14, SIRScancode::F14 }, { KEY_F15, SIRScancode::F15 },
-		{ KEY_F16, SIRScancode::F16 }, { KEY_F17, SIRScancode::F17 }, { KEY_F18, SIRScancode::F18 },
-		{ KEY_F19, SIRScancode::F19 }, { KEY_F20, SIRScancode::F20 }, { KEY_F21, SIRScancode::F21 },
-		{ KEY_F22, SIRScancode::F22 }, { KEY_F23, SIRScancode::F23 }, { KEY_F24, SIRScancode::F24 },
-		{ KEY_SYSRQ, SIRScancode::PrintScreen }, { KEY_SCROLLLOCK, SIRScancode::ScrollLock },
-		{ KEY_PAUSE, SIRScancode::Pause }, { KEY_INSERT, SIRScancode::Insert },
-		{ KEY_HOME, SIRScancode::Home }, { KEY_PAGEUP, SIRScancode::PageUp },
-		{ KEY_DELETE, SIRScancode::Delete }, { KEY_END, SIRScancode::End },
-		{ KEY_PAGEDOWN, SIRScancode::PageDown }, { KEY_RIGHT, SIRScancode::Right },
-		{ KEY_LEFT, SIRScancode::Left }, { KEY_DOWN, SIRScancode::Down },
-		{ KEY_UP, SIRScancode::Up }, { KEY_NUMLOCK, SIRScancode::NumLockClear },
-		{ KEY_KPSLASH, SIRScancode::KeypadDivide }, { KEY_KPASTERISK, SIRScancode::KeypadMultiply },
-		{ KEY_KPMINUS, SIRScancode::KeypadMinus }, { KEY_KPPLUS, SIRScancode::KeypadPlus },
-		{ KEY_KPENTER, SIRScancode::KeypadEnter }, { KEY_KPDOT, SIRScancode::KeypadPeriod },
-		{ KEY_KPEQUAL, SIRScancode::KeypadEquals }, { KEY_KP0, SIRScancode::Keypad0 },
-		{ KEY_KP1, SIRScancode::Keypad1 }, { KEY_KP2, SIRScancode::Keypad2 },
-		{ KEY_KP3, SIRScancode::Keypad3 }, { KEY_KP4, SIRScancode::Keypad4 },
-		{ KEY_KP5, SIRScancode::Keypad5 }, { KEY_KP6, SIRScancode::Keypad6 },
-		{ KEY_KP7, SIRScancode::Keypad7 }, { KEY_KP8, SIRScancode::Keypad8 },
+	static constexpr SIRWaylandScanEntry s_szMap[] = { { KEY_A, SIRScancode::A },
+		{ KEY_B, SIRScancode::B },
+		{ KEY_C, SIRScancode::C },
+		{ KEY_D, SIRScancode::D },
+		{ KEY_E, SIRScancode::E },
+		{ KEY_F, SIRScancode::F },
+		{ KEY_G, SIRScancode::G },
+		{ KEY_H, SIRScancode::H },
+		{ KEY_I, SIRScancode::I },
+		{ KEY_J, SIRScancode::J },
+		{ KEY_K, SIRScancode::K },
+		{ KEY_L, SIRScancode::L },
+		{ KEY_M, SIRScancode::M },
+		{ KEY_N, SIRScancode::N },
+		{ KEY_O, SIRScancode::O },
+		{ KEY_P, SIRScancode::P },
+		{ KEY_Q, SIRScancode::Q },
+		{ KEY_R, SIRScancode::R },
+		{ KEY_S, SIRScancode::S },
+		{ KEY_T, SIRScancode::T },
+		{ KEY_U, SIRScancode::U },
+		{ KEY_V, SIRScancode::V },
+		{ KEY_W, SIRScancode::W },
+		{ KEY_X, SIRScancode::X },
+		{ KEY_Y, SIRScancode::Y },
+		{ KEY_Z, SIRScancode::Z },
+		{ KEY_1, SIRScancode::Num1 },
+		{ KEY_2, SIRScancode::Num2 },
+		{ KEY_3, SIRScancode::Num3 },
+		{ KEY_4, SIRScancode::Num4 },
+		{ KEY_5, SIRScancode::Num5 },
+		{ KEY_6, SIRScancode::Num6 },
+		{ KEY_7, SIRScancode::Num7 },
+		{ KEY_8, SIRScancode::Num8 },
+		{ KEY_9, SIRScancode::Num9 },
+		{ KEY_0, SIRScancode::Num0 },
+		{ KEY_MINUS, SIRScancode::Minus },
+		{ KEY_EQUAL, SIRScancode::Equals },
+		{ KEY_LEFTBRACE, SIRScancode::LeftBracket },
+		{ KEY_RIGHTBRACE, SIRScancode::RightBracket },
+		{ KEY_BACKSLASH, SIRScancode::Backslash },
+		{ KEY_102ND, SIRScancode::NonUSBackslash },
+		{ KEY_SEMICOLON, SIRScancode::Semicolon },
+		{ KEY_APOSTROPHE, SIRScancode::Apostrophe },
+		{ KEY_GRAVE, SIRScancode::Grave },
+		{ KEY_COMMA, SIRScancode::Comma },
+		{ KEY_DOT, SIRScancode::Period },
+		{ KEY_SLASH, SIRScancode::Slash },
+		{ KEY_ESC, SIRScancode::Escape },
+		{ KEY_BACKSPACE, SIRScancode::Backspace },
+		{ KEY_TAB, SIRScancode::Tab },
+		{ KEY_ENTER, SIRScancode::Return },
+		{ KEY_SPACE, SIRScancode::Space },
+		{ KEY_CAPSLOCK, SIRScancode::CapsLock },
+		{ KEY_LEFTSHIFT, SIRScancode::LeftShift },
+		{ KEY_RIGHTSHIFT, SIRScancode::RightShift },
+		{ KEY_LEFTCTRL, SIRScancode::LeftCtrl },
+		{ KEY_RIGHTCTRL, SIRScancode::RightCtrl },
+		{ KEY_LEFTALT, SIRScancode::LeftAlt },
+		{ KEY_RIGHTALT, SIRScancode::RightAlt },
+		{ KEY_LEFTMETA, SIRScancode::LeftGUI },
+		{ KEY_RIGHTMETA, SIRScancode::RightGUI },
+		{ KEY_COMPOSE, SIRScancode::Application },
+		{ KEY_MENU, SIRScancode::Application },
+		{ KEY_F1, SIRScancode::F1 },
+		{ KEY_F2, SIRScancode::F2 },
+		{ KEY_F3, SIRScancode::F3 },
+		{ KEY_F4, SIRScancode::F4 },
+		{ KEY_F5, SIRScancode::F5 },
+		{ KEY_F6, SIRScancode::F6 },
+		{ KEY_F7, SIRScancode::F7 },
+		{ KEY_F8, SIRScancode::F8 },
+		{ KEY_F9, SIRScancode::F9 },
+		{ KEY_F10, SIRScancode::F10 },
+		{ KEY_F11, SIRScancode::F11 },
+		{ KEY_F12, SIRScancode::F12 },
+		{ KEY_F13, SIRScancode::F13 },
+		{ KEY_F14, SIRScancode::F14 },
+		{ KEY_F15, SIRScancode::F15 },
+		{ KEY_F16, SIRScancode::F16 },
+		{ KEY_F17, SIRScancode::F17 },
+		{ KEY_F18, SIRScancode::F18 },
+		{ KEY_F19, SIRScancode::F19 },
+		{ KEY_F20, SIRScancode::F20 },
+		{ KEY_F21, SIRScancode::F21 },
+		{ KEY_F22, SIRScancode::F22 },
+		{ KEY_F23, SIRScancode::F23 },
+		{ KEY_F24, SIRScancode::F24 },
+		{ KEY_SYSRQ, SIRScancode::PrintScreen },
+		{ KEY_SCROLLLOCK, SIRScancode::ScrollLock },
+		{ KEY_PAUSE, SIRScancode::Pause },
+		{ KEY_INSERT, SIRScancode::Insert },
+		{ KEY_HOME, SIRScancode::Home },
+		{ KEY_PAGEUP, SIRScancode::PageUp },
+		{ KEY_DELETE, SIRScancode::Delete },
+		{ KEY_END, SIRScancode::End },
+		{ KEY_PAGEDOWN, SIRScancode::PageDown },
+		{ KEY_RIGHT, SIRScancode::Right },
+		{ KEY_LEFT, SIRScancode::Left },
+		{ KEY_DOWN, SIRScancode::Down },
+		{ KEY_UP, SIRScancode::Up },
+		{ KEY_NUMLOCK, SIRScancode::NumLockClear },
+		{ KEY_KPSLASH, SIRScancode::KeypadDivide },
+		{ KEY_KPASTERISK, SIRScancode::KeypadMultiply },
+		{ KEY_KPMINUS, SIRScancode::KeypadMinus },
+		{ KEY_KPPLUS, SIRScancode::KeypadPlus },
+		{ KEY_KPENTER, SIRScancode::KeypadEnter },
+		{ KEY_KPDOT, SIRScancode::KeypadPeriod },
+		{ KEY_KPEQUAL, SIRScancode::KeypadEquals },
+		{ KEY_KP0, SIRScancode::Keypad0 },
+		{ KEY_KP1, SIRScancode::Keypad1 },
+		{ KEY_KP2, SIRScancode::Keypad2 },
+		{ KEY_KP3, SIRScancode::Keypad3 },
+		{ KEY_KP4, SIRScancode::Keypad4 },
+		{ KEY_KP5, SIRScancode::Keypad5 },
+		{ KEY_KP6, SIRScancode::Keypad6 },
+		{ KEY_KP7, SIRScancode::Keypad7 },
+		{ KEY_KP8, SIRScancode::Keypad8 },
 		{ KEY_KP9, SIRScancode::Keypad9 },
-		{ KEY_MUTE, SIRScancode::Mute }, { KEY_VOLUMEDOWN, SIRScancode::VolumeDown },
-		{ KEY_VOLUMEUP, SIRScancode::VolumeUp }
-	};
+		{ KEY_MUTE, SIRScancode::Mute },
+		{ KEY_VOLUMEDOWN, SIRScancode::VolumeDown },
+		{ KEY_VOLUMEUP, SIRScancode::VolumeUp } };
 
 	for ( const SIRWaylandScanEntry& entry : s_szMap ) {
 		if ( entry.nLinuxKey == nKey ) {
@@ -111,85 +179,152 @@ static SIRScancode scancodeForLinuxKey( uint32_t nKey ) noexcept
 static SIRKeycode navigationKey( xkb_keysym_t nSymbol ) noexcept
 {
 	switch ( nSymbol ) {
-	case XKB_KEY_Return: return SIRKeycode::Return;
-	case XKB_KEY_Escape: return SIRKeycode::Escape;
-	case XKB_KEY_BackSpace: return SIRKeycode::Backspace;
-	case XKB_KEY_Tab: return SIRKeycode::Tab;
-	case XKB_KEY_ISO_Left_Tab: return SIRKeycode::LeftTab;
-	case XKB_KEY_Delete: return SIRKeycode::Delete;
-	case XKB_KEY_Caps_Lock: return SIRKeycode::CapsLock;
-	case XKB_KEY_Print: return SIRKeycode::PrintScreen;
-	case XKB_KEY_Scroll_Lock: return SIRKeycode::ScrollLock;
-	case XKB_KEY_Pause: return SIRKeycode::Pause;
-	case XKB_KEY_Insert: return SIRKeycode::Insert;
-	case XKB_KEY_Home: return SIRKeycode::Home;
-	case XKB_KEY_Prior: return SIRKeycode::PageUp;
-	case XKB_KEY_End: return SIRKeycode::End;
-	case XKB_KEY_Next: return SIRKeycode::PageDown;
-	case XKB_KEY_Right: return SIRKeycode::Right;
-	case XKB_KEY_Left: return SIRKeycode::Left;
-	case XKB_KEY_Down: return SIRKeycode::Down;
-	case XKB_KEY_Up: return SIRKeycode::Up;
-	case XKB_KEY_Num_Lock: return SIRKeycode::NumLockClear;
-	default: return SIRKeycode::Unknown;
+	case XKB_KEY_Return:
+		return SIRKeycode::Return;
+	case XKB_KEY_Escape:
+		return SIRKeycode::Escape;
+	case XKB_KEY_BackSpace:
+		return SIRKeycode::Backspace;
+	case XKB_KEY_Tab:
+		return SIRKeycode::Tab;
+	case XKB_KEY_ISO_Left_Tab:
+		return SIRKeycode::LeftTab;
+	case XKB_KEY_Delete:
+		return SIRKeycode::Delete;
+	case XKB_KEY_Caps_Lock:
+		return SIRKeycode::CapsLock;
+	case XKB_KEY_Print:
+		return SIRKeycode::PrintScreen;
+	case XKB_KEY_Scroll_Lock:
+		return SIRKeycode::ScrollLock;
+	case XKB_KEY_Pause:
+		return SIRKeycode::Pause;
+	case XKB_KEY_Insert:
+		return SIRKeycode::Insert;
+	case XKB_KEY_Home:
+		return SIRKeycode::Home;
+	case XKB_KEY_Prior:
+		return SIRKeycode::PageUp;
+	case XKB_KEY_End:
+		return SIRKeycode::End;
+	case XKB_KEY_Next:
+		return SIRKeycode::PageDown;
+	case XKB_KEY_Right:
+		return SIRKeycode::Right;
+	case XKB_KEY_Left:
+		return SIRKeycode::Left;
+	case XKB_KEY_Down:
+		return SIRKeycode::Down;
+	case XKB_KEY_Up:
+		return SIRKeycode::Up;
+	case XKB_KEY_Num_Lock:
+		return SIRKeycode::NumLockClear;
+	default:
+		return SIRKeycode::Unknown;
 	}
 }
 
 static SIRKeycode modifierKey( xkb_keysym_t nSymbol ) noexcept
 {
 	switch ( nSymbol ) {
-	case XKB_KEY_Shift_L: return SIRKeycode::LeftShift;
-	case XKB_KEY_Shift_R: return SIRKeycode::RightShift;
-	case XKB_KEY_Control_L: return SIRKeycode::LeftCtrl;
-	case XKB_KEY_Control_R: return SIRKeycode::RightCtrl;
-	case XKB_KEY_Alt_L: return SIRKeycode::LeftAlt;
-	case XKB_KEY_Alt_R: return SIRKeycode::RightAlt;
-	case XKB_KEY_Super_L: return SIRKeycode::LeftGUI;
-	case XKB_KEY_Super_R: return SIRKeycode::RightGUI;
-	case XKB_KEY_Meta_L: return SIRKeycode::LeftMeta;
-	case XKB_KEY_Meta_R: return SIRKeycode::RightMeta;
-	case XKB_KEY_Hyper_L: return SIRKeycode::LeftHyper;
-	case XKB_KEY_Hyper_R: return SIRKeycode::RightHyper;
-	case XKB_KEY_ISO_Level3_Shift: return SIRKeycode::Mode;
-	case XKB_KEY_ISO_Level5_Shift: return SIRKeycode::Level5Shift;
-	case XKB_KEY_Multi_key: return SIRKeycode::MultiKeyCompose;
-	case XKB_KEY_Menu: return SIRKeycode::Application;
-	default: return SIRKeycode::Unknown;
+	case XKB_KEY_Shift_L:
+		return SIRKeycode::LeftShift;
+	case XKB_KEY_Shift_R:
+		return SIRKeycode::RightShift;
+	case XKB_KEY_Control_L:
+		return SIRKeycode::LeftCtrl;
+	case XKB_KEY_Control_R:
+		return SIRKeycode::RightCtrl;
+	case XKB_KEY_Alt_L:
+		return SIRKeycode::LeftAlt;
+	case XKB_KEY_Alt_R:
+		return SIRKeycode::RightAlt;
+	case XKB_KEY_Super_L:
+		return SIRKeycode::LeftGUI;
+	case XKB_KEY_Super_R:
+		return SIRKeycode::RightGUI;
+	case XKB_KEY_Meta_L:
+		return SIRKeycode::LeftMeta;
+	case XKB_KEY_Meta_R:
+		return SIRKeycode::RightMeta;
+	case XKB_KEY_Hyper_L:
+		return SIRKeycode::LeftHyper;
+	case XKB_KEY_Hyper_R:
+		return SIRKeycode::RightHyper;
+	case XKB_KEY_ISO_Level3_Shift:
+		return SIRKeycode::Mode;
+	case XKB_KEY_ISO_Level5_Shift:
+		return SIRKeycode::Level5Shift;
+	case XKB_KEY_Multi_key:
+		return SIRKeycode::MultiKeyCompose;
+	case XKB_KEY_Menu:
+		return SIRKeycode::Application;
+	default:
+		return SIRKeycode::Unknown;
 	}
 }
 
 static SIRKeycode keypadKey( xkb_keysym_t nSymbol ) noexcept
 {
 	switch ( nSymbol ) {
-	case XKB_KEY_KP_0: return SIRKeycode::Keypad0;
-	case XKB_KEY_KP_1: return SIRKeycode::Keypad1;
-	case XKB_KEY_KP_2: return SIRKeycode::Keypad2;
-	case XKB_KEY_KP_3: return SIRKeycode::Keypad3;
-	case XKB_KEY_KP_4: return SIRKeycode::Keypad4;
-	case XKB_KEY_KP_5: return SIRKeycode::Keypad5;
-	case XKB_KEY_KP_6: return SIRKeycode::Keypad6;
-	case XKB_KEY_KP_7: return SIRKeycode::Keypad7;
-	case XKB_KEY_KP_8: return SIRKeycode::Keypad8;
-	case XKB_KEY_KP_9: return SIRKeycode::Keypad9;
-	case XKB_KEY_KP_Divide: return SIRKeycode::KeypadDivide;
-	case XKB_KEY_KP_Multiply: return SIRKeycode::KeypadMultiply;
-	case XKB_KEY_KP_Subtract: return SIRKeycode::KeypadMinus;
-	case XKB_KEY_KP_Add: return SIRKeycode::KeypadPlus;
-	case XKB_KEY_KP_Enter: return SIRKeycode::KeypadEnter;
-	case XKB_KEY_KP_Decimal: return SIRKeycode::KeypadPeriod;
-	case XKB_KEY_KP_Equal: return SIRKeycode::KeypadEquals;
-	case XKB_KEY_KP_Delete: return SIRKeycode::KeypadPeriod;
-	case XKB_KEY_KP_Insert: return SIRKeycode::Keypad0;
-	case XKB_KEY_KP_End: return SIRKeycode::Keypad1;
-	case XKB_KEY_KP_Down: return SIRKeycode::Keypad2;
-	case XKB_KEY_KP_Next: return SIRKeycode::Keypad3;
-	case XKB_KEY_KP_Left: return SIRKeycode::Keypad4;
-	case XKB_KEY_KP_Begin: return SIRKeycode::Keypad5;
-	case XKB_KEY_KP_Right: return SIRKeycode::Keypad6;
-	case XKB_KEY_KP_Home: return SIRKeycode::Keypad7;
-	case XKB_KEY_KP_Up: return SIRKeycode::Keypad8;
-	case XKB_KEY_KP_Prior: return SIRKeycode::Keypad9;
-	default: return SIRKeycode::Unknown;
+	case XKB_KEY_KP_0:
+		return SIRKeycode::Keypad0;
+	case XKB_KEY_KP_1:
+		return SIRKeycode::Keypad1;
+	case XKB_KEY_KP_2:
+		return SIRKeycode::Keypad2;
+	case XKB_KEY_KP_3:
+		return SIRKeycode::Keypad3;
+	case XKB_KEY_KP_4:
+		return SIRKeycode::Keypad4;
+	case XKB_KEY_KP_5:
+		return SIRKeycode::Keypad5;
+	case XKB_KEY_KP_6:
+		return SIRKeycode::Keypad6;
+	case XKB_KEY_KP_7:
+		return SIRKeycode::Keypad7;
+	case XKB_KEY_KP_8:
+		return SIRKeycode::Keypad8;
+	case XKB_KEY_KP_9:
+		return SIRKeycode::Keypad9;
+	case XKB_KEY_KP_Divide:
+		return SIRKeycode::KeypadDivide;
+	case XKB_KEY_KP_Multiply:
+		return SIRKeycode::KeypadMultiply;
+	case XKB_KEY_KP_Subtract:
+		return SIRKeycode::KeypadMinus;
+	case XKB_KEY_KP_Add:
+		return SIRKeycode::KeypadPlus;
+	case XKB_KEY_KP_Enter:
+		return SIRKeycode::KeypadEnter;
+	case XKB_KEY_KP_Decimal:
+		return SIRKeycode::KeypadPeriod;
+	case XKB_KEY_KP_Equal:
+		return SIRKeycode::KeypadEquals;
+	case XKB_KEY_KP_Delete:
+		return SIRKeycode::KeypadPeriod;
+	case XKB_KEY_KP_Insert:
+		return SIRKeycode::Keypad0;
+	case XKB_KEY_KP_End:
+		return SIRKeycode::Keypad1;
+	case XKB_KEY_KP_Down:
+		return SIRKeycode::Keypad2;
+	case XKB_KEY_KP_Next:
+		return SIRKeycode::Keypad3;
+	case XKB_KEY_KP_Left:
+		return SIRKeycode::Keypad4;
+	case XKB_KEY_KP_Begin:
+		return SIRKeycode::Keypad5;
+	case XKB_KEY_KP_Right:
+		return SIRKeycode::Keypad6;
+	case XKB_KEY_KP_Home:
+		return SIRKeycode::Keypad7;
+	case XKB_KEY_KP_Up:
+		return SIRKeycode::Keypad8;
+	case XKB_KEY_KP_Prior:
+		return SIRKeycode::Keypad9;
+	default:
+		return SIRKeycode::Unknown;
 	}
 }
 
@@ -226,15 +361,24 @@ static SIRKeycode logicalKey( xkb_keysym_t nSymbol ) noexcept
 static SIRMouseButton mouseButton( uint32_t nLinuxCode ) noexcept
 {
 	switch ( nLinuxCode ) {
-	case BTN_LEFT: return static_cast<SIRMouseButton>( 1 );
-	case BTN_MIDDLE: return static_cast<SIRMouseButton>( 2 );
-	case BTN_RIGHT: return static_cast<SIRMouseButton>( 3 );
-	case BTN_SIDE: return static_cast<SIRMouseButton>( 4 );
-	case BTN_EXTRA: return static_cast<SIRMouseButton>( 5 );
-	case BTN_FORWARD: return static_cast<SIRMouseButton>( 6 );
-	case BTN_BACK: return static_cast<SIRMouseButton>( 7 );
-	case BTN_TASK: return static_cast<SIRMouseButton>( 8 );
-	default: return static_cast<SIRMouseButton>( 0 );
+	case BTN_LEFT:
+		return static_cast<SIRMouseButton>( 1 );
+	case BTN_MIDDLE:
+		return static_cast<SIRMouseButton>( 2 );
+	case BTN_RIGHT:
+		return static_cast<SIRMouseButton>( 3 );
+	case BTN_SIDE:
+		return static_cast<SIRMouseButton>( 4 );
+	case BTN_EXTRA:
+		return static_cast<SIRMouseButton>( 5 );
+	case BTN_FORWARD:
+		return static_cast<SIRMouseButton>( 6 );
+	case BTN_BACK:
+		return static_cast<SIRMouseButton>( 7 );
+	case BTN_TASK:
+		return static_cast<SIRMouseButton>( 8 );
+	default:
+		return static_cast<SIRMouseButton>( 0 );
 	}
 }
 
@@ -249,27 +393,19 @@ static float clampNormalized( float fValue ) noexcept
 	return fValue;
 }
 
-const wl_registry_listener SIRNativeInputDriverWayland::s_RegistryListener = {
-	&SIRNativeInputDriverWayland::registryGlobal,
-	&SIRNativeInputDriverWayland::registryRemove
-};
+const wl_registry_listener SIRNativeInputDriverWayland::s_RegistryListener = { &SIRNativeInputDriverWayland::registryGlobal,
+	&SIRNativeInputDriverWayland::registryRemove };
 
-const wl_seat_listener SIRNativeInputDriverWayland::s_SeatListener = {
-	&SIRNativeInputDriverWayland::seatCapabilities,
-	&SIRNativeInputDriverWayland::seatName
-};
+const wl_seat_listener SIRNativeInputDriverWayland::s_SeatListener = { &SIRNativeInputDriverWayland::seatCapabilities, &SIRNativeInputDriverWayland::seatName };
 
-const wl_keyboard_listener SIRNativeInputDriverWayland::s_KeyboardListener = {
-	&SIRNativeInputDriverWayland::keyboardKeymap,
+const wl_keyboard_listener SIRNativeInputDriverWayland::s_KeyboardListener = { &SIRNativeInputDriverWayland::keyboardKeymap,
 	&SIRNativeInputDriverWayland::keyboardEnter,
 	&SIRNativeInputDriverWayland::keyboardLeave,
 	&SIRNativeInputDriverWayland::keyboardKey,
 	&SIRNativeInputDriverWayland::keyboardModifiers,
-	&SIRNativeInputDriverWayland::keyboardRepeatInfo
-};
+	&SIRNativeInputDriverWayland::keyboardRepeatInfo };
 
-const wl_pointer_listener SIRNativeInputDriverWayland::s_PointerListener = {
-	&SIRNativeInputDriverWayland::pointerEnter,
+const wl_pointer_listener SIRNativeInputDriverWayland::s_PointerListener = { &SIRNativeInputDriverWayland::pointerEnter,
 	&SIRNativeInputDriverWayland::pointerLeave,
 	&SIRNativeInputDriverWayland::pointerMotion,
 	&SIRNativeInputDriverWayland::pointerButton,
@@ -279,31 +415,49 @@ const wl_pointer_listener SIRNativeInputDriverWayland::s_PointerListener = {
 	&SIRNativeInputDriverWayland::pointerAxisStop,
 	&SIRNativeInputDriverWayland::pointerAxisDiscrete
 #ifdef WL_POINTER_AXIS_VALUE120_SINCE_VERSION
-	, nullptr
+	,
+	nullptr
 #endif
 #ifdef WL_POINTER_AXIS_RELATIVE_DIRECTION_SINCE_VERSION
-	, nullptr
+	,
+	nullptr
 #endif
 };
 
-const wl_touch_listener SIRNativeInputDriverWayland::s_TouchListener = {
-	&SIRNativeInputDriverWayland::touchDown,
+const wl_touch_listener SIRNativeInputDriverWayland::s_TouchListener = { &SIRNativeInputDriverWayland::touchDown,
 	&SIRNativeInputDriverWayland::touchUp,
 	&SIRNativeInputDriverWayland::touchMotion,
 	&SIRNativeInputDriverWayland::touchFrame,
 	&SIRNativeInputDriverWayland::touchCancel
 #ifdef WL_TOUCH_SHAPE_SINCE_VERSION
-	, nullptr
+	,
+	nullptr
 #endif
 #ifdef WL_TOUCH_ORIENTATION_SINCE_VERSION
-	, nullptr
+	,
+	nullptr
 #endif
 };
 
-SIRNativeInputDriverWayland::SIRNativeInputDriverWayland(
-	SIRSPSCEventRing<SIREventData>& eventQueue, const SIRInputControllerProfiles *pProfiles ) noexcept
-	: SIRNativeInputDriver( eventQueue ), m_Gamepads( m_EventQueue, pProfiles )
+SIRNativeInputDriverWayland::SIRNativeInputDriverWayland( SIRSPSCEventRing<SIREventData, 0>& eventQueue, const SIRInputControllerProfiles *pProfiles ) noexcept
+	: SIRNativeInputDriver( eventQueue ),
+	  m_Gamepads( m_EventQueue, pProfiles )
 {
+}
+
+bool SIRNativeInputDriverWayland::configureStorage( SIRLinearAllocator& rArena, uint32_t nGamepads, uint32_t nContacts ) noexcept
+{
+	if ( m_pDisplay || !m_szContacts.empty() || nContacts == 0 ) {
+		return false;
+	}
+	const uint64_t nMark = rArena.getMark();
+	SIRSpan<SIRContact> contacts = rArena.allocCommittedArray<SIRContact>( nContacts );
+	if ( contacts.empty() || !m_Gamepads.configureStorage( rArena, nGamepads ) ) {
+		rArena.rewind( nMark );
+		return false;
+	}
+	m_szContacts = contacts;
+	return true;
 }
 
 SIRNativeInputDriverWayland::~SIRNativeInputDriverWayland() noexcept
@@ -380,8 +534,7 @@ void SIRNativeInputDriverWayland::clearKeymap( void ) noexcept
 	}
 }
 
-void SIRNativeInputDriverWayland::registryGlobal(
-	void *pData, wl_registry *pRegistry, uint32_t nName, const char *szInterface, uint32_t nVersion ) noexcept
+void SIRNativeInputDriverWayland::registryGlobal( void *pData, wl_registry *pRegistry, uint32_t nName, const char *szInterface, uint32_t nVersion ) noexcept
 {
 	SIRNativeInputDriverWayland *pDriver = static_cast<SIRNativeInputDriverWayland *>( pData );
 	if ( pDriver->m_pSeat || std::strcmp( szInterface, wl_seat_interface.name ) != 0 ) {
@@ -573,8 +726,7 @@ void SIRNativeInputDriverWayland::keyboardLeave( void *pData, wl_keyboard *, uin
 	}
 }
 
-void SIRNativeInputDriverWayland::keyboardKey(
-	void *pData, wl_keyboard *, uint32_t, uint32_t, uint32_t nKey, uint32_t nState ) noexcept
+void SIRNativeInputDriverWayland::keyboardKey( void *pData, wl_keyboard *, uint32_t, uint32_t, uint32_t nKey, uint32_t nState ) noexcept
 {
 	SIRNativeInputDriverWayland *pDriver = static_cast<SIRNativeInputDriverWayland *>( pData );
 	if ( pDriver->m_bKeyboardFocus ) {
@@ -582,8 +734,15 @@ void SIRNativeInputDriverWayland::keyboardKey(
 	}
 }
 
-void SIRNativeInputDriverWayland::keyboardModifiers( void *pData, wl_keyboard *, uint32_t, uint32_t nDepressed,
-	uint32_t nLatched, uint32_t nLocked, uint32_t nGroup ) noexcept
+void SIRNativeInputDriverWayland::keyboardModifiers(
+	void *pData,
+	wl_keyboard *,
+	uint32_t,
+	uint32_t nDepressed,
+	uint32_t nLatched,
+	uint32_t nLocked,
+	uint32_t nGroup
+) noexcept
 {
 	SIRNativeInputDriverWayland *pDriver = static_cast<SIRNativeInputDriverWayland *>( pData );
 	if ( pDriver->m_pXKBState ) {
@@ -839,9 +998,9 @@ void SIRNativeInputDriverWayland::releasePointer( void ) noexcept
 	}
 }
 
-SIRNativeInputDriverWayland::Contact *SIRNativeInputDriverWayland::findContact( int32_t nId ) noexcept
+SIRNativeInputDriverWayland::SIRContact *SIRNativeInputDriverWayland::findContact( int32_t nId ) noexcept
 {
-	for ( Contact& contact : m_szContacts ) {
+	for ( SIRContact& contact : m_szContacts ) {
 		if ( contact.nId == nId ) {
 			return &contact;
 		}
@@ -849,7 +1008,7 @@ SIRNativeInputDriverWayland::Contact *SIRNativeInputDriverWayland::findContact( 
 	return nullptr;
 }
 
-void SIRNativeInputDriverWayland::emitContact( Contact& contact, SIREventType eType, float fX, float fY ) noexcept
+void SIRNativeInputDriverWayland::emitContact( SIRContact& contact, SIREventType eType, float fX, float fY ) noexcept
 {
 	SIREventData eventData{};
 	eventData.type = eType;
@@ -863,8 +1022,7 @@ void SIRNativeInputDriverWayland::emitContact( Contact& contact, SIREventType eT
 	publish( eventData );
 }
 
-void SIRNativeInputDriverWayland::touchDown(
-	void *pData, wl_touch *, uint32_t, uint32_t, wl_surface *pSurface, int32_t nId, int32_t nX, int32_t nY ) noexcept
+void SIRNativeInputDriverWayland::touchDown( void *pData, wl_touch *, uint32_t, uint32_t, wl_surface *pSurface, int32_t nId, int32_t nX, int32_t nY ) noexcept
 {
 	SIRNativeInputDriverWayland *pDriver = static_cast<SIRNativeInputDriverWayland *>( pData );
 	if ( pSurface != pDriver->m_pSurface || !pDriver->m_nWidth || !pDriver->m_nHeight ) {
@@ -874,7 +1032,7 @@ void SIRNativeInputDriverWayland::touchDown(
 		return;
 	}
 
-	for ( Contact& contact : pDriver->m_szContacts ) {
+	for ( SIRContact& contact : pDriver->m_szContacts ) {
 		if ( contact.nId == -1 ) {
 			const float fX = clampNormalized( static_cast<float>( wl_fixed_to_double( nX ) ) / pDriver->m_nWidth );
 			const float fY = clampNormalized( static_cast<float>( wl_fixed_to_double( nY ) ) / pDriver->m_nHeight );
@@ -892,7 +1050,7 @@ void SIRNativeInputDriverWayland::touchDown(
 void SIRNativeInputDriverWayland::touchUp( void *pData, wl_touch *, uint32_t, uint32_t, int32_t nId ) noexcept
 {
 	SIRNativeInputDriverWayland *pDriver = static_cast<SIRNativeInputDriverWayland *>( pData );
-	Contact *pContact = pDriver->findContact( nId );
+	SIRContact *pContact = pDriver->findContact( nId );
 	if ( pContact ) {
 		pDriver->emitContact( *pContact, SIREventType::FingerUp, pContact->eventData.x, pContact->eventData.y );
 		pContact->nId = -1;
@@ -902,7 +1060,7 @@ void SIRNativeInputDriverWayland::touchUp( void *pData, wl_touch *, uint32_t, ui
 void SIRNativeInputDriverWayland::touchMotion( void *pData, wl_touch *, uint32_t, int32_t nId, int32_t nX, int32_t nY ) noexcept
 {
 	SIRNativeInputDriverWayland *pDriver = static_cast<SIRNativeInputDriverWayland *>( pData );
-	Contact *pContact = pDriver->findContact( nId );
+	SIRContact *pContact = pDriver->findContact( nId );
 	if ( pContact && pDriver->m_nWidth && pDriver->m_nHeight ) {
 		const float fX = clampNormalized( static_cast<float>( wl_fixed_to_double( nX ) ) / pDriver->m_nWidth );
 		const float fY = clampNormalized( static_cast<float>( wl_fixed_to_double( nY ) ) / pDriver->m_nHeight );
@@ -921,7 +1079,7 @@ void SIRNativeInputDriverWayland::touchCancel( void *pData, wl_touch * ) noexcep
 
 void SIRNativeInputDriverWayland::cancelContacts( void ) noexcept
 {
-	for ( Contact& contact : m_szContacts ) {
+	for ( SIRContact& contact : m_szContacts ) {
 		if ( contact.nId != -1 ) {
 			emitContact( contact, SIREventType::FingerCanceled, contact.eventData.x, contact.eventData.y );
 			contact.nId = -1;
@@ -964,7 +1122,7 @@ void SIRNativeInputDriverWayland::publish( SIREventData& eventData ) noexcept
 	// Wayland's uint32 millisecond timestamps wrap and have an unspecified epoch.
 	// Match the existing input event ABI's monotonic nanosecond clock.
 	eventData.timestamp = SIRPlatformTime::getMonotonicNanoseconds();
-	if ( m_EventQueue.tryEnqueue( eventData ) != SIREventEnqueueStatus::SIR_EVENT_ENQUEUE_OK && m_nDroppedEvents != UINT32_MAX ) {
+	if ( m_EventQueue.tryEnqueue( eventData ) != SIREventEnqueueStatus::EventEnqueueOk && m_nDroppedEvents != UINT32_MAX ) {
 		++m_nDroppedEvents;
 	}
 }

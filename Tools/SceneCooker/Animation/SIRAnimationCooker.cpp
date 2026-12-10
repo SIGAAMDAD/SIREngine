@@ -71,7 +71,7 @@ static bool sirCookAdd( uint64_t *pLength, uint64_t nAdditional ) noexcept
 	return true;
 }
 
-static bool sirCookInputTransformFinite( const sirAnimationTransform_t& transform ) noexcept
+static bool sirCookInputTransformFinite( const SIRAnimationTransform& transform ) noexcept
 {
 	for ( uint32_t i = 0; i < 3; ++i ) {
 		if ( !std::isfinite( transform.fTranslation[i] ) || !std::isfinite( transform.fScale[i] ) || transform.fScale[i] == 0.0f ) {
@@ -86,7 +86,7 @@ static bool sirCookInputTransformFinite( const sirAnimationTransform_t& transfor
 	return true;
 }
 
-static void sirCookWriteTransform( uint8_t *pData, const sirAnimationTransform_t& transform ) noexcept
+static void sirCookWriteTransform( uint8_t *pData, const SIRAnimationTransform& transform ) noexcept
 {
 	for ( uint32_t i = 0; i < 3; ++i ) {
 		sirCookWriteFloat( pData + i * 4, transform.fTranslation[i] );
@@ -125,7 +125,7 @@ static void sirCookWriteDependencies( uint8_t *pData, const SIRResourceKey *pDep
 	}
 }
 
-typedef struct sirAnimationCookHeaderWrite_s
+struct SIRAnimationCookHeaderWrite
 {
 	uint8_t nKind;
 	uint64_t nRevision;
@@ -133,9 +133,8 @@ typedef struct sirAnimationCookHeaderWrite_s
 	const uint32_t *pCounts;
 	const uint64_t *pOffsets;
 	const float *pBounds;
-} sirAnimationCookHeaderWrite_t;
-
-static void sirCookWriteHeader( uint8_t *pData, const sirAnimationCookHeaderWrite_t& header ) noexcept
+};
+static void sirCookWriteHeader( uint8_t *pData, const SIRAnimationCookHeaderWrite& header ) noexcept
 {
 	memset( pData, 0, SIR_COOK_HEADER );
 	sirCookWrite32( pData, SIR_ANIM_COOK_MAGIC );
@@ -160,33 +159,33 @@ static bool sirCookSection( uint64_t *pPosition, uint64_t *pOffset, uint64_t nCo
 	return nCount <= UINT32_MAX / nStride && sirCookAdd( pPosition, nCount * nStride );
 }
 
-sirAnimationCookResult_t SIRAnimationCooker::cookSkeleton( const sirAnimationCookSkeletonInput_t& source,
-                                                           sirAnimationCookOutput_t *pOutput ) noexcept
+sirAnimationCookResult_t SIRAnimationCooker::cookSkeleton( const SIRAnimationCookSkeletonInput& source,
+                                                           SIRAnimationCookOutput *pOutput ) noexcept
 {
 	if ( !pOutput || !source.pBones || !source.nRevision || !source.nBoneCount || source.nBoneCount > SIR_ANIM_COOK_MAX_BONES ||
 	     source.nLodMappingCount > SIR_ANIM_COOK_MAX_METADATA || source.nInfluenceCount > SIR_ANIM_COOK_MAX_METADATA ||
 	     ( source.nLodMappingCount && !source.pLodMappings ) || ( source.nInfluenceCount && !source.pInfluenceBoneIndices ) ||
 	     !sirCookDependenciesValid( source.pDependencies, source.nDependencyCount ) ) {
-		return SIR_ANIM_COOK_INVALID;
+		return AnimCookInvalid;
 	}
 	float fBounds[6] = {};
 	for ( uint32_t i = 0; i < source.nBoneCount; ++i ) {
-		const sirAnimationCookBone_t& bone = source.pBones[i];
+		const SIRAnimationCookBone& bone = source.pBones[i];
 		if ( bone.iParent < -1 || ( bone.iParent >= 0 && ( uint32_t )bone.iParent >= i ) ||
 		     !sirCookInputTransformFinite( bone.localBind ) || !sirCookInputTransformFinite( bone.inverseBind ) ||
 		     !std::isfinite( bone.fConservativeRadius ) || bone.fConservativeRadius < 0.0f || !bone.nStableId ) {
-			return SIR_ANIM_COOK_INVALID;
+			return AnimCookInvalid;
 		}
 		for ( uint32_t j = 0; j < i; ++j ) {
 			if ( source.pBones[j].nStableId == bone.nStableId ) {
-				return SIR_ANIM_COOK_INVALID;
+				return AnimCookInvalid;
 			}
 		}
 		for ( uint32_t axis = 0; axis < 3; ++axis ) {
 			const float fMin = bone.localBind.fTranslation[axis] - bone.fConservativeRadius;
 			const float fMax = bone.localBind.fTranslation[axis] + bone.fConservativeRadius;
 			if ( !std::isfinite( fMin ) || !std::isfinite( fMax ) ) {
-				return SIR_ANIM_COOK_INVALID;
+				return AnimCookInvalid;
 			}
 			if ( !i || fMin < fBounds[axis] ) {
 				fBounds[axis] = fMin;
@@ -197,21 +196,21 @@ sirAnimationCookResult_t SIRAnimationCooker::cookSkeleton( const sirAnimationCoo
 		}
 	}
 	for ( uint32_t i = 0; i < source.nLodMappingCount; ++i ) {
-		const sirAnimationCookLodMapping_t& mapping = source.pLodMappings[i];
+		const SIRAnimationCookLodMapping& mapping = source.pLodMappings[i];
 		if ( mapping.nSourceBoneIndex >= source.nBoneCount || mapping.nLodLevel > 255 ||
 		     ( i && mapping.nLodLevel < source.pLodMappings[i - 1].nLodLevel ) ) {
-			return SIR_ANIM_COOK_INVALID;
+			return AnimCookInvalid;
 		}
 		for ( uint32_t j = 0; j < i; ++j ) {
 			if ( source.pLodMappings[j].nLodLevel == mapping.nLodLevel &&
 			     source.pLodMappings[j].nSourceBoneIndex == mapping.nSourceBoneIndex ) {
-				return SIR_ANIM_COOK_INVALID;
+				return AnimCookInvalid;
 			}
 		}
 	}
 	for ( uint32_t i = 0; i < source.nInfluenceCount; ++i ) {
 		if ( source.pInfluenceBoneIndices[i] >= source.nBoneCount ) {
-			return SIR_ANIM_COOK_INVALID;
+			return AnimCookInvalid;
 		}
 	}
 	const uint32_t nCounts[9] = {
@@ -223,17 +222,17 @@ sirAnimationCookResult_t SIRAnimationCooker::cookSkeleton( const sirAnimationCoo
 	     !sirCookSection( &nTotal, &nOffsets[2], source.nInfluenceCount, 4 ) || !sirCookSection( &nTotal, &nOffsets[3], 0, 12 ) ||
 	     !sirCookSection( &nTotal, &nOffsets[4], 0, 8 ) || !sirCookSection( &nTotal, &nOffsets[5], 0, 8 ) ||
 	     !sirCookSection( &nTotal, &nOffsets[6], source.nDependencyCount, 16 ) ) {
-		return SIR_ANIM_COOK_LIMIT;
+		return AnimCookLimit;
 	}
 	pOutput->nWritten = 0;
 	if ( !pOutput->pBytes || pOutput->nCapacity < nTotal ) {
 		pOutput->nWritten = nTotal;
-		return SIR_ANIM_COOK_CAPACITY;
+		return AnimCookCapacity;
 	}
 	uint8_t *p = pOutput->pBytes;
-	sirCookWriteHeader( p, { SIR_ANIM_COOK_SKELETON, source.nRevision, nTotal, nCounts, nOffsets, fBounds } );
+	sirCookWriteHeader( p, { AnimCookSkeleton, source.nRevision, nTotal, nCounts, nOffsets, fBounds } );
 	for ( uint32_t i = 0; i < source.nBoneCount; ++i ) {
-		const sirAnimationCookBone_t& bone = source.pBones[i];
+		const SIRAnimationCookBone& bone = source.pBones[i];
 		uint8_t *pBone = p + nOffsets[0] + i * SIR_COOK_BONE_RECORD;
 		sirCookWrite32( pBone, ( uint32_t )bone.iParent );
 		sirCookWriteTransform( pBone + 4, bone.localBind );
@@ -251,23 +250,22 @@ sirAnimationCookResult_t SIRAnimationCooker::cookSkeleton( const sirAnimationCoo
 	sirCookWriteDependencies( p + nOffsets[6], source.pDependencies, source.nDependencyCount );
 	sirCookWrite32( p + 140, sirCookWriterCrc( p, nTotal, true ) );
 	pOutput->nWritten = nTotal;
-	return SIR_ANIM_COOK_OK;
+	return AnimCookOk;
 }
 
-typedef struct sirAnimationCookTrackParams_s
+struct SIRAnimationCookTrackParams
 {
 	float fLow[10];
 	float fHigh[10];
 	uint32_t nEncoding;
 	uint64_t nBytes;
-} sirAnimationCookTrackParams_t;
-
-static sirAnimationCookResult_t sirAnimationCookTrackParams_tMake( const sirAnimationCookTrack_t& track, float fMaximumError,
-                                                                   sirAnimationCookTrackParams_t *pResult ) noexcept
+};
+static sirAnimationCookResult_t sirAnimationCookTrackParams_tMake( const SIRAnimationCookTrack& track, float fMaximumError,
+                                                                   SIRAnimationCookTrackParams *pResult ) noexcept
 {
 	if ( !track.pKeys || !track.nKeyCount || track.nKeyCount > SIR_ANIM_COOK_MAX_SAMPLES || track.bCoarse > 1 || track.nExecutionMask > 3 ||
 	     track.nReserved[0] || track.nReserved[1] ) {
-		return SIR_ANIM_COOK_INVALID;
+		return AnimCookInvalid;
 	}
 	bool bConstant = true;
 	for ( uint32_t c = 0; c < 10; ++c ) {
@@ -275,14 +273,14 @@ static sirAnimationCookResult_t sirAnimationCookTrackParams_tMake( const sirAnim
 		pResult->fHigh[c] = pResult->fLow[c];
 	}
 	for ( uint32_t k = 0; k < track.nKeyCount; ++k ) {
-		const sirAnimationCookKey_t& key = track.pKeys[k];
+		const SIRAnimationCookKey& key = track.pKeys[k];
 		if ( k && key.nTime <= track.pKeys[k - 1].nTime ) {
-			return SIR_ANIM_COOK_INVALID;
+			return AnimCookInvalid;
 		}
 		for ( uint32_t c = 0; c < 10; ++c ) {
 			const float fValue = key.fComponents[c];
 			if ( !std::isfinite( fValue ) ) {
-				return SIR_ANIM_COOK_INVALID;
+				return AnimCookInvalid;
 			}
 			if ( fValue != track.pKeys[0].fComponents[c] ) {
 				bConstant = false;
@@ -295,25 +293,25 @@ static sirAnimationCookResult_t sirAnimationCookTrackParams_tMake( const sirAnim
 			}
 		}
 	}
-	pResult->nEncoding = bConstant ? SIR_ANIM_TRACK_CONSTANT : SIR_ANIM_TRACK_QUANT16;
+	pResult->nEncoding = bConstant ? AnimTrackConstant : AnimTrackQuant16;
 	if ( !bConstant ) {
 		for ( uint32_t c = 0; c < 10; ++c ) {
 			const double dRange = ( double )pResult->fHigh[c] - pResult->fLow[c];
 			if ( dRange > ( double )fMaximumError * 131070.0 || !std::isfinite( dRange ) ) {
-				pResult->nEncoding = SIR_ANIM_TRACK_RAW32;
+				pResult->nEncoding = AnimTrackRaw32;
 				break;
 			}
 		}
 	}
 	pResult->nBytes = ( uint64_t )track.nKeyCount * 4 +
-	                  ( pResult->nEncoding == SIR_ANIM_TRACK_CONSTANT
+	                  ( pResult->nEncoding == AnimTrackConstant
 	                        ? 40
-	                        : ( uint64_t )track.nKeyCount * ( pResult->nEncoding == SIR_ANIM_TRACK_QUANT16 ? 20 : 40 ) );
-	return SIR_ANIM_COOK_OK;
+	                        : ( uint64_t )track.nKeyCount * ( pResult->nEncoding == AnimTrackQuant16 ? 20 : 40 ) );
+	return AnimCookOk;
 }
 
-sirAnimationCookResult_t SIRAnimationCooker::cookClip( const sirAnimationCookClipInput_t& source,
-                                                       sirAnimationCookOutput_t *pOutput ) noexcept
+sirAnimationCookResult_t SIRAnimationCooker::cookClip( const SIRAnimationCookClipInput& source,
+                                                       SIRAnimationCookOutput *pOutput ) noexcept
 {
 	if ( !pOutput || !source.pTracks || !source.nRevision || !source.nTrackCount || source.nTrackCount > SIR_ANIM_COOK_MAX_TRACKS ||
 	     !std::isfinite( source.fMaximumQuantError ) || source.fMaximumQuantError < 0.0f || !std::isfinite( source.fBoneRadius ) ||
@@ -321,21 +319,21 @@ sirAnimationCookResult_t SIRAnimationCooker::cookClip( const sirAnimationCookCli
 	     ( source.nMorphCount && !source.pMorphs ) || source.nEventCount > SIR_ANIM_COOK_MAX_METADATA ||
 	     source.nCurveCount > SIR_ANIM_COOK_MAX_METADATA || source.nMorphCount > SIR_ANIM_COOK_MAX_METADATA ||
 	     !sirCookDependenciesValid( source.pDependencies, source.nDependencyCount ) ) {
-		return SIR_ANIM_COOK_INVALID;
+		return AnimCookInvalid;
 	}
 	float fBounds[6] = {};
 	uint64_t nPayloadBytes = 0;
 	for ( uint32_t i = 0; i < source.nTrackCount; ++i ) {
-		const sirAnimationCookTrack_t& track = source.pTracks[i];
-		sirAnimationCookTrackParams_t params = {};
+		const SIRAnimationCookTrack& track = source.pTracks[i];
+		SIRAnimationCookTrackParams params = {};
 		const sirAnimationCookResult_t eResult = sirAnimationCookTrackParams_tMake( track, source.fMaximumQuantError, &params );
-		if ( eResult != SIR_ANIM_COOK_OK || track.pKeys[track.nKeyCount - 1].nTime > source.nDuration ||
+		if ( eResult != AnimCookOk || track.pKeys[track.nKeyCount - 1].nTime > source.nDuration ||
 		     track.nBoneIndex >= SIR_ANIM_COOK_MAX_BONES ) {
-			return SIR_ANIM_COOK_INVALID;
+			return AnimCookInvalid;
 		}
 		for ( uint32_t j = 0; j < i; ++j ) {
 			if ( source.pTracks[j].nBoneIndex == track.nBoneIndex && source.pTracks[j].bCoarse == track.bCoarse ) {
-				return SIR_ANIM_COOK_INVALID;
+				return AnimCookInvalid;
 			}
 		}
 		for ( uint32_t k = 0; k < track.nKeyCount; ++k ) {
@@ -343,7 +341,7 @@ sirAnimationCookResult_t SIRAnimationCooker::cookClip( const sirAnimationCookCli
 				const float fMin = track.pKeys[k].fComponents[axis] - source.fBoneRadius - source.fMaximumQuantError;
 				const float fMax = track.pKeys[k].fComponents[axis] + source.fBoneRadius + source.fMaximumQuantError;
 				if ( !std::isfinite( fMin ) || !std::isfinite( fMax ) ) {
-					return SIR_ANIM_COOK_INVALID;
+					return AnimCookInvalid;
 				}
 				if ( !i && !k || fMin < fBounds[axis] ) {
 					fBounds[axis] = fMin;
@@ -354,12 +352,12 @@ sirAnimationCookResult_t SIRAnimationCooker::cookClip( const sirAnimationCookCli
 			}
 		}
 		if ( !sirCookAdd( &nPayloadBytes, params.nBytes ) ) {
-			return SIR_ANIM_COOK_LIMIT;
+			return AnimCookLimit;
 		}
 	}
 	for ( uint32_t i = 0; i < source.nEventCount; ++i ) {
 		if ( source.pEvents[i].nTime > source.nDuration || ( i && source.pEvents[i].nTime < source.pEvents[i - 1].nTime ) ) {
-			return SIR_ANIM_COOK_INVALID;
+			return AnimCookInvalid;
 		}
 	}
 	for ( uint32_t type = 0; type < 2; ++type ) {
@@ -367,7 +365,7 @@ sirAnimationCookResult_t SIRAnimationCooker::cookClip( const sirAnimationCookCli
 		for ( uint32_t i = 0; i < nCount; ++i ) {
 			const uint32_t nIndex = type ? source.pMorphs[i].nTrackIndex : source.pCurves[i].nTrackIndex;
 			if ( nIndex >= source.nTrackCount ) {
-				return SIR_ANIM_COOK_INVALID;
+				return AnimCookInvalid;
 			}
 		}
 	}
@@ -382,15 +380,15 @@ sirAnimationCookResult_t SIRAnimationCooker::cookClip( const sirAnimationCookCli
 	     !sirCookSection( &nTotal, &nOffsets[4], source.nCurveCount, 8 ) ||
 	     !sirCookSection( &nTotal, &nOffsets[5], source.nMorphCount, 8 ) ||
 	     !sirCookSection( &nTotal, &nOffsets[6], source.nDependencyCount, 16 ) || !sirCookAdd( &nTotal, nPayloadBytes ) ) {
-		return SIR_ANIM_COOK_LIMIT;
+		return AnimCookLimit;
 	}
 	pOutput->nWritten = 0;
 	if ( !pOutput->pBytes || pOutput->nCapacity < nTotal ) {
 		pOutput->nWritten = nTotal;
-		return SIR_ANIM_COOK_CAPACITY;
+		return AnimCookCapacity;
 	}
 	uint8_t *p = pOutput->pBytes;
-	sirCookWriteHeader( p, { SIR_ANIM_COOK_CLIP, source.nRevision, nTotal, nCounts, nOffsets, fBounds } );
+	sirCookWriteHeader( p, { AnimCookClip, source.nRevision, nTotal, nCounts, nOffsets, fBounds } );
 	for ( uint32_t i = 0; i < source.nEventCount; ++i ) {
 		sirCookWrite32( p + nOffsets[3] + i * 12, source.pEvents[i].nTime );
 		sirCookWrite32( p + nOffsets[3] + i * 12 + 4, source.pEvents[i].nEventId );
@@ -407,10 +405,10 @@ sirAnimationCookResult_t SIRAnimationCooker::cookClip( const sirAnimationCookCli
 	sirCookWriteDependencies( p + nOffsets[6], source.pDependencies, source.nDependencyCount );
 	uint64_t nPayload = nOffsets[6] + source.nDependencyCount * 16ULL;
 	for ( uint32_t i = 0; i < source.nTrackCount; ++i ) {
-		const sirAnimationCookTrack_t& track = source.pTracks[i];
-		sirAnimationCookTrackParams_t params = {};
-		if ( sirAnimationCookTrackParams_tMake( track, source.fMaximumQuantError, &params ) != SIR_ANIM_COOK_OK ) {
-			return SIR_ANIM_COOK_INVALID;
+		const SIRAnimationCookTrack& track = source.pTracks[i];
+		SIRAnimationCookTrackParams params = {};
+		if ( sirAnimationCookTrackParams_tMake( track, source.fMaximumQuantError, &params ) != AnimCookOk ) {
+			return AnimCookInvalid;
 		}
 		uint8_t *pDesc = p + nOffsets[0] + i * SIR_COOK_TRACK_RECORD;
 		memset( pDesc, 0, SIR_COOK_TRACK_RECORD );
@@ -428,18 +426,18 @@ sirAnimationCookResult_t SIRAnimationCooker::cookClip( const sirAnimationCookCli
 		uint8_t *pValues = pTimes + track.nKeyCount * 4;
 		for ( uint32_t k = 0; k < track.nKeyCount; ++k ) {
 			sirCookWrite32( pTimes + k * 4, track.pKeys[k].nTime );
-			if ( params.nEncoding == SIR_ANIM_TRACK_CONSTANT && k ) {
+			if ( params.nEncoding == AnimTrackConstant && k ) {
 				continue;
 			}
 			for ( uint32_t c = 0; c < 10; ++c ) {
 				const float fValue = track.pKeys[k].fComponents[c];
-				if ( params.nEncoding == SIR_ANIM_TRACK_QUANT16 ) {
+				if ( params.nEncoding == AnimTrackQuant16 ) {
 					const double dRange = ( double )params.fHigh[c] - params.fLow[c];
 					const double dUnit = dRange == 0.0 ? 0.0 : ( ( double )fValue - params.fLow[c] ) / dRange;
 					const uint16_t nQuant = ( uint16_t )( dUnit * 65535.0 + 0.5 );
 					sirCookWrite16( pValues + k * 20 + c * 2, nQuant );
 				} else {
-					sirCookWriteFloat( pValues + ( params.nEncoding == SIR_ANIM_TRACK_CONSTANT ? 0 : k * 40 ) + c * 4, fValue );
+					sirCookWriteFloat( pValues + ( params.nEncoding == AnimTrackConstant ? 0 : k * 40 ) + c * 4, fValue );
 				}
 			}
 		}
@@ -449,5 +447,5 @@ sirAnimationCookResult_t SIRAnimationCooker::cookClip( const sirAnimationCookCli
 	}
 	sirCookWrite32( p + 140, sirCookWriterCrc( p, nTotal, true ) );
 	pOutput->nWritten = nTotal;
-	return SIR_ANIM_COOK_OK;
+	return AnimCookOk;
 }

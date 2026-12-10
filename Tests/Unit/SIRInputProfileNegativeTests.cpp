@@ -267,15 +267,15 @@ static bool sirProfileSerializationBoundaries( void ) noexcept
 int main( void )
 {
 	if ( !sirProfileInvalidRegistrations() ) {
-		fputs( "input profiles: invalid registration FAILED\n", stderr );
+		fputs( "input profiles: invalid registration Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirProfileRejectedCookedData() ) {
-		fputs( "input profiles: corrupt cooked data FAILED\n", stderr );
+		fputs( "input profiles: corrupt cooked data Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirProfileSerializationBoundaries() ) {
-		fputs( "input profiles: serialization boundaries FAILED\n", stderr );
+		fputs( "input profiles: serialization boundaries Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRInputProfileNegativeTests PASS" );

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_JOBSCRATCHALLOCATOR_H__
-#define __SIR_JOBSCRATCHALLOCATOR_H__
+#ifndef __SIR_JOB_SCRATCH_ALLOCATOR_H__
+#define __SIR_JOB_SCRATCH_ALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -31,44 +31,89 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRMemorySegment;
 class SIRMemoryManager;
 
-typedef struct sirJobScratchToken_s
+struct SIRJobScratchToken
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
-} sirJobScratchToken_t;
+};
 
 // Job owns the token, not the OS worker or fiber. A job must serialize its
 // alloc/rewind and completion when migrating from one thread to another.
-typedef struct sirJobSlot_s
+struct SIRJobSlot
 {
 	SIRLinearAllocator Linear;
 	std::atomic<uint32_t> nState;
-	std::atomic<uint64_t> nPeakUsage;
+	std::atomic<uintptr_t> nPeakUsage;
 	uint32_t nGeneration;
-	sirJobSlot_s( void );
-} sirJobSlot_t;
+	SIRJobSlot( void );
+};
 
 class SIRJobScratchAllocator
 {
 public:
 	SIRJobScratchAllocator( void );
 	bool init( SIRMemorySegment *const *ppSegments, uint32_t nSlots );
-	sirJobScratchToken_t beginJob( uint32_t nSlot );
-	void *alloc( sirJobScratchToken_t token, uint64_t nBytes, uint64_t nAlignment = 16 );
-	uint64_t mark( sirJobScratchToken_t token ) const;
-	bool rewind( sirJobScratchToken_t token, uint64_t nMark );
-	bool precommit( sirJobScratchToken_t token, uint64_t nBytes );
-	bool completeJob( sirJobScratchToken_t token, bool bDecommit = false );
-	bool completeJobRetaining( sirJobScratchToken_t token, uint64_t nWarmBytes );
+	SIRJobScratchToken beginJob( uint32_t nSlot );
+
+	void *alloc( SIRJobScratchToken token, uint64_t nBytes, uint64_t nAlignment = 16 )
+	{
+		if ( !isActive( token ) ) {
+			return nullptr;
+		}
+		SIRJobSlot& slot = m_pSlots[token.nSlot];
+		void *pMemory = slot.Linear.alloc( nBytes, nAlignment );
+		if ( pMemory != nullptr ) {
+			const uintptr_t nUsed = static_cast<uintptr_t>( slot.Linear.getUsedBytes() );
+			if ( nUsed > slot.nPeakUsage.load( std::memory_order_relaxed ) ) {
+				// Only the job owner writes its slot peak.
+				slot.nPeakUsage.store( nUsed, std::memory_order_relaxed );
+			}
+		}
+		return pMemory;
+	}
+
+	template <size_t Bytes, size_t A = 16>
+	bool reserveJobRange( SIRJobScratchToken token, SIRLinearRange& rRange ) noexcept
+	{
+		if ( !isActive( token ) ) {
+			return false;
+		}
+		SIRJobSlot& slot = m_pSlots[token.nSlot];
+		if ( !slot.Linear.reserveCommittedRange<Bytes, A>( rRange ) ) {
+			return false;
+		}
+		const uintptr_t nUsed = static_cast<uintptr_t>( slot.Linear.getUsedBytes() );
+		if ( nUsed > slot.nPeakUsage.load( std::memory_order_relaxed ) ) {
+			slot.nPeakUsage.store( nUsed, std::memory_order_relaxed );
+		}
+		return true;
+	}
+
+	bool finishJobRange( SIRJobScratchToken token, SIRLinearRange& rRange ) noexcept
+	{
+		return isActive( token ) && m_pSlots[token.nSlot].Linear.finishRange( rRange );
+	}
+
+	void *allocPlanned( SIRJobScratchToken token, const SIRLifetimeLayout& layout );
+	uint64_t mark( SIRJobScratchToken token ) const;
+	bool rewind( SIRJobScratchToken token, uint64_t nMark );
+	bool precommit( SIRJobScratchToken token, uint64_t nBytes );
+	bool completeJob( SIRJobScratchToken token, bool bDecommit = false );
+	bool completeJobRetaining( SIRJobScratchToken token, uint64_t nWarmBytes );
 	bool shutdown( void );
 	uint64_t getPeakUsageBytes( void ) const;
 
 private:
-	bool isActive( sirJobScratchToken_t token ) const;
-	bool finishJob( sirJobScratchToken_t token, uint64_t nWarmBytes );
-	sirJobSlot_t *m_pSlots;
+	bool isActive( SIRJobScratchToken token ) const
+	{
+		return m_pSlots != nullptr && token.nSlot < m_nSlotCount && m_pSlots[token.nSlot].nState.load( std::memory_order_acquire ) == 1 &&
+			   m_pSlots[token.nSlot].nGeneration == token.nGeneration;
+	}
+
+	bool finishJob( SIRJobScratchToken token, uint64_t nWarmBytes );
+	SIRJobSlot *m_pSlots;
 	uint32_t m_nSlotCount;
 	std::atomic<uint64_t> m_nPeakUsage;
 };
 
-#endif // __SIR_JOBSCRATCHALLOCATOR_H__
+#endif // __SIR_JOB_SCRATCH_ALLOCATOR_H__

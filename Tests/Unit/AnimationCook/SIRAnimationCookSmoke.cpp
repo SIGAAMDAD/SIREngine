@@ -18,27 +18,27 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 int main( void )
 {
-	sirAnimationTransform_t transform = {};
+	SIRAnimationTransform transform = {};
 	transform.fRotation[3] = 1.0f;
 	transform.fScale[0] = transform.fScale[1] = transform.fScale[2] = 1.0f;
-	sirAnimationCookBone_t bone = { -1, transform, transform, 1.0f, 42 };
-	sirAnimationCookSkeletonInput_t skeleton = {};
+	SIRAnimationCookBone bone = { -1, transform, transform, 1.0f, 42 };
+	SIRAnimationCookSkeletonInput skeleton = {};
 	skeleton.pBones = &bone;
 	skeleton.nBoneCount = 1;
 	skeleton.nRevision = 7;
 	uint8_t first[1024] = {};
 	uint8_t second[1024] = {};
-	sirAnimationCookOutput_t a = { first, sizeof( first ), 0 };
-	sirAnimationCookOutput_t b = { second, sizeof( second ), 0 };
-	assert( SIRAnimationCooker::cookSkeleton( skeleton, &a ) == SIR_ANIM_COOK_OK );
-	assert( SIRAnimationCooker::cookSkeleton( skeleton, &b ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookOutput a = { first, sizeof( first ), 0 };
+	SIRAnimationCookOutput b = { second, sizeof( second ), 0 };
+	assert( SIRAnimationCooker::cookSkeleton( skeleton, &a ) == AnimCookOk );
+	assert( SIRAnimationCooker::cookSkeleton( skeleton, &b ) == AnimCookOk );
 	assert( a.nWritten == b.nWritten && memcmp( first, second, a.nWritten ) == 0 );
-	sirAnimationCookAssetInfo_t info = {};
-	assert( SIRAnimationCooked::inspect( { first, a.nWritten }, &info ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookAssetInfo info = {};
+	assert( SIRAnimationCooked::inspect( { first, a.nWritten }, &info ) == AnimCookOk );
 	assert( info.nItemCount == 1 && info.nRevision == 7 );
 	first[a.nWritten - 1] ^= 1;
-	assert( SIRAnimationCooked::inspect( { first, a.nWritten }, &info ) == SIR_ANIM_COOK_CORRUPT );
+	assert( SIRAnimationCooked::inspect( { first, a.nWritten }, &info ) == AnimCookCorrupt );
 	bone.iParent = 0;
-	assert( SIRAnimationCooker::cookSkeleton( skeleton, &a ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( skeleton, &a ) == AnimCookInvalid );
 	return 0;
 }

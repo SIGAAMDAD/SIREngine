@@ -76,7 +76,7 @@ static bool sirTestWindowNativeAdapter( sirWindowPlatform_t eBackend, sirGraphic
 	sirGraphicsNativeSurface_t native = {};
 	SIRNativeWindowLease lease;
 	const sirWindowCreateDesc_t desc = { "adapter", 640, 480 };
-	if ( system.initialize() != SIR_SYSTEM_OK ||
+	if ( system.initialize() != SystemOk ||
 	     sirGraphicsAcquireWindowSurface( system, handle, &native, &lease ) != SIR_GRAPHICS_INVALID_HANDLE ||
 	     system.createWindow( desc, &handle ) != sirWindowResult::SIR_WINDOW_OK ||
 	     sirGraphicsAcquireWindowSurface( system, handle, nullptr, &lease ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
@@ -86,7 +86,7 @@ static bool sirTestWindowNativeAdapter( sirWindowPlatform_t eBackend, sirGraphic
 	     sirGraphicsAcquireWindowSurface( system, handle, &native, &lease ) != SIR_GRAPHICS_SUCCESS || native.ePlatform != eGraphics ||
 	     native.pWindow == nullptr || native.pDisplayOrInstance == nullptr || native.nWindowGeneration == 0 ||
 	     system.destroyWindow( handle ) != sirWindowResult::SIR_WINDOW_BUSY || lease.reset() != sirWindowResult::SIR_WINDOW_OK ||
-	     system.destroyWindow( handle ) != sirWindowResult::SIR_WINDOW_OK || system.shutdown() != SIR_SYSTEM_OK ) {
+	     system.destroyWindow( handle ) != sirWindowResult::SIR_WINDOW_OK || system.shutdown() != SystemOk ) {
 		return false;
 	}
 	return true;

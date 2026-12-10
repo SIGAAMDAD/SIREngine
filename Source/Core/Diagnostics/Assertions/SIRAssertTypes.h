@@ -13,21 +13,23 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ASSERTTYPES_H__
-#define __SIR_ASSERTTYPES_H__
-
-#if defined( SIR_PRAGMA_ONCE_SUPPORTED ) && SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
-#endif
+#ifndef __SIR_ASSERT_TYPES_H__
+#define __SIR_ASSERT_TYPES_H__
 
 #include <Core/SIRPCH.h>
 
-#include <Core/Diagnostics/SIRDiagnosticSourceLocation.h>
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
-typedef struct sirAssertContext_s
+struct SIRAssertContext
 {
 	const char *pszExpression;
-	sirDiagnosticSourceLocation_t source;
-} sirAssertContext_t;
-
-#endif // __SIR_ASSERTTYPES_H__
+	const char *pszFile;
+	const char *pszFunction;
+	uint32_t nLine;
+	bool bFatalLog{};
+};
+#endif // __SIR_ASSERT_TYPES_H__

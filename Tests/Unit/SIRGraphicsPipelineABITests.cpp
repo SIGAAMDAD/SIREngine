@@ -655,7 +655,7 @@ static bool testFixedDetailedMatrix( void ) noexcept
 	fixed.nFogMode = SIR_GRAPHICS_FIXED_FOG_LINEAR;
 	CHECK_FIXED( SIR_GRAPHICS_INVALID_ARGUMENT, "fixed fog without required feature" );
 	fixed.nRequiredFeatures |= SIR_GRAPHICS_FIXED_FOG;
-	CHECK_FIXED( SIR_GRAPHICS_SUCCESS, "fixed fog feature enabled" );
+	CHECK_FIXED( SIR_GRAPHICS_SUCCESS, "fixed fog feature SIREnabled" );
 	fixed.nRequiredFeatures &= ~SIR_GRAPHICS_FIXED_FOG;
 	fixed.nFogMode = SIR_GRAPHICS_FIXED_FOG_NONE;
 	fixed.fAlphaReference = -0.1f;
@@ -948,7 +948,7 @@ int main( void )
 {
 	if ( !testModern() || !testProgrammable() || !testFixed() || !testStructuralMatrix() || !testModernCommonMatrix() ||
 	     !testFixedDetailedMatrix() || !testProgrammableLimitsMatrix() || !testPipelineCoverageGaps() ) {
-		fputs( "graphics.abi.pipeline-eras FAILED\n", stderr );
+		fputs( "graphics.abi.pipeline-eras Failed\n", stderr );
 		return 1;
 	}
 	puts( "PASS: shared ABI v1 modern, programmable and fixed-function recipes and negative cases" );

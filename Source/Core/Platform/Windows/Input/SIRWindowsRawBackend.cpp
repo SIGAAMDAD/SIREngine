@@ -14,34 +14,34 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Platform/Windows/Input/SIRWindowsRawBackend.h>
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <Windows.h>
 #include <hidusage.h>
 #include <Core/Platform/Windows/Input/SIRWindowsRawDecode.h>
 
-SIRWindowsRawBackend::SIRWindowsRawBackend( void ) noexcept : m_pWindow( nullptr )
+SIRWindowsRawBackend::SIRWindowsRawBackend( void ) noexcept
+	: m_pWindow( nullptr )
 {
 }
+
 SIRInputBackendId SIRWindowsRawBackend::id( void ) const noexcept
 {
 	return SIRInputBackendId::SIR_INPUT_WIN_RAW;
 }
+
 void SIRWindowsRawBackend::sample( SIRInputService& service ) noexcept
 {
-	static_cast<void>(service);
+	static_cast<void>( service );
 }
+
 void SIRWindowsRawBackend::resynchronize( SIRInputService& service ) noexcept
 {
-	static_cast<void>(service);
+	static_cast<void>( service );
 }
-bool SIRWindowsRawBackend::vibrate( sirInputDeviceId_t id, uint16_t nL, uint16_t nR ) noexcept
-{
 
-	static_cast<void>(id);
-	static_cast<void>(nL);
-	static_cast<void>(nR);
+bool SIRWindowsRawBackend::vibrate( SIRInputDeviceId id, uint16_t nL, uint16_t nR ) noexcept
+{
+	static_cast<void>( id );
+	static_cast<void>( nL );
+	static_cast<void>( nR );
 	return false;
 }
 
@@ -50,8 +50,8 @@ bool SIRWindowsRawBackend::attachWindow( void *pWindow ) noexcept
 	if ( m_pWindow != nullptr || pWindow == nullptr ) {
 		return false;
 	}
-	RAWINPUTDEVICE devices[2] = { { HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_KEYBOARD, RIDEV_DEVNOTIFY, static_cast<HWND>(pWindow) },
-	                              { HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_MOUSE, RIDEV_DEVNOTIFY, static_cast<HWND>(pWindow) } };
+	RAWINPUTDEVICE devices[2] = { { HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_KEYBOARD, RIDEV_DEVNOTIFY, static_cast<HWND>( pWindow ) },
+		{ HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_MOUSE, RIDEV_DEVNOTIFY, static_cast<HWND>( pWindow ) } };
 	if ( !RegisterRawInputDevices( devices, 2, sizeof( devices[0] ) ) ) {
 		return false;
 	}
@@ -67,8 +67,8 @@ bool SIRWindowsRawBackend::retargetWindow( void *pWindow ) noexcept
 	if ( m_pWindow == pWindow ) {
 		return true;
 	}
-	RAWINPUTDEVICE devices[2] = { { HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_KEYBOARD, RIDEV_DEVNOTIFY, static_cast<HWND>(pWindow) },
-	                              { HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_MOUSE, RIDEV_DEVNOTIFY, static_cast<HWND>(pWindow) } };
+	RAWINPUTDEVICE devices[2] = { { HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_KEYBOARD, RIDEV_DEVNOTIFY, static_cast<HWND>( pWindow ) },
+		{ HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_MOUSE, RIDEV_DEVNOTIFY, static_cast<HWND>( pWindow ) } };
 	if ( !RegisterRawInputDevices( devices, 2, sizeof( devices[0] ) ) ) {
 		return false;
 	}
@@ -79,13 +79,13 @@ bool SIRWindowsRawBackend::retargetWindow( void *pWindow ) noexcept
 bool SIRWindowsRawBackend::processRaw( SIRInputService& service, void *pHRawInput ) noexcept
 {
 	UINT nBytes = 0;
-	if ( GetRawInputData( static_cast<HRAWINPUT>(pHRawInput), RID_INPUT, nullptr, &nBytes, sizeof( RAWINPUTHEADER ) ) != 0 ||
-	     nBytes > sizeof( RAWINPUT ) || nBytes < sizeof( RAWINPUTHEADER ) ) {
+	if ( GetRawInputData( static_cast<HRAWINPUT>( pHRawInput ), RID_INPUT, nullptr, &nBytes, sizeof( RAWINPUTHEADER ) ) != 0 || nBytes > sizeof( RAWINPUT ) ||
+		 nBytes < sizeof( RAWINPUTHEADER ) ) {
 		return false;
 	}
 
-	RAWINPUT input {};
-	const UINT nRead = GetRawInputData( static_cast<HRAWINPUT>(pHRawInput), RID_INPUT, &input, &nBytes, sizeof( RAWINPUTHEADER ) );
+	RAWINPUT input{};
+	const UINT nRead = GetRawInputData( static_cast<HRAWINPUT>( pHRawInput ), RID_INPUT, &input, &nBytes, sizeof( RAWINPUTHEADER ) );
 	if ( nRead == ( UINT )-1 || nRead != nBytes ) {
 		return false;
 	}
@@ -106,7 +106,7 @@ bool SIRWindowsRawBackend::drainBuffered( SIRInputService& service ) noexcept
 
 	for ( uint32_t iBatch = 0; iBatch < MAX_BATCHES; ++iBatch ) {
 		UINT nCapacityBytes = BUFFER_BYTES;
-		const UINT nCount = GetRawInputBuffer( static_cast<RAWINPUT *>(szBuffer), &nCapacityBytes, sizeof( RAWINPUTHEADER ) );
+		const UINT nCount = GetRawInputBuffer( static_cast<RAWINPUT *>( szBuffer ), &nCapacityBytes, sizeof( RAWINPUTHEADER ) );
 		if ( nCount == 0 ) {
 			return true;
 		}
@@ -115,7 +115,7 @@ bool SIRWindowsRawBackend::drainBuffered( SIRInputService& service ) noexcept
 			// dispatch path; do not allocate on the input hot path.
 			return GetLastError() == ERROR_INSUFFICIENT_BUFFER;
 		}
-		if ( !sirInputDecodeWindowsRawBatch( service, static_cast<RAWINPUT *>(szBuffer), nCount, BUFFER_BYTES ) ) {
+		if ( !sirInputDecodeWindowsRawBatch( service, static_cast<RAWINPUT *>( szBuffer ), nCount, BUFFER_BYTES ) ) {
 			return false;
 		}
 	}
@@ -128,20 +128,20 @@ bool SIRWindowsRawBackend::processMessage( SIRInputService& service, uint32_t nM
 		return false;
 	}
 	if ( nMessage == WM_INPUT ) {
-		const bool bCurrent = processRaw( service, static_cast<void *>(nLParam) );
+		const bool bCurrent = processRaw( service, static_cast<void *>( nLParam ) );
 		const bool bBuffered = drainBuffered( service );
 		if ( !bCurrent || !bBuffered ) {
 			// Recover held input when a capacity failure invalidates a batch.
-			static_cast<void>(service.recover());
+			static_cast<void>( service.recover() );
 			return false;
 		}
 		return true;
 	}
 	if ( nMessage == WM_INPUT_DEVICE_CHANGE && nWParam == GIDC_ARRIVAL ) {
-		RID_DEVICE_INFO info {};
+		RID_DEVICE_INFO info{};
 		info.cbSize = sizeof( info );
 		UINT nSize = sizeof( info );
-		const HANDLE hNative = static_cast<HANDLE>(nLParam);
+		const HANDLE hNative = static_cast<HANDLE>( nLParam );
 		if ( GetRawInputDeviceInfoW( hNative, RIDI_DEVICEINFO, &info, &nSize ) == ( UINT )-1 ) {
 			return false;
 		}
@@ -149,13 +149,13 @@ bool SIRWindowsRawBackend::processMessage( SIRInputService& service, uint32_t nM
 		if ( info.dwType != RIM_TYPEKEYBOARD && info.dwType != RIM_TYPEMOUSE ) {
 			return false;
 		}
-		sirInputDeviceId_t hDevice {};
-		const uint64_t nNative = static_cast<uint64_t>static_cast<uintptr_t>( hNative );
+		SIRInputDeviceId hDevice{};
+		const uint64_t nNative = static_cast<uint64_t>( reinterpret_cast<uintptr_t>( hNative ) );
 		return service.findDevice( id(), nNative, &hDevice ) || service.connect( { 0, nNative, id(), eClass }, &hDevice );
 	}
 	if ( nMessage == WM_INPUT_DEVICE_CHANGE && nWParam == GIDC_REMOVAL ) {
-		sirInputDeviceId_t h {};
-		const uint64_t nNative = static_cast<uint64_t>(nLParam);
+		SIRInputDeviceId h{};
+		const uint64_t nNative = static_cast<uint64_t>( nLParam );
 		bool bRemoved = false;
 		if ( service.findDevice( id(), nNative, &h ) ) {
 			bRemoved = service.disconnect( id(), h );
@@ -171,8 +171,8 @@ void SIRWindowsRawBackend::stop( SIRInputService& service ) noexcept
 		return;
 	}
 	RAWINPUTDEVICE devices[2] = { { HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_KEYBOARD, RIDEV_REMOVE, nullptr },
-	                              { HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_MOUSE, RIDEV_REMOVE, nullptr } };
+		{ HID_USAGE_PAGE_GENERIC, HID_USAGE_GENERIC_MOUSE, RIDEV_REMOVE, nullptr } };
 	RegisterRawInputDevices( devices, 2, sizeof( devices[0] ) );
 	m_pWindow = nullptr;
-	static_cast<void>(service);
+	static_cast<void>( service );
 }

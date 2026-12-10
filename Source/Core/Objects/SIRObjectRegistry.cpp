@@ -18,14 +18,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <cmath>
 #include <string.h>
 
-SIRObjectResult SIRObjectRegistry::initialize( sirObjectTypeDescriptor_t *pTypes, uint32_t nTypeCapacity,
-                                                 sirObjectPropertyDescriptor_t *pProperties, uint32_t nPropertyCapacity ) noexcept
+SIRObjectResult SIRObjectRegistry::initialize(
+	SIRObjectTypeDescriptor *pTypes,
+	uint32_t nTypeCapacity,
+	SIRObjectPropertyDescriptor *pProperties,
+	uint32_t nPropertyCapacity
+) noexcept
 {
 	if ( m_pTypes != nullptr || pTypes == nullptr || pProperties == nullptr || nTypeCapacity == 0 || nPropertyCapacity == 0 ) {
-		return SIRObjectResult::SIR_OBJECT_INVALID_ARGUMENT;
+		return SIRObjectResult::ObjectInvalidArgument;
 	}
 	if ( nTypeCapacity > UINT32_MAX / sizeof( *pTypes ) || nPropertyCapacity > UINT32_MAX / sizeof( *pProperties ) ) {
-		return SIRObjectResult::SIR_OBJECT_INVALID_ARGUMENT;
+		return SIRObjectResult::ObjectInvalidArgument;
 	}
 	m_pTypes = pTypes;
 	m_pProperties = pProperties;
@@ -34,7 +38,7 @@ SIRObjectResult SIRObjectRegistry::initialize( sirObjectTypeDescriptor_t *pTypes
 	m_nTypeCount = 0;
 	m_nPropertyCount = 0;
 	m_bSealed = false;
-	return SIRObjectResult::SIR_OBJECT_OK;
+	return SIRObjectResult::ObjectOk;
 }
 
 void SIRObjectRegistry::shutdown( void ) noexcept
@@ -48,7 +52,7 @@ void SIRObjectRegistry::shutdown( void ) noexcept
 	m_bSealed = false;
 }
 
-const sirObjectTypeDescriptor_t *SIRObjectRegistry::findType( uint32_t nTypeId ) const noexcept
+const SIRObjectTypeDescriptor *SIRObjectRegistry::findType( uint32_t nTypeId ) const noexcept
 {
 	if ( m_pTypes == nullptr || nTypeId == 0 ) {
 		return nullptr;
@@ -61,63 +65,63 @@ const sirObjectTypeDescriptor_t *SIRObjectRegistry::findType( uint32_t nTypeId )
 	return nullptr;
 }
 
-SIRObjectResult SIRObjectRegistry::registerType( const sirObjectTypeDescriptor_t& type ) noexcept
+SIRObjectResult SIRObjectRegistry::registerType( const SIRObjectTypeDescriptor& type ) noexcept
 {
 	if ( m_pTypes == nullptr ) {
-		return SIRObjectResult::SIR_OBJECT_NOT_INITIALIZED;
+		return SIRObjectResult::ObjectNotInitialized;
 	}
 	if ( m_bSealed ) {
-		return SIRObjectResult::SIR_OBJECT_SEALED;
+		return SIRObjectResult::ObjectSealed;
 	}
 	if ( type.nTypeId == 0 || type.nNameAtom == 0 || type.nTypeId == type.nParentTypeId ) {
-		return SIRObjectResult::SIR_OBJECT_INVALID_ARGUMENT;
+		return SIRObjectResult::ObjectInvalidArgument;
 	}
 	if ( findType( type.nTypeId ) != nullptr ) {
-		return SIRObjectResult::SIR_OBJECT_DUPLICATE_ID;
+		return SIRObjectResult::ObjectDuplicateId;
 	}
 	if ( type.nParentTypeId != 0 && findType( type.nParentTypeId ) == nullptr ) {
-		return SIRObjectResult::SIR_OBJECT_NOT_FOUND;
+		return SIRObjectResult::ObjectNotFound;
 	}
 	if ( m_nTypeCount == m_nTypeCapacity ) {
-		return SIRObjectResult::SIR_OBJECT_OUT_OF_CAPACITY;
+		return SIRObjectResult::ObjectOutOfCapacity;
 	}
 	m_pTypes[m_nTypeCount++] = type;
-	return SIRObjectResult::SIR_OBJECT_OK;
+	return SIRObjectResult::ObjectOk;
 }
 
-SIRObjectResult SIRObjectRegistry::registerProperty( const sirObjectPropertyDescriptor_t& property ) noexcept
+SIRObjectResult SIRObjectRegistry::registerProperty( const SIRObjectPropertyDescriptor& property ) noexcept
 {
 	if ( m_pProperties == nullptr ) {
-		return SIRObjectResult::SIR_OBJECT_NOT_INITIALIZED;
+		return SIRObjectResult::ObjectNotInitialized;
 	}
 	if ( m_bSealed ) {
-		return SIRObjectResult::SIR_OBJECT_SEALED;
+		return SIRObjectResult::ObjectSealed;
 	}
-	if ( property.nPropertyId == 0 || property.nNameAtom == 0 || property.eKind == SIRPropertyKind::SIR_PROPERTY_NONE ||
-	     property.eKind > SIRPropertyKind::SIR_PROPERTY_RESOURCE_ID ) {
-		return SIRObjectResult::SIR_OBJECT_INVALID_ARGUMENT;
+	if ( property.nPropertyId == 0 || property.nNameAtom == 0 || property.eKind == SIRPropertyKind::PropertyNone ||
+		 property.eKind > SIRPropertyKind::PropertyResourceId ) {
+		return SIRObjectResult::ObjectInvalidArgument;
 	}
 	if ( findType( property.nOwnerTypeId ) == nullptr ) {
-		return SIRObjectResult::SIR_OBJECT_NOT_FOUND;
+		return SIRObjectResult::ObjectNotFound;
 	}
 	for ( uint32_t iProperty = 0; iProperty < m_nPropertyCount; ++iProperty ) {
 		if ( m_pProperties[iProperty].nPropertyId == property.nPropertyId ) {
-			return SIRObjectResult::SIR_OBJECT_DUPLICATE_ID;
+			return SIRObjectResult::ObjectDuplicateId;
 		}
 	}
 	if ( m_nPropertyCount == m_nPropertyCapacity ) {
-		return SIRObjectResult::SIR_OBJECT_OUT_OF_CAPACITY;
+		return SIRObjectResult::ObjectOutOfCapacity;
 	}
 	m_pProperties[m_nPropertyCount++] = property;
-	return SIRObjectResult::SIR_OBJECT_OK;
+	return SIRObjectResult::ObjectOk;
 }
 
-const sirObjectPropertyDescriptor_t *SIRObjectRegistry::findProperty( uint32_t nTypeId, uint32_t nPropertyId ) const noexcept
+const SIRObjectPropertyDescriptor *SIRObjectRegistry::findProperty( uint32_t nTypeId, uint32_t nPropertyId ) const noexcept
 {
-	const sirObjectTypeDescriptor_t *pType = findType( nTypeId );
+	const SIRObjectTypeDescriptor *pType = findType( nTypeId );
 	while ( pType != nullptr ) {
 		for ( uint32_t iProperty = 0; iProperty < m_nPropertyCount; ++iProperty ) {
-			const sirObjectPropertyDescriptor_t& property = m_pProperties[iProperty];
+			const SIRObjectPropertyDescriptor& property = m_pProperties[iProperty];
 			if ( property.nOwnerTypeId == pType->nTypeId && property.nPropertyId == nPropertyId ) {
 				return &property;
 			}
@@ -127,7 +131,7 @@ const sirObjectPropertyDescriptor_t *SIRObjectRegistry::findProperty( uint32_t n
 	return nullptr;
 }
 
-const sirObjectPropertyDescriptor_t *SIRObjectRegistry::getPropertyDescriptor( uint32_t iProperty ) const noexcept
+const SIRObjectPropertyDescriptor *SIRObjectRegistry::getPropertyDescriptor( uint32_t iProperty ) const noexcept
 {
 	if ( m_pProperties == nullptr || iProperty >= m_nPropertyCount ) {
 		return nullptr;
@@ -135,44 +139,43 @@ const sirObjectPropertyDescriptor_t *SIRObjectRegistry::getPropertyDescriptor( u
 	return &m_pProperties[iProperty];
 }
 
-SIRObjectResult SIRObjectRegistry::validateProperty( uint32_t nTypeId, uint32_t nPropertyId,
-                                                       const sirPropertyValue_t& value ) const noexcept
+SIRObjectResult SIRObjectRegistry::validateProperty( uint32_t nTypeId, uint32_t nPropertyId, const SIRPropertyValue& value ) const noexcept
 {
-	const sirObjectPropertyDescriptor_t *pProperty = findProperty( nTypeId, nPropertyId );
+	const SIRObjectPropertyDescriptor *pProperty = findProperty( nTypeId, nPropertyId );
 	if ( pProperty == nullptr ) {
-		return SIRObjectResult::SIR_OBJECT_NOT_FOUND;
+		return SIRObjectResult::ObjectNotFound;
 	}
 	if ( value.eKind != pProperty->eKind ) {
-		return SIRObjectResult::SIR_OBJECT_TYPE_MISMATCH;
+		return SIRObjectResult::ObjectTypeMismatch;
 	}
-	if ( value.eKind == SIRPropertyKind::SIR_PROPERTY_BOOL && value.nPayload > 1 ) {
-		return SIRObjectResult::SIR_OBJECT_INVALID_ARGUMENT;
+	if ( value.eKind == SIRPropertyKind::PropertyBool && value.nPayload > 1 ) {
+		return SIRObjectResult::ObjectInvalidArgument;
 	}
-	if ( ( value.eKind == SIRPropertyKind::SIR_PROPERTY_STRING_ATOM || value.eKind == SIRPropertyKind::SIR_PROPERTY_RESOURCE_ID ) && value.nPayload == 0 ) {
-		return SIRObjectResult::SIR_OBJECT_INVALID_ARGUMENT;
+	if ( ( value.eKind == SIRPropertyKind::PropertyStringAtom || value.eKind == SIRPropertyKind::PropertyResourceId ) && value.nPayload == 0 ) {
+		return SIRObjectResult::ObjectInvalidArgument;
 	}
 	for ( uint32_t iByte = 0; iByte < sizeof( value.szReserved ); ++iByte ) {
 		if ( value.szReserved[iByte] != 0 ) {
-			return SIRObjectResult::SIR_OBJECT_INVALID_ARGUMENT;
+			return SIRObjectResult::ObjectInvalidArgument;
 		}
 	}
-	if ( value.eKind == SIRPropertyKind::SIR_PROPERTY_REAL64 ) {
+	if ( value.eKind == SIRPropertyKind::PropertyReal64 ) {
 		double fReal = 0;
 		memcpy( &fReal, &value.nPayload, sizeof( fReal ) );
 		if ( !std::isfinite( fReal ) ) {
-			return SIRObjectResult::SIR_OBJECT_INVALID_ARGUMENT;
+			return SIRObjectResult::ObjectInvalidArgument;
 		}
 	}
-	return SIRObjectResult::SIR_OBJECT_OK;
+	return SIRObjectResult::ObjectOk;
 }
 
 SIRObjectResult SIRObjectRegistry::seal( void ) noexcept
 {
 	if ( m_pTypes == nullptr ) {
-		return SIRObjectResult::SIR_OBJECT_NOT_INITIALIZED;
+		return SIRObjectResult::ObjectNotInitialized;
 	}
 	m_bSealed = true;
-	return SIRObjectResult::SIR_OBJECT_OK;
+	return SIRObjectResult::ObjectOk;
 }
 
 uint32_t SIRObjectRegistry::getTypeCount( void ) const noexcept
@@ -185,20 +188,20 @@ uint32_t SIRObjectRegistry::getPropertyCount( void ) const noexcept
 	return m_nPropertyCount;
 }
 
-SIRObjectResult SIRObjectStore::initialize( sirObjectSlot_t *pSlots, uint32_t nCapacity, const SIRObjectRegistry *pTypes ) noexcept
+SIRObjectResult SIRObjectStore::initialize( SIRObjectSlot *pSlots, uint32_t nCapacity, const SIRObjectRegistry *pTypes ) noexcept
 {
 	if ( m_pSlots != nullptr || pSlots == nullptr || nCapacity == 0 || pTypes == nullptr ) {
-		return SIRObjectResult::SIR_OBJECT_INVALID_ARGUMENT;
+		return SIRObjectResult::ObjectInvalidArgument;
 	}
 	if ( nCapacity > UINT32_MAX / sizeof( *pSlots ) ) {
-		return SIRObjectResult::SIR_OBJECT_INVALID_ARGUMENT;
+		return SIRObjectResult::ObjectInvalidArgument;
 	}
 	m_pSlots = pSlots;
 	m_nCapacity = nCapacity;
 	m_nCount = 0;
 	m_pTypes = pTypes;
 	memset( pSlots, 0, nCapacity * sizeof( *pSlots ) );
-	return SIRObjectResult::SIR_OBJECT_OK;
+	return SIRObjectResult::ObjectOk;
 }
 
 void SIRObjectStore::shutdown( void ) noexcept
@@ -209,27 +212,27 @@ void SIRObjectStore::shutdown( void ) noexcept
 	m_nCount = 0;
 }
 
-SIRObjectResult SIRObjectStore::create( uint64_t nStableId, uint32_t nTypeId, sirObjectHandle_t *pOutHandle ) noexcept
+SIRObjectResult SIRObjectStore::create( uint64_t nStableId, uint32_t nTypeId, SIRObjectHandle *pOutHandle ) noexcept
 {
 	if ( m_pSlots == nullptr ) {
-		return SIRObjectResult::SIR_OBJECT_NOT_INITIALIZED;
+		return SIRObjectResult::ObjectNotInitialized;
 	}
 	if ( nStableId == 0 || pOutHandle == nullptr || m_pTypes->findType( nTypeId ) == nullptr ) {
-		return SIRObjectResult::SIR_OBJECT_INVALID_ARGUMENT;
+		return SIRObjectResult::ObjectInvalidArgument;
 	}
 	uint32_t iCandidate = UINT32_MAX;
 	for ( uint32_t iSlot = 0; iSlot < m_nCapacity; ++iSlot ) {
 		if ( m_pSlots[iSlot].nStableId == nStableId ) {
-			return SIRObjectResult::SIR_OBJECT_DUPLICATE_ID;
+			return SIRObjectResult::ObjectDuplicateId;
 		}
 		if ( m_pSlots[iSlot].nStableId == 0 && m_pSlots[iSlot].nGeneration != UINT32_MAX && iCandidate == UINT32_MAX ) {
 			iCandidate = iSlot;
 		}
 	}
 	if ( iCandidate == UINT32_MAX ) {
-		return SIRObjectResult::SIR_OBJECT_OUT_OF_CAPACITY;
+		return SIRObjectResult::ObjectOutOfCapacity;
 	}
-	sirObjectSlot_t& slot = m_pSlots[iCandidate];
+	SIRObjectSlot& slot = m_pSlots[iCandidate];
 	++slot.nGeneration;
 	slot.nStableId = nStableId;
 	slot.nTypeId = nTypeId;
@@ -237,37 +240,37 @@ SIRObjectResult SIRObjectStore::create( uint64_t nStableId, uint32_t nTypeId, si
 	pOutHandle->nGeneration = slot.nGeneration;
 	pOutHandle->iSlot = iCandidate;
 	++m_nCount;
-	return SIRObjectResult::SIR_OBJECT_OK;
+	return SIRObjectResult::ObjectOk;
 }
 
-SIRObjectResult SIRObjectStore::resolve( const sirObjectHandle_t& handle, sirObjectSlot_t *pOutSlot ) const noexcept
+SIRObjectResult SIRObjectStore::resolve( const SIRObjectHandle& handle, SIRObjectSlot *pOutSlot ) const noexcept
 {
 	if ( m_pSlots == nullptr ) {
-		return SIRObjectResult::SIR_OBJECT_NOT_INITIALIZED;
+		return SIRObjectResult::ObjectNotInitialized;
 	}
 	if ( handle.nStableId == 0 || handle.iSlot >= m_nCapacity || pOutSlot == nullptr ) {
-		return SIRObjectResult::SIR_OBJECT_INVALID_ARGUMENT;
+		return SIRObjectResult::ObjectInvalidArgument;
 	}
-	const sirObjectSlot_t& slot = m_pSlots[handle.iSlot];
+	const SIRObjectSlot& slot = m_pSlots[handle.iSlot];
 	if ( slot.nStableId != handle.nStableId || slot.nGeneration != handle.nGeneration ) {
-		return SIRObjectResult::SIR_OBJECT_STALE_HANDLE;
+		return SIRObjectResult::ObjectStaleHandle;
 	}
 	*pOutSlot = slot;
-	return SIRObjectResult::SIR_OBJECT_OK;
+	return SIRObjectResult::ObjectOk;
 }
 
-SIRObjectResult SIRObjectStore::destroy( const sirObjectHandle_t& handle ) noexcept
+SIRObjectResult SIRObjectStore::destroy( const SIRObjectHandle& handle ) noexcept
 {
-	sirObjectSlot_t slot {};
+	SIRObjectSlot slot{};
 	const SIRObjectResult eResult = resolve( handle, &slot );
-	if ( eResult != SIRObjectResult::SIR_OBJECT_OK ) {
+	if ( eResult != SIRObjectResult::ObjectOk ) {
 		return eResult;
 	}
-	sirObjectSlot_t& current = m_pSlots[handle.iSlot];
+	SIRObjectSlot& current = m_pSlots[handle.iSlot];
 	current.nStableId = 0;
 	current.nTypeId = 0;
 	--m_nCount;
-	return SIRObjectResult::SIR_OBJECT_OK;
+	return SIRObjectResult::ObjectOk;
 }
 
 uint32_t SIRObjectStore::getCount( void ) const noexcept

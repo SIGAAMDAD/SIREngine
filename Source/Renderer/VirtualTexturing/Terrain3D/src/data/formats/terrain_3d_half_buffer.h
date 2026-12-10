@@ -13,10 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_HALF_BUFFER_H__
+#define __SIR_TERRAIN_3D_HALF_BUFFER_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
 // Compact IEEE-754 binary16 storage for immutable per-cell coefficients.
-#ifndef TERRAIN3D_HALF_BUFFER_H
-#define TERRAIN3D_HALF_BUFFER_H
 
 #include "core/config/terrain_3d_compiler.h"
 #include "data/formats/terrain_3d_half.h"
@@ -31,7 +40,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class Terrain3DHalfBufferReference
 {
 public:
-	EA_FORCE_INLINE explicit Terrain3DHalfBufferReference( uint16_t *const pStorage ) : m_pStorage( pStorage )
+	EA_FORCE_INLINE explicit Terrain3DHalfBufferReference( uint16_t *const pStorage )
+		: m_pStorage( pStorage )
 	{
 	}
 
@@ -43,7 +53,7 @@ public:
 
 	Terrain3DHalfBufferReference& operator=( const Terrain3DHalfBufferReference& rOther )
 	{
-		return operator=static_cast<float>( rOther );
+		return operator= static_cast<float>( rOther );
 	}
 
 	EA_FORCE_INLINE operator float( void ) const
@@ -115,4 +125,4 @@ private:
 	size_t m_nSize = 0u;
 };
 
-#endif // TERRAIN3D_HALF_BUFFER_H
+#endif // __SIR_TERRAIN_3D_HALF_BUFFER_H__

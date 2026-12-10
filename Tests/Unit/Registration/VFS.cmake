@@ -34,3 +34,15 @@ target_link_libraries(SIRVFSDirectorySourceTests PRIVATE SIR::Core)
 add_test(NAME core.vfs.directory-source COMMAND SIRVFSDirectorySourceTests)
 sir_configure_owned_target(SIRVFSDirectorySourceTests)
 
+# VFS singleton source registry, namespace guards, and open lifecycle.
+add_executable(SIRVirtualFileSystemTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRVirtualFileSystemTests.cpp)
+target_link_libraries(SIRVirtualFileSystemTests PRIVATE SIR::Core)
+add_test(NAME core.vfs.virtual-filesystem COMMAND SIRVirtualFileSystemTests)
+sir_configure_owned_target(SIRVirtualFileSystemTests)
+
+# Pack source adapter bind/reject and read-only enforcement.
+add_executable(SIRVFSPackSourceTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRVFSPackSourceTests.cpp)
+target_link_libraries(SIRVFSPackSourceTests PRIVATE SIR::Core)
+add_test(NAME core.vfs.pack-source COMMAND SIRVFSPackSourceTests)
+sir_configure_owned_target(SIRVFSPackSourceTests)
+

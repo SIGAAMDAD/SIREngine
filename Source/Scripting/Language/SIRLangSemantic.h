@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LANGSEMANTIC_H__
-#define __SIR_LANGSEMANTIC_H__
+#ifndef __SIR_LANG_SEMANTIC_H__
+#define __SIR_LANG_SEMANTIC_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,54 +29,57 @@ of merchantability, fitness for a particular purpose and noninfringement.
 constexpr uint32_t SIR_LANG_INVALID_INDEX = UINT32_MAX;
 constexpr uint32_t SIR_LANG_MAX_SEMANTIC_DEPTH = 128;
 
-enum class SIRLangSemanticError : uint8_t {
-	SIR_LANG_SEMANTIC_OK = 0,
-	SIR_LANG_SEMANTIC_INVALID_INPUT,
-	SIR_LANG_SEMANTIC_CAPACITY,
-	SIR_LANG_SEMANTIC_INVALID_TREE,
-	SIR_LANG_SEMANTIC_DUPLICATE_SYMBOL,
-	SIR_LANG_SEMANTIC_UNKNOWN_SYMBOL,
-	SIR_LANG_SEMANTIC_UNKNOWN_TYPE,
-	SIR_LANG_SEMANTIC_INVALID_GLOBAL,
-	SIR_LANG_SEMANTIC_TYPE_MISMATCH,
-	SIR_LANG_SEMANTIC_INVALID_LITERAL,
-	SIR_LANG_SEMANTIC_INVALID_ASSIGNMENT,
-	SIR_LANG_SEMANTIC_INVALID_RETURN,
-	SIR_LANG_SEMANTIC_UNKNOWN_FIELD,
-	SIR_LANG_SEMANTIC_DEPTH_LIMIT
+enum class SIRLangSemanticError : uint8_t
+{
+	LangSemanticOk = 0,
+	LangSemanticInvalidInput,
+	LangSemanticCapacity,
+	LangSemanticInvalidTree,
+	LangSemanticDuplicateSymbol,
+	LangSemanticUnknownSymbol,
+	LangSemanticUnknownType,
+	LangSemanticInvalidGlobal,
+	LangSemanticTypeMismatch,
+	LangSemanticInvalidLiteral,
+	LangSemanticInvalidAssignment,
+	LangSemanticInvalidReturn,
+	LangSemanticUnknownField,
+	LangSemanticDepthLimit
 };
 
-enum class SIRLangSymbolKind : uint8_t {
-	SIR_LANG_SYMBOL_TYPE = 0,
-	SIR_LANG_SYMBOL_BEHAVIOR,
-	SIR_LANG_SYMBOL_FUNCTION,
-	SIR_LANG_SYMBOL_EVENT,
-	SIR_LANG_SYMBOL_FIELD,
-	SIR_LANG_SYMBOL_PARAMETER,
-	SIR_LANG_SYMBOL_LOCAL
+enum class SIRLangSymbolKind : uint8_t
+{
+	LangSymbolType = 0,
+	LangSymbolBehavior,
+	LangSymbolFunction,
+	LangSymbolEvent,
+	LangSymbolField,
+	LangSymbolParameter,
+	LangSymbolLocal
 };
 
-enum class SIRLangValueKind : uint8_t {
-	SIR_LANG_VALUE_UNKNOWN = 0,
-	SIR_LANG_VALUE_VOID,
-	SIR_LANG_VALUE_BOOL,
-	SIR_LANG_VALUE_I8,
-	SIR_LANG_VALUE_U8,
-	SIR_LANG_VALUE_I16,
-	SIR_LANG_VALUE_U16,
-	SIR_LANG_VALUE_I32,
-	SIR_LANG_VALUE_U32,
-	SIR_LANG_VALUE_I64,
-	SIR_LANG_VALUE_U64,
-	SIR_LANG_VALUE_F16,
-	SIR_LANG_VALUE_F32,
-	SIR_LANG_VALUE_F64,
-	SIR_LANG_VALUE_ATOM,
-	SIR_LANG_VALUE_OTHER,
-	SIR_LANG_VALUE_FUNCTION
+enum class SIRLangValueKind : uint8_t
+{
+	LangValueUnknown = 0,
+	LangValueVoid,
+	LangValueBool,
+	LangValueI8,
+	LangValueU8,
+	LangValueI16,
+	LangValueU16,
+	LangValueI32,
+	LangValueU32,
+	LangValueI64,
+	LangValueU64,
+	LangValueF16,
+	LangValueF32,
+	LangValueF64,
+	LangValueAtom,
+	LangValueOther,
+	LangValueFunction
 };
 
-typedef struct sirLangSemanticSymbol_s
+struct SIRLangSemanticSymbol
 {
 	uint32_t iNameToken;
 	uint32_t iDeclarationNode;
@@ -84,54 +87,54 @@ typedef struct sirLangSemanticSymbol_s
 	uint32_t iTypeNode;
 	SIRLangSymbolKind eKind;
 	SIRLangValueKind eValue;
-} sirLangSemanticSymbol_t;
+};
 
-typedef struct sirLangSemanticDiagnostic_s
+struct SIRLangSemanticDiagnostic
 {
 	SIRLangSemanticError eError;
 	uint32_t iNode;
 	uint32_t nOffset;
 	uint32_t nLine;
 	uint32_t nColumn;
-} sirLangSemanticDiagnostic_t;
+};
 
 // Host-provided declarations (native binding registry, imported types, or
 // external package symbols). The analyzer never owns the pointed-to bytes.
-typedef struct sirLangExternalSymbol_s
+struct SIRLangExternalSymbol
 {
 	const char *pszName;
 	SIRLangSymbolKind eKind;
 	SIRLangValueKind eValue;
-} sirLangExternalSymbol_t;
+};
 
-typedef struct sirLangResolvedReference_s
+struct SIRLangResolvedReference
 {
 	uint32_t iUseNode;
 	uint32_t iDeclarationNode; // UINT32_MAX for a registered external/intrinsic.
 	SIRLangValueKind eValue;
-} sirLangResolvedReference_t;
+};
 
-typedef struct sirLangSemanticOutput_s
+struct SIRLangSemanticOutput
 {
-	sirLangSemanticSymbol_t *pSymbols;
+	SIRLangSemanticSymbol *pSymbols;
 	uint32_t nSymbolCapacity;
 	uint32_t nSymbolCount;
-	sirLangResolvedReference_t *pReferences;
+	SIRLangResolvedReference *pReferences;
 	uint32_t nReferenceCapacity;
 	uint32_t nReferenceCount;
-	sirLangSemanticDiagnostic_t *pDiagnostics;
+	SIRLangSemanticDiagnostic *pDiagnostics;
 	uint32_t nDiagnosticCapacity;
 	uint32_t nDiagnosticCount;
-	const sirLangExternalSymbol_t *pExternals;
+	const SIRLangExternalSymbol *pExternals;
 	uint32_t nExternalCount;
 	uint32_t nResolvedReferences;
 	bool bTruncated;
-} sirLangSemanticOutput_t;
+};
 
 // Consumes a successful parser tree with source bytes still alive. All outputs
 // are caller-owned. A forward-declared type/function can be resolved within
 // its lexical scope; local variables become visible only after declaration.
 // This stage validates types and local expressions, not native effect safety.
-SIRLangSemanticError SIRLangAnalyze( const sirLangSyntaxTree_t *pTree, sirLangSemanticOutput_t *pOutput ) noexcept;
+SIRLangSemanticError SIRLangAnalyze( const SIRLangSyntaxTree *pTree, SIRLangSemanticOutput *pOutput ) noexcept;
 
-#endif // __SIR_LANGSEMANTIC_H__
+#endif // __SIR_LANG_SEMANTIC_H__

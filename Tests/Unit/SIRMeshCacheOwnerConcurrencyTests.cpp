@@ -21,46 +21,43 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef enum sirMeshOwnerFixtureLimit_e : uint32_t
-{
-	SIR_MESH_OWNER_WORKERS = 8,
-	SIR_MESH_OWNER_ITERATIONS = 48
-} sirMeshOwnerFixtureLimit_t;
+enum class SIRMeshOwnerFixtureLimit : uint32_t {
+	Workers = 8,
+	Iterations = 48
+};
 
-typedef struct sirMeshOwnerWorker_s
+struct SIRMeshOwnerWorker
 {
 	std::atomic<uint32_t> *pReady;
 	std::atomic<bool> *pStart;
-	uint64_t szOwnerIds[SIR_MESH_OWNER_ITERATIONS];
+	uint64_t szOwnerIds[SIRMeshOwnerFixtureLimit::Iterations];
 	uint32_t nReleases;
 	bool bPassed;
-} sirMeshOwnerWorker_t;
-
+};
 static void releaseSourcePin( void *pPin ) noexcept
 {
 	uint32_t *pReleases = ( uint32_t * )pPin;
 	++*pReleases;
 }
 
-typedef struct sirMeshReentryProbe_s
+struct SIRMeshReentryProbe
 {
 	SIRMeshCache *pCache;
 	void *pStorage;
 	uint64_t nStorageBytes;
 	uint32_t *pReleases;
 	sirMeshResult_t eReinitialize;
-} sirMeshReentryProbe_t;
-
+};
 static void releaseSourcePinWithReentry( void *pContext ) noexcept
 {
-	sirMeshReentryProbe_t *pProbe = ( sirMeshReentryProbe_t * )pContext;
+	SIRMeshReentryProbe *pProbe = ( SIRMeshReentryProbe * )pContext;
 	++*pProbe->pReleases;
 	pProbe->eReinitialize = pProbe->pCache->initialize( pProbe->pStorage, pProbe->nStorageBytes, 1 );
 }
 
 static void runOwnerWorker( void *pContext ) noexcept
 {
-	sirMeshOwnerWorker_t *pWorker = ( sirMeshOwnerWorker_t * )pContext;
+	SIRMeshOwnerWorker *pWorker = ( SIRMeshOwnerWorker * )pContext;
 	pWorker->bPassed = true;
 	pWorker->pReady->fetch_add( 1, std::memory_order_release );
 	while ( !pWorker->pStart->load( std::memory_order_acquire ) ) {
@@ -71,7 +68,7 @@ static void runOwnerWorker( void *pContext ) noexcept
 	const uint32_t szIndices[3] = { 0, 1, 2 };
 	alignas( 64 ) uint8_t szStorage[4096] = {};
 
-	for ( uint32_t i = 0; i < SIR_MESH_OWNER_ITERATIONS; ++i ) {
+	for ( uint32_t i = 0; i < SIRMeshOwnerFixtureLimit::Iterations; ++i ) {
 		SIRMeshCache cache;
 		if ( i == 0 && cache.initialize( nullptr, sizeof( szStorage ), 1 ) != SIR_MESH_INVALID_ARGUMENT ) {
 			pWorker->bPassed = false;
@@ -86,19 +83,19 @@ static void runOwnerWorker( void *pContext ) noexcept
 			return;
 		}
 		if ( i == 0 ) {
-			sirMeshHandle_t missing = {};
+			SIRMeshHandle missing = {};
 			if ( cache.insert( nullptr, &missing ) != SIR_MESH_INVALID_ARGUMENT ) {
 				pWorker->bPassed = false;
 				return;
 			}
 		}
-		sirMeshGeometrySource_t source = {};
+		SIRMeshGeometrySource source = {};
 		source.key = { 1, 1, 0, 0 };
 		source.pPositionsXYZ = szPositions;
 		source.pTriangleIndices = szIndices;
 		source.nVertexCount = 3;
 		source.nIndexCount = 3;
-		sirMeshReentryProbe_t probe = {};
+		SIRMeshReentryProbe probe = {};
 		probe.pCache = &cache;
 		probe.pStorage = szStorage;
 		probe.nStorageBytes = sizeof( szStorage );
@@ -107,14 +104,14 @@ static void runOwnerWorker( void *pContext ) noexcept
 		source.pfnReleaseSourcePin = i == 0 ? releaseSourcePinWithReentry : releaseSourcePin;
 		if ( i == 0 ) {
 			source.pTriangleIndices = nullptr;
-			sirMeshHandle_t invalid = {};
+			SIRMeshHandle invalid = {};
 			if ( cache.insert( &source, &invalid ) != SIR_MESH_INVALID_ARGUMENT ) {
 				pWorker->bPassed = false;
 				return;
 			}
 			source.pTriangleIndices = szIndices;
 		}
-		sirMeshHandle_t handle = {};
+		SIRMeshHandle handle = {};
 		if ( cache.insert( &source, &handle ) != SIR_MESH_OK || handle.nOwnerId == 0 ) {
 			pWorker->bPassed = false;
 			( void )cache.shutdown();
@@ -122,16 +119,16 @@ static void runOwnerWorker( void *pContext ) noexcept
 		}
 		pWorker->szOwnerIds[i] = handle.nOwnerId;
 		if ( i == 0 ) {
-			sirMeshHandle_t staleSlot = handle;
+			SIRMeshHandle staleSlot = handle;
 			staleSlot.nSlot = 1;
-			sirMeshGeometryRead_t read = {};
+			SIRMeshGeometryRead read = {};
 			if ( cache.acquire( staleSlot, &read ) != SIR_MESH_STALE_HANDLE ) {
 				pWorker->bPassed = false;
 				return;
 			}
-			sirMeshKey_t differentReserved = source.key;
+			SIRMeshKey differentReserved = source.key;
 			differentReserved.nReserved = 1;
-			sirMeshHandle_t other = {};
+			SIRMeshHandle other = {};
 			if ( cache.find( &differentReserved, &other ) != SIR_MESH_NOT_FOUND ) {
 				pWorker->bPassed = false;
 				return;
@@ -153,10 +150,10 @@ int main( void )
 {
 	std::atomic<uint32_t> ready( 0 );
 	std::atomic<bool> start( false );
-	SIRThread szThreads[SIR_MESH_OWNER_WORKERS];
-	sirMeshOwnerWorker_t szWorkers[SIR_MESH_OWNER_WORKERS] = {};
+	SIRThread szThreads[SIRMeshOwnerFixtureLimit::Workers];
+	SIRMeshOwnerWorker szWorkers[SIRMeshOwnerFixtureLimit::Workers] = {};
 	uint32_t nStarted = 0;
-	for ( uint32_t i = 0; i < SIR_MESH_OWNER_WORKERS; ++i ) {
+	for ( uint32_t i = 0; i < SIRMeshOwnerFixtureLimit::Workers; ++i ) {
 		szWorkers[i].pReady = &ready;
 		szWorkers[i].pStart = &start;
 		if ( !szThreads[i].start( runOwnerWorker, &szWorkers[i] ) ) {
@@ -174,20 +171,20 @@ int main( void )
 			abort();
 		}
 	}
-	if ( nStarted != SIR_MESH_OWNER_WORKERS ) {
+	if ( nStarted != SIRMeshOwnerFixtureLimit::Workers ) {
 		fputs( "mesh owner worker creation failed\n", stderr );
 		return 1;
 	}
 
-	for ( uint32_t i = 0; i < SIR_MESH_OWNER_WORKERS; ++i ) {
-		if ( !szWorkers[i].bPassed || szWorkers[i].nReleases != SIR_MESH_OWNER_ITERATIONS ) {
+	for ( uint32_t i = 0; i < SIRMeshOwnerFixtureLimit::Workers; ++i ) {
+		if ( !szWorkers[i].bPassed || szWorkers[i].nReleases != SIRMeshOwnerFixtureLimit::Iterations ) {
 			fputs( "mesh owner worker failed lifecycle\n", stderr );
 			return 1;
 		}
-		for ( uint32_t iEpoch = 0; iEpoch < SIR_MESH_OWNER_ITERATIONS; ++iEpoch ) {
+		for ( uint32_t iEpoch = 0; iEpoch < SIRMeshOwnerFixtureLimit::Iterations; ++iEpoch ) {
 			const uint64_t nOwnerId = szWorkers[i].szOwnerIds[iEpoch];
 			for ( uint32_t iPriorWorker = 0; iPriorWorker <= i; ++iPriorWorker ) {
-				const uint32_t nLimit = iPriorWorker == i ? iEpoch : SIR_MESH_OWNER_ITERATIONS;
+				const uint32_t nLimit = iPriorWorker == i ? iEpoch : SIRMeshOwnerFixtureLimit::Iterations;
 				for ( uint32_t iPriorEpoch = 0; iPriorEpoch < nLimit; ++iPriorEpoch ) {
 					if ( nOwnerId == szWorkers[iPriorWorker].szOwnerIds[iPriorEpoch] ) {
 						fputs( "mesh owner ID reused across threads or epochs\n", stderr );

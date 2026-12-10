@@ -71,13 +71,18 @@ void Terrain3DTerrainMegaVT::resetCold()
 	m_bAttached = pOwner != NULL;
 }
 
-bool Terrain3DTerrainMegaVT::computeFootprint( const uint32_t nTexelsPerMeter, uint16_t& rMip0WidthPages, uint16_t& rMip0HeightPages,
-                                               uint16_t& rMipCount, uint32_t& rPageCount )
+bool Terrain3DTerrainMegaVT::computeFootprint(
+	const uint32_t nTexelsPerMeter,
+	uint16_t& rMip0WidthPages,
+	uint16_t& rMip0HeightPages,
+	uint16_t& rMipCount,
+	uint32_t& rPageCount
+)
 {
 	if ( nTexelsPerMeter != T3D_TERRAIN_MEGAVT_MIN_TEXELS_PER_METER && nTexelsPerMeter != T3D_TERRAIN_MEGAVT_MAX_TEXELS_PER_METER ) {
 		return false;
 	}
-	const uint32_t nSideTexels = static_cast<uint32_t>(T3D_REGION_WORLD_SIZE_METERS) * nTexelsPerMeter;
+	const uint32_t nSideTexels = static_cast<uint32_t>( T3D_REGION_WORLD_SIZE_METERS ) * nTexelsPerMeter;
 	if ( nSideTexels == 0u || nSideTexels % T3D_VT_PAGE_INTERIOR != 0u ) {
 		return false;
 	}
@@ -114,8 +119,7 @@ uint32_t Terrain3DTerrainMegaVT::makeContentId( const int32_t nRegionX, const in
 	return hash == 0u ? 1u : hash;
 }
 
-void Terrain3DTerrainMegaVT::initializeRegionIdentity( const uint32_t nRegionMapIndex, t3dTerrainMegaVTRegion_t& rRegion,
-                                                       const uint32_t nAllocationId )
+void Terrain3DTerrainMegaVT::initializeRegionIdentity( const uint32_t nRegionMapIndex, t3dTerrainMegaVTRegion_t& rRegion, const uint32_t nAllocationId )
 {
 	uint16_t nMip0Width = 0u;
 	uint16_t nMip0Height = 0u;
@@ -127,10 +131,9 @@ void Terrain3DTerrainMegaVT::initializeRegionIdentity( const uint32_t nRegionMap
 	int32_t nRegionX = 0;
 	int32_t nRegionZ = 0;
 	regionIndexToLocation( nRegionMapIndex, nRegionX, nRegionZ );
-	rRegion.m_nAllocationId =
-	    nAllocationId != T3D_VT_INVALID_ALLOCATION
-	        ? nAllocationId
-	        : ( m_pVirtualTexture ? m_pVirtualTexture->getTerrainMegaVTAllocationId( nRegionMapIndex ) : T3D_VT_INVALID_ALLOCATION );
+	rRegion.m_nAllocationId = nAllocationId != T3D_VT_INVALID_ALLOCATION
+								  ? nAllocationId
+								  : ( m_pVirtualTexture ? m_pVirtualTexture->getTerrainMegaVTAllocationId( nRegionMapIndex ) : T3D_VT_INVALID_ALLOCATION );
 	rRegion.m_nGeneration = rRegion.m_nGeneration == 0u ? 1u : rRegion.m_nGeneration;
 	rRegion.m_nContentId = makeContentId( nRegionX, nRegionZ, m_nTexelsPerMeter );
 	rRegion.m_vWorldToUv[0] = 1.0f / static_cast<float>( T3D_REGION_WORLD_SIZE_METERS );
@@ -149,8 +152,9 @@ bool Terrain3DTerrainMegaVT::syncRegionPresenceHot( const uint16_t *const pLogic
 	if ( !m_bAttached || m_pVirtualTexture == NULL || !m_pVirtualTexture->is_initialized() || pLogicalRegionMap == NULL ) {
 		return false;
 	}
-	if ( !m_pVirtualTexture->snapshotTerrainMegaVTReadStateCold( m_szPackageAllocationSnapshot, m_szPackageCookedGenerationSnapshot,
-	                                                             m_szPackageCookedValidSnapshot, T3D_REGION_SLOTS ) ) {
+	if ( !m_pVirtualTexture->snapshotTerrainMegaVTReadStateCold(
+			 m_szPackageAllocationSnapshot, m_szPackageCookedGenerationSnapshot, m_szPackageCookedValidSnapshot, T3D_REGION_SLOTS
+		 ) ) {
 		return false;
 	}
 	bool bChanged = nTopologyGeneration != m_nTopologyGeneration;
@@ -210,8 +214,7 @@ bool Terrain3DTerrainMegaVT::buildCookRequest( const uint32_t nRegionMapIndex, t
 	rRequest.m_nAllocationId = region.m_nAllocationId;
 	rRequest.m_nGeneration = region.m_nGeneration;
 	rRequest.m_nContentId = region.m_nContentId;
-	rRequest.m_nAllocationFlags =
-	    T3D_VT_ALLOCATION_MEGATEXTURE | T3D_VT_ALLOCATION_CLAMP | T3D_VT_ALLOCATION_HAS_HEIGHT | T3D_VT_ALLOCATION_SHIPPING_IMMUTABLE;
+	rRequest.m_nAllocationFlags = T3D_VT_ALLOCATION_MEGATEXTURE | T3D_VT_ALLOCATION_CLAMP | T3D_VT_ALLOCATION_HAS_HEIGHT | T3D_VT_ALLOCATION_SHIPPING_IMMUTABLE;
 	rRequest.m_nRegionX = nRegionX;
 	rRequest.m_nRegionZ = nRegionZ;
 	rRequest.m_nMip0WidthPages = region.m_nMip0WidthPages;
@@ -235,7 +238,7 @@ void Terrain3DTerrainMegaVT::advancePublicationGeneration()
 bool Terrain3DTerrainMegaVT::locationToRegionIndex( const int32_t nRegionX, const int32_t nRegionZ, uint32_t& rRegionMapIndex )
 {
 	if ( nRegionX < -static_cast<int32_t>( T3D_REGION_MAP_HALF ) || nRegionZ < -static_cast<int32_t>( T3D_REGION_MAP_HALF ) ||
-	     nRegionX >= static_cast<int32_t>( T3D_REGION_MAP_HALF ) || nRegionZ >= static_cast<int32_t>( T3D_REGION_MAP_HALF ) ) {
+		 nRegionX >= static_cast<int32_t>( T3D_REGION_MAP_HALF ) || nRegionZ >= static_cast<int32_t>( T3D_REGION_MAP_HALF ) ) {
 		return false;
 	}
 	const uint32_t nMapX = ( uint32_t )( nRegionX + static_cast<int32_t>( T3D_REGION_MAP_HALF ) );
@@ -244,8 +247,12 @@ bool Terrain3DTerrainMegaVT::locationToRegionIndex( const int32_t nRegionX, cons
 	return rRegionMapIndex < static_cast<uint32_t>( T3D_REGION_SLOTS );
 }
 
-uint32_t Terrain3DTerrainMegaVT::computeDirtyPageClosure( const uint16_t nMip0WidthPages, const uint16_t nMip0HeightPages,
-                                                          const uint16_t nMipCount, const uint32_t nDirtyMip0Mask )
+uint32_t Terrain3DTerrainMegaVT::computeDirtyPageClosure(
+	const uint16_t nMip0WidthPages,
+	const uint16_t nMip0HeightPages,
+	const uint16_t nMipCount,
+	const uint32_t nDirtyMip0Mask
+)
 {
 	if ( nMip0WidthPages == 0u || nMip0HeightPages == 0u || nMipCount == 0u || nMip0WidthPages > 4u || nMip0HeightPages > 4u ) {
 		return 0u;
@@ -284,15 +291,19 @@ uint32_t Terrain3DTerrainMegaVT::computeDirtyPageClosure( const uint16_t nMip0Wi
 	return nResult;
 }
 
-uint32_t Terrain3DTerrainMegaVT::computeRegionDirtyMip0Mask( const t3dTerrainMegaVTRegion_t& rRegion, const int32_t nRegionX,
-                                                             const int32_t nRegionZ, const t3dTerrainMegaVTEditBounds_t& rBounds ) const
+uint32_t Terrain3DTerrainMegaVT::computeRegionDirtyMip0Mask(
+	const t3dTerrainMegaVTRegion_t& rRegion,
+	const int32_t nRegionX,
+	const int32_t nRegionZ,
+	const t3dTerrainMegaVTEditBounds_t& rBounds
+) const
 {
 	if ( rRegion.m_nMip0WidthPages == 0u || rRegion.m_nMip0HeightPages == 0u ) {
 		return 0u;
 	}
 	const float fRegionSize = static_cast<float>( T3D_REGION_WORLD_SIZE_METERS );
-	const float fRegionMinX = static_cast<float>(nRegionX) * fRegionSize;
-	const float fRegionMinZ = static_cast<float>(nRegionZ) * fRegionSize;
+	const float fRegionMinX = static_cast<float>( nRegionX ) * fRegionSize;
+	const float fRegionMinZ = static_cast<float>( nRegionZ ) * fRegionSize;
 	const float fRegionMaxX = fRegionMinX + fRegionSize;
 	const float fRegionMaxZ = fRegionMinZ + fRegionSize;
 	const float fMinX = rBounds.m_fMinWorldX > fRegionMinX ? rBounds.m_fMinWorldX : fRegionMinX;
@@ -304,10 +315,10 @@ uint32_t Terrain3DTerrainMegaVT::computeRegionDirtyMip0Mask( const t3dTerrainMeg
 	}
 	const float fPageWorldX = fRegionSize / static_cast<float>( rRegion.m_nMip0WidthPages );
 	const float fPageWorldZ = fRegionSize / static_cast<float>( rRegion.m_nMip0HeightPages );
-	int32_t nBeginX = static_cast<int32_t>(  floorf( ( fMinX - fRegionMinX ) / fPageWorldX )  );
-	int32_t nBeginZ = static_cast<int32_t>(  floorf( ( fMinZ - fRegionMinZ ) / fPageWorldZ )  );
-	int32_t nEndX = static_cast<int32_t>(  ceilf( ( fMaxX - fRegionMinX ) / fPageWorldX )  ) - 1;
-	int32_t nEndZ = static_cast<int32_t>(  ceilf( ( fMaxZ - fRegionMinZ ) / fPageWorldZ )  ) - 1;
+	int32_t nBeginX = static_cast<int32_t>( floorf( ( fMinX - fRegionMinX ) / fPageWorldX ) );
+	int32_t nBeginZ = static_cast<int32_t>( floorf( ( fMinZ - fRegionMinZ ) / fPageWorldZ ) );
+	int32_t nEndX = static_cast<int32_t>( ceilf( ( fMaxX - fRegionMinX ) / fPageWorldX ) ) - 1;
+	int32_t nEndZ = static_cast<int32_t>( ceilf( ( fMaxZ - fRegionMinZ ) / fPageWorldZ ) ) - 1;
 	nBeginX = nBeginX < 0 ? 0 : ( nBeginX >= rRegion.m_nMip0WidthPages ? rRegion.m_nMip0WidthPages - 1 : nBeginX );
 	nBeginZ = nBeginZ < 0 ? 0 : ( nBeginZ >= rRegion.m_nMip0HeightPages ? rRegion.m_nMip0HeightPages - 1 : nBeginZ );
 	nEndX = nEndX < 0 ? 0 : ( nEndX >= rRegion.m_nMip0WidthPages ? rRegion.m_nMip0WidthPages - 1 : nEndX );
@@ -315,7 +326,7 @@ uint32_t Terrain3DTerrainMegaVT::computeRegionDirtyMip0Mask( const t3dTerrainMeg
 	uint32_t nMask = 0u;
 	for ( int32_t iY = nBeginZ; iY <= nEndZ; ++iY ) {
 		for ( int32_t iX = nBeginX; iX <= nEndX; ++iX ) {
-			nMask |= 1u << ( static_cast<uint32_t>(iY) * rRegion.m_nMip0WidthPages + static_cast<uint32_t>( iX ) );
+			nMask |= 1u << ( static_cast<uint32_t>( iY ) * rRegion.m_nMip0WidthPages + static_cast<uint32_t>( iX ) );
 		}
 	}
 	return nMask;
@@ -333,14 +344,14 @@ bool Terrain3DTerrainMegaVT::markEditorDirtyBoundsHot( const t3dTerrainMegaVTEdi
 	expanded.m_fMaxWorldX += fGutterWorld;
 	expanded.m_fMaxWorldZ += fGutterWorld;
 	const float fRegionSize = static_cast<float>( T3D_REGION_WORLD_SIZE_METERS );
-	int32_t nMinRegionX = static_cast<int32_t>(  floorf( expanded.m_fMinWorldX / fRegionSize )  );
-	int32_t nMinRegionZ = static_cast<int32_t>(  floorf( expanded.m_fMinWorldZ / fRegionSize )  );
-	int32_t nMaxRegionX = static_cast<int32_t>(  floorf( ( expanded.m_fMaxWorldX - 0.0001f ) / fRegionSize )  );
-	int32_t nMaxRegionZ = static_cast<int32_t>(  floorf( ( expanded.m_fMaxWorldZ - 0.0001f ) / fRegionSize )  );
+	int32_t nMinRegionX = static_cast<int32_t>( floorf( expanded.m_fMinWorldX / fRegionSize ) );
+	int32_t nMinRegionZ = static_cast<int32_t>( floorf( expanded.m_fMinWorldZ / fRegionSize ) );
+	int32_t nMaxRegionX = static_cast<int32_t>( floorf( ( expanded.m_fMaxWorldX - 0.0001f ) / fRegionSize ) );
+	int32_t nMaxRegionZ = static_cast<int32_t>( floorf( ( expanded.m_fMaxWorldZ - 0.0001f ) / fRegionSize ) );
 	nMinRegionX = nMinRegionX < -static_cast<int32_t>( T3D_REGION_MAP_HALF ) ? -static_cast<int32_t>( T3D_REGION_MAP_HALF ) : nMinRegionX;
 	nMinRegionZ = nMinRegionZ < -static_cast<int32_t>( T3D_REGION_MAP_HALF ) ? -static_cast<int32_t>( T3D_REGION_MAP_HALF ) : nMinRegionZ;
-	nMaxRegionX = nMaxRegionX >= static_cast<int32_t>( T3D_REGION_MAP_HALF ) ? static_cast<int32_t>( T3D_REGION_MAP_HALF )-1 : nMaxRegionX;
-	nMaxRegionZ = nMaxRegionZ >= static_cast<int32_t>( T3D_REGION_MAP_HALF ) ? static_cast<int32_t>( T3D_REGION_MAP_HALF )-1 : nMaxRegionZ;
+	nMaxRegionX = nMaxRegionX >= static_cast<int32_t>( T3D_REGION_MAP_HALF ) ? static_cast<int32_t>( T3D_REGION_MAP_HALF ) - 1 : nMaxRegionX;
+	nMaxRegionZ = nMaxRegionZ >= static_cast<int32_t>( T3D_REGION_MAP_HALF ) ? static_cast<int32_t>( T3D_REGION_MAP_HALF ) - 1 : nMaxRegionZ;
 	bool bChanged = false;
 	for ( int32_t iRegionZ = nMinRegionZ; iRegionZ <= nMaxRegionZ; ++iRegionZ ) {
 		for ( int32_t iRegionX = nMinRegionX; iRegionX <= nMaxRegionX; ++iRegionX ) {
@@ -360,7 +371,7 @@ bool Terrain3DTerrainMegaVT::markEditorDirtyBoundsHot( const t3dTerrainMegaVTEdi
 			const bool bWasDirty = editor.m_nDirtyMip0Mask != 0u;
 			editor.m_nDirtyMip0Mask |= nMip0Mask;
 			editor.m_nDirtyPageMask =
-			    computeDirtyPageClosure( region.m_nMip0WidthPages, region.m_nMip0HeightPages, region.m_nMipCount, editor.m_nDirtyMip0Mask );
+				computeDirtyPageClosure( region.m_nMip0WidthPages, region.m_nMip0HeightPages, region.m_nMipCount, editor.m_nDirtyMip0Mask );
 			region.m_nGeneration = t3dNextGeneration( region.m_nGeneration );
 			region.m_nFlags |= T3D_TERRAIN_MEGAVT_REGION_EDITOR_DYNAMIC;
 			region.m_nFlags &= ~T3D_TERRAIN_MEGAVT_REGION_COOKED;
@@ -377,8 +388,7 @@ bool Terrain3DTerrainMegaVT::markEditorDirtyBoundsHot( const t3dTerrainMegaVTEdi
 	return bChanged;
 }
 
-bool Terrain3DTerrainMegaVT::importPersistentEditorStateHot( const uint32_t nRegionMapIndex, const uint32_t nSourceGeneration,
-                                                             const uint32_t nDirtyMip0Mask )
+bool Terrain3DTerrainMegaVT::importPersistentEditorStateHot( const uint32_t nRegionMapIndex, const uint32_t nSourceGeneration, const uint32_t nDirtyMip0Mask )
 {
 	if ( nRegionMapIndex >= static_cast<uint32_t>( T3D_REGION_SLOTS ) ) {
 		return false;
@@ -398,8 +408,7 @@ bool Terrain3DTerrainMegaVT::importPersistentEditorStateHot( const uint32_t nReg
 	const bool bWasDirty = editor.m_nDirtyMip0Mask != 0u;
 	region.m_nGeneration = nSanitizedGeneration;
 	editor.m_nDirtyMip0Mask = nSanitizedMask;
-	editor.m_nDirtyPageMask =
-	    computeDirtyPageClosure( region.m_nMip0WidthPages, region.m_nMip0HeightPages, region.m_nMipCount, editor.m_nDirtyMip0Mask );
+	editor.m_nDirtyPageMask = computeDirtyPageClosure( region.m_nMip0WidthPages, region.m_nMip0HeightPages, region.m_nMipCount, editor.m_nDirtyMip0Mask );
 	editor.m_nInFlightGeneration = 0u;
 	m_szInFlightClaimIds[nRegionMapIndex] = 0u;
 	if ( nSanitizedMask != 0u ) {
@@ -420,8 +429,7 @@ bool Terrain3DTerrainMegaVT::importPersistentEditorStateHot( const uint32_t nReg
 	return true;
 }
 
-bool Terrain3DTerrainMegaVT::getPersistentEditorState( const uint32_t nRegionMapIndex, uint32_t& rSourceGeneration,
-                                                       uint32_t& rDirtyMip0Mask ) const
+bool Terrain3DTerrainMegaVT::getPersistentEditorState( const uint32_t nRegionMapIndex, uint32_t& rSourceGeneration, uint32_t& rDirtyMip0Mask ) const
 {
 	if ( nRegionMapIndex >= static_cast<uint32_t>( T3D_REGION_SLOTS ) ) {
 		return false;
@@ -431,8 +439,11 @@ bool Terrain3DTerrainMegaVT::getPersistentEditorState( const uint32_t nRegionMap
 	return true;
 }
 
-bool Terrain3DTerrainMegaVT::claimIncrementalCookHot( const uint32_t nRegionMapIndex, t3dTerrainMegaVTIncrementalCookRequest_t& rRequest,
-                                                      t3dTerrainMegaVTCookTicket_t& rTicket )
+bool Terrain3DTerrainMegaVT::claimIncrementalCookHot(
+	const uint32_t nRegionMapIndex,
+	t3dTerrainMegaVTIncrementalCookRequest_t& rRequest,
+	t3dTerrainMegaVTCookTicket_t& rTicket
+)
 {
 	memset( &rRequest, 0, sizeof( rRequest ) );
 	memset( &rTicket, 0, sizeof( rTicket ) );
@@ -440,8 +451,7 @@ bool Terrain3DTerrainMegaVT::claimIncrementalCookHot( const uint32_t nRegionMapI
 		return false;
 	}
 	t3dTerrainMegaVTEditorState_t& editor = m_szEditorState[nRegionMapIndex];
-	if ( m_szInFlightClaimIds[nRegionMapIndex] != 0u || editor.m_nDirtyPageMask == 0u ||
-	     !buildCookRequest( nRegionMapIndex, rRequest.m_base ) ) {
+	if ( m_szInFlightClaimIds[nRegionMapIndex] != 0u || editor.m_nDirtyPageMask == 0u || !buildCookRequest( nRegionMapIndex, rRequest.m_base ) ) {
 		return false;
 	}
 	t3dTerrainMegaVTRegion_t& region = m_szRegions[nRegionMapIndex];
@@ -451,7 +461,7 @@ bool Terrain3DTerrainMegaVT::claimIncrementalCookHot( const uint32_t nRegionMapI
 	rRequest.m_nDirtyPageMask = editor.m_nDirtyPageMask;
 	rRequest.m_nSourceGeneration = region.m_nGeneration;
 	rRequest.m_nIncrementalFlags =
-	    T3D_TERRAIN_MEGAVT_INCREMENTAL_EDITOR | T3D_TERRAIN_MEGAVT_INCREMENTAL_ANCESTORS | T3D_TERRAIN_MEGAVT_INCREMENTAL_GUTTER_NEIGHBORS;
+		T3D_TERRAIN_MEGAVT_INCREMENTAL_EDITOR | T3D_TERRAIN_MEGAVT_INCREMENTAL_ANCESTORS | T3D_TERRAIN_MEGAVT_INCREMENTAL_GUTTER_NEIGHBORS;
 	rTicket.m_nAllocationId = region.m_nAllocationId;
 	rTicket.m_nRegionMapIndex = nRegionMapIndex;
 	rTicket.m_nGeneration = region.m_nGeneration;
@@ -475,8 +485,8 @@ bool Terrain3DTerrainMegaVT::isIncrementalCookCompletionCurrent( const t3dTerrai
 	const t3dTerrainMegaVTRegion_t& region = m_szRegions[nRegionMapIndex];
 	const t3dTerrainMegaVTEditorState_t& editor = m_szEditorState[nRegionMapIndex];
 	return ( region.m_nFlags & T3D_TERRAIN_MEGAVT_REGION_PRESENT ) != 0u && m_szInFlightClaimIds[nRegionMapIndex] == rTicket.m_nClaimId &&
-	       rTicket.m_nGeneration == region.m_nGeneration && rTicket.m_nContentId == region.m_nContentId &&
-	       rTicket.m_nPageMask == editor.m_nDirtyPageMask && editor.m_nInFlightGeneration == rTicket.m_nGeneration;
+		   rTicket.m_nGeneration == region.m_nGeneration && rTicket.m_nContentId == region.m_nContentId && rTicket.m_nPageMask == editor.m_nDirtyPageMask &&
+		   editor.m_nInFlightGeneration == rTicket.m_nGeneration;
 }
 
 bool Terrain3DTerrainMegaVT::validateIncrementalCookCompletionHot( const t3dTerrainMegaVTCookTicket_t& rTicket )
@@ -527,7 +537,7 @@ bool Terrain3DTerrainMegaVT::cancelIncrementalCookHot( const t3dTerrainMegaVTCoo
 		return false;
 	}
 	const uint32_t index = rTicket.m_nRegionMapIndex;
-	if ( index >= static_cast<uint32_t>(T3D_REGION_SLOTS) || m_szInFlightClaimIds[index] != rTicket.m_nClaimId ) {
+	if ( index >= static_cast<uint32_t>( T3D_REGION_SLOTS ) || m_szInFlightClaimIds[index] != rTicket.m_nClaimId ) {
 		return false;
 	}
 	m_szInFlightClaimIds[index] = 0u;
@@ -576,26 +586,32 @@ uint64_t Terrain3DTerrainMegaVT::getPublicationGeneration() const
 {
 	return m_nPublicationGeneration;
 }
+
 uint64_t Terrain3DTerrainMegaVT::getTopologyGeneration() const
 {
 	return m_nTopologyGeneration;
 }
+
 uint32_t Terrain3DTerrainMegaVT::getTexelsPerMeter() const
 {
 	return m_nTexelsPerMeter;
 }
+
 uint64_t Terrain3DTerrainMegaVT::getEditorDirtyGeneration() const
 {
 	return m_nEditorDirtyGeneration;
 }
+
 uint64_t Terrain3DTerrainMegaVT::getStaleCompletionRejectCount() const
 {
 	return m_nStaleCompletionRejectCount;
 }
+
 uint32_t Terrain3DTerrainMegaVT::getDirtyRegionCount() const
 {
 	return m_nDirtyRegionCount;
 }
+
 bool Terrain3DTerrainMegaVT::isReady() const
 {
 	return m_bAttached && m_pVirtualTexture != NULL && m_pVirtualTexture->is_initialized();

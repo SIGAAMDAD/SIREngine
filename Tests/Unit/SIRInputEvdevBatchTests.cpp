@@ -133,7 +133,7 @@ extern "C" ssize_t __wrap_read( int nFd, void *pBuf, size_t nBytes )
 class SIRInputEvdevBatchTestPeer
 {
 public:
-	static bool install( SIRLinuxEvdevBackend& backend, int nReadFd, sirInputDeviceId_t device, bool bMonotonic = false ) noexcept
+	static bool install( SIRLinuxEvdevBackend& backend, int nReadFd, SIRInputDeviceId device, bool bMonotonic = false ) noexcept
 	{
 		sirInputEvdevSlot_t& slot = backend.m_Slots[0];
 		if ( slot.bOpen ) {
@@ -163,7 +163,7 @@ public:
 		backend.pollHotplug( service );
 	}
 
-	static sirInputDeviceId_t firstDevice( const SIRLinuxEvdevBackend& backend ) noexcept
+	static SIRInputDeviceId firstDevice( const SIRLinuxEvdevBackend& backend ) noexcept
 	{
 		return backend.m_Slots[0].id;
 	}
@@ -181,11 +181,11 @@ public:
 	static bool queueBoundary( SIRLinuxEvdevBackend& backend ) noexcept
 	{
 		sirInputEvdevSlot_t slot = {};
-		if ( !backend.queueChange( slot, SIR_INPUT_BUTTON, SIR_INPUT_PAD_SOUTH, 1 ) || slot.nPending != 1 ) {
+		if ( !backend.queueChange( slot, InputButton, SIR_INPUT_PAD_SOUTH, 1 ) || slot.nPending != 1 ) {
 			return false;
 		}
 		slot.nPending = SIR_INPUT_EVDEV_REPORT_CAPACITY;
-		return !backend.queueChange( slot, SIR_INPUT_BUTTON, SIR_INPUT_PAD_SOUTH, 1 ) && slot.bDesynchronized && slot.nPending == 0;
+		return !backend.queueChange( slot, InputButton, SIR_INPUT_PAD_SOUTH, 1 ) && slot.bDesynchronized && slot.nPending == 0;
 	}
 
 	static bool open( SIRLinuxEvdevBackend& backend, SIRInputService& service, const char *pszPath ) noexcept
@@ -236,8 +236,8 @@ static bool testBatchedReports( void ) noexcept
 	if ( !service.attach( backend ) || !service.begin( 1 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t id = {};
-	if ( !service.connect( { 0, 987, SIR_INPUT_LINUX_EVDEV, SIR_INPUT_CONTROLLER }, &id ) || !service.publish() || !service.begin( 2 ) ) {
+	SIRInputDeviceId id = {};
+	if ( !service.connect( { 0, 987, InputLinuxEvdev, InputController }, &id ) || !service.publish() || !service.begin( 2 ) ) {
 		return false;
 	}
 	int nReadFd = -1;
@@ -274,7 +274,7 @@ static bool testBatchedReports( void ) noexcept
 	const uint32_t nReads = s_nReadCalls;
 	s_nWatchedFd = -1;
 	const bool bPublished = service.publish();
-	const sirInputFrame_t *pFrame = service.frame();
+	const SIRInputFrame *pFrame = service.frame();
 	const uint32_t nBit = UINT32_C( 1 ) << SIR_INPUT_PAD_SOUTH;
 	const bool bValid = bPublished && pFrame != nullptr && pFrame->nCount == RECORDS / 2 && nReads >= 3 && nReads <= 4 &&
 	                    ( pFrame->state[id.nSlot].nHeld[0] & nBit ) == 0 && ( pFrame->state[id.nSlot].nPressed[0] & nBit ) != 0 &&
@@ -295,8 +295,8 @@ static bool testPartialReportAcrossReads( void ) noexcept
 	if ( !service.attach( backend ) || !service.begin( 1 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t id = {};
-	if ( !service.connect( { 0, 985, SIR_INPUT_LINUX_EVDEV, SIR_INPUT_CONTROLLER }, &id ) || !service.publish() || !service.begin( 2 ) ) {
+	SIRInputDeviceId id = {};
+	if ( !service.connect( { 0, 985, InputLinuxEvdev, InputController }, &id ) || !service.publish() || !service.begin( 2 ) ) {
 		return false;
 	}
 	int nReadFd = -1;
@@ -336,7 +336,7 @@ static bool testPartialReportAcrossReads( void ) noexcept
 	}
 	backend.sample( service );
 	bool bValid = service.publish() && service.frame()->nCount == 1 && service.frame()->events[0].nTimestampNs == 250000321000ULL &&
-	              service.frame()->events[0].eClock == SIR_INPUT_CLOCK_EVDEV_MONOTONIC &&
+	              service.frame()->events[0].eClock == InputClockEvdevMonotonic &&
 	              ( service.frame()->events[0].nTimestampFlags & SIR_INPUT_TIMESTAMP_NATIVE ) != 0 &&
 	              service.frame()->events[0].nReceivedNs != 0 && ( service.frame()->state[id.nSlot].nHeld[0] & UINT32_C( 1 ) ) != 0;
 	if ( bValid ) {
@@ -354,7 +354,7 @@ static bool testPartialReportAcrossReads( void ) noexcept
 		if ( bValid ) {
 			backend.sample( service );
 			bValid = service.publish() && service.frame()->nCount == 1 &&
-			         service.frame()->events[0].eClock == SIR_INPUT_CLOCK_ENGINE_MONOTONIC &&
+			         service.frame()->events[0].eClock == InputClockEngineMonotonic &&
 			         service.frame()->events[0].nTimestampFlags == 0 &&
 			         service.frame()->events[0].nTimestampNs == service.frame()->events[0].nReceivedNs &&
 			         ( service.frame()->state[id.nSlot].nHeld[0] & UINT32_C( 1 ) ) == 0;
@@ -442,8 +442,8 @@ static bool testDesyncAndReadFailureLifecycle( void ) noexcept
 	if ( !service.attach( backend ) || !service.begin( 1 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t id = {};
-	if ( !service.connect( { 0, 952, SIR_INPUT_LINUX_EVDEV, SIR_INPUT_CONTROLLER }, &id ) || !service.publish() || !service.begin( 2 ) ) {
+	SIRInputDeviceId id = {};
+	if ( !service.connect( { 0, 952, InputLinuxEvdev, InputController }, &id ) || !service.publish() || !service.begin( 2 ) ) {
 		return false;
 	}
 	int nReadFd = -1;
@@ -491,8 +491,8 @@ static bool testAxisHatAndRumbleErrors( void ) noexcept
 	if ( !service.attach( backend ) || !service.begin( 1 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t id = {};
-	if ( !service.connect( { 0, 951, SIR_INPUT_LINUX_EVDEV, SIR_INPUT_CONTROLLER }, &id ) || !service.publish() || !service.begin( 2 ) ) {
+	SIRInputDeviceId id = {};
+	if ( !service.connect( { 0, 951, InputLinuxEvdev, InputController }, &id ) || !service.publish() || !service.begin( 2 ) ) {
 		return false;
 	}
 	int nReadFd = -1;
@@ -555,7 +555,7 @@ static bool testEmulatedControllerOpenAndRumble( void ) noexcept
 	s_nFakeIoctlCalls = 0;
 	s_bFakeGamepadIoctl = true;
 	const bool bOpened = SIRInputEvdevBatchTestPeer::open( backend, service, "/dev/null" );
-	const sirInputDeviceId_t id = SIRInputEvdevBatchTestPeer::firstDevice( backend );
+	const SIRInputDeviceId id = SIRInputEvdevBatchTestPeer::firstDevice( backend );
 	bool bValid = bOpened && SIRInputEvdevBatchTestPeer::firstOpen( backend ) && service.activeDeviceCount() == 1 &&
 	              s_nFakeIoctlCalls >= 10 && backend.hapticCapabilities( id ) == SIR_INPUT_HAPTIC_CAP_RUMBLE;
 	if ( bValid ) {
@@ -615,8 +615,8 @@ static bool testInterruptBudgetAndRetry( void ) noexcept
 	if ( !service.attach( backend ) || !service.begin( 1 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t id = {};
-	if ( !service.connect( { 0, 982, SIR_INPUT_LINUX_EVDEV, SIR_INPUT_CONTROLLER }, &id ) || !service.publish() || !service.begin( 2 ) ) {
+	SIRInputDeviceId id = {};
+	if ( !service.connect( { 0, 982, InputLinuxEvdev, InputController }, &id ) || !service.publish() || !service.begin( 2 ) ) {
 		return false;
 	}
 	int nReadFd = -1;
@@ -662,8 +662,8 @@ static bool testFailedDesyncRequeryRecovery( void ) noexcept
 	if ( !service.attach( backend ) || !service.begin( 1 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t id = {};
-	if ( !service.connect( { 0, 983, SIR_INPUT_LINUX_EVDEV, SIR_INPUT_CONTROLLER }, &id ) || !service.publish() || !service.begin( 2 ) ) {
+	SIRInputDeviceId id = {};
+	if ( !service.connect( { 0, 983, InputLinuxEvdev, InputController }, &id ) || !service.publish() || !service.begin( 2 ) ) {
 		return false;
 	}
 	int nReadFd = -1;
@@ -703,10 +703,10 @@ static bool testFailedDesyncRequeryRecovery( void ) noexcept
 		bValid = write( nWriteFd, szIgnored, sizeof( szIgnored ) ) == ( ssize_t )sizeof( szIgnored );
 		if ( bValid ) {
 			backend.sample( service );
-			const sirInputFrame_t *pFrame = nullptr;
+			const SIRInputFrame *pFrame = nullptr;
 			bValid = !SIRInputEvdevBatchTestPeer::desynchronized( backend ) && service.publish() &&
-			         ( pFrame = service.frame() ) != nullptr && pFrame->nCount == 2 && pFrame->events[0].eSignal == SIR_INPUT_RESYNC &&
-			         pFrame->events[1].eSignal == SIR_INPUT_BUTTON && pFrame->events[1].nControl == SIR_INPUT_PAD_SOUTH &&
+			         ( pFrame = service.frame() ) != nullptr && pFrame->nCount == 2 && pFrame->events[0].eSignal == InputResync &&
+			         pFrame->events[1].eSignal == InputButton && pFrame->events[1].nControl == SIR_INPUT_PAD_SOUTH &&
 			         pFrame->events[1].nValue == 1 && ( pFrame->state[id.nSlot].nHeld[0] & UINT32_C( 1 ) ) != 0;
 		}
 	}
@@ -739,10 +739,10 @@ static bool testAtomicAnalogResynchronization( void ) noexcept
 	if ( !service.attach( backend ) || !service.begin( 1 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t id = {};
-	const sirInputControlChange_t held = { SIR_INPUT_BUTTON, SIR_INPUT_PAD_EAST, 1 };
-	if ( !service.connect( { 0, 984, SIR_INPUT_LINUX_EVDEV, SIR_INPUT_CONTROLLER }, &id ) ||
-	     !service.emitControls( SIR_INPUT_LINUX_EVDEV, id, &held, 1 ) || !service.publish() || !service.begin( 2 ) ) {
+	SIRInputDeviceId id = {};
+	const SIRInputControlChange held = { InputButton, SIR_INPUT_PAD_EAST, 1 };
+	if ( !service.connect( { 0, 984, InputLinuxEvdev, InputController }, &id ) ||
+	     !service.emitControls( InputLinuxEvdev, id, &held, 1 ) || !service.publish() || !service.begin( 2 ) ) {
 		return false;
 	}
 
@@ -796,8 +796,8 @@ static bool testAtomicAnalogResynchronization( void ) noexcept
 			bValid = !SIRInputEvdevBatchTestPeer::desynchronized( backend ) && SIRInputEvdevBatchTestPeer::firstHatX( backend ) == -1 &&
 			         service.publish();
 			if ( bValid ) {
-				const sirInputFrame_t *pFrame = service.frame();
-				bValid = pFrame != nullptr && pFrame->nCount == 5 && pFrame->events[0].eSignal == SIR_INPUT_RESYNC &&
+				const SIRInputFrame *pFrame = service.frame();
+				bValid = pFrame != nullptr && pFrame->nCount == 5 && pFrame->events[0].eSignal == InputResync &&
 				         ( pFrame->state[id.nSlot].nHeld[0] & ( UINT32_C( 1 ) << SIR_INPUT_PAD_EAST ) ) == 0 &&
 				         ( pFrame->state[id.nSlot].nHeld[0] & ( UINT32_C( 1 ) << SIR_INPUT_PAD_SOUTH ) ) != 0 &&
 				         ( pFrame->state[id.nSlot].nHeld[0] & ( UINT32_C( 1 ) << SIR_INPUT_PAD_DPAD_LEFT ) ) != 0 &&

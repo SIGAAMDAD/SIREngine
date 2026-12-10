@@ -215,23 +215,23 @@ static bool sirTestPreeditValidation( void ) noexcept
 int main( void )
 {
 	if ( !sirTestUtf8DecoderBoundaries() ) {
-		fputs( "input text: valid UTF-8 boundaries FAILED\n", stderr );
+		fputs( "input text: valid UTF-8 boundaries Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirTestUtf8RejectsMalformedInput() ) {
-		fputs( "input text: malformed UTF-8 acceptance FAILED\n", stderr );
+		fputs( "input text: malformed UTF-8 acceptance Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirTestTextInputStates() ) {
-		fputs( "input text: state/surrogate handling FAILED\n", stderr );
+		fputs( "input text: state/surrogate handling Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirTestTextAtomicCapacity() ) {
-		fputs( "input text: atomic overflow handling FAILED\n", stderr );
+		fputs( "input text: atomic overflow handling Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirTestPreeditValidation() ) {
-		fputs( "input text: preedit validation FAILED\n", stderr );
+		fputs( "input text: preedit validation Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRInputTextValidationTests PASS" );

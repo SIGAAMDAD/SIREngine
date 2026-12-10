@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v2. If a copy of the MPL was not distributed with this
+License, v. 2.0. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -20,13 +20,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-    #pragma once
+	#pragma once
 #endif
 // clang-format on
 
 #include <GL/gl.h>
 #include <GL/glext.h>
+#include <GL/glcorearb.h>
 #include "SIRGLMissingTypes.h"
+#include <Core/Diagnostics/Logging/SIRLogCategory.h>
+#include <Core/Diagnostics/Logging/SIRLogMacros.h>
 
 // The calling thread must have the context current during load and use.
 // One table belongs to one GL context (or a verified sharing-compatible group).
@@ -37,20 +40,20 @@ struct SIRGLProcResolver
 	void *( *resolve )( void *user, const char *name ) noexcept = nullptr;
 };
 
-enum class SIRGLLoadResult
+enum class SIRGLLoadResult : int32_t
 {
-	SIR_GL_SUCCESS,
-	SIR_GL_INVALID_RESOLVER,
-	SIR_GL_INVALID_NATIVE_CONTEXT,
-	SIR_GL_WRONG_THREAD,
-	SIR_GL_NO_CURRENT_CONEXT,
-	SIR_GL_UNSUPPORTED_API,
-	SIR_GL_MISSING_REQUIRED_PROCEDURE
+	Success,
+	InvalidResolver,
+	InvalidNativeContext,
+	WrongThread,
+	NoCurrentContext,
+	UnsupportedAPI,
+	MissingRequiredProcedure
 };
 
 struct SIRGLLoadError
 {
-	SIRGLLoadResult result = SIRGLLoadResult::SIR_GL_SUCCESS;
+	SIRGLLoadResult result = SIRGLLoadResult::Success;
 	const char *procedure = nullptr;
 	int nMajor = 0;
 	int nMinor = 0;
@@ -64,13 +67,12 @@ struct SIRGLProcs
 
 	// The inventory contains extension strings needed to choose entrypoints.
 	// A bitset is cheaper than storing an allocation-backed extension catalog.
-	enum : size_t
-	{
-		KnownExtensionCount = 0
+	static constexpr size_t KnownExtensionCount = 0
+
 #define SIR_GL_KNOWN_EXTENSION( Name ) +1
 #include "SIRGLKnownExtensions.inl"
 #undef SIR_GL_KNOWN_EXTENSION
-	};
+		;
 	uint64_t m_szKnownExtensionBits[( KnownExtensionCount + 63 ) / 64] = {};
 	bool m_bLoaded = false;
 
@@ -138,22 +140,21 @@ struct SIRGLProcs
 			*error = {};
 		}
 		if ( resolver.resolve == nullptr ) {
-			return fail( error, SIRGLLoadResult::SIR_GL_INVALID_RESOLVER, nullptr, nullptr );
+			return fail( error, SIRGLLoadResult::InvalidResolver, nullptr, nullptr );
 		}
 		// Resolve only bootstrap functions before querying the actual context.
 		const PFNGLGETSTRINGPROC bootstrapGetString = reinterpret_cast<PFNGLGETSTRINGPROC>( resolveSafe( resolver, "glGetString" ) );
-		const PFNGLGETINTEGERVPROC bootstrapGetIntegerv =
-		    reinterpret_cast<PFNGLGETINTEGERVPROC>( resolveSafe( resolver, "glGetIntegerv" ) );
+		const PFNGLGETINTEGERVPROC bootstrapGetIntegerv = reinterpret_cast<PFNGLGETINTEGERVPROC>( resolveSafe( resolver, "glGetIntegerv" ) );
 		if ( bootstrapGetString == nullptr || bootstrapGetIntegerv == nullptr ) {
-			return fail( error, SIRGLLoadResult::SIR_GL_NO_CURRENT_CONEXT, nullptr, nullptr );
+			return fail( error, SIRGLLoadResult::NoCurrentContext, nullptr, nullptr );
 		}
 		const char *version = reinterpret_cast<const char *>( bootstrapGetString( GL_VERSION ) );
 		if ( version == nullptr ) {
-			return fail( error, SIRGLLoadResult::SIR_GL_NO_CURRENT_CONEXT, nullptr, nullptr );
+			return fail( error, SIRGLLoadResult::NoCurrentContext, nullptr, nullptr );
 		}
 		// Desktop OpenGL only; do not treat an OpenGL ES version as desktop GL.
 		if ( strncmp( version, "OpenGL ES", 9 ) == 0 ) {
-			return fail( error, SIRGLLoadResult::SIR_GL_UNSUPPORTED_API, nullptr, nullptr );
+			return fail( error, SIRGLLoadResult::UnsupportedAPI, nullptr, nullptr );
 		}
 		int detectedMajor = 0;
 		int detectedMinor = 0;
@@ -163,11 +164,11 @@ struct SIRGLProcs
 			++cursor;
 		}
 		if ( *cursor != '.' || detectedMajor < 1 ) {
-			return fail( error, SIRGLLoadResult::SIR_GL_UNSUPPORTED_API, nullptr, nullptr );
+			return fail( error, SIRGLLoadResult::UnsupportedAPI, nullptr, nullptr );
 		}
 		++cursor;
 		if ( *cursor < '0' || *cursor > '9' ) {
-			return fail( error, SIRGLLoadResult::SIR_GL_UNSUPPORTED_API, nullptr, nullptr );
+			return fail( error, SIRGLLoadResult::UnsupportedAPI, nullptr, nullptr );
 		}
 		while ( *cursor >= '0' && *cursor <= '9' ) {
 			detectedMinor = detectedMinor * 10 + ( *cursor - '0' );
@@ -195,20 +196,20 @@ struct SIRGLProcs
 		bool ok = true;
 #define SIR_GL_VERSION( Major, Minor ) required = pending.atLeast( ( Major ), ( Minor ) );
 #define SIR_GL_EXTENSION( Name )
-#define SIR_GL_PROC( Method, Proc, PfnType, ReturnType, Parameters, Arguments )                                                            \
-	if ( required ) {                                                                                                                      \
-		pending.Proc = reinterpret_cast<PfnType>( resolveSafe( resolver, #Proc ) );                                                        \
-		if ( pending.Proc == nullptr && ok ) {                                                                                             \
-			ok = false;                                                                                                                    \
-			missing = #Proc;                                                                                                               \
-		}                                                                                                                                  \
+#define SIR_GL_PROC( Method, Proc, PfnType, ReturnType, Parameters, Arguments ) \
+	if ( required ) { \
+		pending.Proc = reinterpret_cast<PfnType>( resolveSafe( resolver, #Proc ) ); \
+		if ( pending.Proc == nullptr && ok ) { \
+			ok = false; \
+			missing = #Proc; \
+		} \
 	}
 #include "SIRGLCoreProcs.inl"
 #undef SIR_GL_PROC
 #undef SIR_GL_EXTENSION
 #undef SIR_GL_VERSION
 		if ( !ok ) {
-			return fail( error, SIRGLLoadResult::SIR_GL_MISSING_REQUIRED_PROCEDURE, missing, &pending );
+			return fail( error, SIRGLLoadResult::MissingRequiredProcedure, missing, &pending );
 		}
 		// Enumerate the actual driver extension inventory once, with no heap
 		// allocations and no repeated glGetStringi calls per proc group.
@@ -222,9 +223,9 @@ struct SIRGLProcs
 		if ( pending.bCompatibility ) {
 #define SIR_GL_VERSION( Major, Minor ) required = pending.atLeast( ( Major ), ( Minor ) );
 #define SIR_GL_EXTENSION( Name )
-#define SIR_GL_PROC( Method, Proc, PfnType, ReturnType, Parameters, Arguments )                                                            \
-	if ( required ) {                                                                                                                      \
-		pending.Proc = reinterpret_cast<PfnType>( resolveSafe( resolver, #Proc ) );                                                        \
+#define SIR_GL_PROC( Method, Proc, PfnType, ReturnType, Parameters, Arguments ) \
+	if ( required ) { \
+		pending.Proc = reinterpret_cast<PfnType>( resolveSafe( resolver, #Proc ) ); \
 	}
 #include "SIRGLCompatibilityProcs.inl"
 #undef SIR_GL_PROC
@@ -233,12 +234,12 @@ struct SIRGLProcs
 		}
 		// An advertised extension may lack optional driver entrypoints.
 		// Such function pointers remain null; callers must check before use.
-		bool enabled = false;
+		bool SIREnabled = false;
 #define SIR_GL_VERSION( Major, Minor )
-#define SIR_GL_EXTENSION( Name ) enabled = pending.hasExtension( Name );
-#define SIR_GL_PROC( Method, Proc, PfnType, ReturnType, Parameters, Arguments )                                                            \
-	if ( enabled ) {                                                                                                                       \
-		pending.Proc = reinterpret_cast<PfnType>( resolveSafe( resolver, #Proc ) );                                                        \
+#define SIR_GL_EXTENSION( Name ) SIREnabled = pending.hasExtension( Name );
+#define SIR_GL_PROC( Method, Proc, PfnType, ReturnType, Parameters, Arguments ) \
+	if ( SIREnabled ) { \
+		pending.Proc = reinterpret_cast<PfnType>( resolveSafe( resolver, #Proc ) ); \
 	}
 #include "SIRGLExtensionProcs.inl"
 #undef SIR_GL_PROC
@@ -248,10 +249,10 @@ struct SIRGLProcs
 		// For example GL_ARB_direct_state_access before GL 4.5 and KHR_debug
 		// before GL 4.3. A single pointer slot serves both entry paths.
 #define SIR_GL_VERSION( Major, Minor )
-#define SIR_GL_EXTENSION( Name ) enabled = pending.hasExtension( Name );
-#define SIR_GL_PROC( Method, Proc, PfnType, ReturnType, Parameters, Arguments )                                                            \
-	if ( enabled && pending.Proc == nullptr ) {                                                                                            \
-		pending.Proc = reinterpret_cast<PfnType>( resolveSafe( resolver, #Proc ) );                                                        \
+#define SIR_GL_EXTENSION( Name ) SIREnabled = pending.hasExtension( Name );
+#define SIR_GL_PROC( Method, Proc, PfnType, ReturnType, Parameters, Arguments ) \
+	if ( SIREnabled && pending.Proc == nullptr ) { \
+		pending.Proc = reinterpret_cast<PfnType>( resolveSafe( resolver, #Proc ) ); \
 	}
 #include "SIRGLPromotedCoreProcs.inl"
 #undef SIR_GL_PROC
@@ -359,8 +360,7 @@ private:
 		return pProc;
 	}
 
-	static inline bool fail( SIRGLLoadError *pError, SIRGLLoadResult eResult, const char *pszProcedure,
-	                         const SIRGLProcs *pTable ) noexcept
+	static inline bool fail( SIRGLLoadError *pError, SIRGLLoadResult eResult, const char *pszProcedure, const SIRGLProcs *pTable ) noexcept
 	{
 		if ( pError != nullptr ) {
 			pError->result = eResult;
@@ -369,6 +369,31 @@ private:
 			pError->nMinor = pTable != nullptr ? pTable->nMinor : 0;
 		}
 		return false;
+	}
+};
+
+SIR_DECLARE_LOG_CATEGORY( LogGLDriver, Debug, Debug );
+
+struct SIRGLCallCheck
+{
+	const SIRGLProcs& rProcs;
+	const char *pszProc;
+
+	inline SIRGLCallCheck( const SIRGLProcs& rGLProcs, const char *pszProcedure ) noexcept
+		: rProcs( rGLProcs ),
+		  pszProc( pszProcedure )
+	{
+		while ( rProcs.glGetError() != GL_NO_ERROR ) {
+		}
+	}
+
+	inline ~SIRGLCallCheck( void ) noexcept
+	{
+		GLenum eError;
+
+		while ( ( eError = rProcs.glGetError() ) != GL_NO_ERROR ) {
+			SIR_LOG_ERROR( LogGLDriver, "{} generated OpenGL error {:#x}", pszProc, eError );
+		}
 	}
 };
 

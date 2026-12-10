@@ -14,13 +14,13 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Audio/FMOD/SIRFMODBankStore.h>
-#include <Core/Containers/SIRRawStorage.h>
+#include <Core/Containers/Detail/SIRRawStorage.h>
 #include <stdlib.h>
 #include <string.h>
 
 SIRFMODBankStore::~SIRFMODBankStore( void ) noexcept
 {
-	if ( shutdown() != SIRAudioResult::SIR_AUDIO_OK ) {
+	if ( shutdown() != SIRAudioResult::AudioOk ) {
 		// A native bank must never be abandoned while its handle is owned.
 		abort();
 	}
@@ -45,12 +45,10 @@ bool SIRFMODBankStore::findBank( uint64_t nPackageId, uint32_t& iBank ) const no
 void SIRFMODBankStore::releaseStorage( void ) noexcept
 {
 	if ( m_pBanks != nullptr ) {
-		SIRRawStorage::deallocate( m_pAllocator, m_pBanks, static_cast<size_t>(m_nBankCapacity * sizeof(  sirFMODBankSlot_t  )),
-		                           alignof( sirFMODBankSlot_t ) );
+		SIRRawStorage::deallocate( m_pAllocator, m_pBanks, static_cast<size_t>( m_nBankCapacity * sizeof( SIRFMODBankSlot ) ), alignof( SIRFMODBankSlot ) );
 	}
 	if ( m_pEvents != nullptr ) {
-		SIRRawStorage::deallocate( m_pAllocator, m_pEvents, static_cast<size_t>(m_nEventCapacity * sizeof(  sirFMODBankEvent_t  )),
-		                           alignof( sirFMODBankEvent_t ) );
+		SIRRawStorage::deallocate( m_pAllocator, m_pEvents, static_cast<size_t>( m_nEventCapacity * sizeof( SIRFMODBankEvent ) ), alignof( SIRFMODBankEvent ) );
 	}
 	m_pBanks = nullptr;
 	m_pEvents = nullptr;
@@ -66,37 +64,41 @@ void SIRFMODBankStore::releaseStorage( void ) noexcept
 	m_bInitialized = false;
 }
 
-SIRAudioResult SIRFMODBankStore::initialize( SIRFMODContext *pContext, SIRFMODVoiceBackend *pVoices,
-                                               const sirContainerAllocator_t *pAllocator, const sirFMODBankNativeOps_t& ops,
-                                               uint32_t nMaxBanks, uint32_t nMaxEventBindings ) noexcept
+SIRAudioResult SIRFMODBankStore::initialize(
+	SIRFMODContext *pContext,
+	SIRFMODVoiceBackend *pVoices,
+	const SIRContainerAllocator *pAllocator,
+	const SIRFMODBankNativeOps& ops,
+	uint32_t nMaxBanks,
+	uint32_t nMaxEventBindings
+) noexcept
 {
-	if ( m_bInitialized || m_pBanks != nullptr || pContext == nullptr || !pContext->isReady() || pVoices == nullptr ||
-	     !pVoices->isInitialized() || !SIRRawStorage::isValidAllocator( pAllocator ) || nMaxBanks == 0 || nMaxEventBindings == 0 ||
-	     ops.nAbiVersion != 3 || ops.loadFile == nullptr || ops.unload == nullptr || ops.preloadSamples == nullptr ||
-	     ops.sampleState == nullptr || ops.containsEvent == nullptr || ops.containsObject == nullptr || ops.loadFileAsync == nullptr ||
-	     ops.getLoadState == nullptr ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+	if ( m_bInitialized || m_pBanks != nullptr || pContext == nullptr || !pContext->isReady() || pVoices == nullptr || !pVoices->isInitialized() ||
+		 !SIRRawStorage::isValidAllocator( pAllocator ) || nMaxBanks == 0 || nMaxEventBindings == 0 || ops.nAbiVersion != 3 || ops.loadFile == nullptr ||
+		 ops.unload == nullptr || ops.preloadSamples == nullptr || ops.sampleState == nullptr || ops.containsEvent == nullptr ||
+		 ops.containsObject == nullptr || ops.loadFileAsync == nullptr || ops.getLoadState == nullptr ) {
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 
 	size_t nBankBytes = 0;
 	size_t nEventBytes = 0;
-	if ( !SIRRawStorage::checkedMultiply( nMaxBanks, sizeof( sirFMODBankSlot_t ), &nBankBytes ) ||
-	     !SIRRawStorage::checkedMultiply( nMaxEventBindings, sizeof( sirFMODBankEvent_t ), &nEventBytes ) ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+	if ( !SIRRawStorage::checkedMultiply( nMaxBanks, sizeof( SIRFMODBankSlot ), &nBankBytes ) ||
+		 !SIRRawStorage::checkedMultiply( nMaxEventBindings, sizeof( SIRFMODBankEvent ), &nEventBytes ) ) {
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 
 	void *pBankMemory = nullptr;
-	if ( SIRRawStorage::tryAllocate( pAllocator, nBankBytes, alignof( sirFMODBankSlot_t ), &pBankMemory ) != SIRContainerResult::SIR_CONTAINER_OK ) {
-		return SIRAudioResult::SIR_AUDIO_CAPACITY;
+	if ( SIRRawStorage::tryAllocate( pAllocator, nBankBytes, alignof( SIRFMODBankSlot ), &pBankMemory ) != SIRContainerResult::Ok ) {
+		return SIRAudioResult::AudioCapacity;
 	}
 	void *pEventMemory = nullptr;
-	if ( SIRRawStorage::tryAllocate( pAllocator, nEventBytes, alignof( sirFMODBankEvent_t ), &pEventMemory ) != SIRContainerResult::SIR_CONTAINER_OK ) {
-		SIRRawStorage::deallocate( pAllocator, pBankMemory, nBankBytes, alignof( sirFMODBankSlot_t ) );
-		return SIRAudioResult::SIR_AUDIO_CAPACITY;
+	if ( SIRRawStorage::tryAllocate( pAllocator, nEventBytes, alignof( SIRFMODBankEvent ), &pEventMemory ) != SIRContainerResult::Ok ) {
+		SIRRawStorage::deallocate( pAllocator, pBankMemory, nBankBytes, alignof( SIRFMODBankSlot ) );
+		return SIRAudioResult::AudioCapacity;
 	}
 
-	m_pBanks = static_cast<sirFMODBankSlot_t *>(pBankMemory);
-	m_pEvents = static_cast<sirFMODBankEvent_t *>(pEventMemory);
+	m_pBanks = static_cast<SIRFMODBankSlot *>( pBankMemory );
+	m_pEvents = static_cast<SIRFMODBankEvent *>( pEventMemory );
 	memset( m_pBanks, 0, nBankBytes );
 	memset( m_pEvents, 0, nEventBytes );
 	m_pContext = pContext;
@@ -109,23 +111,23 @@ SIRAudioResult SIRFMODBankStore::initialize( SIRFMODContext *pContext, SIRFMODVo
 	m_nContextEpoch = pContext->getEpoch();
 	m_nLastNativeResult = 0;
 	m_bInitialized = true;
-	return SIRAudioResult::SIR_AUDIO_OK;
+	return SIRAudioResult::AudioOk;
 }
 
 SIRAudioResult SIRFMODBankStore::loadBank( uint64_t nPackageId, const char *szBankPath ) noexcept
 {
 	if ( !isReady() ) {
-		return SIRAudioResult::SIR_AUDIO_NOT_INITIALIZED;
+		return SIRAudioResult::AudioNotInitialized;
 	}
 	if ( nPackageId == 0 || szBankPath == nullptr || szBankPath[0] == '\0' ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 	uint32_t iBank = 0;
 	if ( findBank( nPackageId, iBank ) ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 	if ( m_nBankCount == m_nBankCapacity ) {
-		return SIRAudioResult::SIR_AUDIO_CAPACITY;
+		return SIRAudioResult::AudioCapacity;
 	}
 
 	void *pBank = nullptr;
@@ -136,27 +138,27 @@ SIRAudioResult SIRFMODBankStore::loadBank( uint64_t nPackageId, const char *szBa
 		if ( pBank != nullptr ) {
 			m_pBanks[m_nBankCount++] = { nPackageId, pBank, 0, 0, 0, {} };
 		}
-		return SIRAudioResult::SIR_AUDIO_BACKEND_ERROR;
+		return SIRAudioResult::AudioBackendError;
 	}
 
 	m_pBanks[m_nBankCount++] = { nPackageId, pBank, 0, 0, 1, {} };
-	return SIRAudioResult::SIR_AUDIO_OK;
+	return SIRAudioResult::AudioOk;
 }
 
 SIRAudioResult SIRFMODBankStore::beginLoadBank( uint64_t nPackageId, const char *szBankPath ) noexcept
 {
 	if ( !isReady() ) {
-		return SIRAudioResult::SIR_AUDIO_NOT_INITIALIZED;
+		return SIRAudioResult::AudioNotInitialized;
 	}
 	if ( nPackageId == 0 || szBankPath == nullptr || szBankPath[0] == '\0' ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 	uint32_t iBank = 0;
 	if ( findBank( nPackageId, iBank ) ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 	if ( m_nBankCount == m_nBankCapacity ) {
-		return SIRAudioResult::SIR_AUDIO_CAPACITY;
+		return SIRAudioResult::AudioCapacity;
 	}
 	void *pBank = nullptr;
 	m_nLastNativeResult = m_Ops.loadFileAsync( m_Ops.pUserData, m_pContext->m_pStudio, szBankPath, &pBank );
@@ -164,140 +166,138 @@ SIRAudioResult SIRFMODBankStore::beginLoadBank( uint64_t nPackageId, const char 
 		if ( pBank != nullptr ) {
 			m_pBanks[m_nBankCount++] = { nPackageId, pBank, 0, 0, 0, {} };
 		}
-		return SIRAudioResult::SIR_AUDIO_BACKEND_ERROR;
+		return SIRAudioResult::AudioBackendError;
 	}
 	// bUsable==2 is pending metadata. Descriptions cannot resolve yet.
 	m_pBanks[m_nBankCount++] = { nPackageId, pBank, 0, 0, 2, {} };
-	return SIRAudioResult::SIR_AUDIO_PENDING;
+	return SIRAudioResult::AudioPending;
 }
 
 SIRAudioResult SIRFMODBankStore::pollBankLoad( uint64_t nPackageId ) noexcept
 {
 	if ( !isReady() ) {
-		return SIRAudioResult::SIR_AUDIO_NOT_INITIALIZED;
+		return SIRAudioResult::AudioNotInitialized;
 	}
 	uint32_t iBank = 0;
 	if ( !findBank( nPackageId, iBank ) ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_HANDLE;
+		return SIRAudioResult::AudioInvalidHandle;
 	}
-	sirFMODBankSlot_t& bank = m_pBanks[iBank];
+	SIRFMODBankSlot& bank = m_pBanks[iBank];
 	if ( bank.bUsable == 1 ) {
-		return SIRAudioResult::SIR_AUDIO_OK;
+		return SIRAudioResult::AudioOk;
 	}
 	if ( bank.bUsable != 2 ) {
-		return SIRAudioResult::SIR_AUDIO_BACKEND_ERROR;
+		return SIRAudioResult::AudioBackendError;
 	}
-	SIRFMODSampleState eState = SIRFMODSampleState::SIR_FMOD_SAMPLE_UNLOADED;
+	SIRFMODSampleState eState = SIRFMODSampleState::FmodSampleUnloaded;
 	m_nLastNativeResult = m_Ops.getLoadState( m_Ops.pUserData, bank.pBank, &eState );
-	if ( m_nLastNativeResult != 0 || eState == SIRFMODSampleState::SIR_FMOD_SAMPLE_ERROR || eState == SIRFMODSampleState::SIR_FMOD_SAMPLE_UNLOADED ) {
+	if ( m_nLastNativeResult != 0 || eState == SIRFMODSampleState::FmodSampleError || eState == SIRFMODSampleState::FmodSampleUnloaded ) {
 		bank.bUsable = 0;
-		return SIRAudioResult::SIR_AUDIO_BACKEND_ERROR;
+		return SIRAudioResult::AudioBackendError;
 	}
-	if ( eState == SIRFMODSampleState::SIR_FMOD_SAMPLE_LOADING ) {
-		return SIRAudioResult::SIR_AUDIO_PENDING;
+	if ( eState == SIRFMODSampleState::FmodSampleLoading ) {
+		return SIRAudioResult::AudioPending;
 	}
 	bank.bUsable = 1;
-	return SIRAudioResult::SIR_AUDIO_OK;
+	return SIRAudioResult::AudioOk;
 }
 
 SIRAudioResult SIRFMODBankStore::bindEvent( uint64_t nPackageId, uint64_t nEventId, const char *szEventPath ) noexcept
 {
 	if ( !isReady() ) {
-		return SIRAudioResult::SIR_AUDIO_NOT_INITIALIZED;
+		return SIRAudioResult::AudioNotInitialized;
 	}
 	if ( nEventId == 0 || szEventPath == nullptr || szEventPath[0] == '\0' ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 	uint32_t iBank = 0;
 	if ( !findBank( nPackageId, iBank ) || m_pBanks[iBank].bUsable != 1 ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 	if ( m_nEventCount == m_nEventCapacity ) {
-		return SIRAudioResult::SIR_AUDIO_CAPACITY;
+		return SIRAudioResult::AudioCapacity;
 	}
 	for ( uint32_t iEvent = 0; iEvent < m_nEventCount; ++iEvent ) {
 		if ( m_pEvents[iEvent].nEventId == nEventId ) {
-			return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+			return SIRAudioResult::AudioInvalidArgument;
 		}
 	}
 
 	uint8_t bFound = 0;
-	m_nLastNativeResult =
-	    m_Ops.containsEvent( m_Ops.pUserData, m_pContext->m_pStudio, m_pBanks[iBank].pBank, szEventPath, m_pAllocator, &bFound );
+	m_nLastNativeResult = m_Ops.containsEvent( m_Ops.pUserData, m_pContext->m_pStudio, m_pBanks[iBank].pBank, szEventPath, m_pAllocator, &bFound );
 	if ( m_nLastNativeResult != 0 ) {
-		return SIRAudioResult::SIR_AUDIO_BACKEND_ERROR;
+		return SIRAudioResult::AudioBackendError;
 	}
 	if ( bFound == 0 ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 
 	const SIRAudioResult eResult = m_pVoices->registerEvent( nEventId, szEventPath );
-	if ( eResult != SIRAudioResult::SIR_AUDIO_OK ) {
+	if ( eResult != SIRAudioResult::AudioOk ) {
 		return eResult;
 	}
 	m_pEvents[m_nEventCount++] = { nPackageId, nEventId };
-	return SIRAudioResult::SIR_AUDIO_OK;
+	return SIRAudioResult::AudioOk;
 }
 
 SIRAudioResult SIRFMODBankStore::unbindEvent( uint64_t nPackageId, uint64_t nEventId ) noexcept
 {
 	if ( !isReady() ) {
-		return SIRAudioResult::SIR_AUDIO_NOT_INITIALIZED;
+		return SIRAudioResult::AudioNotInitialized;
 	}
 	for ( uint32_t iEvent = 0; iEvent < m_nEventCount; ++iEvent ) {
 		if ( m_pEvents[iEvent].nPackageId == nPackageId && m_pEvents[iEvent].nEventId == nEventId ) {
 			if ( m_pVoices->isInitialized() ) {
 				const SIRAudioResult eResult = m_pVoices->unregisterEvent( nEventId );
-				if ( eResult != SIRAudioResult::SIR_AUDIO_OK ) {
+				if ( eResult != SIRAudioResult::AudioOk ) {
 					return eResult;
 				}
 			}
 			if ( iEvent + 1 < m_nEventCount ) {
-				memmove( m_pEvents + iEvent, m_pEvents + iEvent + 1,
-				         static_cast<size_t>( m_nEventCount - iEvent - 1 ) * sizeof( sirFMODBankEvent_t ) );
+				memmove( m_pEvents + iEvent, m_pEvents + iEvent + 1, static_cast<size_t>( m_nEventCount - iEvent - 1 ) * sizeof( SIRFMODBankEvent ) );
 			}
 			--m_nEventCount;
-			return SIRAudioResult::SIR_AUDIO_OK;
+			return SIRAudioResult::AudioOk;
 		}
 	}
-	return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+	return SIRAudioResult::AudioInvalidArgument;
 }
 
 SIRAudioResult SIRFMODBankStore::preloadSamples( uint64_t nPackageId ) noexcept
 {
 	if ( !isReady() ) {
-		return SIRAudioResult::SIR_AUDIO_NOT_INITIALIZED;
+		return SIRAudioResult::AudioNotInitialized;
 	}
 	uint32_t iBank = 0;
 	if ( !findBank( nPackageId, iBank ) || m_pBanks[iBank].bUsable != 1 ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 	if ( m_pBanks[iBank].bPreloadRequested != 0 ) {
-		return SIRAudioResult::SIR_AUDIO_OK;
+		return SIRAudioResult::AudioOk;
 	}
 	m_nLastNativeResult = m_Ops.preloadSamples( m_Ops.pUserData, m_pBanks[iBank].pBank );
 	if ( m_nLastNativeResult != 0 ) {
-		return SIRAudioResult::SIR_AUDIO_BACKEND_ERROR;
+		return SIRAudioResult::AudioBackendError;
 	}
 	m_pBanks[iBank].bPreloadRequested = 1;
-	return SIRAudioResult::SIR_AUDIO_OK;
+	return SIRAudioResult::AudioOk;
 }
 
 SIRAudioResult SIRFMODBankStore::getSampleState( uint64_t nPackageId, SIRFMODSampleState& eState ) noexcept
 {
 	if ( !isReady() ) {
-		return SIRAudioResult::SIR_AUDIO_NOT_INITIALIZED;
+		return SIRAudioResult::AudioNotInitialized;
 	}
 	uint32_t iBank = 0;
 	if ( !findBank( nPackageId, iBank ) || m_pBanks[iBank].bUsable != 1 ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 	if ( m_pBanks[iBank].bPreloadRequested == 0 ) {
-		eState = SIRFMODSampleState::SIR_FMOD_SAMPLE_UNLOADED;
-		return SIRAudioResult::SIR_AUDIO_OK;
+		eState = SIRFMODSampleState::FmodSampleUnloaded;
+		return SIRAudioResult::AudioOk;
 	}
 	m_nLastNativeResult = m_Ops.sampleState( m_Ops.pUserData, m_pBanks[iBank].pBank, &eState );
-	return m_nLastNativeResult == 0 ? SIRAudioResult::SIR_AUDIO_OK : SIRAudioResult::SIR_AUDIO_BACKEND_ERROR;
+	return m_nLastNativeResult == 0 ? SIRAudioResult::AudioOk : SIRAudioResult::AudioBackendError;
 }
 
 void SIRFMODBankStore::eraseBindings( uint64_t nPackageId ) noexcept
@@ -311,12 +311,12 @@ void SIRFMODBankStore::eraseBindings( uint64_t nPackageId ) noexcept
 		if ( m_pVoices->isInitialized() ) {
 			// Already checked all live instances before native bank unload.
 			const SIRAudioResult eResult = m_pVoices->unregisterEvent( m_pEvents[iEvent].nEventId );
-			if ( eResult != SIRAudioResult::SIR_AUDIO_OK && eResult != SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT ) {
+			if ( eResult != SIRAudioResult::AudioOk && eResult != SIRAudioResult::AudioInvalidArgument ) {
 				abort();
 			}
 		}
 		if ( iEvent + 1 < m_nEventCount ) {
-			memmove( m_pEvents + iEvent, m_pEvents + iEvent + 1, static_cast<size_t>( m_nEventCount - iEvent - 1 ) * sizeof( sirFMODBankEvent_t ) );
+			memmove( m_pEvents + iEvent, m_pEvents + iEvent + 1, static_cast<size_t>( m_nEventCount - iEvent - 1 ) * sizeof( SIRFMODBankEvent ) );
 		}
 		--m_nEventCount;
 	}
@@ -325,59 +325,59 @@ void SIRFMODBankStore::eraseBindings( uint64_t nPackageId ) noexcept
 SIRAudioResult SIRFMODBankStore::unloadBank( uint64_t nPackageId ) noexcept
 {
 	if ( !isReady() ) {
-		return SIRAudioResult::SIR_AUDIO_NOT_INITIALIZED;
+		return SIRAudioResult::AudioNotInitialized;
 	}
 	uint32_t iBank = 0;
 	if ( !findBank( nPackageId, iBank ) ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 	// Exact bank owners can retire independently. Unscoped registrations
 	// retain the conservative context-wide guard until their owner is known.
 	if ( m_pContext->getUnscopedBankObjectCount() != 0 || m_pBanks[iBank].nBorrowedObjects != 0 ) {
-		return SIRAudioResult::SIR_AUDIO_BUSY;
+		return SIRAudioResult::AudioBusy;
 	}
 	for ( uint32_t iEvent = 0; iEvent < m_nEventCount; ++iEvent ) {
 		if ( m_pEvents[iEvent].nPackageId == nPackageId && m_pVoices->isEventInUse( m_pEvents[iEvent].nEventId ) ) {
-			return SIRAudioResult::SIR_AUDIO_BUSY;
+			return SIRAudioResult::AudioBusy;
 		}
 	}
 
 	m_nLastNativeResult = m_Ops.unload( m_Ops.pUserData, m_pBanks[iBank].pBank );
 	if ( m_nLastNativeResult != 0 ) {
-		return SIRAudioResult::SIR_AUDIO_BACKEND_ERROR;
+		return SIRAudioResult::AudioBackendError;
 	}
 
 	eraseBindings( nPackageId );
 	if ( iBank + 1 < m_nBankCount ) {
-		memmove( m_pBanks + iBank, m_pBanks + iBank + 1, static_cast<size_t>( m_nBankCount - iBank - 1 ) * sizeof( sirFMODBankSlot_t ) );
+		memmove( m_pBanks + iBank, m_pBanks + iBank + 1, static_cast<size_t>( m_nBankCount - iBank - 1 ) * sizeof( SIRFMODBankSlot ) );
 	}
 	--m_nBankCount;
-	return SIRAudioResult::SIR_AUDIO_OK;
+	return SIRAudioResult::AudioOk;
 }
 
 SIRAudioResult SIRFMODBankStore::shutdown( void ) noexcept
 {
 	if ( m_pBanks == nullptr ) {
-		return SIRAudioResult::SIR_AUDIO_OK;
+		return SIRAudioResult::AudioOk;
 	}
 	if ( !isReady() ) {
-		return SIRAudioResult::SIR_AUDIO_NOT_INITIALIZED;
+		return SIRAudioResult::AudioNotInitialized;
 	}
 	for ( uint32_t iEvent = 0; iEvent < m_nEventCount; ++iEvent ) {
 		if ( m_pVoices->isEventInUse( m_pEvents[iEvent].nEventId ) ) {
-			return SIRAudioResult::SIR_AUDIO_BUSY;
+			return SIRAudioResult::AudioBusy;
 		}
 	}
 
 	while ( m_nBankCount != 0 ) {
 		const uint64_t nPackageId = m_pBanks[m_nBankCount - 1].nPackageId;
 		const SIRAudioResult eResult = unloadBank( nPackageId );
-		if ( eResult != SIRAudioResult::SIR_AUDIO_OK ) {
+		if ( eResult != SIRAudioResult::AudioOk ) {
 			return eResult;
 		}
 	}
 	releaseStorage();
-	return SIRAudioResult::SIR_AUDIO_OK;
+	return SIRAudioResult::AudioOk;
 }
 
 bool SIRFMODBankStore::isBoundTo( const SIRFMODContext *pContext ) const noexcept
@@ -388,39 +388,39 @@ bool SIRFMODBankStore::isBoundTo( const SIRFMODContext *pContext ) const noexcep
 SIRAudioResult SIRFMODBankStore::containsBankObject( uint64_t nPackageId, SIRFMODBankObjectKind eKind, const char *szPath ) noexcept
 {
 	if ( !isReady() ) {
-		return SIRAudioResult::SIR_AUDIO_NOT_INITIALIZED;
+		return SIRAudioResult::AudioNotInitialized;
 	}
 	if ( szPath == nullptr || szPath[0] == '\0' ||
-	     ( eKind != SIRFMODBankObjectKind::SIR_FMOD_BANK_OBJECT_BUS && eKind != SIRFMODBankObjectKind::SIR_FMOD_BANK_OBJECT_VCA && eKind != SIRFMODBankObjectKind::SIR_FMOD_BANK_OBJECT_SNAPSHOT ) ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+		 ( eKind != SIRFMODBankObjectKind::FmodBankObjectBus && eKind != SIRFMODBankObjectKind::FmodBankObjectVca &&
+			 eKind != SIRFMODBankObjectKind::FmodBankObjectSnapshot ) ) {
+		return SIRAudioResult::AudioInvalidArgument;
 	}
 	uint32_t iBank = 0;
 	if ( !findBank( nPackageId, iBank ) || m_pBanks[iBank].bUsable != 1 ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_HANDLE;
+		return SIRAudioResult::AudioInvalidHandle;
 	}
 	uint8_t bFound = 0;
-	m_nLastNativeResult =
-	    m_Ops.containsObject( m_Ops.pUserData, m_pContext->m_pStudio, m_pBanks[iBank].pBank, eKind, szPath, m_pAllocator, &bFound );
+	m_nLastNativeResult = m_Ops.containsObject( m_Ops.pUserData, m_pContext->m_pStudio, m_pBanks[iBank].pBank, eKind, szPath, m_pAllocator, &bFound );
 	if ( m_nLastNativeResult != 0 ) {
-		return SIRAudioResult::SIR_AUDIO_BACKEND_ERROR;
+		return SIRAudioResult::AudioBackendError;
 	}
-	return bFound != 0 ? SIRAudioResult::SIR_AUDIO_OK : SIRAudioResult::SIR_AUDIO_INVALID_ARGUMENT;
+	return bFound != 0 ? SIRAudioResult::AudioOk : SIRAudioResult::AudioInvalidArgument;
 }
 
 SIRAudioResult SIRFMODBankStore::pinBankObject( uint64_t nPackageId ) noexcept
 {
 	if ( !isReady() ) {
-		return SIRAudioResult::SIR_AUDIO_NOT_INITIALIZED;
+		return SIRAudioResult::AudioNotInitialized;
 	}
 	uint32_t iBank = 0;
 	if ( !findBank( nPackageId, iBank ) || m_pBanks[iBank].bUsable != 1 ) {
-		return SIRAudioResult::SIR_AUDIO_INVALID_HANDLE;
+		return SIRAudioResult::AudioInvalidHandle;
 	}
 	if ( m_pBanks[iBank].nBorrowedObjects == UINT32_MAX ) {
-		return SIRAudioResult::SIR_AUDIO_CAPACITY;
+		return SIRAudioResult::AudioCapacity;
 	}
 	++m_pBanks[iBank].nBorrowedObjects;
-	return SIRAudioResult::SIR_AUDIO_OK;
+	return SIRAudioResult::AudioOk;
 }
 
 void SIRFMODBankStore::unpinBankObject( uint64_t nPackageId ) noexcept

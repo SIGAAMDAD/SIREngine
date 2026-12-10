@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCRIPTINGRESS_H__
-#define __SIR_SCRIPTINGRESS_H__
+#ifndef __SIR_SCRIPT_INGRESS_H__
+#define __SIR_SCRIPT_INGRESS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,19 +29,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // Payload ownership transfers by value; no producer-owned pointer survives
 // submission. Event type validation is the caller's responsibility.
-typedef struct sirScriptIngressPacket_s
+struct SIRScriptIngressPacket
 {
 	uint64_t nEventTypeId;
 	uint32_t nBytes;
 	uint32_t nAlignment;
 	alignas( 64 ) unsigned char szPayload[256];
-} sirScriptIngressPacket_t;
+};
 
-typedef struct sirScriptIngressSlot_s
+struct SIRScriptIngressSlot
 {
 	std::atomic<uint64_t> nSequence;
-	sirScriptIngressPacket_t packet;
-} sirScriptIngressSlot_t;
+	SIRScriptIngressPacket packet;
+};
 
 // Bounded, sequence-tagged MPSC ring per script phase. One owner consumer;
 // multiple producers. No allocations, locks, or backend calls on producers.
@@ -54,8 +54,8 @@ public:
 	SIRScriptIngress( const SIRScriptIngress& ) = delete;
 	SIRScriptIngress& operator=( const SIRScriptIngress& ) = delete;
 
-	SIRScriptResult tryPost( SIRScriptPhase ePhase, const sirScriptIngressPacket_t& packet ) noexcept;
-	bool tryPop( SIRScriptPhase ePhase, uint64_t nEndTicket, sirScriptIngressPacket_t *pPacket ) noexcept;
+	SIRScriptResult tryPost( SIRScriptPhase ePhase, const SIRScriptIngressPacket& packet ) noexcept;
+	bool tryPop( SIRScriptPhase ePhase, uint64_t nEndTicket, SIRScriptIngressPacket *pPacket ) noexcept;
 	uint64_t snapshotTail( SIRScriptPhase ePhase ) const noexcept;
 	uint32_t pendingCount( SIRScriptPhase ePhase ) const noexcept;
 	void close( void ) noexcept;
@@ -64,17 +64,17 @@ public:
 private:
 	static constexpr uint32_t CAPACITY = 64;
 
-	typedef struct sirScriptIngressQueue_s
+	struct SIRScriptIngressQueue
 	{
 		alignas( 64 ) uint64_t nHead;
 		alignas( 64 ) std::atomic<uint64_t> nTail;
 		std::atomic<uint32_t> nCount;
-		sirScriptIngressSlot_t szSlots[CAPACITY];
-	} sirScriptIngressQueue_t;
+		SIRScriptIngressSlot szSlots[CAPACITY];
+	};
 
-	sirScriptIngressQueue_t m_szQueues[static_cast<size_t>( SIRScriptPhase::SIR_SCRIPT_PHASE_COUNT )];
+	SIRScriptIngressQueue m_szQueues[static_cast<size_t>( SIRScriptPhase::ScriptPhaseCount )];
 	std::atomic<uint32_t> m_nActiveProducers;
 	std::atomic<bool> m_bClosed;
 };
 
-#endif // __SIR_SCRIPTINGRESS_H__
+#endif // __SIR_SCRIPT_INGRESS_H__

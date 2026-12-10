@@ -12,6 +12,8 @@ enum class sirBadEnum : unsigned char
     SIR_BAD_ENUM = 0
 };
 
+struct SIRBadBrace { uint32_t nValue; };
+
 struct sirBadStruct_t
 {
     int nPrimitive;

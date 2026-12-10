@@ -13,28 +13,33 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORMDEBUG_H__
-#define __SIR_PLATFORMDEBUG_H__
-
-#if defined( SIR_PRAGMA_ONCE_SUPPORTED ) && SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
-#endif
+#ifndef __SIR_PLATFORM_DEBUG_H__
+#define __SIR_PLATFORM_DEBUG_H__
 
 #include <Core/SIRPCH.h>
 
-enum class sirDiagnosticResult : uint8_t
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+#if defined( SIR_PRAGMA_ONCE_SUPPORTED ) && SIR_PRAGMA_ONCE_SUPPORTED
+#endif
+
+enum class SIRDiagnosticResult : uint8_t
 {
-	SIR_DIAGNOSTIC_OK,
-	SIR_DIAGNOSTIC_PARTIAL,
-	SIR_DIAGNOSTIC_INVALID_ARGUMENT,
-	SIR_DIAGNOSTIC_OS_ERROR
+	DiagnosticOk,
+	DiagnosticPartial,
+	DiagnosticInvalidArgument,
+	DiagnosticOsError
 };
 
-typedef struct sirEmergencyBytes_s
+struct SIREmergencyBytes
 {
 	const char *pData;
 	uint32_t nSize;
-} sirEmergencyBytes_t;
+};
 
 class SIRPlatformDebug final
 {
@@ -49,10 +54,10 @@ public:
 	// Normal-thread operations only. The inherited stderr sink may block.
 	[[nodiscard]] static bool isDebuggerAttached( void ) noexcept;
 	static void breakIfAttached( void ) noexcept;
-	[[nodiscard]] static sirDiagnosticResult writeEmergency( const sirEmergencyBytes_t& bytes, uint32_t *pWritten = nullptr ) noexcept;
+	[[nodiscard]] static SIRDiagnosticResult writeEmergency( const SIREmergencyBytes& bytes, uint32_t *pWritten = nullptr ) noexcept;
 
 	// No CRT cleanup, debugger query, or output on the secondary/fault path.
 	[[noreturn]] static void terminateImmediately( void ) noexcept;
 };
 
-#endif // __SIR_PLATFORMDEBUG_H__
+#endif // __SIR_PLATFORM_DEBUG_H__

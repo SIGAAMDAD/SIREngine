@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VISIBILITYFOUNDATION_H__
-#define __SIR_VISIBILITYFOUNDATION_H__
+#ifndef __SIR_VISIBILITY_FOUNDATION_H__
+#define __SIR_VISIBILITY_FOUNDATION_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,28 +29,27 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // The reference implementation is reverse-Z and conservative. GPU pipelines
 // consume these same contracts; FrameGraph owns scheduling in a later phase.
 enum class SIRVisibilityMode : uint8_t {
-	SIR_VISIBILITY_DISABLED = 0,
-	SIR_VISIBILITY_HIZ_TEMPORAL = 1,
-	SIR_VISIBILITY_HIZ_TWO_PHASE = 2,
-	SIR_VISIBILITY_HIERARCHICAL = 3,
-	SIR_VISIBILITY_AUTO = 4
+	VisibilityDisabled = 0,
+	VisibilityHizTemporal = 1,
+	VisibilityHizTwoPhase = 2,
+	VisibilityHierarchical = 3,
+	VisibilityAuto = 4
 };
 
 enum class SIRVisibilityDepthConvention : uint8_t {
-	SIR_VISIBILITY_REVERSE_Z = 0,
-	SIR_VISIBILITY_FORWARD_Z = 1
+	VisibilityReverseZ = 0,
+	VisibilityForwardZ = 1
 };
 
-typedef struct sirVisibilityMethodDesc_s
+struct SIRVisibilityMethodDesc
 {
 	SIRVisibilityMode eMode;
 	SIRVisibilityDepthConvention eDepthConvention;
 	SIRGraphicsFormat eDepthFormat;
 	uint32_t nMaximumCandidates;
 	uint32_t nMaximumDraws;
-} sirVisibilityMethodDesc_t;
-
-typedef struct sirVisibilityView_s
+};
+struct SIRVisibilityView
 {
 	uint64_t nViewId;
 	uint64_t nFrameIndex;
@@ -65,32 +64,28 @@ typedef struct sirVisibilityView_s
 	SIRGraphicsFormat eDepthFormat;
 	SIRVisibilityDepthConvention eDepthConvention;
 	bool bCameraCut;
-} sirVisibilityView_t;
-
-typedef struct sirHiZMip_s
+};
+struct SIRHiZMip
 {
 	uint64_t nOffset;
 	uint32_t nWidth;
 	uint32_t nHeight;
-} sirHiZMip_t;
-
-typedef struct sirHiZLayout_s
+};
+struct SIRHiZLayout
 {
 	uint32_t nWidth;
 	uint32_t nHeight;
 	uint32_t nMipCount;
 	uint64_t nTexelCount;
-	sirHiZMip_t szMips[32];
-} sirHiZLayout_t;
-
-typedef struct sirHiZSource_s
+	SIRHiZMip szMips[32];
+};
+struct SIRHiZSource
 {
 	const float *pDepth;
 	uint64_t nTexelCapacity;
 	uint32_t nRowStride;
-} sirHiZSource_t;
-
-typedef struct sirHiZTest_s
+};
+struct SIRHiZTest
 {
 	uint32_t nMinX;
 	uint32_t nMinY;
@@ -100,26 +95,23 @@ typedef struct sirHiZTest_s
 	float fBias;
 	bool bOccluded;
 	uint32_t nSelectedMip;
-} sirHiZTest_t;
-
-typedef struct sirVisibilityCandidate_s
+};
+struct SIRVisibilityCandidate
 {
 	uint32_t nInstanceId;
-	sirHiZTest_t bounds;
+	SIRHiZTest bounds;
 	bool bForceVisible;
-} sirVisibilityCandidate_t;
-
-typedef struct sirVisibilityCullDesc_s
+};
+struct SIRVisibilityCullDesc
 {
-	const sirHiZLayout_t *pLayout;
+	const SIRHiZLayout *pLayout;
 	const float *pPyramid;
 	uint64_t nPyramidTexels;
-	const sirVisibilityCandidate_t *pCandidates;
+	const SIRVisibilityCandidate *pCandidates;
 	uint32_t nCandidateCount;
 	bool bHistoryValid;
-} sirVisibilityCullDesc_t;
-
-typedef struct sirVisibilityOutput_s
+};
+struct SIRVisibilityOutput
 {
 	uint32_t *pVisibleIds;
 	uint32_t nVisibleCapacity;
@@ -127,47 +119,46 @@ typedef struct sirVisibilityOutput_s
 	uint32_t *pRejectedIds;
 	uint32_t nRejectedCapacity;
 	uint32_t nRejectedCount;
-} sirVisibilityOutput_t;
-
+};
 // Requires COMPUTE | SHADER_STORAGE | INDIRECT_DRAW for GPU modes.
 // AUTO is resolved to an explicit mode before validation and execution.
-SIRGraphicsResult sirVisibilityValidateMethod( const sirVisibilityMethodDesc_t& method,
+SIRGraphicsResult sirVisibilityValidateMethod( const SIRVisibilityMethodDesc& method,
                                                  const sirGraphicsCapabilities_t& capabilities ) noexcept;
-bool sirVisibilityCanReuseHistory( const sirVisibilityView_t& previous, const sirVisibilityView_t& current ) noexcept;
+bool sirVisibilityCanReuseHistory( const SIRVisibilityView& previous, const SIRVisibilityView& current ) noexcept;
 
 // Contiguous mip storage, including mip 0. The caller owns all memory.
-SIRGraphicsResult sirHiZCalculateLayout( uint32_t nWidth, uint32_t nHeight, sirHiZLayout_t *pLayout ) noexcept;
-SIRGraphicsResult sirHiZBuildReference( const sirHiZLayout_t& layout, const sirHiZSource_t& source, float *pOutput,
+SIRGraphicsResult sirHiZCalculateLayout( uint32_t nWidth, uint32_t nHeight, SIRHiZLayout *pLayout ) noexcept;
+SIRGraphicsResult sirHiZBuildReference( const SIRHiZLayout& layout, const SIRHiZSource& source, float *pOutput,
                                           uint64_t nOutputTexels ) noexcept;
 
 // Rectangle uses half-open mip-0 pixel bounds. Any out-of-view rectangle
 // fails open. A result is occluded only when every covered pyramid texel
 // conclusively hides the candidate. This is a CPU correctness oracle.
-SIRGraphicsResult sirHiZTestRectangle( const sirHiZLayout_t& layout, const float *pPyramid, uint64_t nPyramidTexels,
-                                         sirHiZTest_t *pTest ) noexcept;
+SIRGraphicsResult sirHiZTestRectangle( const SIRHiZLayout& layout, const float *pPyramid, uint64_t nPyramidTexels,
+                                         SIRHiZTest *pTest ) noexcept;
 
 // CPU reference for a complete culling/compaction cycle. Validates and counts
 // before publishing results; does not allocate or partially update the output.
-SIRGraphicsResult sirVisibilityCullReference( const sirVisibilityCullDesc_t& desc, sirVisibilityOutput_t *pOutput ) noexcept;
+SIRGraphicsResult sirVisibilityCullReference( const SIRVisibilityCullDesc& desc, SIRVisibilityOutput *pOutput ) noexcept;
 
 // HIZ-00 v1: fixed-width modes, mip/index layout and shared CPU/GPU ABI.
-// Device residency, synchronization and serialized resource identity are
+// SIRDevice residency, synchronization and serialized resource identity are
 // represented by later system contracts, not hidden in these reference PODs.
 static_assert( sizeof( SIRVisibilityMode ) == 1, "visibility mode must be 8-bit" );
 static_assert( sizeof( SIRVisibilityDepthConvention ) == 1, "visibility depth convention must be 8-bit" );
-static_assert( sizeof( sirVisibilityMethodDesc_t ) == 16, "visibility method ABI changed" );
-static_assert( sizeof( sirHiZMip_t ) == 16, "Hi-Z mip ABI changed" );
-static_assert( offsetof( sirHiZMip_t, nOffset ) == 0, "Hi-Z mip offset ABI changed" );
-static_assert( offsetof( sirHiZMip_t, nWidth ) == 8, "Hi-Z mip width ABI changed" );
-static_assert( sizeof( sirHiZLayout_t ) == 536, "Hi-Z layout ABI changed" );
-static_assert( offsetof( sirHiZLayout_t, szMips ) == 24, "Hi-Z mip array ABI changed" );
-static_assert( sizeof( sirHiZTest_t ) == 32, "Hi-Z rectangle query ABI changed" );
-static_assert( offsetof( sirHiZTest_t, nSelectedMip ) == 28, "Hi-Z mip selection ABI changed" );
+static_assert( sizeof( SIRVisibilityMethodDesc ) == 16, "visibility method ABI changed" );
+static_assert( sizeof( SIRHiZMip ) == 16, "Hi-Z mip ABI changed" );
+static_assert( offsetof( SIRHiZMip, nOffset ) == 0, "Hi-Z mip offset ABI changed" );
+static_assert( offsetof( SIRHiZMip, nWidth ) == 8, "Hi-Z mip width ABI changed" );
+static_assert( sizeof( SIRHiZLayout ) == 536, "Hi-Z layout ABI changed" );
+static_assert( offsetof( SIRHiZLayout, szMips ) == 24, "Hi-Z mip array ABI changed" );
+static_assert( sizeof( SIRHiZTest ) == 32, "Hi-Z rectangle query ABI changed" );
+static_assert( offsetof( SIRHiZTest, nSelectedMip ) == 28, "Hi-Z mip selection ABI changed" );
 #if UINTPTR_MAX == UINT64_MAX
-static_assert( sizeof( sirVisibilityView_t ) == 72, "64-bit visibility view ABI changed" );
-static_assert( sizeof( sirVisibilityCandidate_t ) == 40, "64-bit visibility candidate ABI changed" );
-static_assert( sizeof( sirVisibilityCullDesc_t ) == 40, "64-bit visibility cull ABI changed" );
-static_assert( sizeof( sirVisibilityOutput_t ) == 32, "64-bit visibility output ABI changed" );
+static_assert( sizeof( SIRVisibilityView ) == 72, "64-bit visibility view ABI changed" );
+static_assert( sizeof( SIRVisibilityCandidate ) == 40, "64-bit visibility candidate ABI changed" );
+static_assert( sizeof( SIRVisibilityCullDesc ) == 40, "64-bit visibility cull ABI changed" );
+static_assert( sizeof( SIRVisibilityOutput ) == 32, "64-bit visibility output ABI changed" );
 #endif
 
-#endif // __SIR_VISIBILITYFOUNDATION_H__
+#endif // __SIR_VISIBILITY_FOUNDATION_H__

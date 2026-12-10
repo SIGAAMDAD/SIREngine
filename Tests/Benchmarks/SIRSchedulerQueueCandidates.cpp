@@ -19,12 +19,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <limits.h>
 #include <new>
 
-bool SIRSchedulerQueueCandidate::init( sirSchedulerQueueCandidate_t eKind, uint32_t nWorkers, uint32_t nCapacity ) noexcept
+bool SIRSchedulerQueueCandidate::init( SIRSchedulerQueueCandidate eKind, uint32_t nWorkers, uint32_t nCapacity ) noexcept
 {
-	if ( m_pQueues || nWorkers == 0 || nCapacity < 2 || ( nCapacity & ( nCapacity - 1 ) ) != 0 || eKind > SIR_QUEUE_CANDIDATE_CHASE_LEV ) {
+	if ( m_pQueues || nWorkers == 0 || nCapacity < 2 || ( nCapacity & ( nCapacity - 1 ) ) != 0 || eKind > SIRSchedulerQueueCandidate::ChaseLev ) {
 		return false;
 	}
-	std::unique_ptr<sirSchedulerQueueShard_t[]> pQueues( new ( std::nothrow ) sirSchedulerQueueShard_t[nWorkers] );
+	std::unique_ptr<SIRSchedulerQueueShard[]> pQueues( new ( std::nothrow ) SIRSchedulerQueueShard[nWorkers] );
 	if ( !pQueues ) {
 		return false;
 	}
@@ -46,8 +46,8 @@ bool SIRSchedulerQueueCandidate::init( sirSchedulerQueueCandidate_t eKind, uint3
 
 bool SIRSchedulerQueueCandidate::lockedPush( uint32_t nOwner, uint64_t nToken ) noexcept
 {
-	sirSchedulerQueueShard_t& queue = m_pQueues[nOwner];
-	std::unique_lock<std::mutex> lock( m_eKind == SIR_QUEUE_CANDIDATE_GLOBAL_LOCK ? m_GlobalMutex : queue.mutex );
+	SIRSchedulerQueueShard& queue = m_pQueues[nOwner];
+	std::unique_lock<std::mutex> lock( m_eKind == SIRSchedulerQueueCandidate::GlobalLock ? m_GlobalMutex : queue.mutex );
 	if ( queue.nCount == m_nCapacity ) {
 		return false;
 	}
@@ -58,8 +58,8 @@ bool SIRSchedulerQueueCandidate::lockedPush( uint32_t nOwner, uint64_t nToken ) 
 
 bool SIRSchedulerQueueCandidate::lockedPop( uint32_t nOwner, uint64_t *pToken, bool bSteal ) noexcept
 {
-	sirSchedulerQueueShard_t& queue = m_pQueues[nOwner];
-	std::unique_lock<std::mutex> lock( m_eKind == SIR_QUEUE_CANDIDATE_GLOBAL_LOCK ? m_GlobalMutex : queue.mutex );
+	SIRSchedulerQueueShard& queue = m_pQueues[nOwner];
+	std::unique_lock<std::mutex> lock( m_eKind == SIRSchedulerQueueCandidate::GlobalLock ? m_GlobalMutex : queue.mutex );
 	if ( queue.nCount == 0 ) {
 		return false;
 	}
@@ -77,7 +77,7 @@ bool SIRSchedulerQueueCandidate::lockedPop( uint32_t nOwner, uint64_t *pToken, b
 // foreign pushes, arbitrary removals, or task-slot reclamation.
 bool SIRSchedulerQueueCandidate::chasePush( uint32_t nOwner, uint64_t nToken ) noexcept
 {
-	sirSchedulerQueueShard_t& queue = m_pQueues[nOwner];
+	SIRSchedulerQueueShard& queue = m_pQueues[nOwner];
 	const uint64_t nBottom = queue.nBottom.load( std::memory_order_relaxed );
 	const uint64_t nTop = queue.nTop.load( std::memory_order_acquire );
 	if ( nBottom < nTop || nBottom - nTop >= m_nCapacity || nBottom == UINT64_MAX ) {
@@ -90,7 +90,7 @@ bool SIRSchedulerQueueCandidate::chasePush( uint32_t nOwner, uint64_t nToken ) n
 
 bool SIRSchedulerQueueCandidate::chasePop( uint32_t nOwner, uint64_t *pToken ) noexcept
 {
-	sirSchedulerQueueShard_t& queue = m_pQueues[nOwner];
+	SIRSchedulerQueueShard& queue = m_pQueues[nOwner];
 	const uint64_t nCurrent = queue.nBottom.load( std::memory_order_relaxed );
 	if ( nCurrent == 0 ) {
 		return false;
@@ -116,7 +116,7 @@ bool SIRSchedulerQueueCandidate::chasePop( uint32_t nOwner, uint64_t *pToken ) n
 
 bool SIRSchedulerQueueCandidate::chaseSteal( uint32_t nVictim, uint64_t *pToken ) noexcept
 {
-	sirSchedulerQueueShard_t& queue = m_pQueues[nVictim];
+	SIRSchedulerQueueShard& queue = m_pQueues[nVictim];
 	const uint64_t nTop = queue.nTop.load( std::memory_order_seq_cst );
 	const uint64_t nBottom = queue.nBottom.load( std::memory_order_seq_cst );
 	if ( nTop >= nBottom ) {
@@ -136,7 +136,7 @@ bool SIRSchedulerQueueCandidate::push( uint32_t nOwner, uint64_t nToken ) noexce
 	if ( !m_pQueues || nOwner >= m_nWorkers || nToken == 0 ) {
 		return false;
 	}
-	return m_eKind == SIR_QUEUE_CANDIDATE_CHASE_LEV ? chasePush( nOwner, nToken ) : lockedPush( nOwner, nToken );
+	return m_eKind == SIRSchedulerQueueCandidate::ChaseLev ? chasePush( nOwner, nToken ) : lockedPush( nOwner, nToken );
 }
 
 bool SIRSchedulerQueueCandidate::pop( uint32_t nOwner, uint64_t *pToken ) noexcept
@@ -144,7 +144,7 @@ bool SIRSchedulerQueueCandidate::pop( uint32_t nOwner, uint64_t *pToken ) noexce
 	if ( !m_pQueues || nOwner >= m_nWorkers || !pToken ) {
 		return false;
 	}
-	return m_eKind == SIR_QUEUE_CANDIDATE_CHASE_LEV ? chasePop( nOwner, pToken ) : lockedPop( nOwner, pToken, false );
+	return m_eKind == SIRSchedulerQueueCandidate::ChaseLev ? chasePop( nOwner, pToken ) : lockedPop( nOwner, pToken, false );
 }
 
 bool SIRSchedulerQueueCandidate::steal( uint32_t nThief, uint32_t nVictim, uint64_t *pToken ) noexcept
@@ -152,5 +152,5 @@ bool SIRSchedulerQueueCandidate::steal( uint32_t nThief, uint32_t nVictim, uint6
 	if ( !m_pQueues || nThief >= m_nWorkers || nVictim >= m_nWorkers || nThief == nVictim || !pToken ) {
 		return false;
 	}
-	return m_eKind == SIR_QUEUE_CANDIDATE_CHASE_LEV ? chaseSteal( nVictim, pToken ) : lockedPop( nVictim, pToken, true );
+	return m_eKind == SIRSchedulerQueueCandidate::ChaseLev ? chaseSteal( nVictim, pToken ) : lockedPop( nVictim, pToken, true );
 }

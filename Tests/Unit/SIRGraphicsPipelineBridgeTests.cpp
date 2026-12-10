@@ -230,7 +230,7 @@ static bool testFixed( void ) noexcept
 int main( void )
 {
 	if ( !testModern() || !testProgrammable() || !testFixed() ) {
-		fputs( "graphics.pipeline.bridge FAILED\n", stderr );
+		fputs( "graphics.pipeline.bridge Failed\n", stderr );
 		return 1;
 	}
 	puts( "PASS: source-to-binary pipeline ABI v1 equivalence across three eras" );

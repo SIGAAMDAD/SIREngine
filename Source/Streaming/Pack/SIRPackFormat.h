@@ -42,22 +42,22 @@ constexpr uint64_t SIR_PACK_MAX_DECODED_CHUNK_BYTES = 1ULL << 30;
 
 enum class SIRPackResult : uint8_t
 {
-	SIR_PACK_OK = 0,
-	SIR_PACK_INVALID_ARGUMENT,
-	SIR_PACK_INVALID_FORMAT,
-	SIR_PACK_UNSUPPORTED_VERSION,
-	SIR_PACK_TRUNCATED,
-	SIR_PACK_BAD_DIGEST,
-	SIR_PACK_OUT_OF_CAPACITY,
-	SIR_PACK_NOT_FOUND,
-	SIR_PACK_UNSUPPORTED_CODEC,
-	SIR_PACK_CYCLIC_DEPENDENCY,
-	SIR_PACK_STALE_SOURCE,
-	SIR_PACK_BUSY,
-	SIR_PACK_IO_ERROR
+	PackOk = 0,
+	PackInvalidArgument,
+	PackInvalidFormat,
+	PackUnsupportedVersion,
+	PackTruncated,
+	PackBadDigest,
+	PackOutOfCapacity,
+	PackNotFound,
+	PackUnsupportedCodec,
+	PackCyclicDependency,
+	PackStaleSource,
+	PackBusy,
+	PackIoError
 };
 
-typedef struct sirPackResource_s
+struct SIRPackResource
 {
 	SIRResourceKey key;
 	uint64_t nRevision;
@@ -69,9 +69,9 @@ typedef struct sirPackResource_s
 	uint32_t nDependencyCount;
 	uint16_t nSchemaVersion;
 	uint8_t nKind;
-} sirPackResource_t;
+};
 
-typedef struct sirPackChunk_s
+struct SIRPackChunk
 {
 	uint32_t nChunkId;
 	uint32_t nShardIndex;
@@ -87,20 +87,20 @@ typedef struct sirPackChunk_s
 	uint32_t nDictionaryId;
 
 	uint8_t szDigest[32];
-} sirPackChunk_t;
+};
 
-typedef struct sirPackDependency_s
+struct SIRPackDependency
 {
 	SIRResourceKey key;
 	SIRResourceEdgeKind eKind;
-} sirPackDependency_t;
+};
 
-typedef struct sirPackShard_s
+struct SIRPackShardDescriptor
 {
 	uint32_t nIndex;
 	uint64_t nBytes;
 	uint8_t szDigest[32];
-} sirPackShard_t;
+};
 
 uint16_t sirPackRead16( const uint8_t *pBytes ) noexcept;
 uint32_t sirPackRead32( const uint8_t *pBytes ) noexcept;
@@ -111,15 +111,16 @@ void sirPackWrite64( uint8_t *pBytes, uint64_t nValue ) noexcept;
 void sirPackSha256( const uint8_t *pBytes, uint64_t nBytes, uint8_t *pDigest ) noexcept;
 void sirPackCatalogDigest( const uint8_t *pBytes, uint64_t nBytes, uint8_t *pDigest ) noexcept;
 
-typedef struct sirPackSha256State_s
+struct SIRPackSha256State
 {
 	uint32_t nState[8];
 	uint8_t szBlock[64];
 	uint64_t nTotal;
 	uint32_t nBuffered;
-} sirPackSha256State_t;
-void sirPackSha256Init( sirPackSha256State_t *pState ) noexcept;
-void sirPackSha256Update( sirPackSha256State_t *pState, const uint8_t *pBytes, uint64_t nBytes ) noexcept;
-void sirPackSha256Final( sirPackSha256State_t *pState, uint8_t *pDigest ) noexcept;
+};
+
+void sirPackSha256Init( SIRPackSha256State *pState ) noexcept;
+void sirPackSha256Update( SIRPackSha256State *pState, const uint8_t *pBytes, uint64_t nBytes ) noexcept;
+void sirPackSha256Final( SIRPackSha256State *pState, uint8_t *pDigest ) noexcept;
 
 #endif // __SIR_PACK_FORMAT_H__

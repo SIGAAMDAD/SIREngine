@@ -19,7 +19,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 int main( void )
 {
-	sirVulkanFormatBlock_t block = {};
+	SIRVulkanFormatBlock block = {};
 	if ( !sirVulkanGetFormatBlock( VK_FORMAT_R8_UNORM, &block ) || block.nBlockWidth != 1 || block.nBlockHeight != 1 ||
 	     block.nBytesPerBlock != 1 || !sirVulkanGetFormatBlock( VK_FORMAT_R16G16B16A16_SFLOAT, &block ) || block.nBytesPerBlock != 8 ||
 	     !sirVulkanGetFormatBlock( VK_FORMAT_BC1_RGBA_UNORM_BLOCK, &block ) || block.nBlockWidth != 4 || block.nBlockHeight != 4 ||
@@ -28,7 +28,7 @@ int main( void )
 	     sirVulkanGetFormatBlock( VK_FORMAT_R8_UNORM, nullptr ) ) {
 		return 1;
 	}
-	sirVulkanImage_t image = {};
+	SIRVulkanImage image = {};
 	image.eType = VK_IMAGE_TYPE_2D;
 	image.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	image.nWidth = 16;
@@ -38,10 +38,10 @@ int main( void )
 	image.nLayers = 2;
 	image.nUsage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
-	sirVulkanBuffer_t buffer = {};
+	SIRVulkanBuffer buffer = {};
 	buffer.nSize = 4096;
 	buffer.nUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-	sirVulkanTextureTransfer_t copy = {};
+	SIRVulkanTextureTransfer copy = {};
 	copy.nMip = 2;
 	copy.nLayer = 1;
 	copy.offset = { 0, 0, 0 };
@@ -153,7 +153,7 @@ int main( void )
 	}
 	// Layouts are independently tracked for every mip/layer pair.
 	// The packed table must not change adjacent four-bit entries.
-	sirVulkanImage_t tracked = {};
+	SIRVulkanImage tracked = {};
 	tracked.nMips = 3;
 	tracked.nLayers = 2;
 	VkImageLayout layout = VK_IMAGE_LAYOUT_GENERAL;
@@ -196,7 +196,7 @@ int main( void )
 		return 26;
 	}
 	// 3D buffer/image copies account for the full depth-slice footprint.
-	sirVulkanImage_t volume = {};
+	SIRVulkanImage volume = {};
 	volume.eType = VK_IMAGE_TYPE_3D;
 	volume.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	volume.nWidth = 8;
@@ -205,9 +205,9 @@ int main( void )
 	volume.nMips = 2;
 	volume.nLayers = 1;
 	volume.nUsage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-	sirVulkanBuffer_t volumeBuffer = {};
+	SIRVulkanBuffer volumeBuffer = {};
 	volumeBuffer.nUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-	sirVulkanTextureTransfer_t volumeCopy = {};
+	SIRVulkanTextureTransfer volumeCopy = {};
 	volumeCopy.offset = { 0, 0, 1 };
 	volumeCopy.extent = { 4, 2, 3 };
 	volumeCopy.bBufferToImage = true;
@@ -277,7 +277,7 @@ int main( void )
 		return 40;
 	}
 	// Initialization is per entire mip/layer, not per uploaded rectangle or depth slice.
-	sirVulkanImage_t coverage = {};
+	SIRVulkanImage coverage = {};
 	coverage.eType = VK_IMAGE_TYPE_2D;
 	coverage.nWidth = 16;
 	coverage.nHeight = 8;
@@ -285,7 +285,7 @@ int main( void )
 	coverage.nMips = 3;
 	coverage.nLayers = 2;
 	coverage.nUsage = VK_IMAGE_USAGE_SAMPLED_BIT;
-	sirVulkanTextureTransfer_t uploaded = {};
+	SIRVulkanTextureTransfer uploaded = {};
 	uploaded.bBufferToImage = true;
 	uploaded.nMip = 1;
 	uploaded.nLayer = 1;
@@ -351,10 +351,10 @@ int main( void )
 		return 51;
 	}
 	// Exact transfer footprints exclude trailing unused staging-buffer capacity.
-	sirVulkanImage_t footprintImage = {};
+	SIRVulkanImage footprintImage = {};
 	footprintImage.eType = VK_IMAGE_TYPE_2D;
 	footprintImage.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
-	sirVulkanTextureTransfer_t footprint = {};
+	SIRVulkanTextureTransfer footprint = {};
 	footprint.extent = { 8, 8, 1 };
 	uint64_t nSpan = 99;
 	if ( !sirVulkanTextureTransferFootprint( &footprintImage, footprint, &nSpan ) || nSpan != 256 ) {
@@ -418,7 +418,7 @@ int main( void )
 	}
 	// Public upload-layout queries cannot index beyond the fixed 4096-subresource table.
 	tracked.nLayers = 129;
-	sirVulkanTextureTransfer_t outOfRange = {};
+	SIRVulkanTextureTransfer outOfRange = {};
 	outOfRange.bBufferToImage = true;
 	outOfRange.extent = { 1, 1, 1 };
 	outOfRange.nLayer = 128;
@@ -431,7 +431,7 @@ int main( void )
 	}
 
 	// Four-bit entries encode packed depth/stencil state without touching adjacent subresources.
-	sirVulkanImage_t depthLayouts = {};
+	SIRVulkanImage depthLayouts = {};
 	depthLayouts.nMips = 2;
 	depthLayouts.nLayers = 2;
 	const VkImageLayout szDepthLayouts[4] = {
@@ -456,7 +456,7 @@ int main( void )
 		return 67;
 	}
 	// Color attachments occupy a distinct four-bit value without altering neighbors.
-	sirVulkanImage_t colorLayouts = {};
+	SIRVulkanImage colorLayouts = {};
 	colorLayouts.nMips = 32;
 	colorLayouts.nLayers = 128;
 	if ( !sirVulkanSetSubresourceLayout( &colorLayouts, 31, 127, VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL ) ||
@@ -472,7 +472,7 @@ int main( void )
 	}
 	// Single-aspect depth transfer support: 16/32-bit footprints, typed layout
 	// admission and destination buffer bounds. Packed D24S8 is still unsupported.
-	sirVulkanImage_t depthCopyImage = {};
+	SIRVulkanImage depthCopyImage = {};
 	depthCopyImage.eType = VK_IMAGE_TYPE_2D;
 	depthCopyImage.eFormat = VK_FORMAT_D16_UNORM;
 	depthCopyImage.nWidth = 8;
@@ -482,10 +482,10 @@ int main( void )
 	depthCopyImage.nLayers = 1;
 	depthCopyImage.nUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
 	                        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-	sirVulkanBuffer_t depthCopyBuffer = {};
+	SIRVulkanBuffer depthCopyBuffer = {};
 	depthCopyBuffer.nSize = 128;
 	depthCopyBuffer.nUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-	sirVulkanTextureTransfer_t depthCopy = {};
+	SIRVulkanTextureTransfer depthCopy = {};
 	depthCopy.extent = { 8, 8, 1 };
 	depthCopy.bBufferToImage = true;
 	if ( sirVulkanValidateTextureTransfer( &depthCopyBuffer, &depthCopyImage, depthCopy ) != SIR_VULKAN_SUCCESS ||

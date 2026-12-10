@@ -13,8 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RESOURCESTREAMINGCOORDINATOR_H__
-#define __SIR_RESOURCESTREAMINGCOORDINATOR_H__
+#ifndef __SIR_RESOURCE_STREAMING_COORDINATOR_H__
+#define __SIR_RESOURCE_STREAMING_COORDINATOR_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include <Resources/SIRResourceGraph.h>
 #include <Streaming/Pack/SIRPackMountService.h>
@@ -24,7 +32,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Streaming/SIRStreamingUnitResolver.h>
 #include <Streaming/SIRStreamingCoordinator.h>
 
-typedef struct sirStreamingBudget_s
+struct SIRStreamingBudget
 {
 	uint64_t nIoBytes;
 	uint32_t nTransfers;
@@ -34,10 +42,10 @@ typedef struct sirStreamingBudget_s
 	uint32_t nRetirementOperations;
 	uint64_t nTick;
 	uint64_t nMaximumPrefetchedBytes;
-} sirStreamingBudget_t;
+};
+struct SIRResourceStreamingOperation;
 
-typedef struct sirResourceStreamingOperation_s sirResourceStreamingOperation_t;
-typedef struct sirResourceStreamingConfig_s
+struct SIRResourceStreamingConfig
 {
 	SIRResourceGraph *pGraph;
 	SIRTaskScheduler *pScheduler;
@@ -47,16 +55,16 @@ typedef struct sirResourceStreamingConfig_s
 	SIRIOBufferPool *pBufferPool;
 	SIRCompressionRegistry *pCodecs;
 	SIRStreamingCoordinator *pCoordinator;
-	sirResourceStreamingOperation_t *pOperations;
+	SIRResourceStreamingOperation *pOperations;
 	uint32_t nOperationCapacity;
-	sirStreamingChunkDemand_t *pPlanChunks;
+	SIRStreamingChunkDemand *pPlanChunks;
 	uint32_t nPlanChunkCapacity;
-	sirResourceVerifiedChunk_t *pPublicationChunks;
+	SIRResourceVerifiedChunk *pPublicationChunks;
 	uint32_t nPublicationChunkCapacity;
 	SIRResourceDependency *pPublicationDependencies;
 	uint32_t nPublicationDependencyCapacity;
 	uint32_t nResidentDomain;
-} sirResourceStreamingConfig_t;
+};
 
 class SIRResourceStreamingCoordinator final
 {
@@ -66,23 +74,23 @@ public:
 	SIRResourceStreamingCoordinator( const SIRResourceStreamingCoordinator& ) = delete;
 	SIRResourceStreamingCoordinator& operator=( const SIRResourceStreamingCoordinator& ) = delete;
 
-	sirStreamingResult_t initialize( const sirResourceStreamingConfig_t& config ) noexcept;
-	sirStreamingResult_t prepare( sirStreamingTicket_t ticket, const sirStreamingDemand_t& demand ) noexcept;
-	sirStreamingResult_t activate( sirStreamingTicket_t ticket ) noexcept;
-	sirStreamingResult_t retire( sirStreamingTicket_t ticket ) noexcept;
-	sirStreamingResult_t cancel( sirStreamingTicket_t ticket ) noexcept;
-	sirStreamingResult_t update( const sirStreamingBudget_t& budget ) noexcept;
+	sirStreamingResult_t initialize( const SIRResourceStreamingConfig& config ) noexcept;
+	sirStreamingResult_t prepare( SIRStreamingTicket ticket, const SIRStreamingDemand& demand ) noexcept;
+	sirStreamingResult_t activate( SIRStreamingTicket ticket ) noexcept;
+	sirStreamingResult_t retire( SIRStreamingTicket ticket ) noexcept;
+	sirStreamingResult_t cancel( SIRStreamingTicket ticket ) noexcept;
+	sirStreamingResult_t update( const SIRStreamingBudget& budget ) noexcept;
 	sirStreamingResult_t shutdown( void ) noexcept;
 
 private:
-	sirResourceStreamingOperation_t *m_pOperations;
+	SIRResourceStreamingOperation *m_pOperations;
 	uint32_t m_nCapacity;
-	sirResourceStreamingConfig_t *m_pConfig;
+	SIRResourceStreamingConfig *m_pConfig;
 	bool m_bInitialized;
 	bool m_bStopping;
 
-	sirStreamingResult_t materialize( sirResourceStreamingOperation_t& operation, const sirStreamingBudget_t& budget ) noexcept;
-	void fail( sirResourceStreamingOperation_t& operation ) noexcept;
+	sirStreamingResult_t materialize( SIRResourceStreamingOperation& operation, const SIRStreamingBudget& budget ) noexcept;
+	void fail( SIRResourceStreamingOperation& operation ) noexcept;
 };
 
-#endif // __SIR_RESOURCESTREAMINGCOORDINATOR_H__
+#endif // __SIR_RESOURCE_STREAMING_COORDINATOR_H__

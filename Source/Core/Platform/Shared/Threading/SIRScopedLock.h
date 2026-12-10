@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCOPEDLOCK_H__
-#define __SIR_SCOPEDLOCK_H__
+#ifndef __SIR_SCOPED_LOCK_H__
+#define __SIR_SCOPED_LOCK_H__
 
 #include <Core/SIRPCH.h>
 
@@ -43,7 +43,8 @@ private:
 };
 
 template <typename Lockable>
-SIRScopedLock<Lockable>::SIRScopedLock( Lockable& lock ) noexcept : m_Lock( lock )
+SIRScopedLock<Lockable>::SIRScopedLock( Lockable& lock ) noexcept
+	: m_Lock( lock )
 {
 	m_Lock.lock();
 }
@@ -76,7 +77,8 @@ private:
 
 template <typename Lockable>
 SIRConditionalScopedLock<Lockable>::SIRConditionalScopedLock( Lockable& lock, bool bEnabled ) noexcept
-    : m_Lock( lock ), m_bEnabled( bEnabled )
+	: m_Lock( lock ),
+	  m_bEnabled( bEnabled )
 {
 	if ( m_bEnabled ) {
 		m_Lock.lock();
@@ -94,4 +96,4 @@ SIRConditionalScopedLock<Lockable>::~SIRConditionalScopedLock() noexcept
 template <typename Lockable>
 explicit SIRConditionalScopedLock( Lockable&, bool ) -> SIRConditionalScopedLock<Lockable>;
 
-#endif // __SIR_SCOPEDLOCK_H__
+#endif // __SIR_SCOPED_LOCK_H__

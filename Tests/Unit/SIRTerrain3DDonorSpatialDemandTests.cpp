@@ -7,7 +7,7 @@
 
 int main( void )
 {
-	t3dVTDemandCell_t cells[2]{};
+	SIRVTDemandCell cells[2]{};
 	cells[0].nX = -2;
 	cells[0].nZ = 4;
 	cells[0].nFirstRecord = 0;
@@ -16,7 +16,7 @@ int main( void )
 	cells[1].nZ = 0;
 	cells[1].nFirstRecord = 2;
 	cells[1].nCount = 1;
-	t3dVTDemandStableMaterialRecord_t records[3]{};
+	SIRVTDemandStableMaterialRecord records[3]{};
 	records[0].nStableMaterialKey = 100;
 	records[1].nStableMaterialKey = 200;
 	records[2].nStableMaterialKey = 300;
@@ -43,7 +43,7 @@ int main( void )
 	assert( reader.hasBoundPredictor() );
 	assert( reader.hasCoveredCellHot( -2, 4 ) );
 	uint32_t count = 0;
-	const t3dVTDemandRecord_t *record = reader.findCellHot( -2, 4, count );
+	const SIRVTDemandRecord *record = reader.findCellHot( -2, 4, count );
 	assert( record && count == 2 );
 	assert( record[0].nAllocation == 24 && record[1].nAllocation == 27 );
 	assert( reader.findCellHot( 3, 0, count ) != nullptr && count == 1 );

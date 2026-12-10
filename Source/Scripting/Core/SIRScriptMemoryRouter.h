@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCRIPTMEMORYROUTER_H__
-#define __SIR_SCRIPTMEMORYROUTER_H__
+#ifndef __SIR_SCRIPT_MEMORY_ROUTER_H__
+#define __SIR_SCRIPT_MEMORY_ROUTER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -34,13 +34,11 @@ class SIRAllocationRouter;
 class SIRScriptMemoryRouter
 {
 public:
-	static sirScriptPayloadAllocatorAPI_t makeAPI( SIRAllocationRouter *pRouter, uint32_t nMaximumBytes,
-	                                               uint32_t nMaximumAlignment ) noexcept;
+	static SIRScriptPayloadAllocatorAPI makeAPI( SIRAllocationRouter *pRouter, uint32_t nMaximumBytes, uint32_t nMaximumAlignment ) noexcept;
 
 private:
-	static SIRScriptResult allocate( void *pContext, uint32_t nBytes, uint32_t nAlignment,
-	                                   sirScriptPayloadAllocation_t *pAllocation ) noexcept;
-	static void release( void *pContext, sirScriptPayloadAllocation_t allocation ) noexcept;
+	static SIRScriptResult allocate( void *pContext, uint32_t nBytes, uint32_t nAlignment, SIRScriptPayloadAllocation *pAllocation ) noexcept;
+	static void release( void *pContext, SIRScriptPayloadAllocation allocation ) noexcept;
 };
 
-#endif // __SIR_SCRIPTMEMORYROUTER_H__
+#endif // __SIR_SCRIPT_MEMORY_ROUTER_H__

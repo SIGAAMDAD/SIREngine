@@ -19,7 +19,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 int main( void )
 {
-	sirVulkanBuffer_t buffer = {};
+	SIRVulkanBuffer buffer = {};
 	buffer.nSize = 4096;
 	buffer.nUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
 	                VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
@@ -27,14 +27,14 @@ int main( void )
 	barrier.eType = SIR_GRAPHICS_BARRIER_TRANSITION;
 	barrier.eBefore = SIR_GRAPHICS_STATE_COPY_DESTINATION;
 	barrier.eAfter = SIR_GRAPHICS_STATE_COPY_SOURCE;
-	sirVulkanBufferBarrier_t native = {};
+	SIRVulkanBufferBarrier native = {};
 	if ( sirVulkanPlanBufferBarrier( barrier, &buffer, &native ) != SIR_GRAPHICS_SUCCESS ||
 	     native.nSourceStages != VK_PIPELINE_STAGE_2_COPY_BIT || native.nDestinationStages != VK_PIPELINE_STAGE_2_COPY_BIT ||
 	     native.nSourceAccess != VK_ACCESS_2_TRANSFER_WRITE_BIT || native.nDestinationAccess != VK_ACCESS_2_TRANSFER_READ_BIT ||
 	     native.bUav ) {
 		return 1;
 	}
-	sirVulkanRecordedCommand_t commands[2] = {};
+	SIRVulkanRecordedCommand commands[2] = {};
 	commands[0].eKind = SIR_VULKAN_RECORDED_BUFFER_BARRIER;
 	commands[0].pBuffer = &buffer;
 	commands[0].bufferBarrier = native;

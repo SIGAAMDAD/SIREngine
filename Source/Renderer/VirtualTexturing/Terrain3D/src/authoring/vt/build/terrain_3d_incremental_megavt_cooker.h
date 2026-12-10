@@ -13,9 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_INCREMENTAL_MEGAVT_COOKER_H__
+#define __SIR_TERRAIN_3D_INCREMENTAL_MEGAVT_COOKER_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Copyright ? 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
-#ifndef TERRAIN3D_INCREMENTAL_MEGAVT_COOKER_H
-#define TERRAIN3D_INCREMENTAL_MEGAVT_COOKER_H
 
 #include "Terrain3DTypes.h"
 #include "memory/policy/terrain_3d_memory_account.h"
@@ -51,6 +60,7 @@ struct t3dMegaVTColorSource_t
 	uint32_t m_nWidth = 0u;
 	uint32_t m_nHeight = 0u;
 };
+
 struct t3dMegaVTColorCapture_t
 {
 	t3dMegaVTColorSource_t m_neighbors[9];
@@ -60,6 +70,7 @@ struct t3dMegaVTColorCapture_t
 	uint32_t m_nDirtyMip0Mask = 0u;
 	uint64_t m_nSourceFingerprint = 0u;
 };
+
 struct t3dMegaVTRegionPixels_t
 {
 	uint32_t m_nRegionIndex = 0u;
@@ -149,15 +160,23 @@ private:
 	void trimCpuReservationCold( void );
 	void cookCapturedRegion( void );
 	void retireClaimCold( Terrain3DTerrainMegaVT& rMegaVT, Terrain3DMegaVTCookHost& rHost, const String& rError, bool bTransient = false );
-	bool publishFragmentFileCold( const t3dMegaVTAuthoringInputs_t& rInputs, const t3dTerrainMegaVTCookTicket_t& rTicket,
-	                              const PackedByteArray& rFragment, uint64_t nSourceFingerprint );
+	bool publishFragmentFileCold(
+		const t3dMegaVTAuthoringInputs_t& rInputs,
+		const t3dTerrainMegaVTCookTicket_t& rTicket,
+		const PackedByteArray& rFragment,
+		uint64_t nSourceFingerprint
+	);
 	void discardStagedBatchCold( Terrain3DTerrainMegaVT& rMegaVT, Terrain3DMegaVTCookHost& rHost, const String& rError, bool bTransient );
 	void requestStagedPublicationCold( Terrain3DMegaVTCookHost& rHost );
-	bool restoreCachedRegionCold( const t3dMegaVTAuthoringInputs_t& rInputs, uint32_t nRegionIndex, uint32_t nSourceGeneration,
-	                              uint32_t nDirtyMip0Mask, uint64_t& rRetainedBytes );
+	bool restoreCachedRegionCold(
+		const t3dMegaVTAuthoringInputs_t& rInputs,
+		uint32_t nRegionIndex,
+		uint32_t nSourceGeneration,
+		uint32_t nDirtyMip0Mask,
+		uint64_t& rRetainedBytes
+	);
 	void finishWorkerCold( const t3dMegaVTAuthoringInputs_t& rInputs, Terrain3DTerrainMegaVT& rMegaVT, Terrain3DMegaVTCookHost& rHost );
-	void finishPublicationCold( const t3dMegaVTAuthoringInputs_t& rInputs, Terrain3DTerrainMegaVT& rMegaVT,
-	                            Terrain3DMegaVTCookHost& rHost );
+	void finishPublicationCold( const t3dMegaVTAuthoringInputs_t& rInputs, Terrain3DTerrainMegaVT& rMegaVT, Terrain3DMegaVTCookHost& rHost );
 	void queueRegionCold( const t3dMegaVTAuthoringInputs_t& rInputs, Terrain3DTerrainMegaVT& rMegaVT, Terrain3DMegaVTCookHost& rHost );
 	static void workerEntry( Terrain3DIncrementalMegaVTCooker *pCooker );
 
@@ -166,65 +185,93 @@ public:
 	{
 		return m_authoringMemoryAccount.get();
 	}
+
 	~Terrain3DIncrementalMegaVTCooker( void );
 	// Restore clean region fragments before the first GPU package is published.
 	void restoreCachedRegionsCold( const t3dMegaVTAuthoringInputs_t& rInputs, uint32_t nTexelsPerMeter );
 	void updateCold( const t3dMegaVTAuthoringInputs_t& rInputs, Terrain3DTerrainMegaVT& rMegaVT, Terrain3DMegaVTCookHost& rHost );
 	void retryDirtyRegionsCold( void );
+
 	void requestForceRecookAllRegionsCold( void )
 	{
 		m_bForceAllRequested = true;
 		m_bForceRequested = true;
 	}
+
 	void requestRecookChangedRegionsCold( void )
 	{
 		m_bForceAllRequested = false;
 		m_bForceRequested = true;
 	}
+
 	bool isForceRecookReadyCold() const
 	{
 		return m_bForceActive && !m_bForceFailed && m_nForceCookedCount == m_nForceRegionCount;
 	}
+
 	bool isForceRecookFailedCold() const
 	{
 		return m_bForceFailed;
 	}
+
 	uint32_t getForceRegionCountCold() const
 	{
 		return m_nForceRegionCount;
 	}
+
 	uint32_t getForceCookedCountCold() const
 	{
 		return m_nForceCookedCount;
 	}
+
 	bool validateForceRecookSnapshotCold( Terrain3DTerrainMegaVT& rMegaVT ) const;
-	bool finishForceRecookAllRegionsCold( const t3dMegaVTAuthoringInputs_t& rInputs, Terrain3DTerrainMegaVT& rMegaVT,
-	                                      Terrain3DMegaVTCookHost& rHost, bool bCommit, const String *pShippingPath = NULL,
-	                                      const PackedByteArray *pShippingBytes = NULL, const String *pDemandPath = NULL,
-	                                      const PackedByteArray *pDemandBytes = NULL, const String *pV1Path = NULL,
-	                                      const PackedByteArray *pV1Bytes = NULL );
+	bool finishForceRecookAllRegionsCold(
+		const t3dMegaVTAuthoringInputs_t& rInputs,
+		Terrain3DTerrainMegaVT& rMegaVT,
+		Terrain3DMegaVTCookHost& rHost,
+		bool bCommit,
+		const String *pShippingPath = NULL,
+		const PackedByteArray *pShippingBytes = NULL,
+		const String *pDemandPath = NULL,
+		const PackedByteArray *pDemandBytes = NULL,
+		const String *pV1Path = NULL,
+		const PackedByteArray *pV1Bytes = NULL
+	);
 	void shutdownCold( Terrain3DTerrainMegaVT& rMegaVT );
-	bool composePackageCold( PackedByteArray& rPackage, uint32_t& rGeneration, uint64_t& rFingerprint,
-	                         Terrain3DSharedMemoryReservation *pPackageMemory = NULL,
-	                         const PackedByteArray *pApprovedComposedFragment = NULL );
+	bool composePackageCold(
+		PackedByteArray& rPackage,
+		uint32_t& rGeneration,
+		uint64_t& rFingerprint,
+		Terrain3DSharedMemoryReservation *pPackageMemory = NULL,
+		const PackedByteArray *pApprovedComposedFragment = NULL
+	);
 	Dictionary getDiagnosticsCold( void ) const;
 	size_t getRetainedCpuBytesCold( void ) const;
+
 	uint64_t getReservedCpuBytesCold() const
 	{
 		return m_cpuMemory.bytes();
 	}
+
 	String getLastErrorCold() const
 	{
 		return m_lastError;
 	}
+
 	// Explicit export is synchronous authoring. It uses the same capture/cook
 	// contract and emits all regions, independently of preview/GPU readiness.
 	// Read-only byte comparison for the already published V1 triplet. Does not
 	// mutate the runtime loader or the atomic publication protocol.
-	static bool publishedArtifactsMatchCold( const String& rPackagePath, const PackedByteArray& rPackage, const String& rDemandPath,
-	                                         const PackedByteArray& rDemand, const String& rV1Path, const PackedByteArray& rV1 );
+	static bool publishedArtifactsMatchCold(
+		const String& rPackagePath,
+		const PackedByteArray& rPackage,
+		const String& rDemandPath,
+		const PackedByteArray& rDemand,
+		const String& rV1Path,
+		const PackedByteArray& rV1
+	);
 	static Dictionary getExportCacheDiagnosticsCold( void );
-	static bool appendRuntimeRegionsCold( const t3dMegaVTAuthoringInputs_t& rInputs, PackedByteArray& rPackage, uint32_t& rGeneration,
-	                                      String& rError );
+	static bool appendRuntimeRegionsCold( const t3dMegaVTAuthoringInputs_t& rInputs, PackedByteArray& rPackage, uint32_t& rGeneration, String& rError );
 };
-#endif // TERRAIN3D_INCREMENTAL_MEGAVT_COOKER_H
+
+#endif // __SIR_TERRAIN_3D_INCREMENTAL_MEGAVT_COOKER_H__

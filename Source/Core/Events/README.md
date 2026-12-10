@@ -49,7 +49,7 @@ The SPSC ring now copies up to two contiguous segments per batch across wraparou
 
 `SIRStaticEvent` owns only contiguous callback records, a count, and sealed state. After sealing, its table never changes. Readers may publish from different threads only after initialization has been synchronized before those readers start; callback targets must themselves be safe for the chosen publishing concurrency. `SIREvent` remains the mutable, owner-only alternative with immediate unsubscribe suppression and deferred subscriber compaction.
 
-`SIREventPhaseQueue<T, PhaseCount, Capacity>` uses one shared, compile-time bounded slab across all phases. A `sirEventTargetRef_t` contains a 64-bit logical ID plus generation and domain. The owning subsystem supplies a validator callback during phase delivery. A non-empty target is dropped if no validator is supplied or the owning subsystem says its generation is stale. The queue never owns referenced resources. The GRDG is not implemented in the `develop` baseline used for this migration, so the validator is a deliberately unbound integration seam: no claim of real GRDG resource publication is made.
+`SIREventPhaseQueue<T, PhaseCount, Capacity>` uses one shared, compile-time bounded slab across all phases. A `SIREventTargetRef` contains a 64-bit logical ID plus generation and domain. The owning subsystem supplies a validator callback during phase delivery. A non-empty target is dropped if no validator is supplied or the owning subsystem says its generation is stale. The queue never owns referenced resources. The GRDG is not implemented in the `develop` baseline used for this migration, so the validator is a deliberately unbound integration seam: no claim of real GRDG resource publication is made.
 
 Phase callbacks can enqueue into the same phase; accepted entries are processed on the next phase drain. An in-flight event keeps its slab slot until its callback returns, so when the shared slab is completely occupied, a reentrant enqueue returns false until a slot is reclaimed. Phase IDs are assigned by the owning subsystem, not hardcoded to a game-specific frame schedule. The registry continues to provide generation-checked *event metadata*; resource identity is validated by the resource authority, not the registry.
 
@@ -86,7 +86,7 @@ single large polymorphic event dispatcher:
   worker startup. The queue never obtains or frees memory; the storage owner
   must retain the array until `shutdown()` and until no callbacks execute.
 - `SIREventPhaseQueue<T, PhaseCount, Capacity, TTarget>` permits either the
-  default 16-byte `sirEventTargetRef_t` or the 8-byte `sirCompactEventRef_t`.
+  default 16-byte `SIREventTargetRef` or the 8-byte `SIRCompactEventRef`.
   Use the compact form where phase/domain ownership already resolves the
   resource domain. Target generations are checked by the external owner before
   each callback. A phase pump can now take a maximum record budget; remaining

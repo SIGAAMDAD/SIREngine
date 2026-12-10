@@ -34,15 +34,14 @@ static sirWindowResult sirAcquireTestLease( SIRWindowSystem& system, sirWindowHa
     return result;
 }
 
-typedef struct sirX11SinkCount_s
+struct SIRX11SinkCount
 {
 	uint32_t nEvents;
 	uint32_t nKeyPress;
-} sirX11SinkCount_t;
-
+};
 static void sirCountX11Event( const XEvent& event, void *pContext ) noexcept
 {
-	sirX11SinkCount_t *pCount = ( sirX11SinkCount_t * )pContext;
+	SIRX11SinkCount *pCount = ( SIRX11SinkCount * )pContext;
 	++pCount->nEvents;
 	if ( event.type == KeyPress ) {
 		++pCount->nKeyPress;
@@ -53,7 +52,7 @@ static bool sirTestX11ServerSocketLoss( void ) noexcept
 {
 	SIRWindowDriverX11 driver;
 	SIRWindowSystem windows( driver );
-	if ( windows.initialize() != SIR_SYSTEM_OK ) {
+	if ( windows.initialize() != SystemOk ) {
 		return false;
 	}
 	sirWindowHandle_t hWindow = {};
@@ -75,17 +74,17 @@ static bool sirTestX11ServerSocketLoss( void ) noexcept
 	sirWindowSnapshot_t snapshot = {};
 	if ( ePump != sirWindowResult::SIR_WINDOW_NATIVE_FAILURE || windows.querySnapshot( hWindow, &snapshot ) != sirWindowResult::SIR_WINDOW_OK || !snapshot.bCloseRequested ||
 	     snapshot.bReady || lease.reset() != sirWindowResult::SIR_WINDOW_OK || windows.destroyWindow( hWindow ) != sirWindowResult::SIR_WINDOW_OK ||
-	     windows.shutdown() != SIR_SYSTEM_OK ) {
+	     windows.shutdown() != SystemOk ) {
 		return false;
 	}
 	SIRWindowDriverX11 replacement;
 	SIRWindowSystem newWindows( replacement );
-	if ( newWindows.initialize() != SIR_SYSTEM_OK ) {
+	if ( newWindows.initialize() != SystemOk ) {
 		return false;
 	}
 	sirWindowHandle_t fresh = {};
 	if ( newWindows.createWindow( { "new-client", 320, 200 }, &fresh ) != sirWindowResult::SIR_WINDOW_OK ||
-	     newWindows.destroyWindow( fresh ) != sirWindowResult::SIR_WINDOW_OK || newWindows.shutdown() != SIR_SYSTEM_OK ) {
+	     newWindows.destroyWindow( fresh ) != sirWindowResult::SIR_WINDOW_OK || newWindows.shutdown() != SystemOk ) {
 		return false;
 	}
 	return true;
@@ -95,11 +94,11 @@ int main( void )
 {
 	SIRWindowDriverX11 driver;
 	SIRWindowSystem windows( driver );
-	sirX11SinkCount_t counts = {};
+	SIRX11SinkCount counts = {};
 	if ( !driver.setEventSink( sirCountX11Event, &counts ) ) {
 		return 7;
 	}
-	if ( windows.initialize() != SIR_SYSTEM_OK ) {
+	if ( windows.initialize() != SystemOk ) {
 		fputs( "X11 driver initialization FAIL\n", stderr );
 		return 1;
 	}
@@ -255,7 +254,7 @@ int main( void )
 		return 5;
 	}
 	if ( lease.reset() != sirWindowResult::SIR_WINDOW_OK || windows.destroyWindow( second ) != sirWindowResult::SIR_WINDOW_OK ||
-	     windows.destroyWindow( first ) != sirWindowResult::SIR_WINDOW_OK || windows.shutdown() != SIR_SYSTEM_OK ) {
+	     windows.destroyWindow( first ) != sirWindowResult::SIR_WINDOW_OK || windows.shutdown() != SystemOk ) {
 		return 6;
 	}
 	if ( !sirTestX11ServerSocketLoss() ) {

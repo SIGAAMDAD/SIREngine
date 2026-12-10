@@ -116,10 +116,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cmake --preset dev -DSIR_WITH_GOOGLETEST=ON
-          cmake --build --preset dev
+          cmake --preset test -DSIR_WITH_GOOGLETEST=ON
+          cmake --build --preset test
           mkdir -p out/Verification
-          ctest --preset dev --no-tests=error --output-on-failure --output-junit "out/Verification/native-${{ matrix.os }}.xml"
+          ctest --preset test --no-tests=error --output-on-failure --output-junit "out/Verification/native-${{ matrix.os }}.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -188,10 +188,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cmake --preset dev -DSIR_WITH_GOOGLETEST=ON "-D${{ matrix.option }}=ON"
-          cmake --build --preset dev
+          cmake --preset test -DSIR_WITH_GOOGLETEST=ON "-D${{ matrix.option }}=ON"
+          cmake --build --preset test
           mkdir -p out/Verification
-          ctest --preset dev -R "${{ matrix.tests }}" --no-tests=error --output-on-failure --output-junit "out/Verification/backend-${{ matrix.backend }}.xml"
+          ctest --preset test -R "${{ matrix.tests }}" --no-tests=error --output-on-failure --output-junit "out/Verification/backend-${{ matrix.backend }}.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -291,13 +291,14 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          cmake --preset release -DSIR_WITH_GOOGLETEST=ON
-          cmake --build --preset release
+          cmake --preset release-test -DSIR_WITH_GOOGLETEST=ON
+          cmake --build --preset release-test
           mkdir -p out/Verification
-          ctest --preset release --no-tests=error --output-on-failure --output-junit "out/Verification/release-${{ matrix.os }}.xml"
-          cmake --build --preset release --target package
+          ctest --preset release-test --no-tests=error --output-on-failure --output-junit "out/Verification/release-${{ matrix.os }}.xml"
+          cmake --build --preset release-test --target package
           mkdir -p out/Verification/Release
-          packages="$(find "out/$RUNNER_OS/release" -type f -name '*.zip' -print)"
+          if [[ "$RUNNER_OS" == Linux ]]; then package_pattern='*.tar.gz'; else package_pattern='*.zip'; fi
+          packages="$(find "out/$RUNNER_OS/release-test" -type f -name "$package_pattern" -print)"
           test -n "$packages"
           while IFS= read -r package; do
             sha256sum "$package" >> out/Verification/Release/checksums.sha256
@@ -352,8 +353,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, preset: release}
-          - {os: windows-2022, preset: release}
+          - {os: ubuntu-24.04, preset: release-test}
+          - {os: windows-2022, preset: release-test}
           - {os: ubuntu-24.04, preset: asan}
           - {os: ubuntu-24.04, preset: ubsan}
     steps:
@@ -372,8 +373,8 @@ jobs:
           cmake --preset "${{ matrix.preset }}" -DSIR_WITH_GOOGLETEST=ON
           cmake --build --preset "${{ matrix.preset }}"
           ctest --preset "${{ matrix.preset }}" --no-tests=error --output-on-failure
-          if [[ "${{ matrix.preset }}" == release && "$RUNNER_OS" == Linux ]]; then
-            ctest --preset release -L '^nightly:repeat$' --no-tests=error --repeat until-fail:2 --output-on-failure
+          if [[ "${{ matrix.preset }}" == release-test && "$RUNNER_OS" == Linux ]]; then
+            ctest --preset release-test -L '^nightly:repeat$' --no-tests=error --repeat until-fail:2 --output-on-failure
           fi
 
   nightly-benchmark:

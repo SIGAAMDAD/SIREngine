@@ -13,18 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONFIGATOMICFILE_H__
-#define __SIR_CONFIGATOMICFILE_H__
+#ifndef __SIR_CONFIG_ATOMIC_FILE_H__
+#define __SIR_CONFIG_ATOMIC_FILE_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Config/SIRConfigTypes.h>
-#include <Core/Platform/Shared/File/SIRPlatformFile.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
+
+#include <Core/Config/SIRConfigTypes.h>
+#include <Core/Platform/Shared/Files/SIRPlatformFile.h>
 
 // Native path backend for an eventual VFS resolver. Paths are supplied/validated by caller.
 // Exclusive same-directory temp file is flushed, closed, then atomically replaced.
@@ -37,25 +38,25 @@ public:
 
 	SIRConfigAtomicFile& operator=( const SIRConfigAtomicFile& ) = delete;
 
-	sirConfigSink_t getSink( void ) noexcept;
+	SIRConfigSink getSink( void ) noexcept;
 
-	SIRConfigResult open( const char *pszTargetPath, const char *pszTempPath, uint64_t nMaxBytes ) noexcept;
+	SIRConfigResult open( SIRStringView targetPath, SIRStringView tempPath, uint64_t nMaxBytes ) noexcept;
 	SIRConfigResult commit( void ) noexcept;
 	void cancel( void ) noexcept;
 
-	static SIRConfigResult read( const char *pszPath, uint8_t *pBytes, uint32_t nCapacity, uint32_t *pRead ) noexcept;
+	static SIRConfigResult read( SIRStringView path, uint8_t *pBytes, uint32_t nCapacity, uint32_t *pRead ) noexcept;
 
 protected:
 private:
 	static SIRConfigResult sinkWrite( void *pContext, const uint8_t *pBytes, uint64_t nBytes ) noexcept;
 
 	SIRPlatformFile m_File;
-	const char *m_pszTargetPath;
-	const char *m_pszTempPath;
+	SIRStringView m_TargetPath;
+	SIRStringView m_TempPath;
 	uint64_t m_nMaxBytes;
 	uint64_t m_nWrittenBytes;
 	bool m_bOpened;
 	bool m_bFailed;
 };
 
-#endif // __SIR_CONFIGATOMICFILE_H__
+#endif // __SIR_CONFIG_ATOMIC_FILE_H__

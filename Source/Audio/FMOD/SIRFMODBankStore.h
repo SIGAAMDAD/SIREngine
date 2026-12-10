@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FMODBANKSTORE_H__
-#define __SIR_FMODBANKSTORE_H__
+#ifndef __SIR_FMOD_BANK_STORE_H__
+#define __SIR_FMOD_BANK_STORE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -28,23 +28,25 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Audio/FMOD/SIRFMODVoiceBackend.h>
 #include <Core/Containers/SIRContainerResult.h>
 
-enum class SIRFMODSampleState : uint8_t {
-	SIR_FMOD_SAMPLE_UNLOADED = 0,
-	SIR_FMOD_SAMPLE_LOADING = 1,
-	SIR_FMOD_SAMPLE_READY = 2,
-	SIR_FMOD_SAMPLE_ERROR = 3
+enum class SIRFMODSampleState : uint8_t
+{
+	FmodSampleUnloaded = 0,
+	FmodSampleLoading = 1,
+	FmodSampleReady = 2,
+	FmodSampleError = 3
 };
 
-enum class SIRFMODBankObjectKind : uint8_t {
-	SIR_FMOD_BANK_OBJECT_BUS = 1,
-	SIR_FMOD_BANK_OBJECT_VCA = 2,
-	SIR_FMOD_BANK_OBJECT_SNAPSHOT = 3
+enum class SIRFMODBankObjectKind : uint8_t
+{
+	FmodBankObjectBus = 1,
+	FmodBankObjectVca = 2,
+	FmodBankObjectSnapshot = 3
 };
 
 // FMOD handles and file operations stay on the audio owner thread. The
 // native SDK callback verifies event membership in the specific bank, using
 // the provided accounting allocator for temporary cold-path scratch storage.
-typedef struct sirFMODBankNativeOps_s
+struct SIRFMODBankNativeOps
 {
 	uint32_t nAbiVersion;
 	void *pUserData;
@@ -52,15 +54,28 @@ typedef struct sirFMODBankNativeOps_s
 	int32_t ( *unload )( void *pUserData, void *pBank ) noexcept;
 	int32_t ( *preloadSamples )( void *pUserData, void *pBank ) noexcept;
 	int32_t ( *sampleState )( void *pUserData, void *pBank, SIRFMODSampleState *pState ) noexcept;
-	int32_t ( *containsEvent )( void *pUserData, void *pStudio, void *pBank, const char *szPath, const sirContainerAllocator_t *pAllocator,
-	                            uint8_t *pbFound ) noexcept;
-	int32_t ( *containsObject )( void *pUserData, void *pStudio, void *pBank, SIRFMODBankObjectKind eKind, const char *szPath,
-	                             const sirContainerAllocator_t *pAllocator, uint8_t *pbFound ) noexcept;
+	int32_t ( *containsEvent )(
+		void *pUserData,
+		void *pStudio,
+		void *pBank,
+		const char *szPath,
+		const SIRContainerAllocator *pAllocator,
+		uint8_t *pbFound
+	) noexcept;
+	int32_t ( *containsObject )(
+		void *pUserData,
+		void *pStudio,
+		void *pBank,
+		SIRFMODBankObjectKind eKind,
+		const char *szPath,
+		const SIRContainerAllocator *pAllocator,
+		uint8_t *pbFound
+	) noexcept;
 	int32_t ( *loadFileAsync )( void *pUserData, void *pStudio, const char *szPath, void **ppBank ) noexcept;
 	int32_t ( *getLoadState )( void *pUserData, void *pBank, SIRFMODSampleState *pState ) noexcept;
-} sirFMODBankNativeOps_t;
+};
 
-typedef struct sirFMODBankSlot_s
+struct SIRFMODBankSlot
 {
 	uint64_t nPackageId;
 	void *pBank;
@@ -68,13 +83,13 @@ typedef struct sirFMODBankSlot_s
 	uint8_t bPreloadRequested;
 	uint8_t bUsable;
 	uint8_t nReserved[2];
-} sirFMODBankSlot_t;
+};
 
-typedef struct sirFMODBankEvent_s
+struct SIRFMODBankEvent
 {
 	uint64_t nPackageId;
 	uint64_t nEventId;
-} sirFMODBankEvent_t;
+};
 
 // Owns loaded FMOD bank handles. The voice backend owns event-instance
 // handles; this store owns bank-to-event registration and sample requests.
@@ -84,10 +99,10 @@ class SIRFMODBankStore
 private:
 	SIRFMODContext *m_pContext = nullptr;
 	SIRFMODVoiceBackend *m_pVoices = nullptr;
-	const sirContainerAllocator_t *m_pAllocator = nullptr;
-	sirFMODBankNativeOps_t m_Ops {};
-	sirFMODBankSlot_t *m_pBanks = nullptr;
-	sirFMODBankEvent_t *m_pEvents = nullptr;
+	const SIRContainerAllocator *m_pAllocator = nullptr;
+	SIRFMODBankNativeOps m_Ops{};
+	SIRFMODBankSlot *m_pBanks = nullptr;
+	SIRFMODBankEvent *m_pEvents = nullptr;
 	uint64_t m_nContextEpoch = 0;
 	uint32_t m_nBankCapacity = 0;
 	uint32_t m_nEventCapacity = 0;
@@ -106,8 +121,14 @@ public:
 	SIRFMODBankStore( const SIRFMODBankStore& ) = delete;
 	SIRFMODBankStore& operator=( const SIRFMODBankStore& ) = delete;
 
-	SIRAudioResult initialize( SIRFMODContext *pContext, SIRFMODVoiceBackend *pVoices, const sirContainerAllocator_t *pAllocator,
-	                             const sirFMODBankNativeOps_t& ops, uint32_t nMaxBanks, uint32_t nMaxEventBindings ) noexcept;
+	SIRAudioResult initialize(
+		SIRFMODContext *pContext,
+		SIRFMODVoiceBackend *pVoices,
+		const SIRContainerAllocator *pAllocator,
+		const SIRFMODBankNativeOps& ops,
+		uint32_t nMaxBanks,
+		uint32_t nMaxEventBindings
+	) noexcept;
 	SIRAudioResult loadBank( uint64_t nPackageId, const char *szBankPath ) noexcept;
 	SIRAudioResult beginLoadBank( uint64_t nPackageId, const char *szBankPath ) noexcept;
 	SIRAudioResult pollBankLoad( uint64_t nPackageId ) noexcept;
@@ -129,7 +150,7 @@ public:
 	int32_t getLastNativeResult( void ) const noexcept;
 };
 
-// Supplied by the SDK-enabled provider translation unit only.
-sirFMODBankNativeOps_t sirGetFMODBankNativeOps( void ) noexcept;
+// Supplied by the SDK-SIREnabled provider translation unit only.
+SIRFMODBankNativeOps sirGetFMODBankNativeOps( void ) noexcept;
 
-#endif // __SIR_FMODBANKSTORE_H__
+#endif // __SIR_FMOD_BANK_STORE_H__

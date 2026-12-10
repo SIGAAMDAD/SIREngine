@@ -13,27 +13,36 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_COMPOSED_SURFACE_COLD_PIPELINE_H__
+#define __SIR_TERRAIN_3D_COMPOSED_SURFACE_COLD_PIPELINE_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // CS13: cold, bounded source-pack-to-composed-sidecar pipeline.
 // This is an editor/cook entrypoint, never called from a render-thread frame.
-#ifndef TERRAIN3D_COMPOSED_SURFACE_V1_COLD_PIPELINE_H
-#define TERRAIN3D_COMPOSED_SURFACE_V1_COLD_PIPELINE_H
 
 #include "authoring/vt/build/terrain_3d_composed_surface_pack_sampler.h"
 
 // Called before opening source bytes, after composition, and before commit.
 // The editor owner must serialize final publication with edits; this predicate
 // does not acquire a lock or acknowledge the edit journal on its behalf.
-typedef bool ( *t3dComposedSurfaceColdCookCurrentFn )( void *pUser, uint64_t nTerrainRevision, uint64_t nMaterialRevision,
-                                                       uint64_t nTopologyGeneration );
+typedef bool ( *t3dComposedSurfaceColdCookCurrentFn )( void *pUser, uint64_t nTerrainRevision, uint64_t nMaterialRevision, uint64_t nTopologyGeneration );
 
-enum class SIRComposedSurfaceColdCookStatus : int32_t {
-	T3D_COMPOSED_SURFACE_COLD_COOK_SUCCESS = 0,
-	T3D_COMPOSED_SURFACE_COLD_COOK_INVALID_INPUT,
-	T3D_COMPOSED_SURFACE_COLD_COOK_STALE_REVISION,
-	T3D_COMPOSED_SURFACE_COLD_COOK_INVALID_SOURCE_PACK,
-	T3D_COMPOSED_SURFACE_COLD_COOK_MISSING_MATERIAL,
-	T3D_COMPOSED_SURFACE_COLD_COOK_COMPOSE_FAILURE,
-	T3D_COMPOSED_SURFACE_COLD_COOK_PUBLICATION_FAILURE
+enum class SIRComposedSurfaceColdCookStatus : int32_t
+{
+	T3dComposedSurfaceColdCookSuccess = 0,
+	T3dComposedSurfaceColdCookInvalidInput,
+	T3dComposedSurfaceColdCookStaleRevision,
+	T3dComposedSurfaceColdCookInvalidSourcePack,
+	T3dComposedSurfaceColdCookMissingMaterial,
+	T3dComposedSurfaceColdCookComposeFailure,
+	T3dComposedSurfaceColdCookPublicationFailure
 };
 
 struct t3dComposedSurfaceColdCookRequest_t
@@ -96,7 +105,6 @@ uint64_t t3d_composed_surface_source_fingerprint_cold( const t3dComposedSurfaceC
 
 // Does not enable parity itself. Fails before touching output when eligibility,
 // callbacks, source pack, material keys or the revision check are invalid.
-bool t3d_composed_surface_cook_source_pack_cold( const t3dComposedSurfaceColdCookRequest_t& rRequest,
-                                                 t3dComposedSurfaceColdCookResult_t& rResult );
+bool t3d_composed_surface_cook_source_pack_cold( const t3dComposedSurfaceColdCookRequest_t& rRequest, t3dComposedSurfaceColdCookResult_t& rResult );
 
-#endif
+#endif // __SIR_TERRAIN_3D_COMPOSED_SURFACE_COLD_PIPELINE_H__

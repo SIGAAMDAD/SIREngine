@@ -2,22 +2,47 @@
   "version": 8,
   "cmakeMinimumRequired": {
     "major": 4,
-    "minor": 4,
-    "patch": 5
+    "minor": 3,
+    "patch": 1
   },
   "configurePresets": [
+    {
+      "name": "bootstrap-windows-win32",
+      "hidden": true,
+      "cacheVariables": {
+        "SIR_COMPRESSION_ROOT": "${sourceDir}/out/bootstrap/windows-x86/install",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "bootstrap-windows-x64",
+      "hidden": true,
+      "cacheVariables": {
+        "SIR_COMPRESSION_ROOT": "${sourceDir}/out/bootstrap/windows-x64/install",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
     {
       "name": "native-base",
       "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/${hostSystemName}/${presetName}",
       "cacheVariables": {
-        "SIR_BUILD_TESTS": "ON",
+        "SIR_BUILD_TESTS": "OFF",
         "SIR_ENABLE_UNITY": "OFF",
         "SIR_ENABLE_PCH": "OFF",
         "SIR_ENABLE_IPO": "OFF",
         "SIR_CXX_STANDARD": "AUTO",
-        "CMAKE_CXX_SCAN_FOR_MODULES": "OFF"
+        "CMAKE_CXX_SCAN_FOR_MODULES": "OFF",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      },
+      "condition": {
+        "type": "inList",
+        "string": "${hostSystemName}",
+        "list": [
+          "Windows",
+          "Linux"
+        ]
       }
     },
     {
@@ -27,6 +52,15 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "SIR_FAST_ITERATION": "ON"
+      }
+    },
+    {
+      "name": "test",
+      "displayName": "Debug build with native tests",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/out/${hostSystemName}/test",
+      "cacheVariables": {
+        "SIR_BUILD_TESTS": "ON"
       }
     },
     {
@@ -40,7 +74,8 @@
       "name": "profile",
       "inherits": "native-base",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "SIR_BUILD_TESTS": "ON"
       }
     },
     {
@@ -48,6 +83,15 @@
       "inherits": "native-base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "release-test",
+      "displayName": "Release build with native tests",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/out/${hostSystemName}/release-test",
+      "cacheVariables": {
+        "SIR_BUILD_TESTS": "ON"
       }
     },
     {
@@ -74,7 +118,8 @@
       },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "SIR_ENABLE_ASAN": "ON"
+        "SIR_ENABLE_ASAN": "ON",
+        "SIR_BUILD_TESTS": "ON"
       }
     },
     {
@@ -87,16 +132,8 @@
       },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "SIR_ENABLE_UBSAN": "ON"
-      }
-    },
-    {
-      "name": "macos-preview",
-      "inherits": "dev",
-      "condition": {
-        "type": "equals",
-        "lhs": "${hostSystemName}",
-        "rhs": "Darwin"
+        "SIR_ENABLE_UBSAN": "ON",
+        "SIR_BUILD_TESTS": "ON"
       }
     },
     {
@@ -111,10 +148,13 @@
         "rhs": "Windows"
       },
       "cacheVariables": {
-        "SIR_BUILD_TESTS": "ON",
+        "SIR_BUILD_TESTS": "OFF",
         "SIR_CXX_STANDARD": "AUTO"
       },
-      "toolset": "v143"
+      "toolset": "v143",
+      "inherits": [
+        "bootstrap-windows-x64"
+      ]
     },
     {
       "name": "tooling",
@@ -125,7 +165,16 @@
         "SIR_FAST_ITERATION": "ON",
         "SIR_ENABLE_UNITY": "OFF",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "SIR_CXX_STANDARD": "AUTO"
+        "SIR_CXX_STANDARD": "AUTO",
+        "SIR_BUILD_TESTS": "ON"
+      },
+      "condition": {
+        "type": "inList",
+        "string": "${hostSystemName}",
+        "list": [
+          "Windows",
+          "Linux"
+        ]
       }
     },
     {
@@ -144,6 +193,11 @@
         "SIR_BUILD_TESTS": "ON",
         "SIR_WITH_GOOGLETEST": "ON",
         "SIR_CXX_STANDARD": "AUTO"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
       }
     },
     {
@@ -152,7 +206,8 @@
       "inherits": "tooling",
       "binaryDir": "${sourceDir}/out/${hostSystemName}/tooling-cxx17",
       "cacheVariables": {
-        "SIR_CXX_STANDARD": "17"
+        "SIR_CXX_STANDARD": "17",
+        "SIR_BUILD_TESTS": "ON"
       }
     },
     {
@@ -196,6 +251,7 @@
     {
       "name": "linux-gcc",
       "inherits": "dev",
+      "generator": "Unix Makefiles",
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",
@@ -203,12 +259,15 @@
       },
       "cacheVariables": {
         "CMAKE_C_COMPILER": "gcc",
-        "CMAKE_CXX_COMPILER": "g++"
+        "CMAKE_CXX_COMPILER": "g++",
+        "SIR_WITH_X11_WINDOW": "ON",
+        "SIR_WITH_X11_INPUT": "ON"
       }
     },
     {
       "name": "linux-clang",
       "inherits": "dev",
+      "generator": "Unix Makefiles",
       "toolchainFile": "${sourceDir}/Build/CMake/Toolchains/LinuxClang.cmake",
       "condition": {
         "type": "equals",
@@ -217,12 +276,17 @@
       },
       "cacheVariables": {
         "CMAKE_C_COMPILER": "clang",
-        "CMAKE_CXX_COMPILER": "clang++"
+        "CMAKE_CXX_COMPILER": "clang++",
+        "SIR_WITH_X11_WINDOW": "ON",
+        "SIR_WITH_X11_INPUT": "ON"
       }
     },
     {
       "name": "windows-msvc",
-      "inherits": "dev",
+      "inherits": [
+        "bootstrap-windows-x64",
+        "dev"
+      ],
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",
@@ -239,7 +303,10 @@
     },
     {
       "name": "windows-clang-cl",
-      "inherits": "dev",
+      "inherits": [
+        "bootstrap-windows-x64",
+        "dev"
+      ],
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",
@@ -261,6 +328,197 @@
       "generator": "FASTBuild",
       "cacheVariables": {
         "CMAKE_FASTBUILD_CACHE_PATH": "${sourceDir}/.cache/fastbuild"
+      },
+      "condition": {
+        "type": "inList",
+        "string": "${hostSystemName}",
+        "list": [
+          "Windows",
+          "Linux"
+        ]
+      }
+    },
+    {
+      "name": "vs2026",
+      "displayName": "Visual Studio 18 2026 x64 (out-of-source)",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/out/${hostSystemName}/${presetName}",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "SIR_BUILD_TESTS": "OFF",
+        "SIR_CXX_STANDARD": "AUTO"
+      },
+      "toolset": "v145",
+      "inherits": [
+        "bootstrap-windows-x64"
+      ]
+    },
+    {
+      "name": "vs2022-win32",
+      "displayName": "Visual Studio 17 2022 Win32 (out-of-source)",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "Win32",
+      "binaryDir": "${sourceDir}/out/${hostSystemName}/${presetName}",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "SIR_BUILD_TESTS": "OFF",
+        "SIR_CXX_STANDARD": "AUTO"
+      },
+      "toolset": "v143",
+      "inherits": [
+        "bootstrap-windows-win32"
+      ]
+    },
+    {
+      "name": "vs2026-win32",
+      "displayName": "Visual Studio 18 2026 Win32 (out-of-source)",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "Win32",
+      "binaryDir": "${sourceDir}/out/${hostSystemName}/${presetName}",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "SIR_BUILD_TESTS": "OFF",
+        "SIR_CXX_STANDARD": "AUTO"
+      },
+      "toolset": "v145",
+      "inherits": [
+        "bootstrap-windows-win32"
+      ]
+    },
+    {
+      "name": "package-linux",
+      "inherits": "release",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "cacheVariables": {
+        "SIR_BUILD_TESTS": "OFF",
+        "SIR_BUILD_BENCHMARKS": "OFF",
+        "SIR_WITH_X11_WINDOW": "ON",
+        "SIR_WITH_X11_INPUT": "ON"
+      }
+    },
+    {
+      "name": "package-windows",
+      "inherits": [
+        "bootstrap-windows-x64",
+        "release"
+      ],
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "SIR_BUILD_TESTS": "OFF",
+        "SIR_BUILD_BENCHMARKS": "OFF"
+      },
+      "architecture": {
+        "value": "x64",
+        "strategy": "external"
+      }
+    },
+    {
+      "name": "linux-gcc-release",
+      "inherits": "linux-gcc",
+      "displayName": "linux-gcc Release (Ninja)",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SIR_FAST_ITERATION": "OFF"
+      }
+    },
+    {
+      "name": "linux-clang-release",
+      "inherits": "linux-clang",
+      "displayName": "linux-clang Release (Ninja)",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SIR_FAST_ITERATION": "OFF"
+      }
+    },
+    {
+      "name": "windows-msvc-release",
+      "inherits": "windows-msvc",
+      "displayName": "windows-msvc Release (Ninja)",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SIR_FAST_ITERATION": "OFF"
+      }
+    },
+    {
+      "name": "windows-clang-cl-release",
+      "inherits": "windows-clang-cl",
+      "displayName": "windows-clang-cl Release (Ninja)",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SIR_FAST_ITERATION": "OFF"
+      }
+    },
+    {
+      "name": "windows-msvc-win32",
+      "inherits": [
+        "bootstrap-windows-win32",
+        "windows-msvc"
+      ],
+      "displayName": "Windows Win32 msvc Debug (Ninja)",
+      "architecture": {
+        "value": "Win32",
+        "strategy": "external"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "windows-msvc-win32-release",
+      "inherits": "windows-msvc-win32",
+      "displayName": "Windows Win32 msvc Release (Ninja)",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SIR_FAST_ITERATION": "OFF"
+      }
+    },
+    {
+      "name": "windows-clang-cl-win32",
+      "inherits": [
+        "bootstrap-windows-win32",
+        "windows-clang-cl"
+      ],
+      "displayName": "Windows Win32 clang-cl Debug (Ninja)",
+      "architecture": {
+        "value": "Win32",
+        "strategy": "external"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "windows-clang-cl-win32-release",
+      "inherits": "windows-clang-cl-win32",
+      "displayName": "Windows Win32 clang-cl Release (Ninja)",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SIR_FAST_ITERATION": "OFF"
       }
     }
   ],
@@ -268,6 +526,10 @@
     {
       "name": "dev",
       "configurePreset": "dev"
+    },
+    {
+      "name": "test",
+      "configurePreset": "test"
     },
     {
       "name": "debug",
@@ -280,6 +542,10 @@
     {
       "name": "release",
       "configurePreset": "release"
+    },
+    {
+      "name": "release-test",
+      "configurePreset": "release-test"
     },
     {
       "name": "release-ipo",
@@ -296,10 +562,6 @@
     {
       "name": "ubsan",
       "configurePreset": "ubsan"
-    },
-    {
-      "name": "macos-preview",
-      "configurePreset": "macos-preview"
     },
     {
       "name": "vs2022",
@@ -353,19 +615,88 @@
       "name": "vs2022-release",
       "configurePreset": "vs2022",
       "configuration": "Release"
+    },
+    {
+      "name": "vs2026",
+      "configurePreset": "vs2026",
+      "configuration": "Debug"
+    },
+    {
+      "name": "vs2026-release",
+      "configurePreset": "vs2026",
+      "configuration": "Release"
+    },
+    {
+      "name": "vs2022-win32",
+      "configurePreset": "vs2022-win32",
+      "configuration": "Debug"
+    },
+    {
+      "name": "vs2022-win32-release",
+      "configurePreset": "vs2022-win32",
+      "configuration": "Release"
+    },
+    {
+      "name": "vs2026-win32",
+      "configurePreset": "vs2026-win32",
+      "configuration": "Debug"
+    },
+    {
+      "name": "vs2026-win32-release",
+      "configurePreset": "vs2026-win32",
+      "configuration": "Release"
+    },
+    {
+      "name": "package-linux",
+      "configurePreset": "package-linux",
+      "targets": [
+        "package"
+      ]
+    },
+    {
+      "name": "package-windows",
+      "configurePreset": "package-windows",
+      "targets": [
+        "package"
+      ]
+    },
+    {
+      "name": "linux-gcc-release",
+      "configurePreset": "linux-gcc-release"
+    },
+    {
+      "name": "linux-clang-release",
+      "configurePreset": "linux-clang-release"
+    },
+    {
+      "name": "windows-msvc-release",
+      "configurePreset": "windows-msvc-release"
+    },
+    {
+      "name": "windows-clang-cl-release",
+      "configurePreset": "windows-clang-cl-release"
+    },
+    {
+      "name": "windows-msvc-win32",
+      "configurePreset": "windows-msvc-win32"
+    },
+    {
+      "name": "windows-msvc-win32-release",
+      "configurePreset": "windows-msvc-win32-release"
+    },
+    {
+      "name": "windows-clang-cl-win32",
+      "configurePreset": "windows-clang-cl-win32"
+    },
+    {
+      "name": "windows-clang-cl-win32-release",
+      "configurePreset": "windows-clang-cl-win32-release"
     }
   ],
   "testPresets": [
     {
-      "name": "dev",
-      "configurePreset": "dev",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "debug",
-      "configurePreset": "debug",
+      "name": "test",
+      "configurePreset": "test",
       "output": {
         "outputOnFailure": true
       }
@@ -378,22 +709,8 @@
       }
     },
     {
-      "name": "release",
-      "configurePreset": "release",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "release-ipo",
-      "configurePreset": "release-ipo",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "bulk",
-      "configurePreset": "bulk",
+      "name": "release-test",
+      "configurePreset": "release-test",
       "output": {
         "outputOnFailure": true
       }
@@ -413,21 +730,6 @@
       }
     },
     {
-      "name": "macos-preview",
-      "configurePreset": "macos-preview",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "vs2022",
-      "configurePreset": "vs2022",
-      "configuration": "Debug",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
       "name": "tooling",
       "configurePreset": "tooling",
       "output": {
@@ -436,7 +738,7 @@
     },
     {
       "name": "pr-smoke",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "Fast deterministic PR-bound tests",
       "filter": {
         "include": {
@@ -449,7 +751,7 @@
     },
     {
       "name": "core-unit",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "Core subsystem unit tests",
       "filter": {
         "include": {
@@ -463,7 +765,7 @@
     },
     {
       "name": "integration",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "Integrated native tests",
       "filter": {
         "include": {
@@ -483,7 +785,7 @@
     },
     {
       "name": "resources-unit",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "resources subsystem unit selection",
       "filter": {
         "include": {
@@ -497,7 +799,7 @@
     },
     {
       "name": "renderer-unit",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "renderer subsystem unit selection",
       "filter": {
         "include": {
@@ -511,7 +813,7 @@
     },
     {
       "name": "terrain-unit",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "terrain subsystem unit selection",
       "filter": {
         "include": {
@@ -525,7 +827,7 @@
     },
     {
       "name": "editor-unit",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "editor subsystem unit selection",
       "filter": {
         "include": {
@@ -539,7 +841,7 @@
     },
     {
       "name": "scripting-unit",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "scripting subsystem unit selection",
       "filter": {
         "include": {
@@ -553,7 +855,7 @@
     },
     {
       "name": "audio-unit",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "audio subsystem unit selection",
       "filter": {
         "include": {
@@ -567,7 +869,7 @@
     },
     {
       "name": "mesh-unit",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "mesh subsystem unit selection",
       "filter": {
         "include": {
@@ -581,7 +883,7 @@
     },
     {
       "name": "streaming-unit",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "streaming subsystem unit selection",
       "filter": {
         "include": {
@@ -595,7 +897,7 @@
     },
     {
       "name": "world-unit",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "world subsystem unit selection",
       "filter": {
         "include": {
@@ -609,7 +911,7 @@
     },
     {
       "name": "ui-unit",
-      "configurePreset": "dev",
+      "configurePreset": "test",
       "description": "ui subsystem unit selection",
       "filter": {
         "include": {
@@ -641,42 +943,70 @@
       "output": {
         "outputOnFailure": true
       }
+    }
+  ],
+  "packagePresets": [
+    {
+      "name": "package-linux",
+      "configurePreset": "package-linux",
+      "generators": [
+        "TGZ"
+      ]
     },
     {
-      "name": "linux-gcc",
-      "configurePreset": "linux-gcc",
-      "output": {
-        "outputOnFailure": true
-      }
+      "name": "package-windows",
+      "configurePreset": "package-windows",
+      "generators": [
+        "ZIP"
+      ]
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "dev",
+      "displayName": "Configure and build (no tests)",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "dev"
+        },
+        {
+          "type": "build",
+          "name": "dev"
+        }
+      ]
     },
     {
-      "name": "linux-clang",
-      "configurePreset": "linux-clang",
-      "output": {
-        "outputOnFailure": true
-      }
+      "name": "test",
+      "displayName": "Build and run native tests",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "test"
+        },
+        {
+          "type": "build",
+          "name": "test"
+        },
+        {
+          "type": "test",
+          "name": "test"
+        }
+      ]
     },
     {
-      "name": "windows-msvc",
-      "configurePreset": "windows-msvc",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "windows-clang-cl",
-      "configurePreset": "windows-clang-cl",
-      "output": {
-        "outputOnFailure": true
-      }
-    },
-    {
-      "name": "vs2022-release",
-      "configurePreset": "vs2022",
-      "configuration": "Release",
-      "output": {
-        "outputOnFailure": true
-      }
+      "name": "release",
+      "displayName": "Configure and build release",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "release"
+        },
+        {
+          "type": "build",
+          "name": "release"
+        }
+      ]
     }
   ]
 }

@@ -13,8 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef TERRAIN3D_VT_VISIBILITY_BAKER_H
-#define TERRAIN3D_VT_VISIBILITY_BAKER_H
+#ifndef __SIR_TERRAIN_3D_VT_VISIBILITY_BAKER_H__
+#define __SIR_TERRAIN_3D_VT_VISIBILITY_BAKER_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include "authoring/vt/visibility/terrain_3d_vt_visibility_types.h"
 #include <stdint.h>
@@ -26,7 +34,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define T3D_VT_VISIBILITY_MAX_PROBES 256u
 #define T3D_VT_VISIBILITY_MAX_TRIANGLES_PER_PROBE 65536u
 
-struct t3dVTVisibilityProbeResult_t
+struct SIRVTVisibilityProbeResult
 {
 	int32_t m_nCellX = 0, m_nCellZ = 0;
 	uint32_t m_nSourceRevision = 0u;
@@ -41,7 +49,7 @@ struct t3dVTVisibilityProbeResult_t
 	bool m_bHasVisibleSamples = false;
 };
 
-struct t3dVTVisibilityBakeStats_t
+struct SIRVTVisibilityBakeStats
 {
 	uint64_t m_nGpuVisibleSamples = 0u;
 	uint32_t m_nCapturedProbes = 0u;
@@ -57,16 +65,28 @@ public:
 	// Cold authoring helper: pick a deterministic center/quarter-cell sample
 	// where an opaque near-horizontal authored triangle supplies a valid ground
 	// height. Returns false and no probes if the footprint is unrepresented.
-	static bool selectCellProbes( const t3dVTVisibilityStaticVertex_t *pVertices, uint32_t nVertexCount,
-	                              const t3dVTVisibilityStaticTriangle_t *pTriangles, uint32_t nFirstTriangle, uint32_t nTriangleCount,
-	                              int32_t nCellX, int32_t nCellZ, uint32_t nSourceRevision, uint32_t nNominalRenderSize,
-	                              std::vector<t3dVTVisibilityProbeInput_t>& rProbes );
+	static bool selectCellProbes(
+		const SIRVTVisibilityStaticVertex *pVertices,
+		uint32_t nVertexCount,
+		const SIRVTVisibilityStaticTriangle *pTriangles,
+		uint32_t nFirstTriangle,
+		uint32_t nTriangleCount,
+		int32_t nCellX,
+		int32_t nCellZ,
+		uint32_t nSourceRevision,
+		uint32_t nNominalRenderSize,
+		std::vector<SIRVTVisibilityProbeInput>& rProbes
+	);
 
 	// Synchronous *offline* bake. Requires a Vulkan-capable local RD; returns
 	// false without publishing partial results on any GPU/resource failure.
 	// Caller supplies immutable scene buffers with lifetimes covering the call.
-	bool bake( const t3dVTVisibilityStaticSceneView_t& rScene, const t3dVTDemandVisibilityCookConfig_t& rConfig,
-	           std::vector<t3dVTVisibilityProbeResult_t>& rResults, t3dVTVisibilityBakeStats_t& rStats ) const;
+	bool bake(
+		const SIRVTVisibilityStaticSceneView& rScene,
+		const SIRVTDemandVisibilityCookConfig& rConfig,
+		std::vector<SIRVTVisibilityProbeResult>& rResults,
+		SIRVTVisibilityBakeStats& rStats
+	) const;
 };
 
-#endif
+#endif // __SIR_TERRAIN_3D_VT_VISIBILITY_BAKER_H__

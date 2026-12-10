@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VFSPATH_H__
-#define __SIR_VFSPATH_H__
+#ifndef __SIR_VFS_PATH_H__
+#define __SIR_VFS_PATH_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,40 +24,60 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <stdint.h>
+#include <Core/Strings/SIRStringView.h>
 
 constexpr uint32_t SIR_VFS_MAX_PATH_BYTES = 1024;
 constexpr uint32_t SIR_VFS_MAX_NAMESPACE_BYTES = 32;
 
-enum class SIRVFSPathResult : uint8_t {
-	SIR_VFS_PATH_OK = 0,
-	SIR_VFS_PATH_INVALID_ARGUMENT,
-	SIR_VFS_PATH_INVALID_NAMESPACE,
-	SIR_VFS_PATH_INVALID_ENCODING,
-	SIR_VFS_PATH_FORBIDDEN,
-	SIR_VFS_PATH_TOO_LONG,
-	SIR_VFS_PATH_INVALID_SEGMENT
+enum class SIRVFSPathResult : uint8_t
+{
+	VfsPathOk = 0,
+	VfsPathInvalidArgument,
+	VfsPathInvalidNamespace,
+	VfsPathInvalidEncoding,
+	VfsPathForbidden,
+	VfsPathTooLong,
+	VfsPathInvalidSegment
 };
 
-typedef struct sirVFSPath_s
-{
-	char szPath[SIR_VFS_MAX_PATH_BYTES];
-	uint16_t nLength;
-	uint8_t nNamespaceLength;
-} sirVFSPath_t;
-
-// Logical path syntax: namespace:/relative/path. No native path opens or
-// implicit URI decoding occur here. The mount backend enforces OS root safety.
+// Logical path syntax: namespace://relative/path. Default paths are invalid.
+// Only tryAssign can establish the canonical-path invariant.
 class SIRVFSPath final
 {
 public:
-	SIRVFSPath( void ) = delete;
-	~SIRVFSPath( void ) = delete;
+	SIRVFSPath() noexcept = default;
+	[[nodiscard]] SIRVFSPathResult tryAssign( SIRStringView path ) noexcept;
+	[[nodiscard]] SIRVFSPathResult tryAssignRoot( SIRStringView name ) noexcept;
 
-	static SIRVFSPathResult normalize( const char *pszInput, uint32_t nInputBytes, sirVFSPath_t *pOutput ) noexcept;
+	[[nodiscard]] SIRStringView getView() const noexcept
+	{
+		return { m_szPath, m_nLength };
+	}
 
-protected:
+	[[nodiscard]] SIRStringView getNamespace() const noexcept
+	{
+		return { m_szPath, m_nNamespaceLength };
+	}
+
+	[[nodiscard]] SIRStringView getRelativePath() const noexcept
+	{
+		return isValid() ? getView().substr( m_nNamespaceLength + 3 ) : SIRStringView{};
+	}
+
+	[[nodiscard]] bool isValid() const noexcept
+	{
+		return m_nLength != 0;
+	}
+
+	[[nodiscard]] bool isRoot() const noexcept
+	{
+		return isValid() && m_nLength == m_nNamespaceLength + 3;
+	}
+
 private:
+	char m_szPath[SIR_VFS_MAX_PATH_BYTES]{};
+	uint16_t m_nLength{};
+	uint8_t m_nNamespaceLength{};
 };
 
-#endif // __SIR_VFSPATH_H__
+#endif // __SIR_VFS_PATH_H__

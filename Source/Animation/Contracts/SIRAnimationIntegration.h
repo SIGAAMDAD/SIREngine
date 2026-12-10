@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ANIMATIONINTEGRATION_H__
-#define __SIR_ANIMATIONINTEGRATION_H__
+#ifndef __SIR_ANIMATION_INTEGRATION_H__
+#define __SIR_ANIMATION_INTEGRATION_H__
 
 #include <Core/SIRPCH.h>
 
@@ -35,8 +35,11 @@ public:
 	SIRAnimationBudgeter( void ) noexcept = default;
 	virtual ~SIRAnimationBudgeter( void ) noexcept = default;
 
-	virtual SIRAnimationResult selectQuality( const sirAnimationCostHint_t& cost, const sirAnimationBudgetGrant_t& grant,
-	                                            sirAnimationQualityDecision_t *pDecision ) noexcept = 0;
+	virtual SIRAnimationResult selectQuality(
+		const SIRAnimationCostHint& cost,
+		const SIRAnimationBudgetGrant& grant,
+		SIRAnimationQualityDecision *pDecision
+	) noexcept = 0;
 
 protected:
 private:
@@ -51,12 +54,10 @@ public:
 	SIRAnimationSkinningBridge( void ) noexcept = default;
 	virtual ~SIRAnimationSkinningBridge( void ) noexcept = default;
 
-	virtual SIRAnimationResult getSupportedModes( const sirGraphicsCapabilities_t& graphics,
-	                                                uint32_t *pDeformationModeMask ) const noexcept = 0;
+	virtual SIRAnimationResult getSupportedModes( const sirGraphicsCapabilities_t& graphics, uint32_t *pDeformationModeMask ) const noexcept = 0;
 
-	virtual SIRAnimationResult submitSkinning( const sirAnimationSkinRequest_t& request, sirAnimationSkinTicket_t *pTicket ) noexcept = 0;
-	virtual SIRAnimationResult retireSkinning( sirAnimationSkinTicket_t ticket,
-	                                             const sirGraphicsCompletionSet_t& requiredCompletion ) noexcept = 0;
+	virtual SIRAnimationResult submitSkinning( const SIRAnimationSkinRequest& request, SIRAnimationSkinTicket *pTicket ) noexcept = 0;
+	virtual SIRAnimationResult retireSkinning( SIRAnimationSkinTicket ticket, const sirGraphicsCompletionSet_t& requiredCompletion ) noexcept = 0;
 
 protected:
 private:
@@ -70,15 +71,16 @@ public:
 	SIRAnimationPhysicsBridge( void ) noexcept = default;
 	virtual ~SIRAnimationPhysicsBridge( void ) noexcept = default;
 
-	virtual SIRAnimationResult getCompletedPhysicsPose( sirAnimationInstance_t instance, const sirAnimationAuthorityAck_t& authority,
-	                                                      sirAnimationPhysicsPoseView_t *pView ) noexcept = 0;
+	virtual SIRAnimationResult getCompletedPhysicsPose(
+		SIRAnimationInstance instance,
+		const SIRAnimationAuthorityAck& authority,
+		SIRAnimationPhysicsPoseView *pView
+	) noexcept = 0;
 
-	virtual SIRAnimationResult getAuthorityStatus( sirAnimationAuthorityTicket_t ticket,
-	                                                 sirAnimationAuthorityAck_t *pAcknowledgement ) noexcept = 0;
+	virtual SIRAnimationResult getAuthorityStatus( SIRAnimationAuthorityTicket ticket, SIRAnimationAuthorityAck *pAcknowledgement ) noexcept = 0;
 
-	virtual SIRAnimationResult requestAuthority( const sirAnimationAuthorityRequest_t& request,
-	                                               sirAnimationAuthorityTicket_t *pTicket ) noexcept = 0;
-	virtual SIRAnimationResult releasePhysicsPose( sirAnimationPhysicsPoseView_t *pView ) noexcept = 0;
+	virtual SIRAnimationResult requestAuthority( const SIRAnimationAuthorityRequest& request, SIRAnimationAuthorityTicket *pTicket ) noexcept = 0;
+	virtual SIRAnimationResult releasePhysicsPose( SIRAnimationPhysicsPoseView *pView ) noexcept = 0;
 
 protected:
 private:
@@ -92,8 +94,7 @@ public:
 	SIRAnimationAttachmentBridge( void ) noexcept = default;
 	virtual ~SIRAnimationAttachmentBridge( void ) noexcept = default;
 
-	virtual SIRAnimationResult resolveAttachment( const sirAnimationPoseView_t& pose, uint64_t nSocketId,
-	                                                sirAnimationTransform_t *pTransform ) const noexcept = 0;
+	virtual SIRAnimationResult resolveAttachment( const SIRAnimationPoseView& pose, uint64_t nSocketId, SIRAnimationTransform *pTransform ) const noexcept = 0;
 
 protected:
 private:
@@ -107,7 +108,7 @@ public:
 	SIRAnimationResidencyBridge( void ) noexcept = default;
 	virtual ~SIRAnimationResidencyBridge( void ) noexcept = default;
 
-	virtual SIRAnimationResult applyResidency( const sirAnimationResidencyChange_t& change ) noexcept = 0;
+	virtual SIRAnimationResult applyResidency( const SIRAnimationResidencyChange& change ) noexcept = 0;
 
 protected:
 private:
@@ -121,10 +122,10 @@ public:
 	SIRAnimationDiagnostics( void ) noexcept = default;
 	virtual ~SIRAnimationDiagnostics( void ) noexcept = default;
 
-	virtual SIRAnimationResult getStats( sirAnimationStats_t *pStats ) const noexcept = 0;
+	virtual SIRAnimationResult getStats( SIRAnimationStats *pStats ) const noexcept = 0;
 
 protected:
 private:
 };
 
-#endif // __SIR_ANIMATIONINTEGRATION_H__
+#endif // __SIR_ANIMATION_INTEGRATION_H__

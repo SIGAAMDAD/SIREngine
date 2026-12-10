@@ -23,18 +23,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <cstdio>
 #include <cstring>
 
-static sirAnimationTransform_t sirTestTransform( float fX ) noexcept
+static SIRAnimationTransform sirTestTransform( float fX ) noexcept
 {
-	sirAnimationTransform_t t = {};
+	SIRAnimationTransform t = {};
 	t.fTranslation[0] = fX;
 	t.fRotation[3] = 1.0f;
 	t.fScale[0] = t.fScale[1] = t.fScale[2] = 1.0f;
 	return t;
 }
 
-static sirAnimationCookKey_t sirTestKey( uint32_t nTime, float fX ) noexcept
+static SIRAnimationCookKey sirTestKey( uint32_t nTime, float fX ) noexcept
 {
-	sirAnimationCookKey_t key = {};
+	SIRAnimationCookKey key = {};
 	key.nTime = nTime;
 	key.fComponents[0] = fX;
 	key.fComponents[6] = 1.0f;
@@ -44,8 +44,8 @@ static sirAnimationCookKey_t sirTestKey( uint32_t nTime, float fX ) noexcept
 
 static void sirTestSkeleton( void )
 {
-	sirAnimationCookBone_t bones[3] = {};
-	const sirAnimationCookLodMapping_t lod[2] = { { 0, 0 }, { 1, 2 } };
+	SIRAnimationCookBone bones[3] = {};
+	const SIRAnimationCookLodMapping lod[2] = { { 0, 0 }, { 1, 2 } };
 	const uint32_t weights[4] = { 2, 1, 0, 2 };
 	const SIRResourceKey dependency = { 99, 3, 2 };
 	for ( uint32_t i = 0; i < 3; ++i ) {
@@ -55,134 +55,134 @@ static void sirTestSkeleton( void )
 		bones[i].fConservativeRadius = 0.75f;
 		bones[i].nStableId = 123 + i;
 	}
-	sirAnimationCookSkeletonInput_t input = { bones, 3, lod, 2, weights, 4, &dependency, 1, 11 };
+	SIRAnimationCookSkeletonInput input = { bones, 3, lod, 2, weights, 4, &dependency, 1, 11 };
 	uint8_t buffer[2048] = {};
 	uint8_t second[2048] = {};
-	sirAnimationCookOutput_t output = { buffer, sizeof( buffer ), 0 };
-	assert( SIRAnimationCooker::cookSkeleton( input, &output ) == SIR_ANIM_COOK_OK );
-	sirAnimationCookOutput_t repeated = { second, sizeof( second ), 0 };
-	assert( SIRAnimationCooker::cookSkeleton( input, &repeated ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookOutput output = { buffer, sizeof( buffer ), 0 };
+	assert( SIRAnimationCooker::cookSkeleton( input, &output ) == AnimCookOk );
+	SIRAnimationCookOutput repeated = { second, sizeof( second ), 0 };
+	assert( SIRAnimationCooker::cookSkeleton( input, &repeated ) == AnimCookOk );
 	assert( output.nWritten == repeated.nWritten && memcmp( buffer, second, output.nWritten ) == 0 );
-	sirAnimationCookSpan_t source = { buffer, output.nWritten };
-	sirAnimationCookAssetInfo_t info = {};
-	assert( SIRAnimationCooked::inspect( source, &info ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookSpan source = { buffer, output.nWritten };
+	SIRAnimationCookAssetInfo info = {};
+	assert( SIRAnimationCooked::inspect( source, &info ) == AnimCookOk );
 	assert( info.nItemCount == 3 && info.nLodCount == 2 && info.nDependencyCount == 1 && info.nRevision == 11 );
-	sirAnimationCookBone_t bone = {};
-	assert( SIRAnimationCooked::readBone( source, 2, &bone ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookBone bone = {};
+	assert( SIRAnimationCooked::readBone( source, 2, &bone ) == AnimCookOk );
 	assert( bone.iParent == 1 && bone.nStableId == 125 && bone.localBind.fTranslation[0] == 2.0f );
-	sirAnimationCookLodMapping_t mapping = {};
-	assert( SIRAnimationCooked::readLodMapping( source, 1, &mapping ) == SIR_ANIM_COOK_OK && mapping.nSourceBoneIndex == 2 &&
+	SIRAnimationCookLodMapping mapping = {};
+	assert( SIRAnimationCooked::readLodMapping( source, 1, &mapping ) == AnimCookOk && mapping.nSourceBoneIndex == 2 &&
 	        mapping.nLodLevel == 1 );
 	uint32_t index = 99;
-	assert( SIRAnimationCooked::readInfluence( source, 1, &index ) == SIR_ANIM_COOK_OK && index == 1 );
+	assert( SIRAnimationCooked::readInfluence( source, 1, &index ) == AnimCookOk && index == 1 );
 	SIRResourceKey actual = {};
-	assert( SIRAnimationCooked::readDependency( source, 0, &actual ) == SIR_ANIM_COOK_OK && actual.m_nAssetId == 99 );
+	assert( SIRAnimationCooked::readDependency( source, 0, &actual ) == AnimCookOk && actual.m_nAssetId == 99 );
 	assert( info.bounds.fMinimum[0] <= -0.75f && info.bounds.fMaximum[0] >= 2.75f );
-	assert( SIRAnimationCooked::readBone( source, 3, &bone ) == SIR_ANIM_COOK_INVALID );
-	assert( SIRAnimationCooked::readDependency( source, 1, &actual ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooked::readBone( source, 3, &bone ) == AnimCookInvalid );
+	assert( SIRAnimationCooked::readDependency( source, 1, &actual ) == AnimCookInvalid );
 	buffer[output.nWritten - 1] ^= 0x7f;
-	assert( SIRAnimationCooked::inspect( source, &info ) == SIR_ANIM_COOK_CORRUPT );
+	assert( SIRAnimationCooked::inspect( source, &info ) == AnimCookCorrupt );
 	memcpy( buffer, second, output.nWritten );
 	buffer[4] = 2;
-	assert( SIRAnimationCooked::inspect( source, &info ) == SIR_ANIM_COOK_VERSION_ERROR );
+	assert( SIRAnimationCooked::inspect( source, &info ) == AnimCookVersionError );
 	bones[2].iParent = 2;
-	assert( SIRAnimationCooker::cookSkeleton( input, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( input, &output ) == AnimCookInvalid );
 	bones[2].iParent = 1;
 	bones[0].iParent = 1;
-	assert( SIRAnimationCooker::cookSkeleton( input, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( input, &output ) == AnimCookInvalid );
 	bones[0].iParent = -1;
 	bones[2].nStableId = bones[1].nStableId;
-	assert( SIRAnimationCooker::cookSkeleton( input, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( input, &output ) == AnimCookInvalid );
 	bones[2].nStableId = 125;
-	const sirAnimationCookLodMapping_t badLod[1] = { { 0, 999 } };
+	const SIRAnimationCookLodMapping badLod[1] = { { 0, 999 } };
 	input.pLodMappings = badLod;
 	input.nLodMappingCount = 1;
-	assert( SIRAnimationCooker::cookSkeleton( input, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( input, &output ) == AnimCookInvalid );
 	input.pLodMappings = lod;
 	input.nLodMappingCount = 2;
 	output.nCapacity = 1;
-	assert( SIRAnimationCooker::cookSkeleton( input, &output ) == SIR_ANIM_COOK_CAPACITY );
+	assert( SIRAnimationCooker::cookSkeleton( input, &output ) == AnimCookCapacity );
 }
 
 static void sirTestClip( void )
 {
-	sirAnimationCookKey_t fine[3] = { sirTestKey( 0, 0 ), sirTestKey( 50, 1 ), sirTestKey( 100, 2 ) };
-	sirAnimationCookKey_t coarse[2] = { sirTestKey( 0, 0 ), sirTestKey( 100, 2 ) };
-	sirAnimationCookKey_t constant[2] = { sirTestKey( 0, 7 ), sirTestKey( 100, 7 ) };
-	sirAnimationCookTrack_t tracks[3] = { { 1, fine, 3, 0, {} }, { 1, coarse, 2, 1, {} }, { 3, constant, 2, 0, {} } };
-	sirAnimationCookEvent_t events[2] = { { 10, 10, 200 }, { 50, 11, 201 } };
-	sirAnimationCookCurve_t curves[1] = { { 20, 0 } };
-	sirAnimationCookMorph_t morphs[1] = { { 21, 2 } };
+	SIRAnimationCookKey fine[3] = { sirTestKey( 0, 0 ), sirTestKey( 50, 1 ), sirTestKey( 100, 2 ) };
+	SIRAnimationCookKey coarse[2] = { sirTestKey( 0, 0 ), sirTestKey( 100, 2 ) };
+	SIRAnimationCookKey constant[2] = { sirTestKey( 0, 7 ), sirTestKey( 100, 7 ) };
+	SIRAnimationCookTrack tracks[3] = { { 1, fine, 3, 0, {} }, { 1, coarse, 2, 1, {} }, { 3, constant, 2, 0, {} } };
+	SIRAnimationCookEvent events[2] = { { 10, 10, 200 }, { 50, 11, 201 } };
+	SIRAnimationCookCurve curves[1] = { { 20, 0 } };
+	SIRAnimationCookMorph morphs[1] = { { 21, 2 } };
 	SIRResourceKey dep[2] = { { 100, 10, 0 }, { 200, 11, 1 } };
-	sirAnimationCookClipInput_t input = { tracks, 3, events, 2, curves, 1, morphs, 1, dep, 2, 100, 0.001f, 0.5f, 1, 17 };
+	SIRAnimationCookClipInput input = { tracks, 3, events, 2, curves, 1, morphs, 1, dep, 2, 100, 0.001f, 0.5f, 1, 17 };
 	uint8_t first[8192] = {};
 	uint8_t second[8192] = {};
-	sirAnimationCookOutput_t output = { first, sizeof( first ), 0 };
-	assert( SIRAnimationCooker::cookClip( input, &output ) == SIR_ANIM_COOK_OK );
-	sirAnimationCookOutput_t twice = { second, sizeof( second ), 0 };
-	assert( SIRAnimationCooker::cookClip( input, &twice ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookOutput output = { first, sizeof( first ), 0 };
+	assert( SIRAnimationCooker::cookClip( input, &output ) == AnimCookOk );
+	SIRAnimationCookOutput twice = { second, sizeof( second ), 0 };
+	assert( SIRAnimationCooker::cookClip( input, &twice ) == AnimCookOk );
 	assert( output.nWritten == twice.nWritten && memcmp( first, second, output.nWritten ) == 0 );
-	sirAnimationCookSpan_t span = { first, output.nWritten };
-	sirAnimationCookAssetInfo_t info = {};
-	assert( SIRAnimationCooked::inspect( span, &info ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookSpan span = { first, output.nWritten };
+	SIRAnimationCookAssetInfo info = {};
+	assert( SIRAnimationCooked::inspect( span, &info ) == AnimCookOk );
 	assert( info.nDuration == 100 && info.nItemCount == 3 && info.nEventCount == 2 && info.nMorphCount == 1 );
 	assert( info.bounds.fMinimum[0] <= -0.5f && info.bounds.fMaximum[0] >= 7.5f );
-	sirAnimationCookKey_t decoded[3] = {};
-	sirAnimationCookTrackOutput_t dest = { decoded, 3, 0, false };
-	assert( SIRAnimationCooked::readTrack( span, 1, true, &dest ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookKey decoded[3] = {};
+	SIRAnimationCookTrackOutput dest = { decoded, 3, 0, false };
+	assert( SIRAnimationCooked::readTrack( span, 1, true, &dest ) == AnimCookOk );
 	assert( !dest.bUsedCoarse && dest.nExecutionMask == 3 && dest.nWritten == 3 && std::fabs( decoded[1].fComponents[0] - 1 ) < 0.001f );
-	assert( SIRAnimationCooked::readTrack( span, 1, false, &dest ) == SIR_ANIM_COOK_OK );
+	assert( SIRAnimationCooked::readTrack( span, 1, false, &dest ) == AnimCookOk );
 	assert( dest.bUsedCoarse && dest.nWritten == 2 );
-	assert( SIRAnimationCooked::readTrack( span, 3, true, &dest ) == SIR_ANIM_COOK_OK );
+	assert( SIRAnimationCooked::readTrack( span, 3, true, &dest ) == AnimCookOk );
 	assert( dest.nWritten == 2 && decoded[0].fComponents[0] == 7 && decoded[1].fComponents[0] == 7 );
-	assert( SIRAnimationCooked::readTrack( span, 3, false, &dest ) == SIR_ANIM_COOK_OK );
+	assert( SIRAnimationCooked::readTrack( span, 3, false, &dest ) == AnimCookOk );
 	assert( !dest.bUsedCoarse );
 	uint32_t count = 0;
-	assert( SIRAnimationCooked::getTrackCount( span, 1, true, &count ) == SIR_ANIM_COOK_OK && count == 3 );
-	assert( SIRAnimationCooked::getTrackCount( span, 555, true, &count ) == SIR_ANIM_COOK_MISSING );
+	assert( SIRAnimationCooked::getTrackCount( span, 1, true, &count ) == AnimCookOk && count == 3 );
+	assert( SIRAnimationCooked::getTrackCount( span, 555, true, &count ) == AnimCookMissing );
 	dest.nCapacity = 1;
-	assert( SIRAnimationCooked::readTrack( span, 1, true, &dest ) == SIR_ANIM_COOK_CAPACITY );
-	sirAnimationCookEvent_t evt = {};
-	assert( SIRAnimationCooked::readEvent( span, 1, &evt ) == SIR_ANIM_COOK_OK && evt.nPayloadId == 201 );
-	sirAnimationCookCurve_t curve = {};
-	sirAnimationCookMorph_t morph = {};
-	assert( SIRAnimationCooked::readCurve( span, 0, &curve ) == SIR_ANIM_COOK_OK && curve.nTrackIndex == 0 );
-	assert( SIRAnimationCooked::readMorph( span, 0, &morph ) == SIR_ANIM_COOK_OK && morph.nTrackIndex == 2 );
+	assert( SIRAnimationCooked::readTrack( span, 1, true, &dest ) == AnimCookCapacity );
+	SIRAnimationCookEvent evt = {};
+	assert( SIRAnimationCooked::readEvent( span, 1, &evt ) == AnimCookOk && evt.nPayloadId == 201 );
+	SIRAnimationCookCurve curve = {};
+	SIRAnimationCookMorph morph = {};
+	assert( SIRAnimationCooked::readCurve( span, 0, &curve ) == AnimCookOk && curve.nTrackIndex == 0 );
+	assert( SIRAnimationCooked::readMorph( span, 0, &morph ) == AnimCookOk && morph.nTrackIndex == 2 );
 	SIRResourceKey key = {};
-	assert( SIRAnimationCooked::readDependency( span, 1, &key ) == SIR_ANIM_COOK_OK && key.m_nAssetId == 200 );
+	assert( SIRAnimationCooked::readDependency( span, 1, &key ) == AnimCookOk && key.m_nAssetId == 200 );
 	first[output.nWritten - 1] ^= 0x42;
-	assert( SIRAnimationCooked::inspect( span, &info ) == SIR_ANIM_COOK_CORRUPT );
+	assert( SIRAnimationCooked::inspect( span, &info ) == AnimCookCorrupt );
 	memcpy( first, second, output.nWritten );
 	first[16] ^= 0x44;
-	assert( SIRAnimationCooked::inspect( span, &info ) == SIR_ANIM_COOK_CORRUPT );
+	assert( SIRAnimationCooked::inspect( span, &info ) == AnimCookCorrupt );
 	memcpy( first, second, output.nWritten );
 	fine[1].nTime = 0;
-	assert( SIRAnimationCooker::cookClip( input, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( input, &output ) == AnimCookInvalid );
 	fine[1].nTime = 50;
 	fine[1].fComponents[0] = NAN;
-	assert( SIRAnimationCooker::cookClip( input, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( input, &output ) == AnimCookInvalid );
 	fine[1].fComponents[0] = 1;
 	tracks[1].bCoarse = 0;
-	assert( SIRAnimationCooker::cookClip( input, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( input, &output ) == AnimCookInvalid );
 	tracks[1].bCoarse = 1;
 	input.nDuration = 40;
-	assert( SIRAnimationCooker::cookClip( input, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( input, &output ) == AnimCookInvalid );
 	input.nDuration = 100;
 	output.nCapacity = 8;
-	assert( SIRAnimationCooker::cookClip( input, &output ) == SIR_ANIM_COOK_CAPACITY );
+	assert( SIRAnimationCooker::cookClip( input, &output ) == AnimCookCapacity );
 	input.fMaximumQuantError = 0;
 	output.nCapacity = sizeof( first );
-	assert( SIRAnimationCooker::cookClip( input, &output ) == SIR_ANIM_COOK_OK );
+	assert( SIRAnimationCooker::cookClip( input, &output ) == AnimCookOk );
 	span.nBytes = output.nWritten;
-	assert( SIRAnimationCooked::inspect( span, &info ) == SIR_ANIM_COOK_OK );
-	assert( SIRAnimationCooked::readTrack( span, 1, true, &dest ) == SIR_ANIM_COOK_CAPACITY );
+	assert( SIRAnimationCooked::inspect( span, &info ) == AnimCookOk );
+	assert( SIRAnimationCooked::readTrack( span, 1, true, &dest ) == AnimCookCapacity );
 }
 
 static void sirTestReferenceDecompression( void )
 {
 	uint32_t nRandom = 0x8a21f715U;
 	for ( uint32_t nCase = 0; nCase < 128; ++nCase ) {
-		sirAnimationCookKey_t keys[32] = {};
+		SIRAnimationCookKey keys[32] = {};
 		for ( uint32_t k = 0; k < 32; ++k ) {
 			keys[k].nTime = k * 17;
 			for ( uint32_t c = 0; c < 10; ++c ) {
@@ -192,15 +192,15 @@ static void sirTestReferenceDecompression( void )
 				keys[k].fComponents[c] = ( float )( ( int32_t )( nRandom % 20001 ) - 10000 ) / 512.0f;
 			}
 		}
-		sirAnimationCookTrack_t track = { nCase % 8, keys, 32, 0, {} };
-		sirAnimationCookClipInput_t input = { &track, 1, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, 527, 0.001f, 0.1f, 0, 1 };
+		SIRAnimationCookTrack track = { nCase % 8, keys, 32, 0, {} };
+		SIRAnimationCookClipInput input = { &track, 1, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, 527, 0.001f, 0.1f, 0, 1 };
 		uint8_t cooked[4096] = {};
-		sirAnimationCookOutput_t output = { cooked, sizeof( cooked ), 0 };
-		assert( SIRAnimationCooker::cookClip( input, &output ) == SIR_ANIM_COOK_OK );
-		sirAnimationCookSpan_t span = { cooked, output.nWritten };
-		sirAnimationCookKey_t decoded[32] = {};
-		sirAnimationCookTrackOutput_t result = { decoded, 32, 0, false };
-		assert( SIRAnimationCooked::readTrack( span, track.nBoneIndex, true, &result ) == SIR_ANIM_COOK_OK );
+		SIRAnimationCookOutput output = { cooked, sizeof( cooked ), 0 };
+		assert( SIRAnimationCooker::cookClip( input, &output ) == AnimCookOk );
+		SIRAnimationCookSpan span = { cooked, output.nWritten };
+		SIRAnimationCookKey decoded[32] = {};
+		SIRAnimationCookTrackOutput result = { decoded, 32, 0, false };
+		assert( SIRAnimationCooked::readTrack( span, track.nBoneIndex, true, &result ) == AnimCookOk );
 		for ( uint32_t k = 0; k < 32; ++k ) {
 			assert( decoded[k].nTime == keys[k].nTime );
 			for ( uint32_t c = 0; c < 10; ++c ) {
@@ -209,10 +209,10 @@ static void sirTestReferenceDecompression( void )
 		}
 		// Every byte of the archive participates in the global CRC; bit
 		// flips must not yield a valid decoded animation state.
-		sirAnimationCookAssetInfo_t info = {};
+		SIRAnimationCookAssetInfo info = {};
 		for ( uint32_t byte = 0; byte < output.nWritten; byte += 17 ) {
 			cooked[byte] ^= 0x80;
-			assert( SIRAnimationCooked::inspect( span, &info ) != SIR_ANIM_COOK_OK );
+			assert( SIRAnimationCooked::inspect( span, &info ) != AnimCookOk );
 			cooked[byte] ^= 0x80;
 		}
 	}
@@ -220,15 +220,15 @@ static void sirTestReferenceDecompression( void )
 
 static void sirTestMissingFineFallback( void )
 {
-	sirAnimationCookKey_t coarse[2] = { sirTestKey( 0, 0 ), sirTestKey( 20, 4 ) };
-	sirAnimationCookTrack_t track = { 9, coarse, 2, 1, {} };
-	sirAnimationCookClipInput_t input = { &track, 1, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, 20, 0.001f, 0.0f, 9, 1 };
+	SIRAnimationCookKey coarse[2] = { sirTestKey( 0, 0 ), sirTestKey( 20, 4 ) };
+	SIRAnimationCookTrack track = { 9, coarse, 2, 1, {} };
+	SIRAnimationCookClipInput input = { &track, 1, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, 20, 0.001f, 0.0f, 9, 1 };
 	uint8_t buffer[1024] = {};
-	sirAnimationCookOutput_t output = { buffer, sizeof( buffer ), 0 };
-	assert( SIRAnimationCooker::cookClip( input, &output ) == SIR_ANIM_COOK_OK );
-	sirAnimationCookKey_t decoded[2] = {};
-	sirAnimationCookTrackOutput_t result = { decoded, 2, 0, false };
-	assert( SIRAnimationCooked::readTrack( { buffer, output.nWritten }, 9, true, &result ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookOutput output = { buffer, sizeof( buffer ), 0 };
+	assert( SIRAnimationCooker::cookClip( input, &output ) == AnimCookOk );
+	SIRAnimationCookKey decoded[2] = {};
+	SIRAnimationCookTrackOutput result = { decoded, 2, 0, false };
+	assert( SIRAnimationCooked::readTrack( { buffer, output.nWritten }, 9, true, &result ) == AnimCookOk );
 	assert( result.bUsedCoarse && result.nWritten == 2 );
 }
 
@@ -265,23 +265,23 @@ static void sirTestRepairChecksum( uint8_t *p, uint64_t nLength ) noexcept
 
 static void sirTestMalformedArchiveFields( void )
 {
-	sirAnimationCookBone_t bone = {};
+	SIRAnimationCookBone bone = {};
 	bone.iParent = -1;
 	bone.nStableId = 1;
 	bone.localBind = sirTestTransform( 0 );
 	bone.inverseBind = sirTestTransform( 0 );
-	sirAnimationCookSkeletonInput_t rig = { &bone, 1, nullptr, 0, nullptr, 0, nullptr, 0, 1 };
+	SIRAnimationCookSkeletonInput rig = { &bone, 1, nullptr, 0, nullptr, 0, nullptr, 0, 1 };
 	uint8_t good[2048] = {};
 	uint8_t modified[2048] = {};
-	sirAnimationCookOutput_t output = { good, sizeof( good ), 0 };
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_OK );
-	sirAnimationCookAssetInfo_t info = {};
-	struct Edit
+	SIRAnimationCookOutput output = { good, sizeof( good ), 0 };
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookOk );
+	SIRAnimationCookAssetInfo info = {};
+	struct SIREdit
 	{
 		uint32_t nOffset;
 		uint32_t nValue;
 	};
-	const Edit edits[] = {
+	const SIREdit edits[] = {
 	    { 7, 1 },                  // unsupported flags
 	    { 16, 0 },                 // zero revision
 	    { 24, 0 },                 // empty skeleton
@@ -299,38 +299,38 @@ static void sirTestMalformedArchiveFields( void )
 	    { 144 + 4 + 7 * 4, 0 },    // zero bind scale
 	    { 144 + 4 + 17 * 4, 0 }    // zero inverse bind scale
 	};
-	for ( const Edit& edit : edits ) {
+	for ( const SIREdit& edit : edits ) {
 		memcpy( modified, good, output.nWritten );
 		sirTestWrite32( modified + edit.nOffset, edit.nValue );
 		sirTestRepairChecksum( modified, output.nWritten );
-		assert( SIRAnimationCooked::inspect( { modified, output.nWritten }, &info ) != SIR_ANIM_COOK_OK );
+		assert( SIRAnimationCooked::inspect( { modified, output.nWritten }, &info ) != AnimCookOk );
 	}
 	memcpy( modified, good, output.nWritten );
 	modified[6] = 254;
 	sirTestRepairChecksum( modified, output.nWritten );
-	assert( SIRAnimationCooked::inspect( { modified, output.nWritten }, &info ) == SIR_ANIM_COOK_UNSUPPORTED );
+	assert( SIRAnimationCooked::inspect( { modified, output.nWritten }, &info ) == AnimCookUnsupported );
 	memcpy( modified, good, output.nWritten );
 	sirTestWrite64( modified + 8, output.nWritten - 1 );
 	sirTestRepairChecksum( modified, output.nWritten );
-	assert( SIRAnimationCooked::inspect( { modified, output.nWritten }, &info ) == SIR_ANIM_COOK_CORRUPT );
-	assert( SIRAnimationCooked::inspect( { nullptr, 0 }, &info ) == SIR_ANIM_COOK_INVALID );
-	assert( SIRAnimationCooked::inspect( { good, 4 }, &info ) == SIR_ANIM_COOK_INVALID );
-	assert( SIRAnimationCooked::readBone( { good, output.nWritten }, 0, nullptr ) == SIR_ANIM_COOK_INVALID );
-	assert( SIRAnimationCooked::readLodMapping( { good, output.nWritten }, 0, nullptr ) == SIR_ANIM_COOK_INVALID );
-	assert( SIRAnimationCooked::readInfluence( { good, output.nWritten }, 0, nullptr ) == SIR_ANIM_COOK_INVALID );
-	assert( SIRAnimationCooked::readDependency( { good, output.nWritten }, 0, nullptr ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooked::inspect( { modified, output.nWritten }, &info ) == AnimCookCorrupt );
+	assert( SIRAnimationCooked::inspect( { nullptr, 0 }, &info ) == AnimCookInvalid );
+	assert( SIRAnimationCooked::inspect( { good, 4 }, &info ) == AnimCookInvalid );
+	assert( SIRAnimationCooked::readBone( { good, output.nWritten }, 0, nullptr ) == AnimCookInvalid );
+	assert( SIRAnimationCooked::readLodMapping( { good, output.nWritten }, 0, nullptr ) == AnimCookInvalid );
+	assert( SIRAnimationCooked::readInfluence( { good, output.nWritten }, 0, nullptr ) == AnimCookInvalid );
+	assert( SIRAnimationCooked::readDependency( { good, output.nWritten }, 0, nullptr ) == AnimCookInvalid );
 }
 
 static void sirTestMalformedTrackFields( void )
 {
-	sirAnimationCookKey_t keys[2] = { sirTestKey( 0, 0 ), sirTestKey( 100, 1 ) };
-	sirAnimationCookTrack_t track = { 7, keys, 2, 0, {} };
-	sirAnimationCookClipInput_t clip = { &track, 1, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, 100, 0.001f, 0.01f, 7, 1 };
+	SIRAnimationCookKey keys[2] = { sirTestKey( 0, 0 ), sirTestKey( 100, 1 ) };
+	SIRAnimationCookTrack track = { 7, keys, 2, 0, {} };
+	SIRAnimationCookClipInput clip = { &track, 1, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, 100, 0.001f, 0.01f, 7, 1 };
 	uint8_t good[4096] = {};
 	uint8_t modified[4096] = {};
-	sirAnimationCookOutput_t output = { good, sizeof( good ), 0 };
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_OK );
-	sirAnimationCookAssetInfo_t info = {};
+	SIRAnimationCookOutput output = { good, sizeof( good ), 0 };
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookOk );
+	SIRAnimationCookAssetInfo info = {};
 	const uint32_t nTrack = 144;
 	const uint32_t nPayload = sirTestRead32( good + nTrack + 16 );
 	const uint32_t offsets[][2] = {
@@ -350,78 +350,78 @@ static void sirTestMalformedTrackFields( void )
 		memcpy( modified, good, output.nWritten );
 		sirTestWrite32( modified + edit[0], edit[1] );
 		sirTestRepairChecksum( modified, output.nWritten );
-		assert( SIRAnimationCooked::inspect( { modified, output.nWritten }, &info ) != SIR_ANIM_COOK_OK );
+		assert( SIRAnimationCooked::inspect( { modified, output.nWritten }, &info ) != AnimCookOk );
 	}
-	sirAnimationCookKey_t out[2] = {};
-	sirAnimationCookTrackOutput_t dst = { out, 2, 0, false };
-	assert( SIRAnimationCooked::readTrack( { good, output.nWritten }, 7, true, nullptr ) == SIR_ANIM_COOK_INVALID );
-	assert( SIRAnimationCooked::readTrack( { good, output.nWritten }, 7, true, &dst ) == SIR_ANIM_COOK_OK );
-	assert( SIRAnimationCooked::getTrackCount( { good, output.nWritten }, 7, true, nullptr ) == SIR_ANIM_COOK_INVALID );
-	assert( SIRAnimationCooked::readEvent( { good, output.nWritten }, 0, nullptr ) == SIR_ANIM_COOK_INVALID );
-	assert( SIRAnimationCooked::readCurve( { good, output.nWritten }, 0, nullptr ) == SIR_ANIM_COOK_INVALID );
-	assert( SIRAnimationCooked::readMorph( { good, output.nWritten }, 0, nullptr ) == SIR_ANIM_COOK_INVALID );
-	assert( SIRAnimationCooked::readEvent( { good, output.nWritten }, 0, ( sirAnimationCookEvent_t * )out ) == SIR_ANIM_COOK_INVALID );
+	SIRAnimationCookKey out[2] = {};
+	SIRAnimationCookTrackOutput dst = { out, 2, 0, false };
+	assert( SIRAnimationCooked::readTrack( { good, output.nWritten }, 7, true, nullptr ) == AnimCookInvalid );
+	assert( SIRAnimationCooked::readTrack( { good, output.nWritten }, 7, true, &dst ) == AnimCookOk );
+	assert( SIRAnimationCooked::getTrackCount( { good, output.nWritten }, 7, true, nullptr ) == AnimCookInvalid );
+	assert( SIRAnimationCooked::readEvent( { good, output.nWritten }, 0, nullptr ) == AnimCookInvalid );
+	assert( SIRAnimationCooked::readCurve( { good, output.nWritten }, 0, nullptr ) == AnimCookInvalid );
+	assert( SIRAnimationCooked::readMorph( { good, output.nWritten }, 0, nullptr ) == AnimCookInvalid );
+	assert( SIRAnimationCooked::readEvent( { good, output.nWritten }, 0, ( SIRAnimationCookEvent * )out ) == AnimCookInvalid );
 }
 
 static void sirTestRawTrackAndInputFailures( void )
 {
-	sirAnimationCookKey_t keys[2] = { sirTestKey( 0, -1000 ), sirTestKey( 3, 1000 ) };
-	sirAnimationCookTrack_t track = { 2, keys, 2, 0, {} };
+	SIRAnimationCookKey keys[2] = { sirTestKey( 0, -1000 ), sirTestKey( 3, 1000 ) };
+	SIRAnimationCookTrack track = { 2, keys, 2, 0, {} };
 	SIRResourceKey dependencies[2] = { { 1, 8, 9 }, { 1, 8, 9 } };
-	sirAnimationCookClipInput_t clip = { &track, 1, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, 3, 0.0f, 0.0f, 2, 1 };
+	SIRAnimationCookClipInput clip = { &track, 1, nullptr, 0, nullptr, 0, nullptr, 0, nullptr, 0, 3, 0.0f, 0.0f, 2, 1 };
 	uint8_t bytes[2048] = {};
-	sirAnimationCookOutput_t output = { bytes, sizeof( bytes ), 0 };
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_OK );
-	assert( sirTestRead32( bytes + 144 + 12 ) == SIR_ANIM_TRACK_RAW32 );
-	sirAnimationCookKey_t decoded[2] = {};
-	sirAnimationCookTrackOutput_t result = { decoded, 2, 0, false };
-	assert( SIRAnimationCooked::readTrack( { bytes, output.nWritten }, 2, true, &result ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookOutput output = { bytes, sizeof( bytes ), 0 };
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookOk );
+	assert( sirTestRead32( bytes + 144 + 12 ) == AnimTrackRaw32 );
+	SIRAnimationCookKey decoded[2] = {};
+	SIRAnimationCookTrackOutput result = { decoded, 2, 0, false };
+	assert( SIRAnimationCooked::readTrack( { bytes, output.nWritten }, 2, true, &result ) == AnimCookOk );
 	assert( decoded[1].fComponents[0] == 1000.0f && decoded[0].fComponents[0] == -1000.0f );
 	clip.pDependencies = dependencies;
 	clip.nDependencyCount = 2;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	dependencies[1].m_nVariantId = 10;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_OK );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookOk );
 	clip.nDependencyCount = SIR_ANIM_COOK_MAX_METADATA + 1;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	clip.nDependencyCount = 0;
 	clip.pDependencies = nullptr;
 	clip.fMaximumQuantError = -1.0f;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	clip.fMaximumQuantError = 0;
 	clip.fBoneRadius = NAN;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	clip.fBoneRadius = 0;
 	clip.nRevision = 0;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	clip.nRevision = 1;
 	track.nReserved[1] = 1;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	track.nReserved[1] = 0;
 	track.nExecutionMask = 1;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_OK );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookOk );
 	track.nExecutionMask = 2;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_OK );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookOk );
 	track.nExecutionMask = 4;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	track.nExecutionMask = 0;
 	keys[1].fComponents[2] = INFINITY;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	keys[1].fComponents[2] = 0;
-	sirAnimationCookCurve_t invalidCurve = { 5, 99 };
+	SIRAnimationCookCurve invalidCurve = { 5, 99 };
 	clip.pCurves = &invalidCurve;
 	clip.nCurveCount = 1;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	clip.nCurveCount = 0;
 	clip.pCurves = nullptr;
-	sirAnimationCookEvent_t badEvent[2] = { { 2, 1, 2 }, { 1, 2, 3 } };
+	SIRAnimationCookEvent badEvent[2] = { { 2, 1, 2 }, { 1, 2, 3 } };
 	clip.pEvents = badEvent;
 	clip.nEventCount = 2;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	clip.nEventCount = 0;
 	clip.pEvents = nullptr;
-	assert( SIRAnimationCooker::cookClip( clip, nullptr ) == SIR_ANIM_COOK_INVALID );
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_OK );
+	assert( SIRAnimationCooker::cookClip( clip, nullptr ) == AnimCookInvalid );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookOk );
 }
 
 static uint32_t sirTestChecksumValue( const uint8_t *p, uint64_t nLength ) noexcept
@@ -438,7 +438,7 @@ static uint32_t sirTestChecksumValue( const uint8_t *p, uint64_t nLength ) noexc
 
 static void sirTestMutatedArchives( void )
 {
-	sirAnimationCookBone_t rigBones[3] = {};
+	SIRAnimationCookBone rigBones[3] = {};
 	for ( uint32_t i = 0; i < 3; ++i ) {
 		rigBones[i].iParent = ( int32_t )i - 1;
 		rigBones[i].nStableId = i + 3;
@@ -446,22 +446,22 @@ static void sirTestMutatedArchives( void )
 		rigBones[i].inverseBind = sirTestTransform( -( float )i );
 		rigBones[i].fConservativeRadius = 0.5f;
 	}
-	const sirAnimationCookLodMapping_t mappings[2] = { { 0, 0 }, { 1, 2 } };
+	const SIRAnimationCookLodMapping mappings[2] = { { 0, 0 }, { 1, 2 } };
 	const uint32_t influences[2] = { 0, 2 };
 	const SIRResourceKey dependencies[2] = { { 11, 7, 1 }, { 12, 7, 1 } };
-	sirAnimationCookSkeletonInput_t skeleton = { rigBones, 3, mappings, 2, influences, 2, dependencies, 2, 9 };
-	sirAnimationCookKey_t keys[2] = { sirTestKey( 0, 0 ), sirTestKey( 100, 4 ) };
-	sirAnimationCookTrack_t tracks[2] = { { 1, keys, 2, 0, 1, {} }, { 2, keys, 2, 1, 2, {} } };
-	const sirAnimationCookEvent_t events[2] = { { 0, 5, 7 }, { 100, 6, 8 } };
-	const sirAnimationCookCurve_t curves[1] = { { 77, 0 } };
-	const sirAnimationCookMorph_t morphs[1] = { { 79, 1 } };
-	sirAnimationCookClipInput_t clip = { tracks, 2, events, 2, curves, 1, morphs, 1, dependencies, 2, 100, 0.001f, 0.5f, 1, 9 };
+	SIRAnimationCookSkeletonInput skeleton = { rigBones, 3, mappings, 2, influences, 2, dependencies, 2, 9 };
+	SIRAnimationCookKey keys[2] = { sirTestKey( 0, 0 ), sirTestKey( 100, 4 ) };
+	SIRAnimationCookTrack tracks[2] = { { 1, keys, 2, 0, 1, {} }, { 2, keys, 2, 1, 2, {} } };
+	const SIRAnimationCookEvent events[2] = { { 0, 5, 7 }, { 100, 6, 8 } };
+	const SIRAnimationCookCurve curves[1] = { { 77, 0 } };
+	const SIRAnimationCookMorph morphs[1] = { { 79, 1 } };
+	SIRAnimationCookClipInput clip = { tracks, 2, events, 2, curves, 1, morphs, 1, dependencies, 2, 100, 0.001f, 0.5f, 1, 9 };
 	uint8_t good[2][4096] = {};
 	uint8_t mutated[4096] = {};
-	sirAnimationCookOutput_t rigOutput = { good[0], sizeof( good[0] ), 0 };
-	sirAnimationCookOutput_t clipOutput = { good[1], sizeof( good[1] ), 0 };
-	assert( SIRAnimationCooker::cookSkeleton( skeleton, &rigOutput ) == SIR_ANIM_COOK_OK );
-	assert( SIRAnimationCooker::cookClip( clip, &clipOutput ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookOutput rigOutput = { good[0], sizeof( good[0] ), 0 };
+	SIRAnimationCookOutput clipOutput = { good[1], sizeof( good[1] ), 0 };
+	assert( SIRAnimationCooker::cookSkeleton( skeleton, &rigOutput ) == AnimCookOk );
+	assert( SIRAnimationCooker::cookClip( clip, &clipOutput ) == AnimCookOk );
 	const uint64_t length[2] = { rigOutput.nWritten, clipOutput.nWritten };
 	const uint8_t mutations[5] = { 0, 1, 127, 128, 255 };
 	for ( uint32_t kind = 0; kind < 2; ++kind ) {
@@ -480,7 +480,7 @@ static void sirTestMutatedArchives( void )
 					}
 				}
 				sirTestRepairChecksum( mutated, length[kind] );
-				sirAnimationCookAssetInfo_t info = {};
+				SIRAnimationCookAssetInfo info = {};
 				( void )SIRAnimationCooked::inspect( { mutated, length[kind] }, &info );
 			}
 		}
@@ -489,7 +489,7 @@ static void sirTestMutatedArchives( void )
 
 static void sirTestInputValidationMatrix( void )
 {
-	sirAnimationCookBone_t bones[2] = {};
+	SIRAnimationCookBone bones[2] = {};
 	for ( uint32_t i = 0; i < 2; ++i ) {
 		bones[i].iParent = ( int32_t )i - 1;
 		bones[i].nStableId = 100 + i;
@@ -497,107 +497,107 @@ static void sirTestInputValidationMatrix( void )
 		bones[i].inverseBind = sirTestTransform( -( float )i );
 		bones[i].fConservativeRadius = 0.2f;
 	}
-	sirAnimationCookLodMapping_t lods[2] = { { 0, 0 }, { 1, 1 } };
+	SIRAnimationCookLodMapping lods[2] = { { 0, 0 }, { 1, 1 } };
 	uint32_t influences[2] = { 0, 1 };
 	SIRResourceKey deps[2] = { { 100, 10, 0 }, { 200, 10, 0 } };
-	sirAnimationCookSkeletonInput_t rig = { bones, 2, lods, 2, influences, 2, deps, 2, 1 };
+	SIRAnimationCookSkeletonInput rig = { bones, 2, lods, 2, influences, 2, deps, 2, 1 };
 	uint8_t bytes[4096] = {};
-	sirAnimationCookOutput_t output = { bytes, sizeof( bytes ), 0 };
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookOutput output = { bytes, sizeof( bytes ), 0 };
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookOk );
 	bones[1].localBind.fScale[0] = 0;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	bones[1].localBind.fScale[0] = 1;
 	bones[1].inverseBind.fRotation[0] = NAN;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	bones[1].inverseBind.fRotation[0] = 0;
 	bones[1].fConservativeRadius = -1;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	bones[1].fConservativeRadius = 0.2f;
 	bones[1].localBind.fTranslation[0] = 3.4e38f;
 	bones[1].fConservativeRadius = 3.4e38f;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	bones[1].localBind.fTranslation[0] = 1;
 	bones[1].fConservativeRadius = 0.2f;
 	lods[1].nLodLevel = 0;
 	lods[1].nSourceBoneIndex = 0;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	lods[1].nLodLevel = 1;
 	lods[1].nSourceBoneIndex = 1;
 	lods[0].nLodLevel = 2;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	lods[0].nLodLevel = 0;
 	lods[1].nLodLevel = 256;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	lods[1].nLodLevel = 1;
 	influences[1] = 2;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	influences[1] = 1;
 	deps[1].m_nAssetId = 100;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	deps[1].m_nAssetId = 200;
 	deps[0].m_nAssetId = 0;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	deps[0].m_nAssetId = 100;
 	deps[0].m_nTypeId = 0;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	deps[0].m_nTypeId = 10;
 	rig.nBoneCount = SIR_ANIM_COOK_MAX_BONES + 1;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	rig.nBoneCount = 2;
 	rig.pLodMappings = nullptr;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	rig.pLodMappings = lods;
 	rig.pInfluenceBoneIndices = nullptr;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookInvalid );
 	rig.pInfluenceBoneIndices = influences;
-	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == SIR_ANIM_COOK_OK );
+	assert( SIRAnimationCooker::cookSkeleton( rig, &output ) == AnimCookOk );
 
-	sirAnimationCookKey_t keys[2] = { sirTestKey( 0, 0 ), sirTestKey( 10, 1 ) };
-	sirAnimationCookTrack_t tracks[2] = { { 1, keys, 2, 0, 0, {} }, { 1, keys, 2, 1, 0, {} } };
-	sirAnimationCookEvent_t events[2] = { { 0, 1, 0 }, { 5, 2, 0 } };
-	sirAnimationCookCurve_t curve = { 1, 0 };
-	sirAnimationCookMorph_t morph = { 2, 1 };
-	sirAnimationCookClipInput_t clip = { tracks, 2, events, 2, &curve, 1, &morph, 1, deps, 2, 10, 0.001f, 0.1f, 1, 1 };
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookKey keys[2] = { sirTestKey( 0, 0 ), sirTestKey( 10, 1 ) };
+	SIRAnimationCookTrack tracks[2] = { { 1, keys, 2, 0, 0, {} }, { 1, keys, 2, 1, 0, {} } };
+	SIRAnimationCookEvent events[2] = { { 0, 1, 0 }, { 5, 2, 0 } };
+	SIRAnimationCookCurve curve = { 1, 0 };
+	SIRAnimationCookMorph morph = { 2, 1 };
+	SIRAnimationCookClipInput clip = { tracks, 2, events, 2, &curve, 1, &morph, 1, deps, 2, 10, 0.001f, 0.1f, 1, 1 };
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookOk );
 	tracks[1].bCoarse = 0;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	tracks[1].bCoarse = 1;
 	tracks[1].nKeyCount = 0;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	tracks[1].nKeyCount = 2;
 	tracks[1].nBoneIndex = SIR_ANIM_COOK_MAX_BONES;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	tracks[1].nBoneIndex = 1;
 	tracks[1].nExecutionMask = 5;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	tracks[1].nExecutionMask = 0;
 	tracks[1].pKeys = nullptr;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	tracks[1].pKeys = keys;
 	keys[1].nTime = 0;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	keys[1].nTime = 10;
 	keys[1].fComponents[0] = 3.4e38f;
 	clip.fBoneRadius = 3.4e38f;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	clip.fBoneRadius = 0.1f;
 	keys[1].fComponents[0] = 1;
 	morph.nTrackIndex = 9;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	morph.nTrackIndex = 1;
 	events[1].nTime = 11;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	events[1].nTime = 5;
 	clip.nTrackCount = SIR_ANIM_COOK_MAX_TRACKS + 1;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	clip.nTrackCount = 2;
 	clip.nMorphCount = SIR_ANIM_COOK_MAX_METADATA + 1;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	clip.nMorphCount = 1;
 	clip.nDuration = 0;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_INVALID );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookInvalid );
 	clip.nDuration = 10;
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_OK );
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookOk );
 }
 
 int main( void )

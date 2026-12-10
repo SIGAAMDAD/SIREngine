@@ -31,6 +31,78 @@ if(SIR_WITH_MESHOPTIMIZER)
     target_link_libraries(SIRMeshOptimizer INTERFACE meshoptimizer)
 endif()
 
+# Asset system dependencies
+if(SIR_WITH_TINYOBJLOADER)
+    if(NOT EXISTS "${PROJECT_SOURCE_DIR}/ThirdParty/tinyobjloader/CMakeLists.txt")
+        message(FATAL_ERROR
+            "Missing tinyobjloader source; run git submodule update --init ThirdParty/tinyobjloader")
+    endif()
+    add_subdirectory(ThirdParty/tinyobjloader "${PROJECT_BINARY_DIR}/tinyobjloader")
+    add_library(SIRTinyObjLoader INTERFACE)
+    add_library(SIR::TinyObjLoader ALIAS SIRTinyObjLoader)
+    target_link_libraries(SIRTinyObjLoader INTERFACE tinyobjloader)
+endif()
+
+if(SIR_WITH_FASTGLTF)
+    if(NOT EXISTS "${PROJECT_SOURCE_DIR}/ThirdParty/fastgltf/CMakeLists.txt")
+        message(FATAL_ERROR
+            "Missing fastgltf source; run git submodule update --init ThirdParty/fastgltf")
+    endif()
+    set(FASTGLTF_ENABLE_TESTS OFF CACHE BOOL "fastgltf tests" FORCE)
+    set(FASTGLTF_ENABLE_EXAMPLES OFF CACHE BOOL "fastgltf examples" FORCE)
+    set(FASTGLTF_ENABLE_DOCS OFF CACHE BOOL "fastgltf docs" FORCE)
+    set(FASTGLTF_COMPILE_AS_CPP20 OFF CACHE BOOL "fastgltf C++20" FORCE)
+    add_subdirectory(ThirdParty/fastgltf "${PROJECT_BINARY_DIR}/fastgltf")
+    add_library(SIRFastGLTF INTERFACE)
+    add_library(SIR::FastGLTF ALIAS SIRFastGLTF)
+    target_link_libraries(SIRFastGLTF INTERFACE fastgltf)
+endif()
+
+if(SIR_WITH_UFBX)
+    if(NOT EXISTS "${PROJECT_SOURCE_DIR}/ThirdParty/ufbx")
+        message(FATAL_ERROR
+            "Missing ufbx source; run git submodule update --init ThirdParty/ufbx")
+    endif()
+    # ufbx is single-header, no CMakeLists - just add include directory
+    add_library(SIRUfbx INTERFACE)
+    add_library(SIR::Ufbx ALIAS SIRUfbx)
+    target_include_directories(SIRUfbx INTERFACE "${PROJECT_SOURCE_DIR}/ThirdParty/ufbx")
+endif()
+
+if(SIR_WITH_FREETYPE)
+    if(NOT EXISTS "${PROJECT_SOURCE_DIR}/ThirdParty/FreeType/CMakeLists.txt")
+        message(FATAL_ERROR
+            "Missing FreeType source; run git submodule update --init ThirdParty/FreeType")
+    endif()
+    add_subdirectory(ThirdParty/FreeType "${PROJECT_BINARY_DIR}/freetype")
+    add_library(SIRFreeType INTERFACE)
+    add_library(SIR::FreeType ALIAS SIRFreeType)
+    target_link_libraries(SIRFreeType INTERFACE freetype)
+endif()
+
+if(SIR_WITH_HARFBUZZ)
+    if(NOT EXISTS "${PROJECT_SOURCE_DIR}/ThirdParty/HarfBuzz/CMakeLists.txt")
+        message(FATAL_ERROR
+            "Missing HarfBuzz source; run git submodule update --init ThirdParty/HarfBuzz")
+    endif()
+    add_subdirectory(ThirdParty/HarfBuzz "${PROJECT_BINARY_DIR}/harfbuzz")
+    add_library(SIRHarfBuzz INTERFACE)
+    add_library(SIR::HarfBuzz ALIAS SIRHarfBuzz)
+    target_link_libraries(SIRHarfBuzz INTERFACE harfbuzz)
+endif()
+
+if(SIR_WITH_MSDFGEN)
+    if(NOT EXISTS "${PROJECT_SOURCE_DIR}/ThirdParty/msdfgen")
+        message(FATAL_ERROR
+            "Missing msdfgen source; run git submodule update --init ThirdParty/msdfgen")
+    endif()
+    # msdfgen is header-only with FreeType dependency
+    add_library(SIRMSDFGen INTERFACE)
+    add_library(SIR::MSDFGen ALIAS SIRMSDFGen)
+    target_include_directories(SIRMSDFGen INTERFACE "${PROJECT_SOURCE_DIR}/ThirdParty/msdfgen")
+    target_link_libraries(SIRMSDFGen INTERFACE SIR::FreeType)
+endif()
+
 # Google testing and profiling are opt-in host tooling. They must not
 # become transitive requirements of the shipping Core or Launcher.
 if(SIR_WITH_GOOGLETEST)

@@ -24,34 +24,34 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/SIRSpan.h>
+#include <Core/Containers/Views/SIRSpan.h>
 
 enum class SIRCompressionType : uint8_t
 {
-	SIR_COMPRESSION_TYPE_LZ4,
-	SIR_COMPRESSION_TYPE_ZSTD,
-	SIR_COMPRESSION_TYPE_ZLIB,
-	SIR_COMPRESSION_TYPE_BZIP2
+	CompressionTypeLz4,
+	CompressionTypeZstd,
+	CompressionTypeZlib,
+	CompressionTypeBzip2
 };
 
 enum class SIRCompressionResult : uint8_t
 {
-	SIR_COMPRESSION_SUCCESS = 0,
-	SIR_COMPRESSION_INVALID_ARGUMENT,
-	SIR_COMPRESSION_UNSUPPORTED_CODEC,
-	SIR_COMPRESSION_UNSUPPORTED_VERSION,
-	SIR_COMPRESSION_UNSUPPORTED_LEVEL,
-	SIR_COMPRESSION_INSUFFICIENT_CAPACITY,
-	SIR_COMPRESSION_INSUFFICIENT_SCRATCH,
-	SIR_COMPRESSION_OUT_OF_MEMORY,
-	SIR_COMPRESSION_CORRUPTED_DATA,
-	SIR_COMPRESSION_TRUNCATED_DATA,
-	SIR_COMPRESSION_SIZE_MISMATCH,
-	SIR_COMPRESSION_DICTIONARY_REQUIRED,
-	SIR_COMPRESSION_DICTIONARY_MISMATCH,
-	SIR_COMPRESSION_ENCODING_FAILED,
-	SIR_COMPRESSION_DECODING_FAILED,
-	SIR_COMPRESSION_INTERNAL_ERROR
+	CompressionSuccess = 0,
+	CompressionInvalidArgument,
+	CompressionUnsupportedCodec,
+	CompressionUnsupportedVersion,
+	CompressionUnsupportedLevel,
+	CompressionInsufficientCapacity,
+	CompressionInsufficientScratch,
+	CompressionOutOfMemory,
+	CompressionCorruptedData,
+	CompressionTruncatedData,
+	CompressionSizeMismatch,
+	CompressionDictionaryRequired,
+	CompressionDictionaryMismatch,
+	CompressionEncodingFailed,
+	CompressionDecodingFailed,
+	CompressionInternalError
 };
 
 class SIRCompressionCodec
@@ -61,11 +61,31 @@ public:
 
 	virtual SIRCompressionType getType( void ) const noexcept = 0;
 	virtual uint64_t getMaximumEncodedSize( uint64_t nDecodedBytes ) const noexcept = 0;
-	virtual uint64_t getScratchSize( void ) const noexcept = 0;
+
+	virtual uint64_t getScratchSize( void ) const noexcept
+	{
+		return 0;
+	}
+
 	virtual SIRCompressionResult encode( const SIRSpan<uint8_t>& input, SIRSpan<uint8_t>& output, size_t& nBytesWritten ) noexcept = 0;
 	virtual SIRCompressionResult decode( const SIRSpan<uint8_t>& input, SIRSpan<uint8_t>& output, size_t& nBytesWritten ) noexcept = 0;
-	virtual SIRCompressionResult encode( const SIRSpan<uint8_t>& input, SIRSpan<uint8_t>& output, SIRSpan<uint8_t>& scratch, size_t& nBytesWritten ) noexcept = 0;
-	virtual SIRCompressionResult decode( const SIRSpan<uint8_t>& input, SIRSpan<uint8_t>& output, SIRSpan<uint8_t>& scratch, size_t& nBytesWritten ) noexcept = 0;
+
+	virtual SIRCompressionResult encode( const SIRSpan<uint8_t>& input, SIRSpan<uint8_t>& output, SIRSpan<uint8_t>&, size_t& nBytesWritten ) noexcept
+	{
+		return encode( input, output, nBytesWritten );
+	}
+
+	virtual SIRCompressionResult decode( const SIRSpan<uint8_t>& input, SIRSpan<uint8_t>& output, SIRSpan<uint8_t>&, size_t& nBytesWritten ) noexcept
+	{
+		return decode( input, output, nBytesWritten );
+	}
+
+protected:
+	static bool prepareBuffers( const SIRSpan<uint8_t>& rInput, const SIRSpan<uint8_t>& rOutput, size_t& nBytesWritten ) noexcept
+	{
+		nBytesWritten = 0;
+		return ( rInput.size() == 0 || rInput.data() != nullptr ) && ( rOutput.size() == 0 || rOutput.data() != nullptr );
+	}
 };
 
 #endif // __SIR_COMPRESSION_CODEC_H__

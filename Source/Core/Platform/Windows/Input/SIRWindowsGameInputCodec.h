@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WINDOWSGAMEINPUTCODEC_H__
-#define __SIR_WINDOWSGAMEINPUTCODEC_H__
+#ifndef __SIR_WINDOWS_GAME_INPUT_CODEC_H__
+#define __SIR_WINDOWS_GAME_INPUT_CODEC_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,7 +26,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Input/SIRInputTypes.h>
 
-typedef struct sirGameInputRawGamepad_s
+struct SIRGameInputRawGamepad
 {
 	uint32_t nButtons;
 	float fLX;
@@ -35,14 +35,14 @@ typedef struct sirGameInputRawGamepad_s
 	float fRY;
 	float fLT;
 	float fRT;
-} sirGameInputRawGamepad_t;
+};
 
-typedef struct sirGameInputDecodedGamepad_s
+struct SIRGameInputDecodedGamepad
 {
 	uint32_t nButtons;
 	int32_t nAxes[SIRInputAxisCode::SIR_INPUT_AXIS_COUNT];
 	bool bValid;
-} sirGameInputDecodedGamepad_t;
+};
 
 class SIRWindowsGameInputCodec final
 {
@@ -51,9 +51,14 @@ public:
 
 	static int32_t normalizeAxis( float fValue, bool bTrigger ) noexcept;
 	static uint64_t timestampNanoseconds( uint64_t nMicroseconds ) noexcept;
-	static bool decode( const sirGameInputRawGamepad_t& raw, const sirGameInputDecodedGamepad_t& previous,
-	                    sirGameInputDecodedGamepad_t *pNext, sirInputControlChange_t *pChanges, uint32_t nCapacity,
-	                    uint32_t *pCount ) noexcept;
+	static bool decode(
+		const SIRGameInputRawGamepad& raw,
+		const SIRGameInputDecodedGamepad& previous,
+		SIRGameInputDecodedGamepad *pNext,
+		SIRInputControlChange *pChanges,
+		uint32_t nCapacity,
+		uint32_t *pCount
+	) noexcept;
 };
 
-#endif // __SIR_WINDOWSGAMEINPUTCODEC_H__
+#endif // __SIR_WINDOWS_GAME_INPUT_CODEC_H__

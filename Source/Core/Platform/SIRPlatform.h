@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v2. If a copy of the MPL was not distributed with this
+License, v. 2.0. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -16,9 +16,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_PLATFORM_H__
 #define __SIR_PLATFORM_H__
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
+// clang-format on
 
 /*
 ===========================================================================
@@ -42,7 +44,7 @@ Contract:
     - SIR_PLATFORM_* denotes the COMPILE TARGET, never the build host.
     - SIR_PLATFORM_UNIX, POSIX, APPLE, BSD, DESKTOP, MOBILE, and WEB
       are groups, not additional operating systems.
-    - SIR_CPU_ISA_* reports ISA enabled for THIS compilation unit; runtime
+    - SIR_CPU_ISA_* reports ISA SIREnabled for THIS compilation unit; runtime
       CPU capability must be queried through SIRCPUInfo.
     - SIR_PLATFORM_HAS_* reports a compile-target API family, not an
       initialized SIREngine backend or a guarantee of runtime availability.
@@ -123,7 +125,7 @@ See SIRPlatform_Contract.md for integration rules and test expectations.
 #define SIR_PLATFORM_FUCHSIA 1
 #define SIR_PLATFORM_NAME "Fuchsia"
 #elif defined( __linux__ )
-#define SIR_PLATFORM_LINUX 1
+#define PlatformLinux 1
 #define SIR_PLATFORM_NAME "Linux"
 #else
 #define SIR_PLATFORM_UNKNOWN 1
@@ -137,8 +139,8 @@ See SIRPlatform_Contract.md for integration rules and test expectations.
 #ifndef SIR_PLATFORM_WIN32
 #define SIR_PLATFORM_WIN32 0
 #endif
-#ifndef SIR_PLATFORM_LINUX
-#define SIR_PLATFORM_LINUX 0
+#ifndef PlatformLinux
+#define PlatformLinux 0
 #endif
 #ifndef SIR_PLATFORM_ANDROID
 #define SIR_PLATFORM_ANDROID 0
@@ -213,19 +215,21 @@ See SIRPlatform_Contract.md for integration rules and test expectations.
 //    APPLE : Apple SDK targets, including Mac Catalyst.
 // ===========================================================================
 #define SIR_PLATFORM_BSD ( SIR_PLATFORM_FREEBSD || SIR_PLATFORM_DRAGONFLY || SIR_PLATFORM_NETBSD || SIR_PLATFORM_OPENBSD )
-#define SIR_PLATFORM_APPLE ( SIR_PLATFORM_MACOS || SIR_PLATFORM_IOS || SIR_PLATFORM_MACCATALYST || SIR_PLATFORM_TVOS || SIR_PLATFORM_WATCHOS || SIR_PLATFORM_VISIONOS )
+#define SIR_PLATFORM_APPLE \
+	( SIR_PLATFORM_MACOS || SIR_PLATFORM_IOS || SIR_PLATFORM_MACCATALYST || SIR_PLATFORM_TVOS || SIR_PLATFORM_WATCHOS || SIR_PLATFORM_VISIONOS )
 #define SIR_PLATFORM_UNIX \
-	( SIR_PLATFORM_LINUX || SIR_PLATFORM_ANDROID || SIR_PLATFORM_APPLE || SIR_PLATFORM_BSD || SIR_PLATFORM_QNX || SIR_PLATFORM_AIX || SIR_PLATFORM_SOLARIS || SIR_PLATFORM_HURD )
+	( PlatformLinux || SIR_PLATFORM_ANDROID || SIR_PLATFORM_APPLE || SIR_PLATFORM_BSD || SIR_PLATFORM_QNX || SIR_PLATFORM_AIX || SIR_PLATFORM_SOLARIS || \
+		SIR_PLATFORM_HURD )
 #define SIR_PLATFORM_POSIX ( SIR_PLATFORM_UNIX || SIR_PLATFORM_HAIKU )
 #define SIR_PLATFORM_DESKTOP \
-	( SIR_PLATFORM_WIN32 || SIR_PLATFORM_LINUX || SIR_PLATFORM_MACOS || SIR_PLATFORM_MACCATALYST || SIR_PLATFORM_BSD || SIR_PLATFORM_HAIKU || SIR_PLATFORM_SOLARIS || \
-	  SIR_PLATFORM_AIX || SIR_PLATFORM_HURD )
+	( SIR_PLATFORM_WIN32 || PlatformLinux || SIR_PLATFORM_MACOS || SIR_PLATFORM_MACCATALYST || SIR_PLATFORM_BSD || SIR_PLATFORM_HAIKU || \
+		SIR_PLATFORM_SOLARIS || SIR_PLATFORM_AIX || SIR_PLATFORM_HURD )
 #define SIR_PLATFORM_MOBILE ( SIR_PLATFORM_ANDROID || SIR_PLATFORM_IOS )
 #define SIR_PLATFORM_WEB SIR_PLATFORM_EMSCRIPTEN
 
 // Existing native application backends; classification does not validate
 // their initialization, feature support, or runtime behavior.
-#define SIR_PLATFORM_NATIVE_BACKEND ( SIR_PLATFORM_WIN32 || SIR_PLATFORM_LINUX )
+#define SIR_PLATFORM_NATIVE_BACKEND ( SIR_PLATFORM_WIN32 || PlatformLinux )
 
 // ===========================================================================
 // 4. Target SDK / deployment metadata. Values may depend on SDK-provided
@@ -368,7 +372,8 @@ See SIRPlatform_Contract.md for integration rules and test expectations.
 #define SIR_PLATFORM_POINTER_BITS 64
 #elif defined( _WIN32 )
 #define SIR_PLATFORM_POINTER_BITS 32
-#elif SIR_CPU_ARCH_X64 || SIR_CPU_ARCH_ARM64 || SIR_CPU_ARCH_RISCV64 || SIR_CPU_ARCH_PPC64 || SIR_CPU_ARCH_WASM64 || SIR_CPU_ARCH_LOONGARCH64 || SIR_CPU_ARCH_S390X
+#elif SIR_CPU_ARCH_X64 || SIR_CPU_ARCH_ARM64 || SIR_CPU_ARCH_RISCV64 || SIR_CPU_ARCH_PPC64 || SIR_CPU_ARCH_WASM64 || SIR_CPU_ARCH_LOONGARCH64 || \
+	SIR_CPU_ARCH_S390X
 #define SIR_PLATFORM_POINTER_BITS 64
 #elif SIR_CPU_ARCH_X86 || SIR_CPU_ARCH_ARM32 || SIR_CPU_ARCH_RISCV32 || SIR_CPU_ARCH_PPC32 || SIR_CPU_ARCH_WASM32
 #define SIR_PLATFORM_POINTER_BITS 32
@@ -676,12 +681,12 @@ See SIRPlatform_Contract.md for integration rules and test expectations.
 #define SIR_PLATFORM_HAS_POSIX_API SIR_PLATFORM_POSIX
 #define SIR_PLATFORM_HAS_VIRTUAL_ALLOC SIR_PLATFORM_WIN32
 #define SIR_PLATFORM_HAS_MMAP SIR_PLATFORM_POSIX
-#define SIR_PLATFORM_HAS_DLOPEN ( SIR_PLATFORM_LINUX || SIR_PLATFORM_ANDROID || SIR_PLATFORM_APPLE || SIR_PLATFORM_BSD )
+#define SIR_PLATFORM_HAS_DLOPEN ( PlatformLinux || SIR_PLATFORM_ANDROID || SIR_PLATFORM_APPLE || SIR_PLATFORM_BSD )
 #define SIR_PLATFORM_HAS_IOCP SIR_PLATFORM_WIN32
-#define SIR_PLATFORM_HAS_EPOLL ( SIR_PLATFORM_LINUX || SIR_PLATFORM_ANDROID )
+#define SIR_PLATFORM_HAS_EPOLL ( PlatformLinux || SIR_PLATFORM_ANDROID )
 #define SIR_PLATFORM_HAS_KQUEUE ( SIR_PLATFORM_APPLE || SIR_PLATFORM_BSD )
-#define SIR_PLATFORM_HAS_INOTIFY ( SIR_PLATFORM_LINUX || SIR_PLATFORM_ANDROID )
-#define SIR_PLATFORM_HAS_FUTEX ( SIR_PLATFORM_LINUX || SIR_PLATFORM_ANDROID )
+#define SIR_PLATFORM_HAS_INOTIFY ( PlatformLinux || SIR_PLATFORM_ANDROID )
+#define SIR_PLATFORM_HAS_FUTEX ( PlatformLinux || SIR_PLATFORM_ANDROID )
 #define SIR_PLATFORM_HAS_PTHREADS SIR_PLATFORM_POSIX
 
 #if SIR_PLATFORM_EMSCRIPTEN && defined( __EMSCRIPTEN_PTHREADS__ )
@@ -695,6 +700,20 @@ See SIRPlatform_Contract.md for integration rules and test expectations.
 // exists. This is a build policy; OS recognition itself is independent.
 #if defined( SIR_PLATFORM_REQUIRE_NATIVE_BACKEND ) && SIR_PLATFORM_REQUIRE_NATIVE_BACKEND && !SIR_PLATFORM_NATIVE_BACKEND
 #error "SIREngine has no native application backend for the selected target"
+#endif
+
+#if SIR_PLATFORM_WIN32
+
+// FUCK YOU ANCIENT WIN32 API!!!
+// doing this to avoid having to sprinkle this shit literally EVERYWHERE AND ANYWHERE WINDOWS HAPPENS TO POLLUTE THE CODEBASE
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+
+#include <windows.h>
 #endif
 
 // ===========================================================================

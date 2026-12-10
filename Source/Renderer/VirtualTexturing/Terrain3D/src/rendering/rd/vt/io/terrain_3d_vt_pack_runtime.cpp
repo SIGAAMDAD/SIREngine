@@ -24,8 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <limits.h>
 #include <string.h>
 
-static bool t3d_vt_pack_runtime_tail_block_layout( const uint32_t nChannel, uint32_t& rBlockWidth, uint32_t& rBlockHeight,
-                                                   uint32_t& rBlockBytes )
+static bool t3d_vt_pack_runtime_tail_block_layout( const uint32_t nChannel, uint32_t& rBlockWidth, uint32_t& rBlockHeight, uint32_t& rBlockBytes )
 {
 	rBlockWidth = 0u;
 	rBlockHeight = 0u;
@@ -80,38 +79,41 @@ static bool t3d_vt_pack_runtime_raw_clusters_only( const t3dVTPackBaselineView_t
 	return true;
 }
 
-#define T3D_VT_RUNTIME_ADD( count, type )                                                                                                  \
-	do {                                                                                                                                   \
-		if ( static_cast<uint64_t>( count ) > ( UINT64_MAX - nBytes ) / sizeof( type ) ) {                                                          \
-			return false;                                                                                                                  \
-		}                                                                                                                                  \
-		nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(count * sizeof(  type  ));                                       \
+#define T3D_VT_RUNTIME_ADD( count, type ) \
+	do { \
+		if ( static_cast<uint64_t>( count ) > ( UINT64_MAX - nBytes ) / sizeof( type ) ) { \
+			return false; \
+		} \
+		nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( count * sizeof( type ) ); \
 	} while ( 0 )
 
-#define T3D_VT_RUNTIME_TAKE( field, count, type )                                                                                          \
-	do {                                                                                                                                   \
-		Candidate.field = static_cast<type *>( pBase + nOffset );                                                                                   \
-		nOffset = t3dAlignUpOrZero<uint64_t>( nOffset + static_cast<uint64_t>(count * sizeof(  type  )), 64u );                                     \
+#define T3D_VT_RUNTIME_TAKE( field, count, type ) \
+	do { \
+		SIRCandidate.field = static_cast<type *>( pBase + nOffset ); \
+		nOffset = t3dAlignUpOrZero<uint64_t>( nOffset + static_cast<uint64_t>( count * sizeof( type ) ), 64u ); \
 	} while ( 0 )
 
-static bool t3d_vt_pack_runtime_open_cold( const void *const pPackage, const uint64_t nPackageBytes,
-                                           const t3dVTPackRuntimeAllocator_t& rAllocator, t3dVTPackRuntimeStorage_t& rStorage,
-                                           const bool bMetadataOnly, t3dVTFileSource_s *const pFileSource )
+static bool t3d_vt_pack_runtime_open_cold(
+	const void *const pPackage,
+	const uint64_t nPackageBytes,
+	const t3dVTPackRuntimeAllocator_t& rAllocator,
+	t3dVTPackRuntimeStorage_t& rStorage,
+	const bool bMetadataOnly,
+	SIRVTFileSource *const pFileSource
+)
 {
-	if ( pPackage == NULL || nPackageBytes == 0u || rAllocator.pAllocate == NULL || rAllocator.pFree == NULL ||
-	     rStorage.pOwnedBlock != NULL ) {
+	if ( pPackage == NULL || nPackageBytes == 0u || rAllocator.pAllocate == NULL || rAllocator.pFree == NULL || rStorage.pOwnedBlock != NULL ) {
 		return false;
 	}
 	t3dVTPackBaselineView_t SourceView;
 	if ( !( bMetadataOnly ? t3d_vt_pack_open_metadata_view( pPackage, nPackageBytes, pFileSource->nFileBytes, SourceView )
-	                      : t3d_vt_pack_open_baseline_view( pPackage, nPackageBytes, SourceView ) ) ||
-	     !t3d_vt_pack_runtime_raw_clusters_only( SourceView ) ) {
+						  : t3d_vt_pack_open_baseline_view( pPackage, nPackageBytes, SourceView ) ) ||
+		 !t3d_vt_pack_runtime_raw_clusters_only( SourceView ) ) {
 		return false;
 	}
 	const t3dVTPackHeader_t& Header = *SourceView.m_pHeader;
 	if ( Header.m_nAllocationCount == 0u || Header.m_nPayloadCount == 0u || Header.m_nQualityViewCount == 0u ||
-	     Header.m_nFormatFamilyCount != T3D_VT_LOGICAL_CHANNEL_COUNT ||
-	     Header.m_nAllocationCount > UINT32_MAX / T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION ) {
+		 Header.m_nFormatFamilyCount != T3D_VT_LOGICAL_CHANNEL_COUNT || Header.m_nAllocationCount > UINT32_MAX / T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION ) {
 		return false;
 	}
 	const uint32_t nRuntimeAllocationCount = Header.m_nAllocationCount * T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION;
@@ -130,29 +132,28 @@ static bool t3d_vt_pack_runtime_open_cold( const void *const pPackage, const uin
 		return false;
 	}
 
-	void *const pBlock = rAllocator.pAllocate( rAllocator.pUser, static_cast<size_t>(nBytes), 64u );
+	void *const pBlock = rAllocator.pAllocate( rAllocator.pUser, static_cast<size_t>( nBytes ), 64u );
 	if ( pBlock == NULL ) {
 		return false;
 	}
-	memset( pBlock, 0, static_cast<size_t>(nBytes) );
-	t3dVTPackRuntimeStorage_t Candidate;
-	t3d_vt_pack_runtime_clear( Candidate );
-	Candidate.pOwnedBlock = pBlock;
-	Candidate.nOwnedBytes = nBytes;
-	uint8_t *const pBase = static_cast<uint8_t *>(pBlock);
+	memset( pBlock, 0, static_cast<size_t>( nBytes ) );
+	t3dVTPackRuntimeStorage_t SIRCandidate;
+	t3d_vt_pack_runtime_clear( SIRCandidate );
+	SIRCandidate.pOwnedBlock = pBlock;
+	SIRCandidate.nOwnedBytes = nBytes;
+	uint8_t *const pBase = static_cast<uint8_t *>( pBlock );
 	uint64_t nOffset = 0u;
-	Candidate.pPackageBytes = pBase;
-	Candidate.nPackageBytes = bMetadataOnly ? Header.m_nPackageBytes : nPackageBytes;
-	Candidate.pFileSource = pFileSource;
+	SIRCandidate.pPackageBytes = pBase;
+	SIRCandidate.nPackageBytes = bMetadataOnly ? Header.m_nPackageBytes : nPackageBytes;
+	SIRCandidate.pFileSource = pFileSource;
 	if ( pFileSource != NULL ) {
 		pFileSource->nGeneration = Header.m_nPackageGeneration;
 	}
-	memcpy( Candidate.pPackageBytes, pPackage, static_cast<size_t>(nPackageBytes) );
+	memcpy( SIRCandidate.pPackageBytes, pPackage, static_cast<size_t>( nPackageBytes ) );
 	nOffset = t3dAlignUpOrZero<uint64_t>( nPackageBytes, 64u );
-	if ( !( bMetadataOnly
-	            ? t3d_vt_pack_open_metadata_view( Candidate.pPackageBytes, nPackageBytes, Header.m_nPackageBytes, Candidate.PackViewV1 )
-				: t3d_vt_pack_open_baseline_view( Candidate.pPackageBytes, nPackageBytes, Candidate.PackViewV1 ) ) ||
-	     !t3d_vt_pack_runtime_raw_clusters_only( Candidate.PackViewV1 ) ) {
+	if ( !( bMetadataOnly ? t3d_vt_pack_open_metadata_view( SIRCandidate.pPackageBytes, nPackageBytes, Header.m_nPackageBytes, SIRCandidate.PackViewV1 )
+						  : t3d_vt_pack_open_baseline_view( SIRCandidate.pPackageBytes, nPackageBytes, SIRCandidate.PackViewV1 ) ) ||
+		 !t3d_vt_pack_runtime_raw_clusters_only( SIRCandidate.PackViewV1 ) ) {
 		rAllocator.pFree( rAllocator.pUser, pBlock );
 		return false;
 	}
@@ -167,7 +168,7 @@ static bool t3d_vt_pack_runtime_open_cold( const void *const pPackage, const uin
 	T3D_VT_RUNTIME_TAKE( pRuntimeTailSources, nRuntimeAllocationCount, t3dVTRuntimeTailSourceRecord_t );
 #undef T3D_VT_RUNTIME_TAKE
 
-	t3dVTFileHeader_t& RuntimeHeader = *Candidate.pRuntimeHeader;
+	t3dVTFileHeader_t& RuntimeHeader = *SIRCandidate.pRuntimeHeader;
 	RuntimeHeader.nMagic = T3D_VT_FILE_MAGIC;
 	RuntimeHeader.nVersion = T3D_VT_FILE_FORMAT_VERSION;
 	RuntimeHeader.nHeaderBytes = sizeof( t3dVTFileHeader_t );
@@ -187,41 +188,39 @@ static bool t3d_vt_pack_runtime_open_cold( const void *const pPackage, const uin
 	uint32_t nFamilyTailHalfSlots[T3D_VT_PHYSICAL_FORMAT_COUNT];
 	memset( nFamilyTailHalfSlots, 0, sizeof( nFamilyTailHalfSlots ) );
 	for ( uint32_t iAllocation = 0u; iAllocation < Header.m_nAllocationCount; ++iAllocation ) {
-		const t3dVTPackAllocationRecord_t& SourceAllocation = Candidate.PackViewV1.m_pAllocations[iAllocation];
-		const t3dVTConsumer_t Consumer = static_cast<t3dVTConsumer_t>(SourceAllocation.m_nConsumer);
+		const t3dVTPackAllocationRecord_t& SourceAllocation = SIRCandidate.PackViewV1.m_pAllocations[iAllocation];
+		const t3dVTConsumer_t Consumer = static_cast<t3dVTConsumer_t>( SourceAllocation.m_nConsumer );
 		const uint32_t nRuntimeBase = t3d_vt_runtime_allocation_base( iAllocation );
 		for ( uint32_t iChannel = 0u; iChannel < T3D_VT_LOGICAL_CHANNEL_COUNT; ++iChannel ) {
 			uint32_t nSlot = T3D_VT_INVALID_SLOT;
-			if ( !t3d_vt_runtime_slot_for_channel( Consumer, static_cast<t3dVTLogicalChannel_t>(iChannel), nSlot ) ) {
+			if ( !t3d_vt_runtime_slot_for_channel( Consumer, static_cast<t3dVTLogicalChannel_t>( iChannel ), nSlot ) ) {
 				continue;
 			}
 			const uint32_t nRuntimeId = nRuntimeBase + nSlot;
 			const t3dVTChannelAllocation_t& SourceChannel =
-			    Candidate.PackViewV1.m_pChannelAllocations[iAllocation * T3D_VT_LOGICAL_CHANNEL_COUNT + iChannel];
-			t3dVTAllocationRecord_t& Legacy = Candidate.pLegacyAllocations[nRuntimeId];
+				SIRCandidate.PackViewV1.m_pChannelAllocations[iAllocation * T3D_VT_LOGICAL_CHANNEL_COUNT + iChannel];
+			t3dVTAllocationRecord_t& Legacy = SIRCandidate.pLegacyAllocations[nRuntimeId];
 			Legacy.nReserved0 = T3D_VT_RESIDENCY_TERRAIN;
 			if ( SourceChannel.m_nPageCount == 0u ) {
-				Candidate.pRuntimeAllocations[nRuntimeId].m_nTailIndex = T3D_VT_INVALID_TAIL;
+				SIRCandidate.pRuntimeAllocations[nRuntimeId].m_nTailIndex = T3D_VT_INVALID_TAIL;
 				for ( uint32_t c = 0u; c < T3D_VT_CHANNEL_COUNT; ++c )
-					Candidate.pRuntimeTailSources[nRuntimeId].nPayloadId[c] = T3D_VT_INVALID_PAGE;
+					SIRCandidate.pRuntimeTailSources[nRuntimeId].nPayloadId[c] = T3D_VT_INVALID_PAGE;
 				continue;
 			}
 			if ( SourceChannel.m_nTailIndex >= Header.m_nTailCount ) {
 				rAllocator.pFree( rAllocator.pUser, pBlock );
 				return false;
 			}
-			const t3dVTPackTailRecord_t& SourceTail = Candidate.PackViewV1.m_pTails[SourceChannel.m_nTailIndex];
-			if ( SourceTail.m_nChannel != iChannel || SourceTail.m_nPayloadId >= Header.m_nPayloadCount ||
-			     SourceTail.m_nFirstMipWidth == 0u || SourceTail.m_nFirstMipHeight == 0u ||
-			     SourceTail.m_nFirstMipWidth > T3D_VT_PACK_TAIL_SLOT_HEIGHT ||
-			     SourceTail.m_nFirstMipHeight > T3D_VT_PACK_TAIL_SLOT_HEIGHT || SourceTail.m_nAtlasInteriorWidth == 0u ||
-			     SourceTail.m_nAtlasInteriorHeight == 0u || SourceTail.m_nAtlasInteriorWidth > T3D_VT_PACK_TAIL_SLOT_WIDTH ||
-			     SourceTail.m_nAtlasInteriorHeight > T3D_VT_PACK_TAIL_SLOT_HEIGHT ||
-			     SourceTail.m_nLayout != T3D_VT_PACK_TAIL_LAYOUT_HORIZONTAL ) {
+			const t3dVTPackTailRecord_t& SourceTail = SIRCandidate.PackViewV1.m_pTails[SourceChannel.m_nTailIndex];
+			if ( SourceTail.m_nChannel != iChannel || SourceTail.m_nPayloadId >= Header.m_nPayloadCount || SourceTail.m_nFirstMipWidth == 0u ||
+				 SourceTail.m_nFirstMipHeight == 0u || SourceTail.m_nFirstMipWidth > T3D_VT_PACK_TAIL_SLOT_HEIGHT ||
+				 SourceTail.m_nFirstMipHeight > T3D_VT_PACK_TAIL_SLOT_HEIGHT || SourceTail.m_nAtlasInteriorWidth == 0u ||
+				 SourceTail.m_nAtlasInteriorHeight == 0u || SourceTail.m_nAtlasInteriorWidth > T3D_VT_PACK_TAIL_SLOT_WIDTH ||
+				 SourceTail.m_nAtlasInteriorHeight > T3D_VT_PACK_TAIL_SLOT_HEIGHT || SourceTail.m_nLayout != T3D_VT_PACK_TAIL_LAYOUT_HORIZONTAL ) {
 				rAllocator.pFree( rAllocator.pUser, pBlock );
 				return false;
 			}
-			t3dVTAllocation_t& RuntimeAllocation = Candidate.pRuntimeAllocations[nRuntimeId];
+			t3dVTAllocation_t& RuntimeAllocation = SIRCandidate.pRuntimeAllocations[nRuntimeId];
 			RuntimeAllocation.m_nBaseVirtualPage = SourceChannel.m_nBaseVirtualPage;
 			RuntimeAllocation.m_nPageCount = SourceChannel.m_nPageCount;
 			RuntimeAllocation.m_nMip0WidthPages = SourceChannel.m_nMip0WidthPages;
@@ -239,23 +238,28 @@ static bool t3d_vt_pack_runtime_open_cold( const void *const pPackage, const uin
 			Legacy.nMip0HeightPages = SourceChannel.m_nMip0HeightPages;
 			Legacy.nMipCount = SourceChannel.m_nMipCount;
 			Legacy.nChannel =
-			    static_cast<uint16_t>(t3d_vt_logical_channel_physical_family( static_cast<t3dVTLogicalChannel_t>(iChannel), SourceChannel.m_nFlags ));
+				static_cast<uint16_t>( t3d_vt_logical_channel_physical_family( static_cast<t3dVTLogicalChannel_t>( iChannel ), SourceChannel.m_nFlags ) );
 			Legacy.nFlags = SourceChannel.m_nFlags;
 			Legacy.nRootPage = SourceChannel.m_nPageCount != 0u ? SourceChannel.m_nBaseVirtualPage + SourceChannel.m_nPageCount - 1u : 0u;
 			Legacy.nReserved1 = SourceAllocation.m_nContentId;
 
-			t3dVTTailMetadata_t& RuntimeTail = Candidate.pRuntimeTails[nRuntimeId];
+			t3dVTTailMetadata_t& RuntimeTail = SIRCandidate.pRuntimeTails[nRuntimeId];
 			const uint32_t nFamily =
-			    static_cast<uint32_t>(t3d_vt_logical_channel_physical_family( static_cast<t3dVTLogicalChannel_t>(iChannel), SourceChannel.m_nFlags ));
+				static_cast<uint32_t>( t3d_vt_logical_channel_physical_family( static_cast<t3dVTLogicalChannel_t>( iChannel ), SourceChannel.m_nFlags ) );
 			// Pack only COMPOSED chains which fit the left/right half. Other
 			// consumers retain their full 128x64 layout and a half-slot gap
 			// is deliberately skipped before them to prevent any overlap.
-			const bool bCompact = Consumer == T3D_VT_CONSUMER_COMPOSED &&
-			                      SourceTail.m_nAtlasInteriorWidth <= T3D_VT_PACK_TAIL_SLOT_WIDTH / 2u &&
-			                      SourceTail.m_nAtlasInteriorHeight <= T3D_VT_PACK_TAIL_SLOT_HEIGHT;
-			if ( !t3dVtPlaceCompactTailCold( nFamilyTailHalfSlots[nFamily], bCompact, T3D_VT_PACK_TAILS_PER_ROW,
-			                                 T3D_VT_PACK_TAIL_SLOT_WIDTH, T3D_VT_PACK_TAIL_SLOT_HEIGHT, RuntimeTail.m_nAtlasX,
-			                                 RuntimeTail.m_nAtlasY ) ) {
+			const bool bCompact = Consumer == T3D_VT_CONSUMER_COMPOSED && SourceTail.m_nAtlasInteriorWidth <= T3D_VT_PACK_TAIL_SLOT_WIDTH / 2u &&
+								  SourceTail.m_nAtlasInteriorHeight <= T3D_VT_PACK_TAIL_SLOT_HEIGHT;
+			if ( !t3dVtPlaceCompactTailCold(
+					 nFamilyTailHalfSlots[nFamily],
+					 bCompact,
+					 T3D_VT_PACK_TAILS_PER_ROW,
+					 T3D_VT_PACK_TAIL_SLOT_WIDTH,
+					 T3D_VT_PACK_TAIL_SLOT_HEIGHT,
+					 RuntimeTail.m_nAtlasX,
+					 RuntimeTail.m_nAtlasY
+				 ) ) {
 				rAllocator.pFree( rAllocator.pUser, pBlock );
 				return false;
 			}
@@ -267,53 +271,53 @@ static bool t3d_vt_pack_runtime_open_cold( const void *const pPackage, const uin
 			RuntimeTail.m_nChannelMask = 1u << nFamily;
 			RuntimeTail.m_nContentId = SourceTail.m_nContentId;
 			for ( uint32_t c = 0u; c < T3D_VT_CHANNEL_COUNT; ++c )
-				Candidate.pRuntimeTailSources[nRuntimeId].nPayloadId[c] = T3D_VT_INVALID_PAGE;
-			Candidate.pRuntimeTailSources[nRuntimeId].nPayloadId[nFamily] = SourceTail.m_nPayloadId;
-			Candidate.pRuntimeTailSources[nRuntimeId].nAtlasInteriorWidth = SourceTail.m_nAtlasInteriorWidth;
-			Candidate.pRuntimeTailSources[nRuntimeId].nAtlasInteriorHeight = SourceTail.m_nAtlasInteriorHeight;
+				SIRCandidate.pRuntimeTailSources[nRuntimeId].nPayloadId[c] = T3D_VT_INVALID_PAGE;
+			SIRCandidate.pRuntimeTailSources[nRuntimeId].nPayloadId[nFamily] = SourceTail.m_nPayloadId;
+			SIRCandidate.pRuntimeTailSources[nRuntimeId].nAtlasInteriorWidth = SourceTail.m_nAtlasInteriorWidth;
+			SIRCandidate.pRuntimeTailSources[nRuntimeId].nAtlasInteriorHeight = SourceTail.m_nAtlasInteriorHeight;
 		}
 	}
 
 	for ( uint32_t iPage = 0u; iPage < Header.m_nPageCount; ++iPage ) {
-		const t3dVTPackPageRecord_t& SourcePage = Candidate.PackViewV1.m_pPages[iPage];
+		const t3dVTPackPageRecord_t& SourcePage = SIRCandidate.PackViewV1.m_pPages[iPage];
 		if ( SourcePage.m_nAllocationId >= Header.m_nAllocationCount || SourcePage.m_nChannel >= T3D_VT_LOGICAL_CHANNEL_COUNT ) {
 			rAllocator.pFree( rAllocator.pUser, pBlock );
 			return false;
 		}
-		const t3dVTConsumer_t Consumer = static_cast<t3dVTConsumer_t>(Candidate.PackViewV1.m_pAllocations)[SourcePage.m_nAllocationId].m_nConsumer;
+		const t3dVTConsumer_t Consumer = static_cast<t3dVTConsumer_t>( SIRCandidate.PackViewV1.m_pAllocations )[SourcePage.m_nAllocationId].m_nConsumer;
 		uint32_t nSlot = T3D_VT_INVALID_SLOT;
-		if ( !t3d_vt_runtime_slot_for_channel( Consumer, static_cast<t3dVTLogicalChannel_t>(SourcePage.m_nChannel), nSlot ) ) {
+		if ( !t3d_vt_runtime_slot_for_channel( Consumer, static_cast<t3dVTLogicalChannel_t>( SourcePage.m_nChannel ), nSlot ) ) {
 			rAllocator.pFree( rAllocator.pUser, pBlock );
 			return false;
 		}
-		t3dVTPageFileRecord_t& RuntimePage = Candidate.pLegacyPages[iPage];
+		t3dVTPageFileRecord_t& RuntimePage = SIRCandidate.pLegacyPages[iPage];
 		RuntimePage.nVirtualPage = SourcePage.m_nVirtualPage;
 		RuntimePage.nParentPage = SourcePage.m_nParentPage;
 		RuntimePage.nAllocationId = t3d_vt_runtime_allocation_base( SourcePage.m_nAllocationId ) + nSlot;
 		RuntimePage.nPayloadId = SourcePage.m_nPayloadId;
 		RuntimePage.nMip = SourcePage.m_nMip;
-		RuntimePage.nChannel = static_cast<uint16_t>(Candidate.PackViewV1.m_pPayloads[SourcePage.m_nPayloadId].m_nFormat);
+		RuntimePage.nChannel = static_cast<uint16_t>( SIRCandidate.PackViewV1.m_pPayloads[SourcePage.m_nPayloadId].m_nFormat );
 		RuntimePage.nFlags = SourcePage.m_nFlags;
 		RuntimePage.nGeneration = SourcePage.m_nGeneration;
 		RuntimePage.nReserved1 = SourcePage.m_nContentId;
 	}
 
 	for ( uint32_t iPayload = 0u; iPayload < Header.m_nPayloadCount; ++iPayload ) {
-		const t3dVTPackPayloadRecord_t& Payload = Candidate.PackViewV1.m_pPayloads[iPayload];
-		const t3dVTPackClusterRecord_t& Cluster = Candidate.PackViewV1.m_pClusters[Payload.m_nClusterId];
+		const t3dVTPackPayloadRecord_t& Payload = SIRCandidate.PackViewV1.m_pPayloads[iPayload];
+		const t3dVTPackClusterRecord_t& Cluster = SIRCandidate.PackViewV1.m_pClusters[Payload.m_nClusterId];
 		if ( Cluster.m_nCodec != T3D_VT_PACK_CODEC_NONE || Payload.m_nClusterOffset > Cluster.m_nDecodedBytes ||
-		     Payload.m_nDecodedBytes > Cluster.m_nDecodedBytes - Payload.m_nClusterOffset ) {
+			 Payload.m_nDecodedBytes > Cluster.m_nDecodedBytes - Payload.m_nClusterOffset ) {
 			rAllocator.pFree( rAllocator.pUser, pBlock );
 			return false;
 		}
 		const uint64_t nPayloadOffset = Cluster.m_nPayloadDataOffset + Payload.m_nClusterOffset;
-		t3dVTRuntimePayloadRecord_t& RuntimePayload = Candidate.pRuntimePayloads[iPayload];
+		t3dVTRuntimePayloadRecord_t& RuntimePayload = SIRCandidate.pRuntimePayloads[iPayload];
 		RuntimePayload.nOffset = nPayloadOffset;
 		RuntimePayload.nBytes = Payload.m_nDecodedBytes;
 		RuntimePayload.nChannel = Payload.m_nFormat;
-		RuntimePayload.nContentId = static_cast<uint32_t>(  Payload.m_nContentSignature ^ ( Payload.m_nContentSignature >> 32u )  );
+		RuntimePayload.nContentId = static_cast<uint32_t>( Payload.m_nContentSignature ^ ( Payload.m_nContentSignature >> 32u ) );
 		RuntimePayload.nChecksum = Payload.m_nChecksum;
-		t3dVTPayloadRecord_t& LegacyPayload = Candidate.pLegacyPayloads[iPayload];
+		t3dVTPayloadRecord_t& LegacyPayload = SIRCandidate.pLegacyPayloads[iPayload];
 		LegacyPayload.nOffset = nPayloadOffset;
 		LegacyPayload.nCompressedBytes = Payload.m_nDecodedBytes;
 		LegacyPayload.nDecodedBytes = Payload.m_nDecodedBytes;
@@ -321,48 +325,52 @@ static bool t3d_vt_pack_runtime_open_cold( const void *const pPackage, const uin
 		LegacyPayload.nChecksum = Payload.m_nChecksum;
 	}
 
-	Candidate.Database.pHeader = Candidate.pRuntimeHeader;
-	Candidate.Database.pAllocations = Candidate.pLegacyAllocations;
-	Candidate.Database.pPages = Candidate.pLegacyPages;
-	Candidate.Database.pPayloads = Candidate.pLegacyPayloads;
-	Candidate.Database.pPayloadData = Candidate.PackViewV1.m_pPayloadData;
-	Candidate.Database.pFileSource = pFileSource;
-	Candidate.Database.nFileBytes = Candidate.nPackageBytes;
-	Candidate.Database.pRuntimeAllocations = Candidate.pRuntimeAllocations;
-	Candidate.Database.pRuntimeTailMetadata = Candidate.pRuntimeTails;
-	Candidate.Database.pRuntimeTailSources = Candidate.pRuntimeTailSources;
-	Candidate.Database.nRuntimeTailCount = nRuntimeAllocationCount;
-	Candidate.Database.pRuntimePayloads = Candidate.pRuntimePayloads;
-	Candidate.Database.nRuntimePayloadCount = Header.m_nPayloadCount;
-	Candidate.Database.pV1Allocations = Candidate.PackViewV1.m_pAllocations;
-	Candidate.Database.pV1ChannelAllocations = Candidate.PackViewV1.m_pChannelAllocations;
-	Candidate.Database.pV1Pages = Candidate.PackViewV1.m_pPages;
-	Candidate.Database.pV1Tails = Candidate.PackViewV1.m_pTails;
-	Candidate.Database.pV1QualityViews = Candidate.PackViewV1.m_pQualityViews;
-	Candidate.Database.pV1FormatFamilies = Candidate.PackViewV1.m_pFormatFamilies;
-	Candidate.Database.nV1ChannelAllocationCount = Header.m_nChannelAllocationCount;
-	Candidate.Database.nV1PageCount = Header.m_nPageCount;
-	Candidate.Database.nV1TailCount = Header.m_nTailCount;
-	Candidate.Database.nV1QualityViewCount = Header.m_nQualityViewCount;
-	Candidate.Database.nV1FormatFamilyCount = Header.m_nFormatFamilyCount;
-	Candidate.Database.nV1FullySupportedProfileMask = Header.m_nFullySupportedProfileMask;
-	Candidate.Database.nPackageGeneration = Header.m_nPackageGeneration;
-	Candidate.Database.nPackageContentSignature = Header.m_nContentSignature;
-	Candidate.Database.nRuntimeKind = T3D_VT_RUNTIME_DATABASE_PACK;
+	SIRCandidate.Database.pHeader = SIRCandidate.pRuntimeHeader;
+	SIRCandidate.Database.pAllocations = SIRCandidate.pLegacyAllocations;
+	SIRCandidate.Database.pPages = SIRCandidate.pLegacyPages;
+	SIRCandidate.Database.pPayloads = SIRCandidate.pLegacyPayloads;
+	SIRCandidate.Database.pPayloadData = SIRCandidate.PackViewV1.m_pPayloadData;
+	SIRCandidate.Database.pFileSource = pFileSource;
+	SIRCandidate.Database.nFileBytes = SIRCandidate.nPackageBytes;
+	SIRCandidate.Database.pRuntimeAllocations = SIRCandidate.pRuntimeAllocations;
+	SIRCandidate.Database.pRuntimeTailMetadata = SIRCandidate.pRuntimeTails;
+	SIRCandidate.Database.pRuntimeTailSources = SIRCandidate.pRuntimeTailSources;
+	SIRCandidate.Database.nRuntimeTailCount = nRuntimeAllocationCount;
+	SIRCandidate.Database.pRuntimePayloads = SIRCandidate.pRuntimePayloads;
+	SIRCandidate.Database.nRuntimePayloadCount = Header.m_nPayloadCount;
+	SIRCandidate.Database.pV1Allocations = SIRCandidate.PackViewV1.m_pAllocations;
+	SIRCandidate.Database.pV1ChannelAllocations = SIRCandidate.PackViewV1.m_pChannelAllocations;
+	SIRCandidate.Database.pV1Pages = SIRCandidate.PackViewV1.m_pPages;
+	SIRCandidate.Database.pV1Tails = SIRCandidate.PackViewV1.m_pTails;
+	SIRCandidate.Database.pV1QualityViews = SIRCandidate.PackViewV1.m_pQualityViews;
+	SIRCandidate.Database.pV1FormatFamilies = SIRCandidate.PackViewV1.m_pFormatFamilies;
+	SIRCandidate.Database.nV1ChannelAllocationCount = Header.m_nChannelAllocationCount;
+	SIRCandidate.Database.nV1PageCount = Header.m_nPageCount;
+	SIRCandidate.Database.nV1TailCount = Header.m_nTailCount;
+	SIRCandidate.Database.nV1QualityViewCount = Header.m_nQualityViewCount;
+	SIRCandidate.Database.nV1FormatFamilyCount = Header.m_nFormatFamilyCount;
+	SIRCandidate.Database.nV1FullySupportedProfileMask = Header.m_nFullySupportedProfileMask;
+	SIRCandidate.Database.nPackageGeneration = Header.m_nPackageGeneration;
+	SIRCandidate.Database.nPackageContentSignature = Header.m_nContentSignature;
+	SIRCandidate.Database.nRuntimeKind = T3D_VT_RUNTIME_DATABASE_PACK;
 
-	return t3d_vt_pack_runtime_transfer( rStorage, Candidate );
+	return t3d_vt_pack_runtime_transfer( rStorage, SIRCandidate );
 }
 
-static bool t3d_vt_pack_runtime_find_quality_view( const t3dVTDatabaseView_t& rDatabase, const uint32_t nAllocationId,
-                                                   const uint32_t nProfile, t3dVTPackQualityView_t& rResult )
+static bool t3d_vt_pack_runtime_find_quality_view(
+	const t3dVTDatabaseView_t& rDatabase,
+	const uint32_t nAllocationId,
+	const uint32_t nProfile,
+	t3dVTPackQualityView_t& rResult
+)
 {
 	uint32_t nLow = 0u;
 	uint32_t nHigh = rDatabase.nV1QualityViewCount;
 	while ( nLow < nHigh ) {
 		const uint32_t nMid = nLow + ( nHigh - nLow ) / 2u;
 		const t3dVTPackQualityView_t& View = rDatabase.pV1QualityViews[nMid];
-		const uint64_t nKey = ( static_cast<uint64_t>(View.m_nAllocationId) << 8u ) | View.m_nProfile;
-		const uint64_t nWanted = ( static_cast<uint64_t>(nAllocationId) << 8u ) | nProfile;
+		const uint64_t nKey = ( static_cast<uint64_t>( View.m_nAllocationId ) << 8u ) | View.m_nProfile;
+		const uint64_t nWanted = ( static_cast<uint64_t>( nAllocationId ) << 8u ) | nProfile;
 		if ( nKey < nWanted )
 			nLow = nMid + 1u;
 		else
@@ -376,15 +384,19 @@ static bool t3d_vt_pack_runtime_find_quality_view( const t3dVTDatabaseView_t& rD
 	return View.m_nAllocationId == nAllocationId && View.m_nProfile == nProfile;
 }
 
-bool t3d_vt_pack_runtime_apply_quality_profile( const t3dVTDatabaseView_t& rDatabase, t3dVTAllocation_t *const pRuntimeAllocations,
-                                                const uint32_t nRuntimeAllocationCount, const uint32_t nRequestedProfile,
-                                                t3dVTQualityRuntimeStats_t& rStats )
+bool t3d_vt_pack_runtime_apply_quality_profile(
+	const t3dVTDatabaseView_t& rDatabase,
+	t3dVTAllocation_t *const pRuntimeAllocations,
+	const uint32_t nRuntimeAllocationCount,
+	const uint32_t nRequestedProfile,
+	t3dVTQualityRuntimeStats_t& rStats
+)
 {
 	memset( &rStats, 0, sizeof( rStats ) );
 	rStats.nRequestedProfile = nRequestedProfile;
 	rStats.nPackageFullySupportedProfileMask = rDatabase.nV1FullySupportedProfileMask;
 	if ( rDatabase.nRuntimeKind != T3D_VT_RUNTIME_DATABASE_PACK || rDatabase.pHeader == NULL || rDatabase.pV1Allocations == NULL ||
-	     rDatabase.pV1QualityViews == NULL || pRuntimeAllocations == NULL || nRequestedProfile >= T3D_VT_QUALITY_PROFILE_COUNT )
+		 rDatabase.pV1QualityViews == NULL || pRuntimeAllocations == NULL || nRequestedProfile >= T3D_VT_QUALITY_PROFILE_COUNT )
 		return false;
 	const uint32_t nLogicalAllocationCount = rDatabase.pHeader->nAllocationCount / T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION;
 	if ( nLogicalAllocationCount == 0u || nRuntimeAllocationCount != nLogicalAllocationCount * T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION ) {
@@ -395,8 +407,7 @@ bool t3d_vt_pack_runtime_apply_quality_profile( const t3dVTDatabaseView_t& rData
 		if ( Source.m_nHighestAvailableProfile >= T3D_VT_QUALITY_PROFILE_COUNT ) {
 			return false;
 		}
-		const uint32_t nResolvedProfile =
-		    nRequestedProfile < Source.m_nHighestAvailableProfile ? nRequestedProfile : Source.m_nHighestAvailableProfile;
+		const uint32_t nResolvedProfile = nRequestedProfile < Source.m_nHighestAvailableProfile ? nRequestedProfile : Source.m_nHighestAvailableProfile;
 		if ( ( Source.m_nAvailableProfileMask & ( 1u << nResolvedProfile ) ) == 0u ) {
 			return false;
 		}
@@ -408,7 +419,7 @@ bool t3d_vt_pack_runtime_apply_quality_profile( const t3dVTDatabaseView_t& rData
 		++rStats.nAllocationsByResolvedProfile[nResolvedProfile];
 		if ( nResolvedProfile != nRequestedProfile )
 			++rStats.nFallbackAllocationCount;
-		const t3dVTConsumer_t Consumer = static_cast<t3dVTConsumer_t>(Source.m_nConsumer);
+		const t3dVTConsumer_t Consumer = static_cast<t3dVTConsumer_t>( Source.m_nConsumer );
 		for ( uint32_t nSlot = 0u; nSlot < T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION; ++nSlot ) {
 			t3dVTLogicalChannel_t Channel = T3D_VT_LOGICAL_CHANNEL_ALBEDO;
 			if ( !t3d_vt_logical_channel_for_runtime_slot( Consumer, nSlot, Channel ) ) {
@@ -431,8 +442,12 @@ bool t3d_vt_pack_runtime_apply_quality_profile( const t3dVTDatabaseView_t& rData
 	return true;
 }
 
-bool t3d_vt_pack_runtime_open_cold( const void *const pPackage, const uint64_t nPackageBytes, const t3dVTPackRuntimeAllocator_t& rAllocator,
-                                    t3dVTPackRuntimeStorage_t& rStorage )
+bool t3d_vt_pack_runtime_open_cold(
+	const void *const pPackage,
+	const uint64_t nPackageBytes,
+	const t3dVTPackRuntimeAllocator_t& rAllocator,
+	t3dVTPackRuntimeStorage_t& rStorage
+)
 {
 	if ( pPackage == NULL || nPackageBytes < sizeof( uint32_t ) * 2u || rStorage.pOwnedBlock != NULL ) {
 		return false;
@@ -448,19 +463,18 @@ bool t3d_vt_pack_runtime_open_cold( const void *const pPackage, const uint64_t n
 	return t3d_vt_pack_runtime_open_cold( pPackage, nPackageBytes, rAllocator, rStorage, false, NULL );
 }
 
-bool t3d_vt_pack_runtime_open_file_cold( const godot::String& rPath, const t3dVTPackRuntimeAllocator_t& rAllocator,
-                                         t3dVTPackRuntimeStorage_t& rStorage )
+bool t3d_vt_pack_runtime_open_file_cold( const godot::String& rPath, const t3dVTPackRuntimeAllocator_t& rAllocator, t3dVTPackRuntimeStorage_t& rStorage )
 {
 	if ( rStorage.pOwnedBlock != NULL ) {
 		return false;
 	}
-	t3dVTFileSource_s *const pSource = new static_cast<std::nothrow>(t3dVTFileSource_s());
+	SIRVTFileSource *const pSource = new static_cast<std::nothrow>( SIRVTFileSource() );
 	if ( pSource == NULL ) {
 		return false;
 	}
 	godot::PackedByteArray metadata;
 	if ( !t3d_vt_file_source_open_cold( rPath, *pSource, metadata, false ) ||
-	     !t3d_vt_pack_runtime_open_cold( metadata.ptr(), static_cast<uint64_t>(metadata.size(), rAllocator, rStorage, true, pSource ) )) {
+		 !t3d_vt_pack_runtime_open_cold( metadata.ptr(), static_cast<uint64_t>( metadata.size(), rAllocator, rStorage, true, pSource ) ) ) {
 		t3d_vt_file_source_close( *pSource );
 		delete pSource;
 		return false;
@@ -480,8 +494,7 @@ void t3d_vt_pack_runtime_release_cold( const t3dVTPackRuntimeAllocator_t& rAlloc
 	t3d_vt_pack_runtime_clear( rStorage );
 }
 
-bool t3d_vt_pack_runtime_find_allocation_by_stable_key( const t3dVTPackRuntimeStorage_t& rStorage, const uint64_t nStableKey,
-                                                        uint32_t& rAllocationId )
+bool t3d_vt_pack_runtime_find_allocation_by_stable_key( const t3dVTPackRuntimeStorage_t& rStorage, const uint64_t nStableKey, uint32_t& rAllocationId )
 {
 	rAllocationId = T3D_VT_INVALID_ALLOCATION;
 	if ( nStableKey == 0u ) {
@@ -510,14 +523,20 @@ bool t3d_vt_pack_runtime_find_allocation_by_stable_key( const t3dVTPackRuntimeSt
 	return rAllocationId < nAllocationCount;
 }
 
-bool t3d_vt_pack_runtime_copy_tail_mip_chain( const t3dVTDatabaseView_t& rDatabase, const uint32_t nRuntimeTailIndex,
-                                              const uint32_t nChannel, uint8_t *const pDestination, const uint64_t nDestinationBytes,
-                                              const uint32_t nDestinationWidth, const uint32_t nDestinationHeight )
+bool t3d_vt_pack_runtime_copy_tail_mip_chain(
+	const t3dVTDatabaseView_t& rDatabase,
+	const uint32_t nRuntimeTailIndex,
+	const uint32_t nChannel,
+	uint8_t *const pDestination,
+	const uint64_t nDestinationBytes,
+	const uint32_t nDestinationWidth,
+	const uint32_t nDestinationHeight
+)
 {
 	if ( rDatabase.nRuntimeKind != T3D_VT_RUNTIME_DATABASE_PACK || rDatabase.pHeader == NULL || rDatabase.pRuntimeTailMetadata == NULL ||
-	     rDatabase.pRuntimeTailSources == NULL || rDatabase.pRuntimePayloads == NULL ||
-	     ( rDatabase.pPayloadData == NULL && rDatabase.pFileSource == NULL ) || nRuntimeTailIndex >= rDatabase.nRuntimeTailCount ||
-	     nChannel >= T3D_VT_CHANNEL_COUNT || pDestination == NULL || nDestinationWidth == 0u || nDestinationHeight == 0u ) {
+		 rDatabase.pRuntimeTailSources == NULL || rDatabase.pRuntimePayloads == NULL || ( rDatabase.pPayloadData == NULL && rDatabase.pFileSource == NULL ) ||
+		 nRuntimeTailIndex >= rDatabase.nRuntimeTailCount || nChannel >= T3D_VT_CHANNEL_COUNT || pDestination == NULL || nDestinationWidth == 0u ||
+		 nDestinationHeight == 0u ) {
 		return false;
 	}
 	const t3dVTTailMetadata_t& Tail = rDatabase.pRuntimeTailMetadata[nRuntimeTailIndex];
@@ -528,21 +547,20 @@ bool t3d_vt_pack_runtime_copy_tail_mip_chain( const t3dVTDatabaseView_t& rDataba
 	}
 	const uint32_t nChainWidth = TailSource.nAtlasInteriorWidth;
 	const uint32_t nChainHeight = TailSource.nAtlasInteriorHeight;
-	if ( nPayloadId >= rDatabase.nRuntimePayloadCount || Tail.m_nWidthTexels == 0u || Tail.m_nHeightTexels == 0u || nChainWidth == 0u ||
-	     nChainHeight == 0u || nChainWidth > T3D_VT_PACK_TAIL_SLOT_WIDTH || nChainHeight > T3D_VT_PACK_TAIL_SLOT_HEIGHT ||
-	     Tail.m_nAtlasX >= nDestinationWidth || nChainWidth > nDestinationWidth - Tail.m_nAtlasX || Tail.m_nAtlasY >= nDestinationHeight ||
-	     nChainHeight > nDestinationHeight - Tail.m_nAtlasY ) {
+	if ( nPayloadId >= rDatabase.nRuntimePayloadCount || Tail.m_nWidthTexels == 0u || Tail.m_nHeightTexels == 0u || nChainWidth == 0u || nChainHeight == 0u ||
+		 nChainWidth > T3D_VT_PACK_TAIL_SLOT_WIDTH || nChainHeight > T3D_VT_PACK_TAIL_SLOT_HEIGHT || Tail.m_nAtlasX >= nDestinationWidth ||
+		 nChainWidth > nDestinationWidth - Tail.m_nAtlasX || Tail.m_nAtlasY >= nDestinationHeight || nChainHeight > nDestinationHeight - Tail.m_nAtlasY ) {
 		return false;
 	}
 	const t3dVTRuntimePayloadRecord_t& Payload = rDatabase.pRuntimePayloads[nPayloadId];
 	if ( Payload.nChannel != nChannel || Payload.nOffset > rDatabase.pHeader->nPayloadDataBytes ||
-	     Payload.nBytes > rDatabase.pHeader->nPayloadDataBytes - Payload.nOffset ) {
+		 Payload.nBytes > rDatabase.pHeader->nPayloadDataBytes - Payload.nOffset ) {
 		return false;
 	}
 
 	uint32_t nBlockWidth = 0u, nBlockHeight = 0u, nBlockBytes = 0u;
 	if ( !t3d_vt_pack_runtime_tail_block_layout( nChannel, nBlockWidth, nBlockHeight, nBlockBytes ) || Tail.m_nAtlasX % nBlockWidth != 0u ||
-	     Tail.m_nAtlasY % nBlockHeight != 0u || T3D_VT_PAGE_GUTTER % nBlockWidth != 0u || T3D_VT_PAGE_GUTTER % nBlockHeight != 0u ) {
+		 Tail.m_nAtlasY % nBlockHeight != 0u || T3D_VT_PAGE_GUTTER % nBlockWidth != 0u || T3D_VT_PAGE_GUTTER % nBlockHeight != 0u ) {
 		return false;
 	}
 	const uint32_t nSourceBlocksWide = ( T3D_VT_PHYSICAL_TILE + nBlockWidth - 1u ) / nBlockWidth;
@@ -558,29 +576,29 @@ bool t3d_vt_pack_runtime_copy_tail_mip_chain( const t3dVTDatabaseView_t& rDataba
 	const uint32_t nSourceBlockY = T3D_VT_PAGE_GUTTER / nBlockHeight;
 	const uint32_t nDestinationBlockX = Tail.m_nAtlasX / nBlockWidth;
 	const uint32_t nDestinationBlockY = Tail.m_nAtlasY / nBlockHeight;
-	const uint64_t nRequiredSourceBytes = static_cast<uint64_t>(nSourceBlocksWide) * nSourceBlocksHigh * nBlockBytes;
-	const uint64_t nRequiredDestinationBytes = static_cast<uint64_t>(nDestinationBlocksWide) * nDestinationBlocksHigh * nBlockBytes;
-	if ( nRequiredSourceBytes != Payload.nBytes || nRequiredDestinationBytes != nDestinationBytes ||
-	     nSourceBlockX + nCopyBlocksWide > nSourceBlocksWide || nSourceBlockY + nCopyBlocksHigh > nSourceBlocksHigh ||
-	     nDestinationBlockX + nCopyBlocksWide > nDestinationBlocksWide || nDestinationBlockY + nCopyBlocksHigh > nDestinationBlocksHigh ) {
+	const uint64_t nRequiredSourceBytes = static_cast<uint64_t>( nSourceBlocksWide ) * nSourceBlocksHigh * nBlockBytes;
+	const uint64_t nRequiredDestinationBytes = static_cast<uint64_t>( nDestinationBlocksWide ) * nDestinationBlocksHigh * nBlockBytes;
+	if ( nRequiredSourceBytes != Payload.nBytes || nRequiredDestinationBytes != nDestinationBytes || nSourceBlockX + nCopyBlocksWide > nSourceBlocksWide ||
+		 nSourceBlockY + nCopyBlocksHigh > nSourceBlocksHigh || nDestinationBlockX + nCopyBlocksWide > nDestinationBlocksWide ||
+		 nDestinationBlockY + nCopyBlocksHigh > nDestinationBlocksHigh ) {
 		return false;
 	}
 	uint8_t scratch[T3D_VT_PHYSICAL_TILE * T3D_VT_PHYSICAL_TILE];
 	const uint8_t *pSource = rDatabase.pPayloadData != NULL ? rDatabase.pPayloadData + Payload.nOffset : scratch;
 	if ( rDatabase.pPayloadData == NULL ) {
 		if ( Payload.nBytes > sizeof( scratch ) ||
-		     !t3d_vt_file_source_read_payload( *const_cast<t3dVTFileSource_s *>( rDatabase.pFileSource ), Payload.nOffset, scratch,
-		                                       static_cast<uint32_t>(Payload.nBytes) ) ||
-		     t3d_vt_pack_checksum32( scratch, Payload.nBytes ) != Payload.nChecksum ) {
+			 !t3d_vt_file_source_read_payload(
+				 *const_cast<SIRVTFileSource *>( rDatabase.pFileSource ), Payload.nOffset, scratch, static_cast<uint32_t>( Payload.nBytes )
+			 ) ||
+			 t3d_vt_pack_checksum32( scratch, Payload.nBytes ) != Payload.nChecksum ) {
 			return false;
 		}
 	}
-	const uint64_t nRowBytes = static_cast<uint64_t>(nCopyBlocksWide) * nBlockBytes;
+	const uint64_t nRowBytes = static_cast<uint64_t>( nCopyBlocksWide ) * nBlockBytes;
 	for ( uint32_t iRow = 0u; iRow < nCopyBlocksHigh; ++iRow ) {
 		const uint64_t nSourceOffset = ( static_cast<uint64_t>( nSourceBlockY + iRow ) * nSourceBlocksWide + nSourceBlockX ) * nBlockBytes;
-		const uint64_t nDestinationOffset =
-		    ( static_cast<uint64_t>( nDestinationBlockY + iRow ) * nDestinationBlocksWide + nDestinationBlockX ) * nBlockBytes;
-		memcpy( pDestination + nDestinationOffset, pSource + nSourceOffset, static_cast<size_t>(nRowBytes) );
+		const uint64_t nDestinationOffset = ( static_cast<uint64_t>( nDestinationBlockY + iRow ) * nDestinationBlocksWide + nDestinationBlockX ) * nBlockBytes;
+		memcpy( pDestination + nDestinationOffset, pSource + nSourceOffset, static_cast<size_t>( nRowBytes ) );
 	}
 	return true;
 }

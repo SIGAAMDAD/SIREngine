@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. If a copy of the MPL was not distributed with this
+License, v2. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -19,56 +19,88 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/SIRPCH.h>
 
 // clang-format off
-#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+#ifndef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
 
+#include "SIRRenderTypes.h"
+#include <Resources/SIRResourceGraph.h>
+#include <Resources/SIRResourcePtr.h>
 #include <Core/Memory/Pointers/SIRSharedPtr.h>
-#include <Renderer/RHI/SIRRenderCapabilities.h>
-#include <Renderer/RHI/SIRRenderMemoryAllocator.h>
 
-class SIRRenderQueue;
+enum class SIRRenderBackend : uint8_t
+{
+	Auto,
+	Vulkan,
+	D3D12,
+	D3D11,
+	D3D10,
+	D3D9,
+	D3D8,
+	D3D7,
+	OpenGL,
+	Metal,
+	Software,
+	Null,
+	Custom
+};
+
+enum class SIRPipelineEra : uint8_t
+{
+	Advanced,
+	Programmable,
+	FixedFunction
+};
+
+struct SIRRenderVersion
+{
+	// Native API version components.
+	uint32_t nMajor;
+	uint32_t nMinor;
+	uint32_t nPatch;
+};
+
+class SIRRenderCommandBuffer;
+class SIRRenderBuffer;
+class SIRRenderShader;
+class SIRRenderProgram;
+class SIRRenderRenderPass;
+class SIRRenderRenderPassAttachment;
+class SIRRenderTexture;
+class SIRRenderPipeline;
 
 class SIRRenderDevice
 {
 public:
-	SIRRenderDevice( const SIRRenderDevice& ) = delete;
-	SIRRenderDevice( SIRRenderDevice&& ) = delete;
-	virtual ~SIRRenderDevice() noexcept = default;
+	SIRRenderDevice( const SIRRenderDevice& ) noexcept = delete;
+	SIRRenderDevice( SIRRenderDevice&& ) noexcept = delete;
+	virtual ~SIRRenderDevice() noexcept;
 
-	SIRRenderDevice& operator=( const SIRRenderDevice& ) = delete;
-	SIRRenderDevice& operator=( SIRRenderDevice&& ) = delete;
+	SIRRenderDevice& operator=( const SIRRenderDevice& ) noexcept = delete;
+	SIRRenderDevice& operator=( SIRRenderDevice&& ) noexcept = delete;
 
-	SIRRenderBackend getBackend( void ) const noexcept
-	{
-		return m_eBackend;
-	}
+	constexpr const SIRSharedPtr<SIRResourceGraph>& getGraph( void ) const noexcept;
 
-	const SIRRenderCapabilities& getCapabilities( void ) const noexcept
-	{
-		return m_Capabilities;
-	}
-
-	virtual SIRRenderResult initialize( void ) noexcept = 0;
-	virtual SIRRenderQueue *getGraphicsQueue( void ) noexcept = 0;
-	virtual SIRRenderQueue *getComputeQueue( void ) noexcept = 0;
-	virtual SIRRenderQueue *getTransferQueue( void ) noexcept = 0;
-	virtual SIRRenderMemoryAllocator& getMemoryAllocator( void ) noexcept = 0;
-	virtual SIRRenderResult waitIdle( void ) noexcept = 0;
-	virtual SIRRenderResult shutdown( void ) noexcept = 0;
-	virtual bool isLost( void ) const noexcept = 0;
+	virtual SIRResourcePtr<SIRRenderBuffer> createBuffer( const SIRRenderBufferDesc& rDesc );
 
 protected:
-	SIRRenderDevice( SIRRenderBackend eBackend, const SIRRenderCapabilities& capabilities ) noexcept
-	    : m_eBackend( eBackend ),
-	      m_Capabilities( capabilities )
+	explicit SIRRenderDevice( const SIRSharedPtr<SIRResourceGraph>& pGraph, const SIRRenderVersion& iVersion ) noexcept
+		: m_pGraph( pGraph ),
+		  m_DriverVersion( iVersion )
 	{
 	}
 
-private:
-	SIRRenderBackend m_eBackend;
-	SIRRenderCapabilities m_Capabilities;
+	SIRSharedPtr<SIRResourceGraph> m_pGraph;
+	SIRResourcePtr<SIRRenderCommandBuffer> m_pCommandBuffer;
+
+	const SIRRenderVersion m_DriverVersion;
+	uint64_t m_nDeviceGeneration;
 };
+
+SIR_FORCEINLINE constexpr const SIRSharedPtr<SIRResourceGraph>& SIRRenderDevice::getGraph( void ) const noexcept
+{
+	return m_pGraph;
+}
 
 #endif // __SIR_RENDER_DEVICE_H__

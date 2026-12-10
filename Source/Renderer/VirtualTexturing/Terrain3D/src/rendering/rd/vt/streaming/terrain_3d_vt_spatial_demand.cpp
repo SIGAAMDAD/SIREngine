@@ -33,7 +33,7 @@ void Terrain3DVTSpatialDemand::resetCold()
 	m_bytes.clear();
 	m_boundAllocations.clear();
 	m_nHeaderBytes = m_nRecordStride = m_nMappedRecords = 0u;
-	m_header = t3dVTDemandHeader_t{};
+	m_header = SIRVTDemandHeader{};
 	for ( uint32_t i = 0u; i < T3D_VT_DEMAND_MRU_SLOTS; ++i ) {
 		m_cache[i].nCount = 0u;
 		m_cache[i].nLastAccess = 0u;
@@ -44,34 +44,33 @@ void Terrain3DVTSpatialDemand::resetCold()
 bool Terrain3DVTSpatialDemand::loadCold( const uint8_t *const pBytes, const uint64_t nBytes )
 {
 	resetCold();
-	if ( pBytes == nullptr || nBytes < sizeof( t3dVTDemandHeader_t ) || nBytes > 4u * 1024u * 1024u ) {
+	if ( pBytes == nullptr || nBytes < sizeof( SIRVTDemandHeader ) || nBytes > 4u * 1024u * 1024u ) {
 		return false;
 	}
-	t3dVTDemandHeader_t header{};
+	SIRVTDemandHeader header{};
 	memcpy( &header, pBytes, sizeof( header ) );
 	if ( header.nMagic != T3D_VT_DEMAND_MAGIC ||
-	     ( header.nVersion != T3D_VT_DEMAND_VERSION && header.nVersion != T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION ) ||
-	     header.nReserved != 0u || header.nCellMeters != 128u || header.nPackageSignature == 0u ||
-	     header.nCellCount > T3D_VT_DEMAND_MAX_CELLS || header.nRecordCount > T3D_VT_DEMAND_MAX_RECORDS ) {
+		 ( header.nVersion != T3D_VT_DEMAND_VERSION && header.nVersion != T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION ) || header.nReserved != 0u ||
+		 header.nCellMeters != 128u || header.nPackageSignature == 0u || header.nCellCount > T3D_VT_DEMAND_MAX_CELLS ||
+		 header.nRecordCount > T3D_VT_DEMAND_MAX_RECORDS ) {
 		return false;
 	}
 	const bool v2 = header.nVersion == T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION;
-	const uint32_t headerBytes = v2 ? static_cast<uint32_t>(sizeof( t3dVTDemandStableMaterialHeader_t )) : static_cast<uint32_t>(sizeof( header ));
-	const uint32_t stride = v2 ? static_cast<uint32_t>(sizeof( t3dVTDemandStableMaterialRecord_t )) : static_cast<uint32_t>(sizeof( t3dVTDemandRecord_t ));
+	const uint32_t headerBytes = v2 ? static_cast<uint32_t>( sizeof( SIRVTDemandStableMaterialHeader ) ) : static_cast<uint32_t>( sizeof( header ) );
+	const uint32_t stride = v2 ? static_cast<uint32_t>( sizeof( SIRVTDemandStableMaterialRecord ) ) : static_cast<uint32_t>( sizeof( SIRVTDemandRecord ) );
 	if ( v2 ) {
 		if ( nBytes < headerBytes ) {
 			return false;
 		}
-		t3dVTDemandStableMaterialHeader_t ext{};
+		SIRVTDemandStableMaterialHeader ext{};
 		memcpy( &ext, pBytes, sizeof( ext ) );
 		if ( ext.nAssetIdentityHash == 0u || ext.nRecordStride != stride || ext.nFlags != 0u ) {
 			return false;
 		}
 	}
-	const uint64_t cellBytes = static_cast<uint64_t>(header.nCellCount) * sizeof( t3dVTDemandCell_t );
-	const uint64_t recordBytes = static_cast<uint64_t>(header.nRecordCount) * stride;
-	if ( nBytes != headerBytes + cellBytes + recordBytes ||
-	     t3d_vt_demand_hash( pBytes + headerBytes, cellBytes + recordBytes ) != header.nPayloadHash ) {
+	const uint64_t cellBytes = static_cast<uint64_t>( header.nCellCount ) * sizeof( SIRVTDemandCell );
+	const uint64_t recordBytes = static_cast<uint64_t>( header.nRecordCount ) * stride;
+	if ( nBytes != headerBytes + cellBytes + recordBytes || t3d_vt_demand_hash( pBytes + headerBytes, cellBytes + recordBytes ) != header.nPayloadHash ) {
 		return false;
 	}
 	const uint8_t *const cells = pBytes + headerBytes;
@@ -80,11 +79,10 @@ bool Terrain3DVTSpatialDemand::loadCold( const uint8_t *const pBytes, const uint
 	int32_t lastZ = INT32_MIN;
 	uint32_t expectedFirst = 0u;
 	for ( uint32_t i = 0u; i < header.nCellCount; ++i ) {
-		t3dVTDemandCell_t cell{};
-		memcpy( &cell, cells + static_cast<size_t>(i * sizeof(  cell  )), sizeof( cell ) );
-		if ( cell.nReserved != 0u || cell.nCount == 0u || cell.nCount > T3D_VT_DEMAND_MAX_RECORDS_PER_CELL ||
-		     cell.nFirstRecord != expectedFirst || cell.nCount > header.nRecordCount - expectedFirst ||
-		     ( i > 0u && ( cell.nX < lastX || ( cell.nX == lastX && cell.nZ <= lastZ ) ) ) ) {
+		SIRVTDemandCell cell{};
+		memcpy( &cell, cells + static_cast<size_t>( i * sizeof( cell ) ), sizeof( cell ) );
+		if ( cell.nReserved != 0u || cell.nCount == 0u || cell.nCount > T3D_VT_DEMAND_MAX_RECORDS_PER_CELL || cell.nFirstRecord != expectedFirst ||
+			 cell.nCount > header.nRecordCount - expectedFirst || ( i > 0u && ( cell.nX < lastX || ( cell.nX == lastX && cell.nZ <= lastZ ) ) ) ) {
 			return false;
 		}
 		expectedFirst += cell.nCount;
@@ -95,24 +93,24 @@ bool Terrain3DVTSpatialDemand::loadCold( const uint8_t *const pBytes, const uint
 		return false;
 	}
 	for ( uint32_t i = 0u; i < header.nRecordCount; ++i ) {
-		t3dVTDemandRecord_t record{};
+		SIRVTDemandRecord record{};
 		uint64_t stableKey = 1u;
 		uint32_t flags = 0u;
 		if ( v2 ) {
-			t3dVTDemandStableMaterialRecord_t source{};
-			memcpy( &source, records + static_cast<size_t>(i) * stride, sizeof( source ) );
+			SIRVTDemandStableMaterialRecord source{};
+			memcpy( &source, records + static_cast<size_t>( i ) * stride, sizeof( source ) );
 			record = source.Footprint;
 			stableKey = source.nStableMaterialKey;
 			flags = source.nFlags;
 		} else {
-			memcpy( &record, records + static_cast<size_t>(i) * stride, sizeof( record ) );
+			memcpy( &record, records + static_cast<size_t>( i ) * stride, sizeof( record ) );
 		}
 		if ( stableKey == 0u || ( flags & ~1u ) != 0u || record.nReserved0 != 0u || record.nReserved1 != 0u || record.nCoverage == 0u ||
-		     record.nViewMask == 0u || record.nUvMaxX < record.nUvMinX || record.nUvMaxY < record.nUvMinY ) {
+			 record.nViewMask == 0u || record.nUvMaxX < record.nUvMinX || record.nUvMaxY < record.nUvMinY ) {
 			return false;
 		}
 	}
-	m_bytes.assign( pBytes, pBytes + static_cast<size_t>(nBytes) );
+	m_bytes.assign( pBytes, pBytes + static_cast<size_t>( nBytes ) );
 	m_header = header;
 	m_nHeaderBytes = headerBytes;
 	m_nRecordStride = stride;
@@ -128,19 +126,20 @@ uint32_t Terrain3DVTSpatialDemand::getCellMeters() const
 {
 	return m_header.nCellMeters;
 }
+
 uint32_t Terrain3DVTSpatialDemand::getCellCount() const
 {
 	return m_header.nCellCount;
 }
 
-const t3dVTDemandRecord_t *Terrain3DVTSpatialDemand::findCellHot( const int32_t nX, const int32_t nZ, uint32_t& rCount )
+const SIRVTDemandRecord *Terrain3DVTSpatialDemand::findCellHot( const int32_t nX, const int32_t nZ, uint32_t& rCount )
 {
 	rCount = 0u;
 	if ( m_bytes.empty() ) {
 		return nullptr;
 	}
 	for ( uint32_t i = 0u; i < T3D_VT_DEMAND_MRU_SLOTS; ++i ) {
-		CachedCell& entry = m_cache[i];
+		SIRCachedCell& entry = m_cache[i];
 		if ( entry.nCount != 0u && entry.nX == nX && entry.nZ == nZ ) {
 			entry.nLastAccess = ++m_accessClock;
 			rCount = entry.nCount;
@@ -151,8 +150,8 @@ const t3dVTDemandRecord_t *Terrain3DVTSpatialDemand::findCellHot( const int32_t 
 	uint32_t low = 0u, high = m_header.nCellCount;
 	while ( low < high ) {
 		const uint32_t mid = low + ( high - low ) / 2u;
-		t3dVTDemandCell_t cell{};
-		memcpy( &cell, cells + static_cast<size_t>(mid * sizeof(  cell  )), sizeof( cell ) );
+		SIRVTDemandCell cell{};
+		memcpy( &cell, cells + static_cast<size_t>( mid * sizeof( cell ) ), sizeof( cell ) );
 		if ( cell.nX < nX || ( cell.nX == nX && cell.nZ < nZ ) ) {
 			low = mid + 1u;
 		} else {
@@ -162,8 +161,8 @@ const t3dVTDemandRecord_t *Terrain3DVTSpatialDemand::findCellHot( const int32_t 
 	if ( low >= m_header.nCellCount ) {
 		return nullptr;
 	}
-	t3dVTDemandCell_t found{};
-	memcpy( &found, cells + static_cast<size_t>(low * sizeof(  found  )), sizeof( found ) );
+	SIRVTDemandCell found{};
+	memcpy( &found, cells + static_cast<size_t>( low * sizeof( found ) ), sizeof( found ) );
 	if ( found.nX != nX || found.nZ != nZ ) {
 		return nullptr;
 	}
@@ -173,19 +172,19 @@ const t3dVTDemandRecord_t *Terrain3DVTSpatialDemand::findCellHot( const int32_t 
 			victim = i;
 		}
 	}
-	CachedCell& entry = m_cache[victim];
-	const uint64_t cellBytes = static_cast<uint64_t>(m_header.nCellCount) * sizeof( t3dVTDemandCell_t );
-	const uint8_t *const records = cells + cellBytes + static_cast<size_t>(found.nFirstRecord) * m_nRecordStride;
+	SIRCachedCell& entry = m_cache[victim];
+	const uint64_t cellBytes = static_cast<uint64_t>( m_header.nCellCount ) * sizeof( SIRVTDemandCell );
+	const uint8_t *const records = cells + cellBytes + static_cast<size_t>( found.nFirstRecord ) * m_nRecordStride;
 	if ( m_header.nVersion == T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION ) {
 		for ( uint32_t i = 0; i < found.nCount; ++i ) {
-			t3dVTDemandStableMaterialRecord_t record{};
-			memcpy( &record, records + static_cast<size_t>(i) * m_nRecordStride, sizeof( record ) );
+			SIRVTDemandStableMaterialRecord record{};
+			memcpy( &record, records + static_cast<size_t>( i ) * m_nRecordStride, sizeof( record ) );
 			entry.Records[i] = record.Footprint;
-			entry.Records[i].nReserved1 = static_cast<uint16_t>(record.nFlags);
+			entry.Records[i].nReserved1 = static_cast<uint16_t>( record.nFlags );
 			entry.Records[i].nAllocation = m_boundAllocations.empty() ? UINT32_MAX : m_boundAllocations[found.nFirstRecord + i];
 		}
 	} else {
-		memcpy( entry.Records, records, static_cast<size_t>(found.nCount) * sizeof( t3dVTDemandRecord_t ) );
+		memcpy( entry.Records, records, static_cast<size_t>( found.nCount ) * sizeof( SIRVTDemandRecord ) );
 	}
 	entry.nX = nX;
 	entry.nZ = nZ;
@@ -199,27 +198,28 @@ uint32_t Terrain3DVTSpatialDemand::getVersion() const
 {
 	return m_header.nVersion;
 }
+
 uint64_t Terrain3DVTSpatialDemand::getAssetIdentityHash() const
 {
-	if ( m_header.nVersion != T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION ||
-	     m_bytes.size() < sizeof( t3dVTDemandStableMaterialHeader_t ) ) {
+	if ( m_header.nVersion != T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION || m_bytes.size() < sizeof( SIRVTDemandStableMaterialHeader ) ) {
 		return 0u;
 	}
-	t3dVTDemandStableMaterialHeader_t h{};
+	SIRVTDemandStableMaterialHeader h{};
 	memcpy( &h, m_bytes.data(), sizeof( h ) );
 	return h.nAssetIdentityHash;
 }
+
 uint32_t Terrain3DVTSpatialDemand::getMappedRecordCount() const
 {
 	return m_nMappedRecords;
 }
+
 bool Terrain3DVTSpatialDemand::hasBoundPredictor() const
 {
 	return m_header.nVersion == T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION && m_nMappedRecords != 0u;
 }
 
-bool Terrain3DVTSpatialDemand::bindStableKeysCold( const uint64_t *const pKeys, const uint32_t *const pRuntimeAllocations,
-                                                   const uint32_t nCount )
+bool Terrain3DVTSpatialDemand::bindStableKeysCold( const uint64_t *const pKeys, const uint32_t *const pRuntimeAllocations, const uint32_t nCount )
 {
 	m_boundAllocations.clear();
 	m_nMappedRecords = 0u;
@@ -229,11 +229,11 @@ bool Terrain3DVTSpatialDemand::bindStableKeysCold( const uint64_t *const pKeys, 
 	if ( m_header.nVersion != T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION || pKeys == nullptr || pRuntimeAllocations == nullptr ) {
 		return false;
 	}
-	const uint64_t offset = m_nHeaderBytes + static_cast<uint64_t>(m_header.nCellCount) * sizeof( t3dVTDemandCell_t );
+	const uint64_t offset = m_nHeaderBytes + static_cast<uint64_t>( m_header.nCellCount ) * sizeof( SIRVTDemandCell );
 	m_boundAllocations.resize( m_header.nRecordCount, UINT32_MAX );
 	for ( uint32_t i = 0u; i < m_header.nRecordCount; ++i ) {
-		t3dVTDemandStableMaterialRecord_t record{};
-		memcpy( &record, m_bytes.data() + offset + static_cast<size_t>(i) * m_nRecordStride, sizeof( record ) );
+		SIRVTDemandStableMaterialRecord record{};
+		memcpy( &record, m_bytes.data() + offset + static_cast<size_t>( i ) * m_nRecordStride, sizeof( record ) );
 		uint32_t low = 0u, high = nCount;
 		while ( low < high ) {
 			const uint32_t mid = low + ( high - low ) / 2u;
@@ -257,7 +257,7 @@ bool Terrain3DVTSpatialDemand::hasCoveredCellHot( const int32_t nX, const int32_
 		return false;
 	}
 	uint32_t count = 0u;
-	const t3dVTDemandRecord_t *const records = findCellHot( nX, nZ, count );
+	const SIRVTDemandRecord *const records = findCellHot( nX, nZ, count );
 	for ( uint32_t i = 0u; records && i < count; ++i ) {
 		if ( records[i].nAllocation != UINT32_MAX ) {
 			return true;
@@ -266,16 +266,22 @@ bool Terrain3DVTSpatialDemand::hasCoveredCellHot( const int32_t nX, const int32_
 	return false;
 }
 
-bool t3d_vt_demand_write_stable_material( const t3dVTDemandCell_t *const pCells, const uint32_t nCells,
-                                          const t3dVTDemandStableMaterialRecord_t *const pRecords, const uint32_t nRecords,
-                                          const uint64_t nSignature, const uint64_t nAssetHash, std::vector<uint8_t>& rBytes )
+bool t3d_vt_demand_write_stable_material(
+	const SIRVTDemandCell *const pCells,
+	const uint32_t nCells,
+	const SIRVTDemandStableMaterialRecord *const pRecords,
+	const uint32_t nRecords,
+	const uint64_t nSignature,
+	const uint64_t nAssetHash,
+	std::vector<uint8_t>& rBytes
+)
 {
 	rBytes.clear();
-	if ( nSignature == 0u || nAssetHash == 0u || nCells == 0u || nCells > T3D_VT_DEMAND_MAX_CELLS || nRecords == 0u ||
-	     nRecords > T3D_VT_DEMAND_MAX_RECORDS || !pCells || !pRecords ) {
+	if ( nSignature == 0u || nAssetHash == 0u || nCells == 0u || nCells > T3D_VT_DEMAND_MAX_CELLS || nRecords == 0u || nRecords > T3D_VT_DEMAND_MAX_RECORDS ||
+		 !pCells || !pRecords ) {
 		return false;
 	}
-	t3dVTDemandStableMaterialHeader_t h{};
+	SIRVTDemandStableMaterialHeader h{};
 	h.Base.nMagic = T3D_VT_DEMAND_MAGIC;
 	h.Base.nVersion = T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION;
 	h.Base.nCellMeters = 128u;
@@ -283,11 +289,11 @@ bool t3d_vt_demand_write_stable_material( const t3dVTDemandCell_t *const pCells,
 	h.Base.nRecordCount = nRecords;
 	h.Base.nPackageSignature = nSignature;
 	h.nAssetIdentityHash = nAssetHash;
-	h.nRecordStride = sizeof( t3dVTDemandStableMaterialRecord_t );
+	h.nRecordStride = sizeof( SIRVTDemandStableMaterialRecord );
 	h.nOriginCellX = pCells[0].nX;
 	h.nOriginCellZ = pCells[0].nZ;
-	const size_t cb = static_cast<size_t>(nCells * sizeof(  t3dVTDemandCell_t  ));
-	const size_t rb = static_cast<size_t>(nRecords * sizeof(  t3dVTDemandStableMaterialRecord_t  ));
+	const size_t cb = static_cast<size_t>( nCells * sizeof( SIRVTDemandCell ) );
+	const size_t rb = static_cast<size_t>( nRecords * sizeof( SIRVTDemandStableMaterialRecord ) );
 	rBytes.resize( sizeof( h ) + cb + rb );
 	memcpy( rBytes.data() + sizeof( h ), pCells, cb );
 	memcpy( rBytes.data() + sizeof( h ) + cb, pRecords, rb );
@@ -309,24 +315,29 @@ bool t3d_vt_demand_write_stable_material( const t3dVTDemandCell_t *const pCells,
 static void t3dVTDemandWriteLittleU32( uint8_t *p, uint32_t value )
 {
 	for ( uint32_t k = 0u; k < 4u; ++k )
-		p[k] = static_cast<uint8_t>(  value >> ( 8u * k )  );
+		p[k] = static_cast<uint8_t>( value >> ( 8u * k ) );
 }
+
 static void t3dPut64( uint8_t *p, uint64_t value )
 {
 	for ( uint32_t k = 0u; k < 8u; ++k )
-		p[k] = static_cast<uint8_t>(  value >> ( 8u * k )  );
+		p[k] = static_cast<uint8_t>( value >> ( 8u * k ) );
 }
+
 static uint32_t t3dVTDemandReadLittleU32( const uint8_t *p )
 {
-	return static_cast<uint32_t>(p[0]) | ( static_cast<uint32_t>(p[1]) << 8u ) | ( static_cast<uint32_t>(p[2]) << 16u ) | ( static_cast<uint32_t>(p[3]) << 24u );
+	return static_cast<uint32_t>( p[0] ) | ( static_cast<uint32_t>( p[1] ) << 8u ) | ( static_cast<uint32_t>( p[2] ) << 16u ) |
+		   ( static_cast<uint32_t>( p[3] ) << 24u );
 }
+
 static uint64_t t3dGet64( const uint8_t *p )
 {
 	uint64_t value = 0u;
 	for ( uint32_t k = 0u; k < 8u; ++k )
-		value |= static_cast<uint64_t>(p[k]) << ( 8u * k );
+		value |= static_cast<uint64_t>( p[k] ) << ( 8u * k );
 	return value;
 }
+
 static int32_t t3dGetSigned( const uint8_t *p )
 {
 	const uint32_t bits = t3dVTDemandReadLittleU32( p );
@@ -334,38 +345,43 @@ static int32_t t3dGetSigned( const uint8_t *p )
 	memcpy( &value, &bits, sizeof( value ) );
 	return value;
 }
+
 static uint32_t t3dSignedBits( int32_t value )
 {
 	uint32_t bits;
 	memcpy( &bits, &value, sizeof( bits ) );
 	return bits;
 }
+
 static int32_t t3dVTDemandEncodedBundleGroup( int32_t value )
 {
-	return value >= 0 ? value / 4 : ( int32_t )( -( ( -static_cast<int64_t>(value) + 3 ) / 4 ) );
+	return value >= 0 ? value / 4 : ( int32_t )( -( ( -static_cast<int64_t>( value ) + 3 ) / 4 ) );
 }
-static bool t3dVTDemandValidConfig( const t3dVTDemandVisibilityCookConfig_t& c )
+
+static bool t3dVTDemandValidConfig( const SIRVTDemandVisibilityCookConfig& c )
 {
 	return c.m_nPackageSignature != 0u && c.m_nAssetIdentityHash != 0u && c.m_nSourceSignature != 0u && c.m_nBakeConfigSignature != 0u &&
-	       c.m_nNominalTextureSize >= 16u && c.m_nNominalTextureSize <= 32768u &&
-	       ( c.m_nNominalTextureSize & ( c.m_nNominalTextureSize - 1u ) ) == 0u && c.m_nNominalRenderSize >= 16u &&
-	       c.m_nNominalRenderSize <= 4096u && c.m_nFovMilliDegrees > 0u && c.m_nFovMilliDegrees < 180000u && c.m_nAlgorithmRevision > 0u;
+		   c.m_nNominalTextureSize >= 16u && c.m_nNominalTextureSize <= 32768u && ( c.m_nNominalTextureSize & ( c.m_nNominalTextureSize - 1u ) ) == 0u &&
+		   c.m_nNominalRenderSize >= 16u && c.m_nNominalRenderSize <= 4096u && c.m_nFovMilliDegrees > 0u && c.m_nFovMilliDegrees < 180000u &&
+		   c.m_nAlgorithmRevision > 0u;
 }
-static bool t3dVTDemandValidRecord( const t3dVTDemandBakedVisibilityRecord_t& r )
+
+static bool t3dVTDemandValidRecord( const SIRVTDemandBakedVisibilityRecord& r )
 {
 	if ( r.m_nStableMaterialKey == 0u || r.m_nViewBin >= T3D_VT_DEMAND_BAKED_VISIBILITY_VIEW_BINS ||
-	     ( r.m_nFlags & ~( SIRVTVisibilityRecordFlag::T3D_VT_VISIBILITY_PARTIAL | SIRVTVisibilityRecordFlag::T3D_VT_VISIBILITY_NO_VISIBLE ) ) != 0u || r.m_nNominalMipBase >= 16u ||
-	     r.m_nSourceRevision == 0u || r.m_nProbeCount == 0u || r.m_nCoverageSampleCount > r.m_nSampleCount )
+		 ( r.m_nFlags & ~( SIRVTVisibilityRecordFlag::T3dVtVisibilityPartial | SIRVTVisibilityRecordFlag::T3dVtVisibilityNoVisible ) ) != 0u ||
+		 r.m_nNominalMipBase >= 16u || r.m_nSourceRevision == 0u || r.m_nProbeCount == 0u || r.m_nCoverageSampleCount > r.m_nSampleCount )
 		return false;
 	uint64_t sum = 0u;
 	for ( uint32_t i = 0u; i < 16u; ++i )
 		sum += r.m_szMipWeight[i];
-	if ( ( r.m_nFlags & SIRVTVisibilityRecordFlag::T3D_VT_VISIBILITY_NO_VISIBLE ) != 0u ) {
+	if ( ( r.m_nFlags & SIRVTVisibilityRecordFlag::T3dVtVisibilityNoVisible ) != 0u ) {
 		return sum == 0u && r.m_nSampleCount == 0u && r.m_nCoverageSampleCount == 0u;
 	}
 	return sum > 0u && r.m_nSampleCount > 0u && r.m_nCoverageConfidence != 0u;
 }
-static bool t3dBefore( const t3dVTDemandVisibilityCell_t& a, const t3dVTDemandVisibilityCell_t& b )
+
+static bool t3dBefore( const SIRVTDemandVisibilityCell& a, const SIRVTDemandVisibilityCell& b )
 {
 	const int32_t ax = t3dVTDemandEncodedBundleGroup( a.m_nX ), az = t3dVTDemandEncodedBundleGroup( a.m_nZ );
 	const int32_t bx = t3dVTDemandEncodedBundleGroup( b.m_nX ), bz = t3dVTDemandEncodedBundleGroup( b.m_nZ );
@@ -377,44 +393,46 @@ static bool t3dBefore( const t3dVTDemandVisibilityCell_t& a, const t3dVTDemandVi
 		return a.m_nX < b.m_nX;
 	return a.m_nZ < b.m_nZ;
 }
-static void t3dVTDemandEncodeRecord( uint8_t *p, const t3dVTDemandBakedVisibilityRecord_t& r )
+
+static void t3dVTDemandEncodeRecord( uint8_t *p, const SIRVTDemandBakedVisibilityRecord& r )
 {
 	memset( p, 0, T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES );
 	t3dPut64( p, r.m_nStableMaterialKey );
 	p[8] = r.m_nViewBin;
 	p[9] = r.m_nFlags;
-	p[10] = static_cast<uint8_t>(r.m_nCoverageConfidence);
+	p[10] = static_cast<uint8_t>( r.m_nCoverageConfidence );
 	p[11] = static_cast<uint8_t>( r.m_nCoverageConfidence >> 8u );
 	t3dVTDemandWriteLittleU32( p + 12, r.m_nSampleCount );
 	for ( uint32_t i = 0u; i < 16u; ++i ) {
-		p[16u + i * 2u] = static_cast<uint8_t>(r.m_szMipWeight[i]);
+		p[16u + i * 2u] = static_cast<uint8_t>( r.m_szMipWeight[i] );
 		p[17u + i * 2u] = static_cast<uint8_t>( r.m_szMipWeight[i] >> 8u );
 	}
-	p[48] = static_cast<uint8_t>(r.m_nNominalMipBase);
+	p[48] = static_cast<uint8_t>( r.m_nNominalMipBase );
 	p[49] = static_cast<uint8_t>( r.m_nNominalMipBase >> 8u );
 	t3dVTDemandWriteLittleU32( p + 52, r.m_nSourceRevision );
 	t3dVTDemandWriteLittleU32( p + 56, r.m_nProbeCount );
 	t3dVTDemandWriteLittleU32( p + 60, r.m_nCoverageSampleCount );
 }
-static bool t3dVTDemandDecodeRecord( const uint8_t *p, t3dVTDemandBakedVisibilityRecord_t& r )
+
+static bool t3dVTDemandDecodeRecord( const uint8_t *p, SIRVTDemandBakedVisibilityRecord& r )
 {
 	if ( p[50] != 0u || p[51] != 0u )
 		return false;
 	r.m_nStableMaterialKey = t3dGet64( p );
 	r.m_nViewBin = p[8];
 	r.m_nFlags = p[9];
-	r.m_nCoverageConfidence = ( uint16_t )( p[10] | ( static_cast<uint16_t>(p[11]) << 8u ) );
+	r.m_nCoverageConfidence = ( uint16_t )( p[10] | ( static_cast<uint16_t>( p[11] ) << 8u ) );
 	r.m_nSampleCount = t3dVTDemandReadLittleU32( p + 12 );
 	for ( uint32_t i = 0u; i < 16u; ++i )
-		r.m_szMipWeight[i] = ( uint16_t )( p[16u + i * 2u] | ( static_cast<uint16_t>(p[17u + i * 2u]) << 8u ) );
-	r.m_nNominalMipBase = ( uint16_t )( p[48] | ( static_cast<uint16_t>(p[49]) << 8u ) );
+		r.m_szMipWeight[i] = ( uint16_t )( p[16u + i * 2u] | ( static_cast<uint16_t>( p[17u + i * 2u] ) << 8u ) );
+	r.m_nNominalMipBase = ( uint16_t )( p[48] | ( static_cast<uint16_t>( p[49] ) << 8u ) );
 	r.m_nSourceRevision = t3dVTDemandReadLittleU32( p + 52 );
 	r.m_nProbeCount = t3dVTDemandReadLittleU32( p + 56 );
 	r.m_nCoverageSampleCount = t3dVTDemandReadLittleU32( p + 60 );
 	return t3dVTDemandValidRecord( r );
 }
 
-// Hash the immutable v1 header AND both directories. Hash fields are treated
+// SIRHash the immutable v1 header AND both directories. SIRHash fields are treated
 // as zero to avoid a self-reference. This rejects tampered bake settings,
 // version/dimensions and directory offsets before any record allocation.
 static uint64_t t3dVTDemandDirectoryHash( const uint8_t *bytes, uint64_t payloadOffset )
@@ -457,13 +475,14 @@ static void t3dPackBitsEncode( const std::vector<uint8_t>& input, std::vector<ui
 		}
 	}
 }
+
 static bool t3dPackBitsDecode( const uint8_t *src, const uint32_t encodedBytes, uint8_t *dst, const uint32_t decodedBytes )
 {
 	uint32_t in = 0u, out = 0u;
 	while ( in < encodedBytes ) {
 		const uint8_t code = src[in++];
 		if ( code < 128u ) {
-			const uint32_t count = static_cast<uint32_t>(code) + 1u;
+			const uint32_t count = static_cast<uint32_t>( code ) + 1u;
 			if ( count > encodedBytes - in || count > decodedBytes - out )
 				return false;
 			memcpy( dst + out, src + in, count );
@@ -481,50 +500,54 @@ static bool t3dPackBitsDecode( const uint8_t *src, const uint32_t encodedBytes, 
 	return out == decodedBytes;
 }
 
-struct t3dVTDemandEncodedBundleGroup_t
+struct SIRVTDemandEncodedBundleGroup
 {
 	int32_t x = 0, z = 0;
 	uint32_t firstCell = 0u, cellCount = 0u, firstRecord = 0u, recordCount = 0u;
 };
 
-bool t3d_vt_demand_write_baked_visibility( const t3dVTDemandVisibilityCell_t *const cells, uint32_t cellCount,
-                                           const t3dVTDemandBakedVisibilityRecord_t *const records, uint32_t recordCount,
-                                           const t3dVTDemandVisibilityCookConfig_t& config, std::vector<uint8_t>& bytes )
+bool t3d_vt_demand_write_baked_visibility(
+	const SIRVTDemandVisibilityCell *const cells,
+	uint32_t cellCount,
+	const SIRVTDemandBakedVisibilityRecord *const records,
+	uint32_t recordCount,
+	const SIRVTDemandVisibilityCookConfig& config,
+	std::vector<uint8_t>& bytes
+)
 {
 	bytes.clear();
-	if ( !t3dVTDemandValidConfig( config ) || !cells || !records || cellCount == 0u ||
-	     cellCount > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_CELLS || recordCount == 0u ||
-	     recordCount > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_RECORDS )
+	if ( !t3dVTDemandValidConfig( config ) || !cells || !records || cellCount == 0u || cellCount > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_CELLS ||
+		 recordCount == 0u || recordCount > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_RECORDS )
 		return false;
-	std::vector<t3dVTDemandEncodedBundleGroup_t> groups;
+	std::vector<SIRVTDemandEncodedBundleGroup> groups;
 	uint32_t next = 0u;
 	for ( uint32_t i = 0u; i < cellCount; ++i ) {
-		const t3dVTDemandVisibilityCell_t& c = cells[i];
+		const SIRVTDemandVisibilityCell& c = cells[i];
 		if ( c.m_nFlags > 1u || c.m_nRecordCount == 0u || c.m_nFirstRecord != next || c.m_nRecordCount > recordCount - next ||
-		     ( i > 0 && !t3dBefore( cells[i - 1u], c ) ) )
+			 ( i > 0 && !t3dBefore( cells[i - 1u], c ) ) )
 			return false;
 		const int32_t gx = t3dVTDemandEncodedBundleGroup( c.m_nX ), gz = t3dVTDemandEncodedBundleGroup( c.m_nZ );
 		if ( groups.empty() || groups.back().x != gx || groups.back().z != gz ) {
-			t3dVTDemandEncodedBundleGroup_t g;
+			SIRVTDemandEncodedBundleGroup g;
 			g.x = gx;
 			g.z = gz;
 			g.firstCell = i;
 			g.firstRecord = next;
 			groups.push_back( g );
 		}
-		t3dVTDemandEncodedBundleGroup_t& g = groups.back();
+		SIRVTDemandEncodedBundleGroup& g = groups.back();
 		++g.cellCount;
 		g.recordCount += c.m_nRecordCount;
-		if ( static_cast<uint64_t>(g.recordCount) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_BUNDLE_BYTES )
+		if ( static_cast<uint64_t>( g.recordCount ) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_BUNDLE_BYTES )
 			return false;
 		for ( uint32_t k = 0u; k < c.m_nRecordCount; ++k ) {
-			const t3dVTDemandBakedVisibilityRecord_t& r = records[next + k];
+			const SIRVTDemandBakedVisibilityRecord& r = records[next + k];
 			if ( !t3dVTDemandValidRecord( r ) )
 				return false;
 			if ( k > 0u ) {
-				const t3dVTDemandBakedVisibilityRecord_t& prev = records[next + k - 1u];
+				const SIRVTDemandBakedVisibilityRecord& prev = records[next + k - 1u];
 				if ( prev.m_nStableMaterialKey > r.m_nStableMaterialKey ||
-				     ( prev.m_nStableMaterialKey == r.m_nStableMaterialKey && prev.m_nViewBin >= r.m_nViewBin ) )
+					 ( prev.m_nStableMaterialKey == r.m_nStableMaterialKey && prev.m_nViewBin >= r.m_nViewBin ) )
 					return false;
 			}
 		}
@@ -537,9 +560,9 @@ bool t3d_vt_demand_write_baked_visibility( const t3dVTDemandVisibilityCell_t *co
 	uint64_t encodedTotal = 0u;
 	for ( size_t i = 0u; i < groups.size(); ++i ) {
 		const auto& g = groups[i];
-		std::vector<uint8_t> raw( static_cast<size_t>(g.recordCount) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES );
+		std::vector<uint8_t> raw( static_cast<size_t>( g.recordCount ) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES );
 		for ( uint32_t k = 0u; k < g.recordCount; ++k )
-			t3dVTDemandEncodeRecord( raw.data() + static_cast<size_t>(k) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES, records[g.firstRecord + k] );
+			t3dVTDemandEncodeRecord( raw.data() + static_cast<size_t>( k ) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES, records[g.firstRecord + k] );
 		std::vector<uint8_t> compressed;
 		t3dPackBitsEncode( raw, compressed );
 		if ( compressed.size() + 8u < raw.size() ) {
@@ -550,12 +573,12 @@ bool t3d_vt_demand_write_baked_visibility( const t3dVTDemandVisibilityCell_t *co
 		encodedTotal += encodedGroups[i].size();
 	}
 	const uint64_t bundleDirOffset =
-	    T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<uint64_t>(cellCount) * T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES;
-	const uint64_t payloadOffset = bundleDirOffset + static_cast<uint64_t>(groups.size()) * T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES;
+		T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<uint64_t>( cellCount ) * T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES;
+	const uint64_t payloadOffset = bundleDirOffset + static_cast<uint64_t>( groups.size() ) * T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES;
 	const uint64_t totalBytes = payloadOffset + encodedTotal;
 	if ( totalBytes > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_FILE_BYTES )
 		return false;
-	bytes.resize( static_cast<size_t>(totalBytes), 0u );
+	bytes.resize( static_cast<size_t>( totalBytes ), 0u );
 	uint8_t *const head = bytes.data();
 	t3dVTDemandWriteLittleU32( head, T3D_VT_DEMAND_MAGIC );
 	t3dVTDemandWriteLittleU32( head + 4, T3D_VT_DEMAND_BAKED_VISIBILITY_FORMAT_VERSION );
@@ -573,7 +596,7 @@ bool t3d_vt_demand_write_baked_visibility( const t3dVTDemandVisibilityCell_t *co
 	t3dPut64( head + 64, config.m_nSourceSignature );
 	t3dPut64( head + 72, config.m_nBakeConfigSignature );
 	t3dVTDemandWriteLittleU32( head + 80, cellCount );
-	t3dVTDemandWriteLittleU32( head + 84, static_cast<uint32_t>(groups.size() ));
+	t3dVTDemandWriteLittleU32( head + 84, static_cast<uint32_t>( groups.size() ) );
 	t3dPut64( head + 88, T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES );
 	t3dPut64( head + 96, bundleDirOffset );
 	t3dPut64( head + 104, payloadOffset );
@@ -582,24 +605,23 @@ bool t3d_vt_demand_write_baked_visibility( const t3dVTDemandVisibilityCell_t *co
 	for ( uint32_t i = 0u; i < cellCount; ++i ) {
 		while ( gIndex + 1u < groups.size() && i >= groups[gIndex].firstCell + groups[gIndex].cellCount )
 			++gIndex;
-		const t3dVTDemandVisibilityCell_t& c = cells[i];
-		uint8_t *const dst = head + T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<size_t>(i) * T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES;
+		const SIRVTDemandVisibilityCell& c = cells[i];
+		uint8_t *const dst = head + T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<size_t>( i ) * T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES;
 		t3dVTDemandWriteLittleU32( dst, t3dSignedBits( c.m_nX ) );
 		t3dVTDemandWriteLittleU32( dst + 4, t3dSignedBits( c.m_nZ ) );
 		t3dVTDemandWriteLittleU32( dst + 8, gIndex );
-		t3dVTDemandWriteLittleU32( dst + 12,
-		                           ( c.m_nFirstRecord - groups[gIndex].firstRecord ) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES );
+		t3dVTDemandWriteLittleU32( dst + 12, ( c.m_nFirstRecord - groups[gIndex].firstRecord ) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES );
 		t3dVTDemandWriteLittleU32( dst + 16, c.m_nRecordCount );
 		t3dVTDemandWriteLittleU32( dst + 20, c.m_nRecordCount * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES );
 		t3dVTDemandWriteLittleU32( dst + 24, c.m_nFlags );
 	}
 	uint64_t cursor = payloadOffset;
 	for ( uint32_t g = 0u; g < groups.size(); ++g ) {
-		const t3dVTDemandEncodedBundleGroup_t& group = groups[g];
+		const SIRVTDemandEncodedBundleGroup& group = groups[g];
 		const auto& buffer = encodedGroups[g];
-		const uint32_t encoded = static_cast<uint32_t>(buffer.size());
+		const uint32_t encoded = static_cast<uint32_t>( buffer.size() );
 		const uint32_t decoded = group.recordCount * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES;
-		uint8_t *const dir = head + bundleDirOffset + static_cast<size_t>(g) * T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES;
+		uint8_t *const dir = head + bundleDirOffset + static_cast<size_t>( g ) * T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES;
 		t3dVTDemandWriteLittleU32( dir, t3dSignedBits( group.x ) );
 		t3dVTDemandWriteLittleU32( dir + 4, t3dSignedBits( group.z ) );
 		t3dPut64( dir + 8, cursor );
@@ -613,8 +635,8 @@ bool t3d_vt_demand_write_baked_visibility( const t3dVTDemandVisibilityCell_t *co
 	}
 	t3dPut64( head + 120, t3dVTDemandDirectoryHash( head, payloadOffset ) );
 	t3dPut64( head + 128, t3d_vt_demand_hash( head + payloadOffset, totalBytes - payloadOffset ) );
-	std::vector<t3dVTDemandVisibilityCell_t> verifyCells;
-	std::vector<t3dVTDemandBakedVisibilityRecord_t> verifyRecords;
+	std::vector<SIRVTDemandVisibilityCell> verifyCells;
+	std::vector<SIRVTDemandBakedVisibilityRecord> verifyRecords;
 	if ( !t3d_vt_demand_read( head, totalBytes, config.m_nPackageSignature, config.m_nSourceSignature, verifyCells, verifyRecords ) ) {
 		bytes.clear();
 		return false;
@@ -622,25 +644,29 @@ bool t3d_vt_demand_write_baked_visibility( const t3dVTDemandVisibilityCell_t *co
 	return true;
 }
 
-bool t3d_vt_demand_read( const uint8_t *const bytes, const uint64_t size, const uint64_t expectedPackage, const uint64_t expectedSource,
-                         std::vector<t3dVTDemandVisibilityCell_t>& outCells, std::vector<t3dVTDemandBakedVisibilityRecord_t>& outRecords,
-                         t3dVTDemandVisibilityCookConfig_t *const outConfig )
+bool t3d_vt_demand_read(
+	const uint8_t *const bytes,
+	const uint64_t size,
+	const uint64_t expectedPackage,
+	const uint64_t expectedSource,
+	std::vector<SIRVTDemandVisibilityCell>& outCells,
+	std::vector<SIRVTDemandBakedVisibilityRecord>& outRecords,
+	SIRVTDemandVisibilityCookConfig *const outConfig
+)
 {
 	// Keep previous caller data intact on decode failure.
-	if ( !bytes || size < T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES || size > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_FILE_BYTES ||
-	     expectedPackage == 0u || expectedSource == 0u )
+	if ( !bytes || size < T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES || size > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_FILE_BYTES || expectedPackage == 0u ||
+		 expectedSource == 0u )
 		return false;
-	if ( t3dVTDemandReadLittleU32( bytes ) != T3D_VT_DEMAND_MAGIC ||
-	     t3dVTDemandReadLittleU32( bytes + 4 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_FORMAT_VERSION ||
-	     t3dVTDemandReadLittleU32( bytes + 8 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_ENDIAN_TAG ||
-	     t3dVTDemandReadLittleU32( bytes + 12 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES ||
-	     t3dVTDemandReadLittleU32( bytes + 16 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_METERS ||
-	     t3dVTDemandReadLittleU32( bytes + 20 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_VIEW_BINS ||
-	     t3dVTDemandReadLittleU32( bytes + 24 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_MIP_BINS ||
-	     t3dVTDemandReadLittleU32( bytes + 28 ) != 0u || t3dGet64( bytes + 48 ) != expectedPackage ||
-	     t3dGet64( bytes + 64 ) != expectedSource || t3dGet64( bytes + 112 ) != size )
+	if ( t3dVTDemandReadLittleU32( bytes ) != T3D_VT_DEMAND_MAGIC || t3dVTDemandReadLittleU32( bytes + 4 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_FORMAT_VERSION ||
+		 t3dVTDemandReadLittleU32( bytes + 8 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_ENDIAN_TAG ||
+		 t3dVTDemandReadLittleU32( bytes + 12 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES ||
+		 t3dVTDemandReadLittleU32( bytes + 16 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_METERS ||
+		 t3dVTDemandReadLittleU32( bytes + 20 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_VIEW_BINS ||
+		 t3dVTDemandReadLittleU32( bytes + 24 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_MIP_BINS || t3dVTDemandReadLittleU32( bytes + 28 ) != 0u ||
+		 t3dGet64( bytes + 48 ) != expectedPackage || t3dGet64( bytes + 64 ) != expectedSource || t3dGet64( bytes + 112 ) != size )
 		return false;
-	t3dVTDemandVisibilityCookConfig_t config;
+	SIRVTDemandVisibilityCookConfig config;
 	config.m_nNominalTextureSize = t3dVTDemandReadLittleU32( bytes + 32 );
 	config.m_nNominalRenderSize = t3dVTDemandReadLittleU32( bytes + 36 );
 	config.m_nFovMilliDegrees = t3dVTDemandReadLittleU32( bytes + 40 );
@@ -655,30 +681,31 @@ bool t3d_vt_demand_read( const uint8_t *const bytes, const uint64_t size, const 
 	const uint32_t groupCount = t3dVTDemandReadLittleU32( bytes + 84 );
 	if ( cellCount == 0u || cellCount > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_CELLS || groupCount == 0u || groupCount > cellCount )
 		return false;
-	const uint64_t groupDir =
-	    T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<uint64_t>(cellCount) * T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES;
-	const uint64_t payloadOffset = groupDir + static_cast<uint64_t>(groupCount) * T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES;
+	const uint64_t groupDir = T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<uint64_t>( cellCount ) * T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES;
+	const uint64_t payloadOffset = groupDir + static_cast<uint64_t>( groupCount ) * T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES;
 	if ( t3dGet64( bytes + 88 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES || t3dGet64( bytes + 96 ) != groupDir ||
-	     t3dGet64( bytes + 104 ) != payloadOffset || payloadOffset > size ||
-	     t3dVTDemandDirectoryHash( bytes, payloadOffset ) != t3dGet64( bytes + 120 ) ||
-	     t3d_vt_demand_hash( bytes + payloadOffset, size - payloadOffset ) != t3dGet64( bytes + 128 ) )
+		 t3dGet64( bytes + 104 ) != payloadOffset || payloadOffset > size || t3dVTDemandDirectoryHash( bytes, payloadOffset ) != t3dGet64( bytes + 120 ) ||
+		 t3d_vt_demand_hash( bytes + payloadOffset, size - payloadOffset ) != t3dGet64( bytes + 128 ) )
 		return false;
-	struct LoadedGroup
+
+	struct SIRLoadedGroup
 	{
 		int32_t x = 0, z = 0;
 		uint64_t offset = 0, decodedOffset = 0;
 		uint32_t count = 0;
 	};
-	std::vector<LoadedGroup> groups;
+
+	std::vector<SIRLoadedGroup> groups;
 	groups.reserve( groupCount );
 	uint64_t payloadCursor = payloadOffset;
 	uint64_t totalRecords = 0u;
 	std::vector<uint8_t> decodedPayload;
 	decodedPayload.reserve(
-	    std::min( static_cast<uint64_t>(T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_RECORDS) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES, size * 2u ) );
+		std::min( static_cast<uint64_t>( T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_RECORDS ) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES, size * 2u )
+	);
 	for ( uint32_t i = 0u; i < groupCount; ++i ) {
-		const uint8_t *const dir = bytes + groupDir + static_cast<size_t>(i) * T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES;
-		LoadedGroup g;
+		const uint8_t *const dir = bytes + groupDir + static_cast<size_t>( i ) * T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES;
+		SIRLoadedGroup g;
 		g.x = t3dGetSigned( dir );
 		g.z = t3dGetSigned( dir + 4 );
 		g.offset = t3dGet64( dir + 8 );
@@ -686,10 +713,9 @@ bool t3d_vt_demand_read( const uint8_t *const bytes, const uint64_t size, const 
 		g.count = t3dVTDemandReadLittleU32( dir + 36 );
 		const uint32_t codec = t3dVTDemandReadLittleU32( dir + 32 );
 		if ( g.count == 0u || g.count > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_BUNDLE_BYTES / T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES ||
-		     decoded != g.count * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES || !encoded || codec > 1u ||
-		     ( codec == 0u && encoded != decoded ) || g.offset != payloadCursor || encoded > size - payloadCursor ||
-		     t3d_vt_demand_hash( bytes + g.offset, encoded ) != t3dGet64( dir + 24 ) ||
-		     ( i > 0u && ( g.x < groups.back().x || ( g.x == groups.back().x && g.z <= groups.back().z ) ) ) )
+			 decoded != g.count * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES || !encoded || codec > 1u || ( codec == 0u && encoded != decoded ) ||
+			 g.offset != payloadCursor || encoded > size - payloadCursor || t3d_vt_demand_hash( bytes + g.offset, encoded ) != t3dGet64( dir + 24 ) ||
+			 ( i > 0u && ( g.x < groups.back().x || ( g.x == groups.back().x && g.z <= groups.back().z ) ) ) )
 			return false;
 		if ( totalRecords + g.count > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_RECORDS )
 			return false;
@@ -705,15 +731,14 @@ bool t3d_vt_demand_read( const uint8_t *const bytes, const uint64_t size, const 
 	}
 	if ( payloadCursor != size || totalRecords > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_RECORDS )
 		return false;
-	std::vector<t3dVTDemandVisibilityCell_t> candidateCells;
-	std::vector<t3dVTDemandBakedVisibilityRecord_t> candidateRecords;
+	std::vector<SIRVTDemandVisibilityCell> candidateCells;
+	std::vector<SIRVTDemandBakedVisibilityRecord> candidateRecords;
 	candidateCells.reserve( cellCount );
-	candidateRecords.reserve( static_cast<size_t>(totalRecords) );
+	candidateRecords.reserve( static_cast<size_t>( totalRecords ) );
 	uint32_t activeGroup = 0u, nextGroupByte = 0u;
 	for ( uint32_t i = 0u; i < cellCount; ++i ) {
-		const uint8_t *const entry =
-		    bytes + T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<size_t>(i) * T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES;
-		t3dVTDemandVisibilityCell_t c;
+		const uint8_t *const entry = bytes + T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<size_t>( i ) * T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES;
+		SIRVTDemandVisibilityCell c;
 		c.m_nX = t3dGetSigned( entry );
 		c.m_nZ = t3dGetSigned( entry + 4 );
 		const uint32_t group = t3dVTDemandReadLittleU32( entry + 8 ), byteOffset = t3dVTDemandReadLittleU32( entry + 12 );
@@ -721,10 +746,9 @@ bool t3d_vt_demand_read( const uint8_t *const bytes, const uint64_t size, const 
 		const uint32_t byteCount = t3dVTDemandReadLittleU32( entry + 20 );
 		c.m_nFlags = t3dVTDemandReadLittleU32( entry + 24 );
 		if ( group >= groups.size() || c.m_nRecordCount == 0u || c.m_nFlags > 1u || t3dVTDemandReadLittleU32( entry + 28 ) != 0u ||
-		     c.m_nRecordCount > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_BUNDLE_BYTES / T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES ||
-		     byteCount != c.m_nRecordCount * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES ||
-		     t3dVTDemandEncodedBundleGroup( c.m_nX ) != groups[group].x || t3dVTDemandEncodedBundleGroup( c.m_nZ ) != groups[group].z ||
-		     ( i > 0u && !t3dBefore( candidateCells.back(), c ) ) )
+			 c.m_nRecordCount > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_BUNDLE_BYTES / T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES ||
+			 byteCount != c.m_nRecordCount * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES || t3dVTDemandEncodedBundleGroup( c.m_nX ) != groups[group].x ||
+			 t3dVTDemandEncodedBundleGroup( c.m_nZ ) != groups[group].z || ( i > 0u && !t3dBefore( candidateCells.back(), c ) ) )
 			return false;
 		if ( group != activeGroup ) {
 			if ( group != activeGroup + 1u || nextGroupByte != groups[activeGroup].count * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES )
@@ -734,17 +758,18 @@ bool t3d_vt_demand_read( const uint8_t *const bytes, const uint64_t size, const 
 		}
 		if ( byteOffset != nextGroupByte || byteCount > groups[group].count * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES - nextGroupByte )
 			return false;
-		c.m_nFirstRecord = static_cast<uint32_t>(candidateRecords.size());
+		c.m_nFirstRecord = static_cast<uint32_t>( candidateRecords.size() );
 		for ( uint32_t k = 0u; k < c.m_nRecordCount; ++k ) {
-			t3dVTDemandBakedVisibilityRecord_t record;
-			if ( !t3dVTDemandDecodeRecord( decodedPayload.data() + groups[group].decodedOffset + byteOffset +
-			                                   static_cast<size_t>(k) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES,
-			                               record ) )
+			SIRVTDemandBakedVisibilityRecord record;
+			if ( !t3dVTDemandDecodeRecord(
+					 decodedPayload.data() + groups[group].decodedOffset + byteOffset + static_cast<size_t>( k ) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES,
+					 record
+				 ) )
 				return false;
 			if ( k > 0u ) {
-				const t3dVTDemandBakedVisibilityRecord_t& prev = candidateRecords.back();
+				const SIRVTDemandBakedVisibilityRecord& prev = candidateRecords.back();
 				if ( prev.m_nStableMaterialKey > record.m_nStableMaterialKey ||
-				     ( prev.m_nStableMaterialKey == record.m_nStableMaterialKey && prev.m_nViewBin >= record.m_nViewBin ) )
+					 ( prev.m_nStableMaterialKey == record.m_nStableMaterialKey && prev.m_nViewBin >= record.m_nViewBin ) )
 					return false;
 			}
 			candidateRecords.push_back( record );
@@ -753,7 +778,7 @@ bool t3d_vt_demand_read( const uint8_t *const bytes, const uint64_t size, const 
 		candidateCells.push_back( c );
 	}
 	if ( activeGroup + 1u != groups.size() || nextGroupByte != groups.back().count * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES ||
-	     candidateRecords.size() != totalRecords )
+		 candidateRecords.size() != totalRecords )
 		return false;
 	outCells.swap( candidateCells );
 	outRecords.swap( candidateRecords );
@@ -769,26 +794,30 @@ void Terrain3DVTDemandDirectory::resetCold()
 	m_cells.clear();
 	m_bundles.clear();
 	m_nFileBytes = 0u;
-	m_config = t3dVTDemandVisibilityCookConfig_t{};
+	m_config = SIRVTDemandVisibilityCookConfig{};
 }
 
-bool Terrain3DVTDemandDirectory::loadCold( const uint8_t *const p, const uint64_t directoryBytes, const uint64_t fileBytes,
-                                           const uint64_t expectedPackage, const uint64_t expectedAsset )
+bool Terrain3DVTDemandDirectory::loadCold(
+	const uint8_t *const p,
+	const uint64_t directoryBytes,
+	const uint64_t fileBytes,
+	const uint64_t expectedPackage,
+	const uint64_t expectedAsset
+)
 {
 	resetCold();
 	if ( !p || !expectedPackage || !expectedAsset || fileBytes > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_FILE_BYTES ||
-	     directoryBytes < T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES || directoryBytes > fileBytes )
+		 directoryBytes < T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES || directoryBytes > fileBytes )
 		return false;
-	if ( t3dVTDemandReadLittleU32( p ) != T3D_VT_DEMAND_MAGIC ||
-	     t3dVTDemandReadLittleU32( p + 4 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_FORMAT_VERSION ||
-	     t3dVTDemandReadLittleU32( p + 8 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_ENDIAN_TAG ||
-	     t3dVTDemandReadLittleU32( p + 12 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES ||
-	     t3dVTDemandReadLittleU32( p + 16 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_METERS ||
-	     t3dVTDemandReadLittleU32( p + 20 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_VIEW_BINS ||
-	     t3dVTDemandReadLittleU32( p + 24 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_MIP_BINS || t3dVTDemandReadLittleU32( p + 28 ) != 0u ||
-	     t3dGet64( p + 48 ) != expectedPackage || t3dGet64( p + 56 ) != expectedAsset || t3dGet64( p + 112 ) != fileBytes )
+	if ( t3dVTDemandReadLittleU32( p ) != T3D_VT_DEMAND_MAGIC || t3dVTDemandReadLittleU32( p + 4 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_FORMAT_VERSION ||
+		 t3dVTDemandReadLittleU32( p + 8 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_ENDIAN_TAG ||
+		 t3dVTDemandReadLittleU32( p + 12 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES ||
+		 t3dVTDemandReadLittleU32( p + 16 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_METERS ||
+		 t3dVTDemandReadLittleU32( p + 20 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_VIEW_BINS ||
+		 t3dVTDemandReadLittleU32( p + 24 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_MIP_BINS || t3dVTDemandReadLittleU32( p + 28 ) != 0u ||
+		 t3dGet64( p + 48 ) != expectedPackage || t3dGet64( p + 56 ) != expectedAsset || t3dGet64( p + 112 ) != fileBytes )
 		return false;
-	t3dVTDemandVisibilityCookConfig_t config{};
+	SIRVTDemandVisibilityCookConfig config{};
 	config.m_nNominalTextureSize = t3dVTDemandReadLittleU32( p + 32 );
 	config.m_nNominalRenderSize = t3dVTDemandReadLittleU32( p + 36 );
 	config.m_nFovMilliDegrees = t3dVTDemandReadLittleU32( p + 40 );
@@ -803,19 +832,17 @@ bool Terrain3DVTDemandDirectory::loadCold( const uint8_t *const p, const uint64_
 	const uint32_t groupCount = t3dVTDemandReadLittleU32( p + 84 );
 	if ( !cellCount || cellCount > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_CELLS || !groupCount || groupCount > cellCount )
 		return false;
-	const uint64_t groupDir =
-	    T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<uint64_t>(cellCount) * T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES;
-	const uint64_t payloadOffset = groupDir + static_cast<uint64_t>(groupCount) * T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES;
-	if ( payloadOffset != directoryBytes || payloadOffset > fileBytes ||
-	     t3dGet64( p + 88 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES || t3dGet64( p + 96 ) != groupDir ||
-	     t3dGet64( p + 104 ) != payloadOffset || t3dGet64( p + 120 ) != t3dVTDemandDirectoryHash( p, payloadOffset ) )
+	const uint64_t groupDir = T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<uint64_t>( cellCount ) * T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES;
+	const uint64_t payloadOffset = groupDir + static_cast<uint64_t>( groupCount ) * T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES;
+	if ( payloadOffset != directoryBytes || payloadOffset > fileBytes || t3dGet64( p + 88 ) != T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES ||
+		 t3dGet64( p + 96 ) != groupDir || t3dGet64( p + 104 ) != payloadOffset || t3dGet64( p + 120 ) != t3dVTDemandDirectoryHash( p, payloadOffset ) )
 		return false;
-	std::vector<t3dVTDemandDirectoryBundle_t> bundles;
+	std::vector<SIRVTDemandDirectoryBundle> bundles;
 	bundles.reserve( groupCount );
 	uint64_t cursor = payloadOffset, count = 0u;
 	for ( uint32_t i = 0u; i < groupCount; ++i ) {
-		const uint8_t *const g = p + groupDir + static_cast<uint64_t>(i) * T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES;
-		t3dVTDemandDirectoryBundle_t b{};
+		const uint8_t *const g = p + groupDir + static_cast<uint64_t>( i ) * T3D_VT_DEMAND_BAKED_VISIBILITY_BUNDLE_BYTES;
+		SIRVTDemandDirectoryBundle b{};
 		b.nX = t3dGetSigned( g );
 		b.nZ = t3dGetSigned( g + 4 );
 		b.nOffset = t3dGet64( g + 8 );
@@ -825,11 +852,11 @@ bool Terrain3DVTDemandDirectory::loadCold( const uint8_t *const p, const uint64_
 		b.nCodec = t3dVTDemandReadLittleU32( g + 32 );
 		b.nCount = t3dVTDemandReadLittleU32( g + 36 );
 		if ( !b.nCount || b.nCount > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_BUNDLE_BYTES / T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES ||
-		     b.nDecodedBytes != b.nCount * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES || !b.nEncodedBytes ||
-		     b.nEncodedBytes > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_BUNDLE_BYTES || b.nCodec > 1u ||
-		     ( !b.nCodec && b.nEncodedBytes != b.nDecodedBytes ) || b.nOffset != cursor || b.nEncodedBytes > fileBytes - cursor ||
-		     ( i && ( b.nX < bundles.back().nX || ( b.nX == bundles.back().nX && b.nZ <= bundles.back().nZ ) ) ) ||
-		     count + b.nCount > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_RECORDS )
+			 b.nDecodedBytes != b.nCount * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES || !b.nEncodedBytes ||
+			 b.nEncodedBytes > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_BUNDLE_BYTES || b.nCodec > 1u || ( !b.nCodec && b.nEncodedBytes != b.nDecodedBytes ) ||
+			 b.nOffset != cursor || b.nEncodedBytes > fileBytes - cursor ||
+			 ( i && ( b.nX < bundles.back().nX || ( b.nX == bundles.back().nX && b.nZ <= bundles.back().nZ ) ) ) ||
+			 count + b.nCount > T3D_VT_DEMAND_BAKED_VISIBILITY_MAX_RECORDS )
 			return false;
 		cursor += b.nEncodedBytes;
 		count += b.nCount;
@@ -837,13 +864,12 @@ bool Terrain3DVTDemandDirectory::loadCold( const uint8_t *const p, const uint64_
 	}
 	if ( cursor != fileBytes )
 		return false;
-	std::vector<t3dVTDemandDirectoryCell_t> cells;
+	std::vector<SIRVTDemandDirectoryCell> cells;
 	cells.reserve( cellCount );
 	uint32_t activeGroup = 0u, expectedByte = 0u;
 	for ( uint32_t i = 0u; i < cellCount; ++i ) {
-		const uint8_t *const c =
-		    p + T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<uint64_t>(i) * T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES;
-		t3dVTDemandDirectoryCell_t cell{};
+		const uint8_t *const c = p + T3D_VT_DEMAND_BAKED_VISIBILITY_HEADER_BYTES + static_cast<uint64_t>( i ) * T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_BYTES;
+		SIRVTDemandDirectoryCell cell{};
 		cell.nX = t3dGetSigned( c );
 		cell.nZ = t3dGetSigned( c + 4 );
 		cell.nBundle = t3dVTDemandReadLittleU32( c + 8 );
@@ -852,14 +878,13 @@ bool Terrain3DVTDemandDirectory::loadCold( const uint8_t *const p, const uint64_
 		const uint32_t nBytes = t3dVTDemandReadLittleU32( c + 20 );
 		cell.nFlags = t3dVTDemandReadLittleU32( c + 24 );
 		if ( cell.nBundle >= groupCount || !cell.nCount || cell.nFlags > 1u || t3dVTDemandReadLittleU32( c + 28 ) != 0u ||
-		     nBytes != cell.nCount * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES ||
-		     t3dVTDemandEncodedBundleGroup( cell.nX ) != bundles[cell.nBundle].nX ||
-		     t3dVTDemandEncodedBundleGroup( cell.nZ ) != bundles[cell.nBundle].nZ ||
-		     ( i && ( t3dVTDemandEncodedBundleGroup( cells.back().nX ) > t3dVTDemandEncodedBundleGroup( cell.nX ) ||
-		              ( t3dVTDemandEncodedBundleGroup( cells.back().nX ) == t3dVTDemandEncodedBundleGroup( cell.nX ) &&
-		                ( t3dVTDemandEncodedBundleGroup( cells.back().nZ ) > t3dVTDemandEncodedBundleGroup( cell.nZ ) ||
-		                  ( t3dVTDemandEncodedBundleGroup( cells.back().nZ ) == t3dVTDemandEncodedBundleGroup( cell.nZ ) &&
-		                    ( cells.back().nX > cell.nX || ( cells.back().nX == cell.nX && cells.back().nZ >= cell.nZ ) ) ) ) ) ) ) )
+			 nBytes != cell.nCount * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES || t3dVTDemandEncodedBundleGroup( cell.nX ) != bundles[cell.nBundle].nX ||
+			 t3dVTDemandEncodedBundleGroup( cell.nZ ) != bundles[cell.nBundle].nZ ||
+			 ( i && ( t3dVTDemandEncodedBundleGroup( cells.back().nX ) > t3dVTDemandEncodedBundleGroup( cell.nX ) ||
+						( t3dVTDemandEncodedBundleGroup( cells.back().nX ) == t3dVTDemandEncodedBundleGroup( cell.nX ) &&
+							( t3dVTDemandEncodedBundleGroup( cells.back().nZ ) > t3dVTDemandEncodedBundleGroup( cell.nZ ) ||
+								( t3dVTDemandEncodedBundleGroup( cells.back().nZ ) == t3dVTDemandEncodedBundleGroup( cell.nZ ) &&
+									( cells.back().nX > cell.nX || ( cells.back().nX == cell.nX && cells.back().nZ >= cell.nZ ) ) ) ) ) ) ) )
 			return false;
 		if ( cell.nBundle != activeGroup ) {
 			if ( cell.nBundle != activeGroup + 1u || expectedByte != bundles[activeGroup].nDecodedBytes )
@@ -889,7 +914,7 @@ bool Terrain3DVTDemandDirectory::validFor( const uint64_t signature ) const
 bool Terrain3DVTDemandDirectory::findCellHot( const int32_t x, const int32_t z, uint32_t& index ) const
 {
 	const int32_t gx = t3dVTDemandEncodedBundleGroup( x ), gz = t3dVTDemandEncodedBundleGroup( z );
-	uint32_t lo = 0u, hi = static_cast<uint32_t>(m_cells.size());
+	uint32_t lo = 0u, hi = static_cast<uint32_t>( m_cells.size() );
 	while ( lo < hi ) {
 		const uint32_t mid = lo + ( hi - lo ) / 2u;
 		const auto& c = m_cells[mid];
@@ -906,29 +931,42 @@ bool Terrain3DVTDemandDirectory::findCellHot( const int32_t x, const int32_t z, 
 	return true;
 }
 
-bool t3d_vt_demand_decode_bundle( const uint8_t *const encoded, const uint32_t encodedBytes, const t3dVTDemandDirectoryBundle_t& bundle,
-                                  uint8_t *const scratch, const uint32_t scratchBytes, t3dVTDemandBakedVisibilityRecord_t *const records,
-                                  const uint32_t capacity )
+bool t3d_vt_demand_decode_bundle(
+	const uint8_t *const encoded,
+	const uint32_t encodedBytes,
+	const SIRVTDemandDirectoryBundle& bundle,
+	uint8_t *const scratch,
+	const uint32_t scratchBytes,
+	SIRVTDemandBakedVisibilityRecord *const records,
+	const uint32_t capacity
+)
 {
-	if ( !encoded || !scratch || !records || encodedBytes != bundle.nEncodedBytes || scratchBytes < bundle.nDecodedBytes ||
-	     capacity < bundle.nCount || t3d_vt_demand_hash( encoded, encodedBytes ) != bundle.nHash )
+	if ( !encoded || !scratch || !records || encodedBytes != bundle.nEncodedBytes || scratchBytes < bundle.nDecodedBytes || capacity < bundle.nCount ||
+		 t3d_vt_demand_hash( encoded, encodedBytes ) != bundle.nHash )
 		return false;
 	if ( bundle.nCodec == 0u ) {
 		memcpy( scratch, encoded, bundle.nDecodedBytes );
 	} else if ( bundle.nCodec != 1u || !t3dPackBitsDecode( encoded, encodedBytes, scratch, bundle.nDecodedBytes ) )
 		return false;
 	for ( uint32_t i = 0u; i < bundle.nCount; ++i )
-		if ( !t3dVTDemandDecodeRecord( scratch + static_cast<size_t>(i) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES, records[i] ) )
+		if ( !t3dVTDemandDecodeRecord( scratch + static_cast<size_t>( i ) * T3D_VT_DEMAND_BAKED_VISIBILITY_RECORD_BYTES, records[i] ) )
 			return false;
 	return true;
 }
 
 #include <math.h>
-uint16_t t3d_vt_demand_select_mip( const t3dVTDemandBakedVisibilityRecord_t& record, const t3dVTDemandVisibilityCookConfig_t& config,
-                                   const uint32_t textureSize, const uint32_t viewHeight, const float fov, const uint32_t mipCount )
+
+uint16_t t3d_vt_demand_select_mip(
+	const SIRVTDemandBakedVisibilityRecord& record,
+	const SIRVTDemandVisibilityCookConfig& config,
+	const uint32_t textureSize,
+	const uint32_t viewHeight,
+	const float fov,
+	const uint32_t mipCount
+)
 {
 	if ( !textureSize || !viewHeight || !mipCount || !isfinite( fov ) || fov <= 1.0f || fov >= 179.0f || !config.m_nNominalRenderSize ||
-	     !config.m_nNominalTextureSize || !config.m_nFovMilliDegrees )
+		 !config.m_nNominalTextureSize || !config.m_nFovMilliDegrees )
 		return UINT16_MAX;
 	uint32_t total = 0u;
 	for ( uint32_t m = 0u; m < 16u; ++m )
@@ -946,15 +984,15 @@ uint16_t t3d_vt_demand_select_mip( const t3dVTDemandBakedVisibilityRecord_t& rec
 			break;
 		}
 	}
-	const double refTan = tan( static_cast<double>(config.m_nFovMilliDegrees) * 3.141592653589793 / 360000.0 );
-	const double nowTan = tan( static_cast<double>(fov) * 3.141592653589793 / 360.0 );
-	const double ratio = ( static_cast<double>(textureSize) / config.m_nNominalTextureSize ) * ( static_cast<double>(config.m_nNominalRenderSize) / viewHeight ) *
-	                     ( nowTan / refTan );
+	const double refTan = tan( static_cast<double>( config.m_nFovMilliDegrees ) * 3.141592653589793 / 360000.0 );
+	const double nowTan = tan( static_cast<double>( fov ) * 3.141592653589793 / 360.0 );
+	const double ratio = ( static_cast<double>( textureSize ) / config.m_nNominalTextureSize ) *
+						 ( static_cast<double>( config.m_nNominalRenderSize ) / viewHeight ) * ( nowTan / refTan );
 	if ( !( ratio > 0.0 ) || !isfinite( ratio ) )
 		return UINT16_MAX;
 	// Histogram bins are already absolute nominal mip levels.
 	// m_nNominalMipBase records the first occupied bin, not an added offset.
-	const double adjusted = static_cast<double>(mip) + log2( ratio );
+	const double adjusted = static_cast<double>( mip ) + log2( ratio );
 	const double clamped = adjusted < 0.0 ? 0.0 : adjusted > mipCount - 1u ? static_cast<double>( mipCount - 1u ) : adjusted;
-	return static_cast<uint16_t>(floor( clamped + 0.5 ));
+	return static_cast<uint16_t>( floor( clamped + 0.5 ) );
 }

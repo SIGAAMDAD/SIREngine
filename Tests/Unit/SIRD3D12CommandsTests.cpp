@@ -14,7 +14,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Renderer/SIRGraphicsABIOperations.h>
-#include <Renderer/Drivers/D3D12/SIRD3D12Driver.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Driver.h>
 #include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
@@ -843,7 +843,7 @@ int main( void )
 	free( pVertexDxil );
 	free( pPixelDxil );
 	if ( nFailure != 0 ) {
-		fprintf( stderr, "General D3D12 command test failed at stage %d\\n", nFailure );
+		fprintf( stderr, "General D3d12 command test failed at stage %d\\n", nFailure );
 		return nFailure;
 	}
 	return eShutdown == SIR_GRAPHICS_SUCCESS ? 0 : 6;

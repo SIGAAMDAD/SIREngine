@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORMTHREADCONTROL_H__
-#define __SIR_PLATFORMTHREADCONTROL_H__
+#ifndef __SIR_PLATFORM_THREAD_CONTROL_H__
+#define __SIR_PLATFORM_THREAD_CONTROL_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,25 +26,27 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <stdint.h>
 
-enum class sirThreadControlResult : uint8_t {
-	SIR_THREAD_CONTROL_OK = 0,
-	SIR_THREAD_CONTROL_INVALID_ARGUMENT = 1,
-	SIR_THREAD_CONTROL_ACCESS_DENIED = 2,
-	SIR_THREAD_CONTROL_UNSUPPORTED = 3,
-	SIR_THREAD_CONTROL_OS_ERROR = 4
+enum class SIRThreadControlResult : uint8_t
+{
+	ThreadControlOk = 0,
+	ThreadControlInvalidArgument = 1,
+	ThreadControlAccessDenied = 2,
+	ThreadControlUnsupported = 3,
+	ThreadControlOsError = 4
 };
 
-enum class sirThreadPriority : uint8_t {
-	SIR_THREAD_PRIORITY_BACKGROUND = 0,
-	SIR_THREAD_PRIORITY_NORMAL = 1,
-	SIR_THREAD_PRIORITY_HIGH = 2
+enum class SIRThreadPriority : uint8_t
+{
+	ThreadPriorityBackground = 0,
+	ThreadPriorityNormal = 1,
+	ThreadPriorityHigh = 2
 };
 
-typedef struct sirThreadAffinity_s
+struct SIRThreadAffinity
 {
 	uint64_t nMask;
 	uint16_t nGroup;
-} sirThreadAffinity_t;
+};
 
 // Controls the calling thread only. Windows supports explicit processor groups;
 // Linux requires nGroup == 0 and a mask over CPU indices 0..63.
@@ -62,11 +64,11 @@ public:
 
 	// Opaque OS thread identity, stable for the lifetime of the calling thread.
 	static uint64_t getCurrentThreadId( void ) noexcept;
-	[[nodiscard]] static sirThreadControlResult setCurrentName( const char *pszName ) noexcept;
-	[[nodiscard]] static sirThreadControlResult getCurrentName( char *pszName, uint32_t nCapacity ) noexcept;
-	[[nodiscard]] static sirThreadControlResult setCurrentAffinity( const sirThreadAffinity_t& rAffinity ) noexcept;
-	[[nodiscard]] static sirThreadControlResult getCurrentAffinity( sirThreadAffinity_t *pAffinity ) noexcept;
-	[[nodiscard]] static sirThreadControlResult setCurrentPriority( sirThreadPriority ePriority ) noexcept;
+	[[nodiscard]] static SIRThreadControlResult setCurrentName( const char *pszName ) noexcept;
+	[[nodiscard]] static SIRThreadControlResult getCurrentName( char *pszName, uint32_t nCapacity ) noexcept;
+	[[nodiscard]] static SIRThreadControlResult setCurrentAffinity( const SIRThreadAffinity& rAffinity ) noexcept;
+	[[nodiscard]] static SIRThreadControlResult getCurrentAffinity( SIRThreadAffinity *pAffinity ) noexcept;
+	[[nodiscard]] static SIRThreadControlResult setCurrentPriority( SIRThreadPriority ePriority ) noexcept;
 };
 
-#endif // __SIR_PLATFORMTHREADCONTROL_H__
+#endif // __SIR_PLATFORM_THREAD_CONTROL_H__

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCRIPTOPTIMIZATIONCOORDINATOR_H__
-#define __SIR_SCRIPTOPTIMIZATIONCOORDINATOR_H__
+#ifndef __SIR_SCRIPT_OPTIMIZATION_COORDINATOR_H__
+#define __SIR_SCRIPT_OPTIMIZATION_COORDINATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,14 +26,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Scripting/Core/SIRScriptOptimizationProtocol.h>
 #include <Scripting/Core/SIRScriptCachedProgramSource.h>
-#include <Core/Platform/Shared/Threading/SIRThread.h>
+#include <Core/Platform/Shared/SIRThread.h>
 
 // Transport owns its process and full-framed IPC. Each receive returns either
 // one complete 200-byte reply, BUSY for no reply, or a terminal error. Sending
 // is likewise atomic for one complete 160-byte request. Callbacks are invoked
 // only by the scripting owner lane, never concurrently or recursively.
 static constexpr uint32_t SIR_SCRIPT_OPT_TRANSPORT_ABI_REVISION = 1;
-typedef struct sirScriptOptimizationTransportAPI_s
+
+struct SIRScriptOptimizationTransportAPI
 {
 	uint32_t nABIRevision;
 	void *pUser;
@@ -41,51 +42,51 @@ typedef struct sirScriptOptimizationTransportAPI_s
 	void ( *pStop )( void *pUser ) noexcept;
 	SIRScriptResult ( *pSend )( void *pUser, const uint8_t *pWire, uint32_t nBytes ) noexcept;
 	SIRScriptResult ( *pReceive )( void *pUser, uint8_t *pWire, uint32_t nCapacity, uint32_t *pReceived ) noexcept;
-} sirScriptOptimizationTransportAPI_t;
-
-enum class SIRScriptOptimizationJobState : uint8_t {
-	SIR_SCRIPT_JOB_EMPTY = 0,
-	SIR_SCRIPT_JOB_QUEUED = 1,
-	SIR_SCRIPT_JOB_IN_FLIGHT = 2,
-	SIR_SCRIPT_JOB_COMPLETED = 3,
-	SIR_SCRIPT_JOB_FAILED = 4,
-	SIR_SCRIPT_JOB_CANCELED = 5
+};
+enum class SIRScriptOptimizationJobState : uint8_t
+{
+	ScriptJobEmpty = 0,
+	ScriptJobQueued = 1,
+	ScriptJobInFlight = 2,
+	ScriptJobCompleted = 3,
+	ScriptJobFailed = 4,
+	ScriptJobCanceled = 5
 };
 
-typedef struct sirScriptOptimizationJobHandle_s
+struct SIRScriptOptimizationJobHandle
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
-} sirScriptOptimizationJobHandle_t;
+};
 
-typedef struct sirScriptOptimizationJobInfo_s
+struct SIRScriptOptimizationJobInfo
 {
 	uint64_t nJobId;
 	SIRScriptOptimizationJobState eState;
 	SIRScriptResult eResult;
-	sirScriptCodeHandle_t code;
-	sirScriptCachedEntryHandle_t entry;
+	SIRScriptCodeHandle code;
+	SIRScriptCachedEntryHandle entry;
 	bool bAwaitingReply;
-} sirScriptOptimizationJobInfo_t;
+};
 
-typedef struct sirScriptOptimizationJobSlot_s
+struct SIRScriptOptimizationJobSlot
 {
-	sirScriptOptimizationRequest_t request;
-	sirScriptOptimizationJobInfo_t info;
+	SIRScriptOptimizationRequest request;
+	SIRScriptOptimizationJobInfo info;
 	uint64_t nSequence;
 	uint32_t nGeneration;
 	bool bOccupied;
 	bool bActivate;
-} sirScriptOptimizationJobSlot_t;
+};
 
-typedef struct sirScriptOptimizationPumpStats_s
+struct SIRScriptOptimizationPumpStats
 {
 	uint32_t nSent;
 	uint32_t nReceived;
 	uint32_t nCompleted;
 	uint32_t nFailed;
 	uint32_t nIgnoredCanceled;
-} sirScriptOptimizationPumpStats_t;
+};
 
 // Bounded owner-thread control plane for a separately hosted compiler/optimizer.
 // Transport callbacks handle real child process/pipes; this layer owns job
@@ -99,19 +100,21 @@ public:
 
 	SIRScriptOptimizationCoordinator& operator=( const SIRScriptOptimizationCoordinator& ) = delete;
 
-	SIRScriptResult configure( const sirScriptOptimizationTransportAPI_t& transport, SIRScriptCachedProgramSource *pSource,
-	                             SIRScriptCodeManager *pManager ) noexcept;
+	SIRScriptResult configure(
+		const SIRScriptOptimizationTransportAPI& transport,
+		SIRScriptCachedProgramSource *pSource,
+		SIRScriptCodeManager *pManager
+	) noexcept;
 	SIRScriptResult start( void ) noexcept;
-	SIRScriptResult submit( const sirScriptOptimizationRequest_t& request, bool bActivate,
-	                          sirScriptOptimizationJobHandle_t *pHandle ) noexcept;
-	SIRScriptResult cancel( sirScriptOptimizationJobHandle_t handle ) noexcept;
-	SIRScriptResult query( sirScriptOptimizationJobHandle_t handle, sirScriptOptimizationJobInfo_t *pInfo ) const noexcept;
-	SIRScriptResult release( sirScriptOptimizationJobHandle_t handle ) noexcept;
-	SIRScriptResult pump( uint32_t nSendBudget, uint32_t nReceiveBudget, sirScriptOptimizationPumpStats_t *pStats ) noexcept;
+	SIRScriptResult submit( const SIRScriptOptimizationRequest& request, bool bActivate, SIRScriptOptimizationJobHandle *pHandle ) noexcept;
+	SIRScriptResult cancel( SIRScriptOptimizationJobHandle handle ) noexcept;
+	SIRScriptResult query( SIRScriptOptimizationJobHandle handle, SIRScriptOptimizationJobInfo *pInfo ) const noexcept;
+	SIRScriptResult release( SIRScriptOptimizationJobHandle handle ) noexcept;
+	SIRScriptResult pump( uint32_t nSendBudget, uint32_t nReceiveBudget, SIRScriptOptimizationPumpStats *pStats ) noexcept;
 	SIRScriptResult workerFailed( void ) noexcept;
 	// Retry only after the crashed worker has stopped; keep the public handle,
 	// but issue a new wire ID so stale replies cannot match the retried job.
-	SIRScriptResult retryFailed( sirScriptOptimizationJobHandle_t handle ) noexcept;
+	SIRScriptResult retryFailed( SIRScriptOptimizationJobHandle handle ) noexcept;
 	SIRScriptResult shutdown( void ) noexcept;
 
 protected:
@@ -119,22 +122,22 @@ private:
 	static constexpr uint32_t MAX_JOBS = 64;
 	static uint32_t nextGeneration( uint32_t nGeneration ) noexcept;
 	bool isOwnerThread( void ) const noexcept;
-	int32_t resolve( sirScriptOptimizationJobHandle_t handle ) const noexcept;
+	int32_t resolve( SIRScriptOptimizationJobHandle handle ) const noexcept;
 	int32_t findByJobId( uint64_t nJobId ) const noexcept;
 	void failWorker( void ) noexcept;
-	void processReply( const sirScriptOptimizationReply_t& reply, sirScriptOptimizationPumpStats_t *pStats ) noexcept;
-	void failJob( sirScriptOptimizationJobSlot_t& slot, SIRScriptResult eResult ) noexcept;
+	void processReply( const SIRScriptOptimizationReply& reply, SIRScriptOptimizationPumpStats *pStats ) noexcept;
+	void failJob( SIRScriptOptimizationJobSlot& slot, SIRScriptResult eResult ) noexcept;
 
-	sirScriptOptimizationTransportAPI_t m_Transport;
+	SIRScriptOptimizationTransportAPI m_Transport;
 	SIRScriptCachedProgramSource *m_pSource;
 	SIRScriptCodeManager *m_pManager;
-	const sirThreadId_t m_OwnerThread;
+	const SIRThreadId m_OwnerThread;
 	uint64_t m_nNextJobId;
 	uint64_t m_nNextSequence;
-	sirScriptOptimizationJobSlot_t m_szJobs[MAX_JOBS];
+	SIRScriptOptimizationJobSlot m_szJobs[MAX_JOBS];
 	bool m_bConfigured;
 	bool m_bRunning;
 	bool m_bInCallback;
 };
 
-#endif // __SIR_SCRIPTOPTIMIZATIONCOORDINATOR_H__
+#endif // __SIR_SCRIPT_OPTIMIZATION_COORDINATOR_H__

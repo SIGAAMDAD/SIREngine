@@ -43,7 +43,7 @@ int main( void )
 	SIRX11InputBridge bridge;
 	SIRWindowDriverX11 driver;
 	SIRWindowSystem windows( driver );
-	if ( windows.initialize() != SIR_SYSTEM_OK ) {
+	if ( windows.initialize() != SystemOk ) {
 		return 1;
 	}
 	const sirWindowCreateDesc_t desc = { "Input bridge", 600, 400 };
@@ -119,18 +119,18 @@ int main( void )
 	if ( !input.publish() ) {
 		return 7;
 	}
-	const sirInputFrame_t *pFrame = input.frame();
+	const SIRInputFrame *pFrame = input.frame();
 	bool bSawSecondKey = false;
 	bool bSawSurvivingKey = false;
 	uint32_t nResyncEvents = 0;
 	for ( uint32_t i = 0; i < pFrame->nCount; ++i ) {
-		if ( pFrame->events[i].eSignal == SIR_INPUT_RESYNC ) {
+		if ( pFrame->events[i].eSignal == InputResync ) {
 			++nResyncEvents;
 		}
-		if ( pFrame->events[i].eSignal == SIR_INPUT_BUTTON && pFrame->events[i].nControl == 41 && pFrame->events[i].nValue == 1 ) {
+		if ( pFrame->events[i].eSignal == InputButton && pFrame->events[i].nControl == 41 && pFrame->events[i].nValue == 1 ) {
 			bSawSecondKey = true;
 		}
-		if ( pFrame->events[i].eSignal == SIR_INPUT_BUTTON && pFrame->events[i].nControl == 43 && pFrame->events[i].nValue == 1 ) {
+		if ( pFrame->events[i].eSignal == InputButton && pFrame->events[i].nControl == 43 && pFrame->events[i].nValue == 1 ) {
 			bSawSurvivingKey = true;
 		}
 	}
@@ -141,7 +141,7 @@ int main( void )
 	bridge.unbind();
 	if ( bridge.isBound() || lease.reset() != sirWindowResult::SIR_WINDOW_OK ||
 	     secondLease.reset() != sirWindowResult::SIR_WINDOW_OK || windows.destroyWindow( second ) != sirWindowResult::SIR_WINDOW_OK ||
-	     windows.destroyWindow( first ) != sirWindowResult::SIR_WINDOW_OK || windows.shutdown() != SIR_SYSTEM_OK ) {
+	     windows.destroyWindow( first ) != sirWindowResult::SIR_WINDOW_OK || windows.shutdown() != SystemOk ) {
 		return 8;
 	}
 	input.shutdown();

@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D10/SIRD3D10Driver.h>
+#include <Renderer/Drivers/D3d10/SIRD3D10Driver.h>
 #include <Renderer/SIRGraphicsTypes.h>
 #include <Renderer/SIRGraphicsRegistry.h>
 #include <cstddef>
@@ -66,7 +66,7 @@ static void sirD3D10TestLog( void *pContext, uint32_t nSeverity, const char *psz
 
 int main( void )
 {
-	static_assert( sizeof( void * ) == 8, "D3D10 module ABI requires x64" );
+	static_assert( sizeof( void * ) == 8, "D3d10 module ABI requires x64" );
 	static_assert( sizeof( sirGraphicsHandle_t ) == 16, "graphics resource handle ABI drift" );
 
 	sirGraphicsABIHost_t host = {};
@@ -112,7 +112,7 @@ int main( void )
 	result.nCanary = UINT64_C( 0xA551D10A551D10A5 );
 	sirD3D10Require( sirGraphicsNegotiateDriverABI( SIRGetGraphicsDriverABI, &host, &result.driver ) == SIR_GRAPHICS_SUCCESS, "negotiate success" );
 	sirD3D10Require( result.nCanary == UINT64_C( 0xA551D10A551D10A5 ), "canary intact" );
-	sirD3D10Require( result.driver.nBackend == SIR_GRAPHICS_BACKEND_D3D10, "backend D3D10" );
+	sirD3D10Require( result.driver.nBackend == SIR_GRAPHICS_BACKEND_D3D10, "backend D3d10" );
 	sirD3D10Require( result.driver.nMajor == 1 && result.driver.nMinor == 0, "ABI version 1.0" );
 	sirD3D10Require( sirGraphicsValidateABIDriver( &result.driver ) == SIR_GRAPHICS_SUCCESS, "driver validation" );
 	sirD3D10Require( s_nAllocations == 1, "one allocation" );
@@ -147,6 +147,6 @@ int main( void )
 	result.driver.pReleaseDriver( result.driver.pDriver );
 	sirD3D10Require( s_nAllocations == s_nReleases, "all allocations freed" );
 
-	std::printf( "\nAll D3D10 ABI conformance tests passed!\n" );
+	std::printf( "\nAll D3d10 ABI conformance tests passed!\n" );
 	return 0;
 }

@@ -18,26 +18,26 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static bool testProviderMapping( void ) noexcept
 {
-	sirFrameGraphNativeOutput_t output = {};
+	SIRFrameGraphNativeOutput output = {};
 	output.nSubmittedPassCount = 2;
 	output.completion.nDeviceGeneration = 9;
 	output.completion.nQueueMask = ( 1U << SIR_GRAPHICS_QUEUE_DIRECT ) | ( 1U << SIR_GRAPHICS_QUEUE_COPY );
 	output.completion.szQueueValues[SIR_GRAPHICS_QUEUE_DIRECT] = 42;
 	output.completion.szQueueValues[SIR_GRAPHICS_QUEUE_COPY] = 11;
-	sirFrameGraphProviderLaneMap_t mapping = {};
+	SIRFrameGraphProviderLaneMap mapping = {};
 	mapping.nProviderId = 17;
 	mapping.nProviderGeneration = 4;
 	mapping.nDeviceGeneration = 9;
 	mapping.nLaneCount = 4;
 	mapping.szQueueToLane[SIR_GRAPHICS_QUEUE_DIRECT] = 2;
 	mapping.szQueueToLane[SIR_GRAPHICS_QUEUE_COPY] = 0;
-	sirProviderCompletionSet_t completion = {};
+	SIRProviderCompletionSet completion = {};
 	if ( sirFrameGraphProviderRequiredCompletion( output, mapping, &completion ) != SIR_GRAPHICS_SUCCESS || completion.nProviderId != 17 ||
 	     completion.nProviderGeneration != 4 || completion.nLaneMask != 5 || completion.szCompletedValues[2] != 42 ||
 	     completion.szCompletedValues[0] != 11 || !sirProviderCompletionValid( completion ) ) {
 		return false;
 	}
-	const sirProviderCompletionSet_t reference = completion;
+	const SIRProviderCompletionSet reference = completion;
 	mapping.szQueueToLane[SIR_GRAPHICS_QUEUE_COPY] = 2;
 	if ( sirFrameGraphProviderRequiredCompletion( output, mapping, &completion ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     completion.nLaneMask != 0 ) {
@@ -75,7 +75,7 @@ static bool testProviderMapping( void ) noexcept
 int main( void )
 {
 	if ( !testProviderMapping() ) {
-		fputs( "FrameGraph provider completion mapping FAILED\n", stderr );
+		fputs( "FrameGraph provider completion mapping Failed\n", stderr );
 		return 1;
 	}
 	puts( "FrameGraph provider completion mapping PASS" );

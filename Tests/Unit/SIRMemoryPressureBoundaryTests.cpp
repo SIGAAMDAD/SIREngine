@@ -47,7 +47,7 @@ int main( void )
 
 	SIRMemoryManager memory;
 	REQUIRE( !pressure.init( &memory, 1 ) );
-	const sirMemoryConfig_t config = { nPage * 256, nPage * 128, nPage * 16, 8 };
+	const SIRMemoryConfig config = { nPage * 256, nPage * 128, nPage * 16, 8 };
 	REQUIRE( memory.init( config ) );
 	REQUIRE( !pressure.init( &memory, 0 ) );
 	REQUIRE( pressure.init( &memory, 2 ) );
@@ -61,12 +61,12 @@ int main( void )
 	REQUIRE( poolA.init( pSegmentA, 128 ) && poolB.init( pSegmentB, 128 ) );
 	SIRMemorySegment *segmentsA[1] = { pSegmentA };
 	SIRMemorySegment *segmentsB[1] = { pSegmentB };
-	const sirReclaimOwnerConfig_t valid = { &poolA, segmentsA, 1, SIR_RECLAIM_POOL, 3, 0, 0, 0 };
-	const sirReclaimOwnerConfig_t second = { &poolB, segmentsB, 1, SIR_RECLAIM_POOL, 1, 0, 0, 0 };
+	const SIRReclaimOwnerConfig valid = { &poolA, segmentsA, 1, ReclaimPool, 3, 0, 0, 0 };
+	const SIRReclaimOwnerConfig second = { &poolB, segmentsB, 1, ReclaimPool, 1, 0, 0, 0 };
 	uint32_t iA = UINT32_MAX;
 	uint32_t iB = UINT32_MAX;
 	REQUIRE( !pressure.registerOwner( valid, nullptr ) );
-	sirReclaimOwnerConfig_t bad = valid;
+	SIRReclaimOwnerConfig bad = valid;
 	bad.pAllocator = nullptr;
 	REQUIRE( !pressure.registerOwner( bad, &iA ) );
 	bad = valid;
@@ -79,7 +79,7 @@ int main( void )
 	bad.nOwnerType = UINT32_MAX;
 	REQUIRE( !pressure.registerOwner( bad, &iA ) );
 	bad = valid;
-	bad.nOwnerType = SIR_RECLAIM_CACHE_EVICT;
+	bad.nOwnerType = ReclaimCacheEvict;
 	REQUIRE( !pressure.registerOwner( bad, &iA ) );
 	bad = valid;
 	SIRMemorySegment *badSegments[1] = { nullptr };
@@ -94,7 +94,7 @@ int main( void )
 	REQUIRE( !pressure.requestReclaim( 0 ) );
 	REQUIRE( pressure.requestReclaim( nPage ) );
 	REQUIRE( pressure.requestReclaim( nPage * 2 ) );
-	sirPressureStats_t stats = pressure.getStats();
+	SIRPressureStats stats = pressure.getStats();
 	REQUIRE( stats.nOwnerCount == 2 && stats.nPendingOwners == 2 );
 	REQUIRE( stats.nUnfulfilledBytes == nPage * 4 );
 	REQUIRE( stats.nRequestedBytes == nPage * 3 );

@@ -17,11 +17,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <string.h>
 
-SIRUIResult SIRControlTree::initialize( sirUIControl_t *pControls, uint32_t *pStack, uint32_t nCapacity ) noexcept
+SIRUIResult SIRControlTree::initialize( SIRUIControl *pControls, uint32_t *pStack, uint32_t nCapacity ) noexcept
 {
-	if ( m_pControls != nullptr || pControls == nullptr || pStack == nullptr || nCapacity == 0 ||
-	     nCapacity > UINT32_MAX / sizeof( *pControls ) ) {
-		return SIRUIResult::SIR_UI_INVALID_ARGUMENT;
+	if ( m_pControls != nullptr || pControls == nullptr || pStack == nullptr || nCapacity == 0 || nCapacity > UINT32_MAX / sizeof( *pControls ) ) {
+		return SIRUIResult::UiInvalidArgument;
 	}
 	m_pControls = pControls;
 	m_pStack = pStack;
@@ -31,7 +30,7 @@ SIRUIResult SIRControlTree::initialize( sirUIControl_t *pControls, uint32_t *pSt
 	m_nLayoutEpoch = 1;
 	m_nPaintEpoch = 1;
 	memset( pControls, 0, nCapacity * sizeof( *pControls ) );
-	return SIRUIResult::SIR_UI_OK;
+	return SIRUIResult::UiOk;
 }
 
 void SIRControlTree::shutdown( void ) noexcept
@@ -45,23 +44,29 @@ void SIRControlTree::shutdown( void ) noexcept
 	m_nPaintEpoch = 0;
 }
 
-bool SIRControlTree::isValid( const sirUIHandle_t& handle ) const noexcept
+bool SIRControlTree::isValid( const SIRUIHandle& handle ) const noexcept
 {
 	return m_pControls != nullptr && handle.iSlot < m_nCapacity && m_pControls[handle.iSlot].bLive &&
-	       m_pControls[handle.iSlot].nGeneration == handle.nGeneration;
+		   m_pControls[handle.iSlot].nGeneration == handle.nGeneration;
 }
 
-SIRUIResult SIRControlTree::create( const sirUIHandle_t *pParent, const sirUIRect_t& requested, SIRUILayout eLayout, bool bFocusable,
-                                      bool bClipChildren, sirUIHandle_t *pOutHandle ) noexcept
+SIRUIResult SIRControlTree::create(
+	const SIRUIHandle *pParent,
+	const SIRUIRect& requested,
+	SIRUILayout eLayout,
+	bool bFocusable,
+	bool bClipChildren,
+	SIRUIHandle *pOutHandle
+) noexcept
 {
 	if ( m_pControls == nullptr ) {
-		return SIRUIResult::SIR_UI_NOT_INITIALIZED;
+		return SIRUIResult::UiNotInitialized;
 	}
-	if ( pOutHandle == nullptr || requested.nWidth > INT32_MAX || requested.nHeight > INT32_MAX || eLayout > SIRUILayout::SIR_UI_LAYOUT_VERTICAL ) {
-		return SIRUIResult::SIR_UI_INVALID_ARGUMENT;
+	if ( pOutHandle == nullptr || requested.nWidth > INT32_MAX || requested.nHeight > INT32_MAX || eLayout > SIRUILayout::UiLayoutVertical ) {
+		return SIRUIResult::UiInvalidArgument;
 	}
 	if ( pParent != nullptr && !isValid( *pParent ) ) {
-		return SIRUIResult::SIR_UI_STALE_HANDLE;
+		return SIRUIResult::UiStaleHandle;
 	}
 	uint32_t iSlot = UINT32_MAX;
 	for ( uint32_t iCurrent = 0; iCurrent < m_nCapacity; ++iCurrent ) {
@@ -71,9 +76,9 @@ SIRUIResult SIRControlTree::create( const sirUIHandle_t *pParent, const sirUIRec
 		}
 	}
 	if ( iSlot == UINT32_MAX ) {
-		return SIRUIResult::SIR_UI_OUT_OF_CAPACITY;
+		return SIRUIResult::UiOutOfCapacity;
 	}
-	sirUIControl_t& control = m_pControls[iSlot];
+	SIRUIControl& control = m_pControls[iSlot];
 	const uint32_t nGeneration = control.nGeneration + 1;
 	control = {};
 	control.nGeneration = nGeneration;
@@ -88,7 +93,7 @@ SIRUIResult SIRControlTree::create( const sirUIHandle_t *pParent, const sirUIRec
 	control.iLastChild = UINT32_MAX;
 	control.iNextSibling = UINT32_MAX;
 	if ( pParent != nullptr ) {
-		sirUIControl_t& parent = m_pControls[pParent->iSlot];
+		SIRUIControl& parent = m_pControls[pParent->iSlot];
 		if ( parent.iLastChild != UINT32_MAX ) {
 			m_pControls[parent.iLastChild].iNextSibling = iSlot;
 		} else {
@@ -99,17 +104,17 @@ SIRUIResult SIRControlTree::create( const sirUIHandle_t *pParent, const sirUIRec
 	*pOutHandle = { iSlot, nGeneration };
 	++m_nCount;
 	++m_nLayoutEpoch;
-	return SIRUIResult::SIR_UI_OK;
+	return SIRUIResult::UiOk;
 }
 
-SIRUIResult SIRControlTree::remove( sirUIHandle_t handle ) noexcept
+SIRUIResult SIRControlTree::remove( SIRUIHandle handle ) noexcept
 {
 	if ( !isValid( handle ) ) {
-		return SIRUIResult::SIR_UI_STALE_HANDLE;
+		return SIRUIResult::UiStaleHandle;
 	}
-	sirUIControl_t& root = m_pControls[handle.iSlot];
+	SIRUIControl& root = m_pControls[handle.iSlot];
 	if ( root.iParent != UINT32_MAX ) {
-		sirUIControl_t& parent = m_pControls[root.iParent];
+		SIRUIControl& parent = m_pControls[root.iParent];
 		uint32_t *pCurrent = &parent.iFirstChild;
 		uint32_t iPrevious = UINT32_MAX;
 		while ( *pCurrent != UINT32_MAX && *pCurrent != handle.iSlot ) {
@@ -117,7 +122,7 @@ SIRUIResult SIRControlTree::remove( sirUIHandle_t handle ) noexcept
 			pCurrent = &m_pControls[*pCurrent].iNextSibling;
 		}
 		if ( *pCurrent != handle.iSlot ) {
-			return SIRUIResult::SIR_UI_INVALID_LAYOUT;
+			return SIRUIResult::UiInvalidLayout;
 		}
 		*pCurrent = root.iNextSibling;
 		if ( parent.iLastChild == handle.iSlot ) {
@@ -128,7 +133,7 @@ SIRUIResult SIRControlTree::remove( sirUIHandle_t handle ) noexcept
 	m_pStack[nTop++] = handle.iSlot;
 	while ( nTop > 0 ) {
 		const uint32_t iSlot = m_pStack[--nTop];
-		sirUIControl_t& control = m_pControls[iSlot];
+		SIRUIControl& control = m_pControls[iSlot];
 		for ( uint32_t iChild = control.iFirstChild; iChild != UINT32_MAX; iChild = m_pControls[iChild].iNextSibling ) {
 			m_pStack[nTop++] = iChild;
 		}
@@ -144,15 +149,15 @@ SIRUIResult SIRControlTree::remove( sirUIHandle_t handle ) noexcept
 	}
 	++m_nLayoutEpoch;
 	++m_nPaintEpoch;
-	return SIRUIResult::SIR_UI_OK;
+	return SIRUIResult::UiOk;
 }
 
-SIRUIResult SIRControlTree::setVisible( sirUIHandle_t handle, bool bVisible ) noexcept
+SIRUIResult SIRControlTree::setVisible( SIRUIHandle handle, bool bVisible ) noexcept
 {
 	if ( !isValid( handle ) ) {
-		return SIRUIResult::SIR_UI_STALE_HANDLE;
+		return SIRUIResult::UiStaleHandle;
 	}
-	sirUIControl_t& control = m_pControls[handle.iSlot];
+	SIRUIControl& control = m_pControls[handle.iSlot];
 	if ( control.bVisible != bVisible ) {
 		control.bVisible = bVisible;
 		if ( !bVisible ) {
@@ -167,52 +172,53 @@ SIRUIResult SIRControlTree::setVisible( sirUIHandle_t handle, bool bVisible ) no
 		}
 		++m_nPaintEpoch;
 	}
-	return SIRUIResult::SIR_UI_OK;
+	return SIRUIResult::UiOk;
 }
 
-SIRUIResult SIRControlTree::setRequestedRect( sirUIHandle_t handle, const sirUIRect_t& requested ) noexcept
+SIRUIResult SIRControlTree::setRequestedRect( SIRUIHandle handle, const SIRUIRect& requested ) noexcept
 {
 	if ( !isValid( handle ) || requested.nWidth > INT32_MAX || requested.nHeight > INT32_MAX ) {
-		return SIRUIResult::SIR_UI_INVALID_ARGUMENT;
+		return SIRUIResult::UiInvalidArgument;
 	}
 	m_pControls[handle.iSlot].requested = requested;
 	++m_nLayoutEpoch;
-	return SIRUIResult::SIR_UI_OK;
+	return SIRUIResult::UiOk;
 }
 
-bool SIRControlTree::contains( const sirUIRect_t& bounds, int32_t iX, int32_t iY ) noexcept
+bool SIRControlTree::contains( const SIRUIRect& bounds, int32_t iX, int32_t iY ) noexcept
 {
-	return static_cast<int64_t>(iX) >= bounds.iX && static_cast<int64_t>(iY) >= bounds.iY && static_cast<int64_t>(iX) < static_cast<int64_t>(bounds.iX) + bounds.nWidth &&
-	       static_cast<int64_t>(iY) < static_cast<int64_t>(bounds.iY) + bounds.nHeight;
+	return static_cast<int64_t>( iX ) >= bounds.iX && static_cast<int64_t>( iY ) >= bounds.iY &&
+		   static_cast<int64_t>( iX ) < static_cast<int64_t>( bounds.iX ) + bounds.nWidth &&
+		   static_cast<int64_t>( iY ) < static_cast<int64_t>( bounds.iY ) + bounds.nHeight;
 }
 
-sirUIRect_t SIRControlTree::intersection( const sirUIRect_t& a, const sirUIRect_t& b ) noexcept
+SIRUIRect SIRControlTree::intersection( const SIRUIRect& a, const SIRUIRect& b ) noexcept
 {
 	const int64_t nLeft = a.iX > b.iX ? a.iX : b.iX;
 	const int64_t nTop = a.iY > b.iY ? a.iY : b.iY;
-	const int64_t nRightA = static_cast<int64_t>(a.iX) + a.nWidth;
-	const int64_t nRightB = static_cast<int64_t>(b.iX) + b.nWidth;
-	const int64_t nBottomA = static_cast<int64_t>(a.iY) + a.nHeight;
-	const int64_t nBottomB = static_cast<int64_t>(b.iY) + b.nHeight;
+	const int64_t nRightA = static_cast<int64_t>( a.iX ) + a.nWidth;
+	const int64_t nRightB = static_cast<int64_t>( b.iX ) + b.nWidth;
+	const int64_t nBottomA = static_cast<int64_t>( a.iY ) + a.nHeight;
+	const int64_t nBottomB = static_cast<int64_t>( b.iY ) + b.nHeight;
 	const int64_t nRight = nRightA < nRightB ? nRightA : nRightB;
 	const int64_t nBottom = nBottomA < nBottomB ? nBottomA : nBottomB;
 	if ( nRight <= nLeft || nBottom <= nTop ) {
-		return { static_cast<int32_t>(nLeft), static_cast<int32_t>(nTop), 0, 0 };
+		return { static_cast<int32_t>( nLeft ), static_cast<int32_t>( nTop ), 0, 0 };
 	}
-	return { static_cast<int32_t>(nLeft), static_cast<int32_t>(nTop), static_cast<uint32_t>( nRight - nLeft ), static_cast<uint32_t>( nBottom - nTop ) };
+	return { static_cast<int32_t>( nLeft ), static_cast<int32_t>( nTop ), static_cast<uint32_t>( nRight - nLeft ), static_cast<uint32_t>( nBottom - nTop ) };
 }
 
-SIRUIResult SIRControlTree::layout( const sirUIRect_t& viewport ) noexcept
+SIRUIResult SIRControlTree::layout( const SIRUIRect& viewport ) noexcept
 {
 	if ( m_pControls == nullptr ) {
-		return SIRUIResult::SIR_UI_NOT_INITIALIZED;
+		return SIRUIResult::UiNotInitialized;
 	}
 	if ( viewport.nWidth > INT32_MAX || viewport.nHeight > INT32_MAX ) {
-		return SIRUIResult::SIR_UI_INVALID_ARGUMENT;
+		return SIRUIResult::UiInvalidArgument;
 	}
 	uint32_t nTop = 0;
 	for ( uint32_t iSlot = 0; iSlot < m_nCapacity; ++iSlot ) {
-		sirUIControl_t& control = m_pControls[iSlot];
+		SIRUIControl& control = m_pControls[iSlot];
 		if ( control.bLive && control.iParent == UINT32_MAX ) {
 			control.bounds = viewport;
 			control.clip = viewport;
@@ -221,81 +227,82 @@ SIRUIResult SIRControlTree::layout( const sirUIRect_t& viewport ) noexcept
 	}
 	while ( nTop > 0 ) {
 		const uint32_t iParent = m_pStack[--nTop];
-		const sirUIControl_t& parent = m_pControls[iParent];
+		const SIRUIControl& parent = m_pControls[iParent];
 		uint64_t nFlowY = 0;
 		for ( uint32_t iChild = parent.iFirstChild; iChild != UINT32_MAX; iChild = m_pControls[iChild].iNextSibling ) {
-			sirUIControl_t& child = m_pControls[iChild];
-			const int64_t iX = static_cast<int64_t>(parent.bounds.iX) + child.requested.iX;
-			const int64_t iY = static_cast<int64_t>(parent.bounds.iY) + child.requested.iY + ( parent.eLayout == SIRUILayout::SIR_UI_LAYOUT_VERTICAL ? nFlowY : 0 );
+			SIRUIControl& child = m_pControls[iChild];
+			const int64_t iX = static_cast<int64_t>( parent.bounds.iX ) + child.requested.iX;
+			const int64_t iY = static_cast<int64_t>( parent.bounds.iY ) + child.requested.iY + ( parent.eLayout == SIRUILayout::UiLayoutVertical ? nFlowY : 0 );
 			if ( iX < INT32_MIN || iX > INT32_MAX || iY < INT32_MIN || iY > INT32_MAX ) {
-				return SIRUIResult::SIR_UI_INVALID_LAYOUT;
+				return SIRUIResult::UiInvalidLayout;
 			}
-			child.bounds = { static_cast<int32_t>(iX), static_cast<int32_t>(iY), child.requested.nWidth == 0 ? parent.bounds.nWidth : child.requested.nWidth,
-			                 child.requested.nHeight };
+			child.bounds = { static_cast<int32_t>( iX ),
+				static_cast<int32_t>( iY ),
+				child.requested.nWidth == 0 ? parent.bounds.nWidth : child.requested.nWidth,
+				child.requested.nHeight };
 			child.clip = parent.bClipChildren ? intersection( parent.clip, parent.bounds ) : parent.clip;
-			if ( parent.eLayout == SIRUILayout::SIR_UI_LAYOUT_VERTICAL ) {
+			if ( parent.eLayout == SIRUILayout::UiLayoutVertical ) {
 				nFlowY += child.requested.nHeight;
 			}
 			m_pStack[nTop++] = iChild;
 		}
 	}
 	++m_nPaintEpoch;
-	return SIRUIResult::SIR_UI_OK;
+	return SIRUIResult::UiOk;
 }
 
-SIRUIResult SIRControlTree::hitTest( int32_t iX, int32_t iY, sirUIHandle_t *pOutHandle ) noexcept
+SIRUIResult SIRControlTree::hitTest( int32_t iX, int32_t iY, SIRUIHandle *pOutHandle ) noexcept
 {
 	if ( m_pControls == nullptr ) {
-		return SIRUIResult::SIR_UI_NOT_INITIALIZED;
+		return SIRUIResult::UiNotInitialized;
 	}
 	if ( pOutHandle == nullptr ) {
-		return SIRUIResult::SIR_UI_INVALID_ARGUMENT;
+		return SIRUIResult::UiInvalidArgument;
 	}
 	*pOutHandle = { UINT32_MAX, 0 };
 	uint32_t iCandidate = UINT32_MAX;
 	for ( uint32_t iSlot = 0; iSlot < m_nCapacity; ++iSlot ) {
-		const sirUIControl_t& control = m_pControls[iSlot];
-		if ( control.bLive && control.iParent == UINT32_MAX && control.bVisible && contains( control.clip, iX, iY ) &&
-		     contains( control.bounds, iX, iY ) ) {
+		const SIRUIControl& control = m_pControls[iSlot];
+		if ( control.bLive && control.iParent == UINT32_MAX && control.bVisible && contains( control.clip, iX, iY ) && contains( control.bounds, iX, iY ) ) {
 			iCandidate = iSlot;
 		}
 	}
 	while ( iCandidate != UINT32_MAX ) {
-		const sirUIControl_t& control = m_pControls[iCandidate];
+		const SIRUIControl& control = m_pControls[iCandidate];
 		*pOutHandle = { iCandidate, control.nGeneration };
 		uint32_t iNext = UINT32_MAX;
 		for ( uint32_t iChild = control.iFirstChild; iChild != UINT32_MAX; iChild = m_pControls[iChild].iNextSibling ) {
-			const sirUIControl_t& child = m_pControls[iChild];
+			const SIRUIControl& child = m_pControls[iChild];
 			if ( child.bVisible && contains( child.clip, iX, iY ) && contains( child.bounds, iX, iY ) ) {
 				iNext = iChild;
 			}
 		}
 		iCandidate = iNext;
 	}
-	return SIRUIResult::SIR_UI_OK;
+	return SIRUIResult::UiOk;
 }
 
-SIRUIResult SIRControlTree::dispatch( const sirUIInput_t& input, sirUIHandle_t *pTarget ) noexcept
+SIRUIResult SIRControlTree::dispatch( const SIRUIInput& input, SIRUIHandle *pTarget ) noexcept
 {
 	if ( m_pControls == nullptr ) {
-		return SIRUIResult::SIR_UI_NOT_INITIALIZED;
+		return SIRUIResult::UiNotInitialized;
 	}
 	if ( pTarget == nullptr ) {
-		return SIRUIResult::SIR_UI_INVALID_ARGUMENT;
+		return SIRUIResult::UiInvalidArgument;
 	}
-	if ( input.eType == SIRUIInputType::SIR_UI_INPUT_KEY_DOWN ) {
+	if ( input.eType == SIRUIInputType::UiInputKeyDown ) {
 		*pTarget = m_Focus;
-		return SIRUIResult::SIR_UI_OK;
+		return SIRUIResult::UiOk;
 	}
-	if ( input.eType != SIRUIInputType::SIR_UI_INPUT_POINTER_DOWN && input.eType != SIRUIInputType::SIR_UI_INPUT_POINTER_MOVE ) {
-		return SIRUIResult::SIR_UI_INVALID_ARGUMENT;
+	if ( input.eType != SIRUIInputType::UiInputPointerDown && input.eType != SIRUIInputType::UiInputPointerMove ) {
+		return SIRUIResult::UiInvalidArgument;
 	}
 	const SIRUIResult eResult = hitTest( input.iX, input.iY, pTarget );
-	if ( eResult != SIRUIResult::SIR_UI_OK ) {
+	if ( eResult != SIRUIResult::UiOk ) {
 		return eResult;
 	}
-	if ( input.eType == SIRUIInputType::SIR_UI_INPUT_POINTER_DOWN ) {
-		sirUIHandle_t focus = { UINT32_MAX, 0 };
+	if ( input.eType == SIRUIInputType::UiInputPointerDown ) {
+		SIRUIHandle focus = { UINT32_MAX, 0 };
 		if ( isValid( *pTarget ) && m_pControls[pTarget->iSlot].bFocusable ) {
 			focus = *pTarget;
 		}
@@ -304,19 +311,19 @@ SIRUIResult SIRControlTree::dispatch( const sirUIInput_t& input, sirUIHandle_t *
 			++m_nPaintEpoch;
 		}
 	}
-	return SIRUIResult::SIR_UI_OK;
+	return SIRUIResult::UiOk;
 }
 
-SIRUIResult SIRControlTree::getBounds( sirUIHandle_t handle, sirUIRect_t *pOutBounds ) const noexcept
+SIRUIResult SIRControlTree::getBounds( SIRUIHandle handle, SIRUIRect *pOutBounds ) const noexcept
 {
 	if ( !isValid( handle ) || pOutBounds == nullptr ) {
-		return SIRUIResult::SIR_UI_STALE_HANDLE;
+		return SIRUIResult::UiStaleHandle;
 	}
 	*pOutBounds = m_pControls[handle.iSlot].bounds;
-	return SIRUIResult::SIR_UI_OK;
+	return SIRUIResult::UiOk;
 }
 
-sirUIHandle_t SIRControlTree::getFocus( void ) const noexcept
+SIRUIHandle SIRControlTree::getFocus( void ) const noexcept
 {
 	return m_Focus;
 }

@@ -1,26 +1,42 @@
 # Building and editing
 
 Use CMake 4.4.5 or newer and Ninja with GCC, Clang, or Visual Studio 2022
-Build Tools (Desktop development with C++ and a Windows SDK).
+Build Tools (Desktop development with C++ and a Windows SDK). FASTBuild is
+optional and only used by the `fastbuild-dev` preset.
 
-Linux GCC:
+For the usual build and test paths on Windows or Linux:
 
 ```sh
-cmake --preset linux-gcc
-cmake --build --preset linux-gcc
-ctest --preset linux-gcc
+cmake --workflow --preset dev
+cmake --workflow --preset test
 ```
 
-Use `linux-clang` in all three commands for Clang. These presets use separate
-build directories and export their actual compile commands. The Clang toolchain
-uses the GCC runtime reported by `g++`; override `SIR_CLANG_GCC_INSTALL_DIR` when
-using another GCC installation. Optional SDKs remain opt-in.
+The `dev` workflow builds without compiling tests. The `test` workflow enables,
+builds, and runs the native suite in one build directory. Tests do not require
+GoogleTest; to add the optional GoogleTest cases, initialize the pinned
+`ThirdParty/GoogleTest` submodule and configure with
+`-DSIR_WITH_GOOGLETEST=ON`:
 
-On Windows, run the same commands with `windows-msvc` from an x64 Developer
-PowerShell. `windows-clang-cl` requires the Visual Studio LLVM tools as well.
-Both use Ninja. Alternatively configure `vs2022` and build/test with `vs2022`
-(Debug) or `vs2022-release` (Release). Visual Studio generators do not export
-compile_commands.json; use a Ninja preset for clangd.
+```sh
+cmake --preset test -DSIR_WITH_GOOGLETEST=ON
+cmake --build --preset test
+ctest --preset test --output-on-failure
+```
+
+To use a specific compiler, select it on the first configure of a clean preset
+directory, for example `cmake --preset test -DCMAKE_C_COMPILER=clang
+-DCMAKE_CXX_COMPILER=clang++`. Compiler and platform presets remain available
+for qualification. The Clang toolchain uses the GCC runtime reported by `g++`;
+override `SIR_CLANG_GCC_INSTALL_DIR` when using another GCC installation.
+Optional SDKs remain opt-in.
+
+On Windows, run the same workflows from an x64 Developer PowerShell to use the
+active MSVC toolchain. For a Visual Studio solution instead of Ninja, configure
+with `vs2022` and build with `cmake --build --preset vs2022 --config Debug`.
+To include tests in that multi-config build, add `-DSIR_BUILD_TESTS=ON` during
+configuration and run CTest with `ctest --test-dir out/Windows/vs2022 -C Debug`.
+Visual Studio generators do not export `compile_commands.json`; use a Ninja
+preset for clangd.
 
 In VS Code, install the recommended CMake Tools, C/C++, and clangd extensions.
 Run **CMake: Select Configure Preset**, select the host/compiler preset, then

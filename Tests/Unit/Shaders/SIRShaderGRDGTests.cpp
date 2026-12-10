@@ -33,11 +33,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( false )
 
-typedef struct sirShaderGRDGTestAllocator_s
+struct SIRShaderGRDGTestAllocator
 {
 	std::atomic<uint32_t> nOutstanding;
-} sirShaderGRDGTestAllocator_t;
-
+};
 static void *testAllocate( void *pContext, uint64_t nBytes, uint32_t nAlignment, uint32_t nDomain ) noexcept
 {
 	( void )nDomain;
@@ -54,7 +53,7 @@ static void *testAllocate( void *pContext, uint64_t nBytes, uint32_t nAlignment,
 	}
 #endif
 	if ( pMemory != nullptr ) {
-		( ( sirShaderGRDGTestAllocator_t * )pContext )->nOutstanding.fetch_add( 1 );
+		( ( SIRShaderGRDGTestAllocator * )pContext )->nOutstanding.fetch_add( 1 );
 	}
 	return pMemory;
 }
@@ -64,7 +63,7 @@ static void testFree( void *pContext, void *pData, uint64_t nBytes, uint32_t nAl
 	( void )nBytes;
 	( void )nAlignment;
 	( void )nDomain;
-	( ( sirShaderGRDGTestAllocator_t * )pContext )->nOutstanding.fetch_sub( 1 );
+	( ( SIRShaderGRDGTestAllocator * )pContext )->nOutstanding.fetch_sub( 1 );
 #ifdef _WIN32
 	_aligned_free( pData );
 #else
@@ -91,9 +90,9 @@ static bool testCookShader( uint8_t *pBytes, uint32_t nCount, uint64_t nAssetId,
 	for ( uint32_t iByte = 112; iByte < 120; ++iByte ) {
 		pBytes[iByte] = ( uint8_t )( iByte + 11 );
 	}
-	sirShaderStageRecord_t stage = {};
+	SIRShaderStageRecord stage = {};
 	stage.nStageMask = SIR_GRAPHICS_STAGE_VERTEX;
-	stage.ePass = SIR_SHADER_PASS_COLOR;
+	stage.ePass = ShaderPassColor;
 	stage.eFormat = SIR_GRAPHICS_SHADER_SPIRV;
 	stage.nRequiredFeatures = SIR_GRAPHICS_FEATURE_GRAPHICS;
 	stage.nBinaryHash = testHash( pBytes + 112, 8 );
@@ -104,7 +103,7 @@ static bool testCookShader( uint8_t *pBytes, uint32_t nCount, uint64_t nAssetId,
 	     sirShaderEncodeStage( stage, pBytes + 64, 48 ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	header.nMagic = SIR_SHADER_PACKAGE_MAGIC;
 	header.nSchema = SIR_SHADER_PACKAGE_SCHEMA;
 	header.nHeaderBytes = 64;
@@ -130,8 +129,8 @@ static bool testCookMaterial( uint8_t *pBytes, uint32_t nCount, uint64_t nAssetI
 		return false;
 	}
 	memset( pBytes, 0, nCount );
-	sirShaderMaterialPassRecord_t pass = {};
-	pass.nPass = SIR_SHADER_PASS_COLOR;
+	SIRShaderMaterialPassRecord pass = {};
+	pass.nPass = ShaderPassColor;
 	pass.iShaderDependency = iShaderDependency;
 	pass.nRequiredFeatures =
 	    iShaderDependency == SIR_SHADER_MATERIAL_NO_SHADER ? SIR_GRAPHICS_FEATURE_FIXED_FUNCTION : SIR_GRAPHICS_FEATURE_GRAPHICS;
@@ -140,7 +139,7 @@ static bool testCookMaterial( uint8_t *pBytes, uint32_t nCount, uint64_t nAssetI
 	if ( sirShaderEncodeMaterialPass( pass, pBytes + 48, 32 ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirShaderMaterialHeader_t header = {};
+	SIRShaderMaterialHeader header = {};
 	header.nMagic = SIR_SHADER_MATERIAL_MAGIC;
 	header.nSchema = SIR_SHADER_MATERIAL_SCHEMA;
 	header.nHeaderBytes = 48;
@@ -160,10 +159,10 @@ static void testSchemas( void ) noexcept
 	uint8_t szMaterial[80] = {};
 	REQUIRE( testCookMaterial( szMaterial, sizeof( szMaterial ), 66, 0 ) );
 	REQUIRE( sirShaderValidateMaterial( szMaterial, sizeof( szMaterial ) ) == SIR_GRAPHICS_SUCCESS );
-	sirShaderMaterialHeader_t header = {};
+	SIRShaderMaterialHeader header = {};
 	REQUIRE( sirShaderDecodeMaterialHeader( szMaterial, sizeof( szMaterial ), &header ) == SIR_GRAPHICS_SUCCESS );
 	REQUIRE( header.nSourceRevision == 9 && header.nAssetId == 66 && header.nDependencyCount == 2 );
-	sirShaderMaterialPassRecord_t pass = {};
+	SIRShaderMaterialPassRecord pass = {};
 	REQUIRE( sirShaderDecodeMaterialPass( szMaterial + 48, 32, &pass ) == SIR_GRAPHICS_SUCCESS );
 	REQUIRE( pass.iShaderDependency == 0 && pass.nRenderStateHash == 29 );
 	szMaterial[78] ^= 1;
@@ -172,7 +171,7 @@ static void testSchemas( void ) noexcept
 	REQUIRE( sirShaderValidateMaterial( szMaterial, 79 ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	REQUIRE( sirShaderDecodeMaterialHeader( nullptr, 80, &header ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	REQUIRE(
-	    sirShaderEncodeMaterialPass( { SIR_SHADER_PASS_COMPUTE, SIR_SHADER_MATERIAL_NO_SHADER, SIR_GRAPHICS_FEATURE_FIXED_FUNCTION, 0, 0 },
+	    sirShaderEncodeMaterialPass( { ShaderPassCompute, SIR_SHADER_MATERIAL_NO_SHADER, SIR_GRAPHICS_FEATURE_FIXED_FUNCTION, 0, 0 },
 		                             szMaterial, 32 ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	REQUIRE( testCookMaterial( szMaterial, sizeof( szMaterial ), 66, SIR_SHADER_MATERIAL_NO_SHADER ) );
 	REQUIRE( sirShaderValidateMaterial( szMaterial, sizeof( szMaterial ) ) == SIR_GRAPHICS_SUCCESS );
@@ -180,7 +179,7 @@ static void testSchemas( void ) noexcept
 
 static void testGRDGPublication( void ) noexcept
 {
-	sirShaderGRDGTestAllocator_t allocator = {};
+	SIRShaderGRDGTestAllocator allocator = {};
 	{
 		SIRResourceGraphConfig config = {};
 		config.m_Allocator = { &allocator, testAllocate, testFree };
@@ -194,177 +193,177 @@ static void testGRDGPublication( void ) noexcept
 		REQUIRE( graph.isReady() );
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter != nullptr );
-		const sirShaderGRDGFormats_t formats = { 41, 42, 43, 44 };
+		const SIRShaderGRDGFormats formats = { 41, 42, 43, 44 };
 		const SIRResourceKey shaderKey = { 18, 41, 0 };
 		const SIRResourceKey materialKey = { 66, 43, 0 };
 		const SIRResourceKey optionalImageKey = { 911, 32, 0 };
-		const sirShaderPackageValidation_t validation = { SIR_GRAPHICS_SHADER_SPIRV, SIR_GRAPHICS_FEATURE_GRAPHICS };
-		sirShaderStagePins_t pinnedRevision = {};
+		const SIRShaderPackageValidation validation = { SIR_GRAPHICS_SHADER_SPIRV, SIR_GRAPHICS_FEATURE_GRAPHICS };
+		SIRShaderStagePins pinnedRevision = {};
 
 		uint8_t szShader[120] = {};
 		uint8_t szMaterial[80] = {};
 		REQUIRE( testCookShader( szShader, sizeof( szShader ), 18, 37 ) );
 		REQUIRE( testCookMaterial( szMaterial, sizeof( szMaterial ), 66, 0 ) );
-		sirShaderPublicationRequest_t shaderRequest = {};
+		SIRShaderPublicationRequest shaderRequest = {};
 		shaderRequest.key = shaderKey;
 		shaderRequest.pBytes = szShader;
 		shaderRequest.nBytes = sizeof( szShader );
 		shaderRequest.eShaderFormat = SIR_GRAPHICS_SHADER_SPIRV;
 		shaderRequest.nAvailableFeatures = SIR_GRAPHICS_FEATURE_GRAPHICS;
 		SIRResourceHandle hShader = {};
-		REQUIRE( sirShaderPublishPackage( *pWriter, formats, shaderRequest, &hShader ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( sirShaderPublishPackage( *pWriter, formats, shaderRequest, &hShader ) == ResourceResultSuccess );
 		REQUIRE( hShader.m_nTypeId == formats.nShaderTypeId );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 1 );
 
 		SIRResourceDependency szDeps[2] = {};
 		szDeps[0].m_Target = shaderKey;
-		szDeps[0].m_eKind = SIR_RESOURCE_EDGE_KIND_REQUIRED;
+		szDeps[0].m_eKind = ResourceEdgeKindRequired;
 		szDeps[1].m_Target = optionalImageKey;
-		szDeps[1].m_eKind = SIR_RESOURCE_EDGE_KIND_OPTIONAL;
-		sirShaderPublicationRequest_t materialRequest = {};
+		szDeps[1].m_eKind = ResourceEdgeKindOptional;
+		SIRShaderPublicationRequest materialRequest = {};
 		materialRequest.key = materialKey;
 		materialRequest.pBytes = szMaterial;
 		materialRequest.nBytes = sizeof( szMaterial );
 		materialRequest.pDependencies = szDeps;
 		materialRequest.nDependencyCount = 2;
 		SIRResourceHandle hMaterial = {};
-		REQUIRE( sirShaderPublishMaterial( *pWriter, formats, materialRequest, &hMaterial ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( sirShaderPublishMaterial( *pWriter, formats, materialRequest, &hMaterial ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 2 );
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView shaderView;
 			SIRResourceView materialView;
-			REQUIRE( graph.resolve( scope, hShader, &shaderView ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( graph.resolve( scope, hMaterial, &materialView ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirShaderPackageProjection_t shader = {};
-			sirShaderMaterialProjection_t material = {};
-			REQUIRE( sirShaderProjectPackage( shaderView, formats, validation, &shader ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, hShader, &shaderView ) == ResourceResultSuccess );
+			REQUIRE( graph.resolve( scope, hMaterial, &materialView ) == ResourceResultSuccess );
+			SIRShaderPackageProjection shader = {};
+			SIRShaderMaterialProjection material = {};
+			REQUIRE( sirShaderProjectPackage( shaderView, formats, validation, &shader ) == ResourceResultSuccess );
 			REQUIRE( shader.nGraphRevision == 1 && shader.header.nSourceRevision == 37 );
-			REQUIRE( sirShaderProjectMaterial( materialView, formats, &material ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( sirShaderProjectMaterial( materialView, formats, &material ) == ResourceResultSuccess );
 			REQUIRE( material.nGraphRevision == 1 && material.header.nSourceRevision == 9 );
-			sirShaderLibraryContext_t context = { &graph, &scope, formats };
-			sirShaderResolveStageRequest_t stageRequest = {};
-			stageRequest.ePass = SIR_SHADER_PASS_COLOR;
+			SIRShaderLibraryContext context = { &graph, &scope, formats };
+			SIRShaderResolveStageRequest stageRequest = {};
+			stageRequest.ePass = ShaderPassColor;
 			stageRequest.nStageMask = SIR_GRAPHICS_STAGE_VERTEX;
 			stageRequest.validation = validation;
-			sirShaderResolvedStage_t resolved = {};
-			REQUIRE( sirShaderResolveMaterialStage( context, material, stageRequest, &resolved ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIRShaderResolvedStage resolved = {};
+			REQUIRE( sirShaderResolveMaterialStage( context, material, stageRequest, &resolved ) == ResourceResultSuccess );
 			REQUIRE( !resolved.bFixedFunction && resolved.hShader.m_nSlot == hShader.m_nSlot );
 			REQUIRE( resolved.binary.m_nSize == 8 && resolved.binary.m_pData == shader.bytes.m_pData + 112 );
 			REQUIRE( resolved.nShaderGraphRevision == 1 && resolved.nShaderSourceRevision == 37 );
-			REQUIRE( sirShaderPinResolvedStage( context, resolved, 9, &pinnedRevision ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( sirShaderPinResolvedStage( context, resolved, 9, &pinnedRevision ) == ResourceResultSuccess );
 			REQUIRE( pinnedRevision.bMaterialPinned && pinnedRevision.bShaderPinned );
 
 			stageRequest.nStageMask = SIR_GRAPHICS_STAGE_FRAGMENT;
 			REQUIRE( sirShaderResolveMaterialStage( context, material, stageRequest, &resolved ) ==
-			         SIR_RESOURCE_RESULT_DEPENDENCY_MISSING );
+			         ResourceResultDependencyMissing );
 
-			sirShaderStageProjection_t stage = {};
-			REQUIRE( sirShaderProjectStage( shader, 0, &stage ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIRShaderStageProjection stage = {};
+			REQUIRE( sirShaderProjectStage( shader, 0, &stage ) == ResourceResultSuccess );
 			REQUIRE( stage.binary.m_nSize == 8 && stage.stage.nStageMask == SIR_GRAPHICS_STAGE_VERTEX );
-			sirShaderMaterialPassRecord_t pass = {};
-			REQUIRE( sirShaderProjectMaterialPass( material, SIR_SHADER_PASS_COLOR, &pass ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIRShaderMaterialPassRecord pass = {};
+			REQUIRE( sirShaderProjectMaterialPass( material, ShaderPassColor, &pass ) == ResourceResultSuccess );
 			REQUIRE( pass.iShaderDependency == 0 );
-			REQUIRE( sirShaderProjectMaterialPass( material, SIR_SHADER_PASS_SHADOW, &pass ) == SIR_RESOURCE_RESULT_DEPENDENCY_MISSING );
+			REQUIRE( sirShaderProjectMaterialPass( material, ShaderPassShadow, &pass ) == ResourceResultDependencyMissing );
 
-			sirShaderDependencyRevision_t szRevisions[2] = {};
-			sirShaderMaterialSnapshot_t snapshot = { szRevisions, 1, 0, 0, 0 };
-			REQUIRE( sirShaderSnapshotMaterial( graph, scope, material, &snapshot ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+			SIRShaderDependencyRevision szRevisions[2] = {};
+			SIRShaderMaterialSnapshot snapshot = { szRevisions, 1, 0, 0, 0 };
+			REQUIRE( sirShaderSnapshotMaterial( graph, scope, material, &snapshot ) == ResourceResultOutOfBudget );
 			REQUIRE( snapshot.nRequiredCount == 2 && szRevisions[0].key.m_nAssetId == 0 );
 			snapshot.nCapacity = 2;
-			REQUIRE( sirShaderSnapshotMaterial( graph, scope, material, &snapshot ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( sirShaderSnapshotMaterial( graph, scope, material, &snapshot ) == ResourceResultSuccess );
 			REQUIRE( szRevisions[0].bResident && szRevisions[0].nGraphRevision == 1 );
 			REQUIRE( !szRevisions[1].bResident && szRevisions[1].key.m_nAssetId == 911 );
 			const uint64_t nBefore = snapshot.nFingerprint;
-			REQUIRE( sirShaderStampMaterialInvalidation( *pWriter, materialView, &snapshot ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( sirShaderStampMaterialInvalidation( *pWriter, materialView, &snapshot ) == ResourceResultSuccess );
 			REQUIRE( snapshot.nInvalidationSequence == 0 );
-			REQUIRE( sirShaderPublishPackage( *pWriter, formats, shaderRequest, &hShader ) == SIR_RESOURCE_RESULT_STALE_REVISION );
+			REQUIRE( sirShaderPublishPackage( *pWriter, formats, shaderRequest, &hShader ) == ResourceResultStaleRevision );
 			shaderRequest.nExpectedRevision = 1;
-			REQUIRE( sirShaderPublishPackage( *pWriter, formats, shaderRequest, &hShader ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( sirShaderPublishPackage( *pWriter, formats, shaderRequest, &hShader ) == ResourceResultSuccess );
 			REQUIRE( graph.getStats().m_nUniqueChunks == 2 );
 			REQUIRE( shader.nGraphRevision == 1 && shader.bytes.m_pData[112] == szShader[112] );
 			REQUIRE( pWriter->collectRetired( 8 ) == 0 );
 
 			SIRResourceView currentMaterialView;
-			REQUIRE( graph.resolve( scope, hMaterial, &currentMaterialView ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirShaderMaterialProjection_t currentMaterial = {};
-			REQUIRE( sirShaderProjectMaterial( currentMaterialView, formats, &currentMaterial ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirShaderMaterialSnapshot_t updated = { szRevisions, 2, 0, 0, 0 };
-			REQUIRE( sirShaderSnapshotMaterial( graph, scope, currentMaterial, &updated ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, hMaterial, &currentMaterialView ) == ResourceResultSuccess );
+			SIRShaderMaterialProjection currentMaterial = {};
+			REQUIRE( sirShaderProjectMaterial( currentMaterialView, formats, &currentMaterial ) == ResourceResultSuccess );
+			SIRShaderMaterialSnapshot updated = { szRevisions, 2, 0, 0, 0 };
+			REQUIRE( sirShaderSnapshotMaterial( graph, scope, currentMaterial, &updated ) == ResourceResultSuccess );
 			REQUIRE( updated.nFingerprint != nBefore && szRevisions[0].nGraphRevision == 2 );
-			REQUIRE( sirShaderStampMaterialInvalidation( *pWriter, currentMaterialView, &updated ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( sirShaderStampMaterialInvalidation( *pWriter, currentMaterialView, &updated ) == ResourceResultSuccess );
 			REQUIRE( updated.nInvalidationSequence != 0 );
 		}
 		REQUIRE( pWriter->collectRetired( 8 ) == 0 );
-		REQUIRE( sirShaderReleaseStagePins( graph, &pinnedRevision ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( sirShaderReleaseStagePins( graph, &pinnedRevision ) == ResourceResultSuccess );
 		REQUIRE( !pinnedRevision.bMaterialPinned && !pinnedRevision.bShaderPinned );
-		REQUIRE( sirShaderReleaseStagePins( graph, &pinnedRevision ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		REQUIRE( sirShaderReleaseStagePins( graph, &pinnedRevision ) == ResourceResultInvalidArgument );
 		REQUIRE( pWriter->collectRetired( 8 ) >= 1 );
 		// An arriving optional image changes dependency fingerprints without
 		// republishing the material's canonical composition bytes.
 		SIRResourcePublication image = {};
 		image.m_Key = optionalImageKey;
-		image.m_eKind = SIR_RESOURCE_KIND_IMAGE;
+		image.m_eKind = ResourceKindImage;
 		image.m_nSchemaVersion = 1;
 		image.m_nFormatId = 12;
 		SIRResourceHandle hImage = {};
-		REQUIRE( pWriter->publish( image, &hImage ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( image, &hImage ) == ResourceResultSuccess );
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView materialView;
-			REQUIRE( graph.resolve( scope, hMaterial, &materialView ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirShaderMaterialProjection_t material = {};
-			REQUIRE( sirShaderProjectMaterial( materialView, formats, &material ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirShaderDependencyRevision_t szRevisions[2] = {};
-			sirShaderMaterialSnapshot_t snapshot = { szRevisions, 2, 0, 0, 0 };
-			REQUIRE( sirShaderSnapshotMaterial( graph, scope, material, &snapshot ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( szRevisions[1].bResident && szRevisions[1].eKind == SIR_RESOURCE_KIND_IMAGE );
+			REQUIRE( graph.resolve( scope, hMaterial, &materialView ) == ResourceResultSuccess );
+			SIRShaderMaterialProjection material = {};
+			REQUIRE( sirShaderProjectMaterial( materialView, formats, &material ) == ResourceResultSuccess );
+			SIRShaderDependencyRevision szRevisions[2] = {};
+			SIRShaderMaterialSnapshot snapshot = { szRevisions, 2, 0, 0, 0 };
+			REQUIRE( sirShaderSnapshotMaterial( graph, scope, material, &snapshot ) == ResourceResultSuccess );
+			REQUIRE( szRevisions[1].bResident && szRevisions[1].eKind == ResourceKindImage );
 			REQUIRE( szRevisions[0].nGraphRevision == 2 && material.nGraphRevision == 1 );
 		}
 		materialRequest.nExpectedRevision = 0;
-		REQUIRE( sirShaderPublishMaterial( *pWriter, formats, materialRequest, &hMaterial ) == SIR_RESOURCE_RESULT_STALE_REVISION );
+		REQUIRE( sirShaderPublishMaterial( *pWriter, formats, materialRequest, &hMaterial ) == ResourceResultStaleRevision );
 		szMaterial[79] ^= 0x77;
 		materialRequest.nExpectedRevision = 1;
-		REQUIRE( sirShaderPublishMaterial( *pWriter, formats, materialRequest, &hMaterial ) == SIR_RESOURCE_RESULT_INVALID_FORMAT );
+		REQUIRE( sirShaderPublishMaterial( *pWriter, formats, materialRequest, &hMaterial ) == ResourceResultInvalidFormat );
 		szMaterial[79] ^= 0x77;
-		REQUIRE( sirShaderPublishMaterial( *pWriter, formats, materialRequest, &hMaterial ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( sirShaderPublishMaterial( *pWriter, formats, materialRequest, &hMaterial ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 3 || graph.getStats().m_nUniqueChunks == 2 );
 		// A shaderless cooked pass is still a real material resource with
 		// a provider pin, but must not manufacture a native shader module.
 		uint8_t szFixedMaterial[80] = {};
 		const SIRResourceKey fixedKey = { 88, 43, 0 };
 		REQUIRE( testCookMaterial( szFixedMaterial, sizeof( szFixedMaterial ), 88, SIR_SHADER_MATERIAL_NO_SHADER ) );
-		sirShaderPublicationRequest_t fixedRequest = {};
+		SIRShaderPublicationRequest fixedRequest = {};
 		fixedRequest.key = fixedKey;
 		fixedRequest.pBytes = szFixedMaterial;
 		fixedRequest.nBytes = sizeof( szFixedMaterial );
 		SIRResourceHandle hFixed = {};
-		REQUIRE( sirShaderPublishMaterial( *pWriter, formats, fixedRequest, &hFixed ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( sirShaderPublishMaterial( *pWriter, formats, fixedRequest, &hFixed ) == ResourceResultSuccess );
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, hFixed, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirShaderMaterialProjection_t material = {};
-			REQUIRE( sirShaderProjectMaterial( view, formats, &material ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirShaderLibraryContext_t context = { &graph, &scope, formats };
-			sirShaderResolveStageRequest_t request = {};
-			request.ePass = SIR_SHADER_PASS_COLOR;
+			REQUIRE( graph.resolve( scope, hFixed, &view ) == ResourceResultSuccess );
+			SIRShaderMaterialProjection material = {};
+			REQUIRE( sirShaderProjectMaterial( view, formats, &material ) == ResourceResultSuccess );
+			SIRShaderLibraryContext context = { &graph, &scope, formats };
+			SIRShaderResolveStageRequest request = {};
+			request.ePass = ShaderPassColor;
 			request.nStageMask = SIR_GRAPHICS_STAGE_VERTEX;
 			request.validation = { SIR_GRAPHICS_SHADER_FIXED_FUNCTION, SIR_GRAPHICS_FEATURE_FIXED_FUNCTION };
-			sirShaderResolvedStage_t stage = {};
-			REQUIRE( sirShaderResolveMaterialStage( context, material, request, &stage ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIRShaderResolvedStage stage = {};
+			REQUIRE( sirShaderResolveMaterialStage( context, material, request, &stage ) == ResourceResultSuccess );
 			REQUIRE( stage.bFixedFunction && stage.binary.m_pData == nullptr && stage.material.nRenderStateHash == 29 );
-			sirShaderStagePins_t pins = {};
-			REQUIRE( sirShaderPinResolvedStage( context, stage, 9, &pins ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIRShaderStagePins pins = {};
+			REQUIRE( sirShaderPinResolvedStage( context, stage, 9, &pins ) == ResourceResultSuccess );
 			REQUIRE( pins.bMaterialPinned && !pins.bShaderPinned );
-			REQUIRE( sirShaderReleaseStagePins( graph, &pins ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( sirShaderReleaseStagePins( graph, &pins ) == ResourceResultSuccess );
 			request.validation.nAvailableFeatures = 0;
-			REQUIRE( sirShaderResolveMaterialStage( context, material, request, &stage ) == SIR_RESOURCE_RESULT_INVALID_FORMAT );
+			REQUIRE( sirShaderResolveMaterialStage( context, material, request, &stage ) == ResourceResultInvalidFormat );
 		}
-		REQUIRE( pWriter->retire( hFixed ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->retire( hMaterial ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->retire( hShader ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->retire( hImage ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( hFixed ) == ResourceResultSuccess );
+		REQUIRE( pWriter->retire( hMaterial ) == ResourceResultSuccess );
+		REQUIRE( pWriter->retire( hShader ) == ResourceResultSuccess );
+		REQUIRE( pWriter->retire( hImage ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 32 ) >= 1 );
 	}
 	REQUIRE( allocator.nOutstanding.load() == 0 );

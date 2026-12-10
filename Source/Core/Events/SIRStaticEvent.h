@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STATICEVENT_H__
-#define __SIR_STATICEVENT_H__
+#ifndef __SIR_STATIC_EVENT_H__
+#define __SIR_STATIC_EVENT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -37,9 +37,12 @@ public:
 	typedef void ( *callback_t )( void *, const TPayload& ) noexcept;
 	static_assert( Capacity > 0, "Static events need at least one listener" );
 
-	SIRStaticEvent( void ) noexcept : m_nCount( 0 ), m_bSealed( false )
+	SIRStaticEvent( void ) noexcept
+		: m_nCount( 0 ),
+		  m_bSealed( false )
 	{
 	}
+
 	SIRStaticEvent( const SIRStaticEvent& ) = delete;
 	SIRStaticEvent& operator=( const SIRStaticEvent& ) = delete;
 
@@ -55,16 +58,13 @@ public:
 	template <typename TObject, void ( TObject::*Method )( const TPayload& ) noexcept>
 	bool subscribe( TObject *pObject ) noexcept
 	{
-		return subscribe( pObject,
-		                  []( void *pContext, const TPayload& payload ) noexcept { ( static_cast<TObject *>(pContext)->*Method )( payload ); } );
+		return subscribe( pObject, &SIREventMemberCallback<TPayload>::template invoke<TObject, Method> );
 	}
 
 	template <typename TObject, void ( TObject::*Method )( const TPayload& ) const noexcept>
 	bool subscribe( const TObject *pObject ) noexcept
 	{
-		return subscribe( static_cast<void *>(pObject), []( void *pContext, const TPayload& payload ) noexcept {
-			( static_cast<const TObject *>(pContext)->*Method )( payload );
-		} );
+		return subscribe( const_cast<TObject *>( pObject ), &SIREventMemberCallback<TPayload>::template invoke<TObject, Method> );
 	}
 
 	bool seal( void ) noexcept
@@ -98,4 +98,4 @@ private:
 	bool m_bSealed;
 };
 
-#endif // __SIR_STATICEVENT_H__
+#endif // __SIR_STATIC_EVENT_H__

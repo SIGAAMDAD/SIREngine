@@ -20,23 +20,22 @@ static void sirFurtherSum( void *pContext, const uint32_t& value ) noexcept
 	*( ( uint64_t * )pContext ) += value;
 }
 
-typedef struct sirFurtherDirtyContext_s
+struct SIRFurtherDirtyContext
 {
 	SIRDirtyEventSet<130> *pSet;
 	uint32_t nCount;
 	uint32_t nLastSlot;
 	uint32_t nGeneration;
 	bool bClear;
-} sirFurtherDirtyContext_t;
-
-static bool sirFurtherDirtyValidate( void *pContext, sirCompactEventRef_t ref ) noexcept
+};
+static bool sirFurtherDirtyValidate( void *pContext, SIRCompactEventRef ref ) noexcept
 {
-	return ref.nGeneration == ( ( sirFurtherDirtyContext_t * )pContext )->nGeneration;
+	return ref.nGeneration == ( ( SIRFurtherDirtyContext * )pContext )->nGeneration;
 }
 
-static void sirFurtherDirtyCallback( void *pContext, sirCompactEventRef_t ref ) noexcept
+static void sirFurtherDirtyCallback( void *pContext, SIRCompactEventRef ref ) noexcept
 {
-	sirFurtherDirtyContext_t *pState = ( sirFurtherDirtyContext_t * )pContext;
+	SIRFurtherDirtyContext *pState = ( SIRFurtherDirtyContext * )pContext;
 	++pState->nCount;
 	pState->nLastSlot = ref.nSlot;
 	if ( pState->bClear ) {
@@ -50,10 +49,10 @@ static void sirFurtherDirtyCallback( void *pContext, sirCompactEventRef_t ref ) 
 
 TEST( SIREventFurtherOptimizationGoogleTest, CompactResourceReferencesHaveEightByteRepresentation )
 {
-	static_assert( sizeof( sirCompactEventRef_t ) == 8, "Unexpected compact resource reference size" );
+	static_assert( sizeof( SIRCompactEventRef ) == 8, "Unexpected compact resource reference size" );
 	static_assert( sizeof( SIRDirtyEventSet<4096, false> ) < 600, "Bit-only dirty set should fit under 600 bytes" );
-	const sirCompactEventRef_t valid{ 11, 3 };
-	const sirCompactEventRef_t invalid{ 0, 3 };
+	const SIRCompactEventRef valid{ 11, 3 };
+	const SIRCompactEventRef invalid{ 0, 3 };
 	EXPECT_TRUE( valid.isValid() );
 	EXPECT_FALSE( invalid.isValid() );
 }
@@ -61,7 +60,7 @@ TEST( SIREventFurtherOptimizationGoogleTest, CompactResourceReferencesHaveEightB
 TEST( SIREventFurtherOptimizationGoogleTest, DirtyCoalescingTracksLastGenerationAndRejectsStale )
 {
 	SIRDirtyEventSet<130> set;
-	sirFurtherDirtyContext_t state{ &set, 0, 0, 2, false };
+	SIRFurtherDirtyContext state{ &set, 0, 0, 2, false };
 	ASSERT_TRUE( set.mark( 64, 1 ) );
 	ASSERT_TRUE( set.mark( 64, 2 ) );
 	ASSERT_TRUE( set.mark( 65, 1 ) );
@@ -82,7 +81,7 @@ TEST( SIREventFurtherOptimizationGoogleTest, DirtyCoalescingTracksLastGeneration
 TEST( SIREventFurtherOptimizationGoogleTest, DirtyReentrantMarksAreDeferredToNextDrain )
 {
 	SIRDirtyEventSet<130> set;
-	sirFurtherDirtyContext_t state{ &set, 0, 0, 2, false };
+	SIRFurtherDirtyContext state{ &set, 0, 0, 2, false };
 	ASSERT_TRUE( set.mark( 1, 2 ) );
 	EXPECT_EQ( set.drain( &state, sirFurtherDirtyCallback ), 1U );
 	EXPECT_EQ( set.pendingCount(), 1U );
@@ -96,7 +95,7 @@ TEST( SIREventFurtherOptimizationGoogleTest, DirtyReentrantMarksAreDeferredToNex
 TEST( SIREventFurtherOptimizationGoogleTest, DirtyClearDuringCallbackDiscardsSnapshotWithoutDroppingNewWork )
 {
 	SIRDirtyEventSet<130> set;
-	sirFurtherDirtyContext_t state{ &set, 0, 0, 2, true };
+	SIRFurtherDirtyContext state{ &set, 0, 0, 2, true };
 	ASSERT_TRUE( set.mark( 1, 2 ) );
 	ASSERT_TRUE( set.mark( 64, 2 ) );
 	EXPECT_EQ( set.drain( &state, sirFurtherDirtyCallback ), 1U );
@@ -116,7 +115,7 @@ TEST( SIREventFurtherOptimizationGoogleTest, BitOnlyDirtySetCoalescesEntireCapac
 	EXPECT_EQ( set.pendingCount(), 4096U );
 	EXPECT_EQ( set.coalescedCount(), 4096U );
 	uint32_t nLast = 0;
-	auto cb = []( void *pContext, sirCompactEventRef_t ref ) noexcept {
+	auto cb = []( void *pContext, SIRCompactEventRef ref ) noexcept {
 		uint32_t *pValue = ( uint32_t * )pContext;
 		assert( ref.nSlot > *pValue );
 		*pValue = ref.nSlot;
@@ -126,17 +125,16 @@ TEST( SIREventFurtherOptimizationGoogleTest, BitOnlyDirtySetCoalescesEntireCapac
 	EXPECT_EQ( set.pendingCount(), 0U );
 }
 
-typedef struct sirFurtherQueueContext_s
+struct SIRFurtherQueueContext
 {
 	SIRChannelEventQueue<uint32_t, 8> *pQueue;
 	uint32_t szValues[16];
 	uint32_t nCount;
 	bool bClearOnce;
-} sirFurtherQueueContext_t;
-
+};
 static void sirFurtherQueueCallback( void *pContext, const uint32_t& value ) noexcept
 {
-	sirFurtherQueueContext_t& ctx = *( ( sirFurtherQueueContext_t * )pContext );
+	SIRFurtherQueueContext& ctx = *( ( SIRFurtherQueueContext * )pContext );
 	ctx.szValues[ctx.nCount++] = value;
 	if ( ctx.bClearOnce ) {
 		ctx.bClearOnce = false;
@@ -149,7 +147,7 @@ TEST( SIREventFurtherOptimizationGoogleTest, ChannelQueueStoresOneHandlerAndWrap
 {
 	static_assert( sizeof( SIRChannelEventQueue<uint32_t, 256> ) < 1100, "Per-slot channel storage too large" );
 	SIRChannelEventQueue<uint32_t, 8> queue;
-	sirFurtherQueueContext_t ctx{ &queue, {}, 0, false };
+	SIRFurtherQueueContext ctx{ &queue, {}, 0, false };
 	EXPECT_TRUE( queue.bind( &ctx, sirFurtherQueueCallback ) );
 	const uint32_t first[] = { 1, 2, 3, 4, 5, 6, 7 };
 	ASSERT_EQ( queue.enqueueBatch( first, 7 ), 7U );
@@ -167,7 +165,7 @@ TEST( SIREventFurtherOptimizationGoogleTest, ChannelQueueStoresOneHandlerAndWrap
 TEST( SIREventFurtherOptimizationGoogleTest, ChannelClearInsideCallbackPreservesRequeuedRecord )
 {
 	SIRChannelEventQueue<uint32_t, 8> queue;
-	sirFurtherQueueContext_t ctx{ &queue, {}, 0, true };
+	SIRFurtherQueueContext ctx{ &queue, {}, 0, true };
 	ASSERT_TRUE( queue.bind( &ctx, sirFurtherQueueCallback ) );
 	ASSERT_TRUE( queue.enqueue( 1 ) );
 	ASSERT_TRUE( queue.enqueue( 2 ) );
@@ -230,8 +228,8 @@ TEST( SIREventFurtherOptimizationGoogleTest, SpscSpanDrainConsumesTwoRangesWitho
 TEST( SIREventFurtherOptimizationGoogleTest, MailboxBatchSpansCarryProducerIdentity )
 {
 	SIREventMailbox<uint32_t, 2, 8> mailbox;
-	const sirEventProducerHandle_t a = mailbox.registerProducer();
-	const sirEventProducerHandle_t b = mailbox.registerProducer();
+	const SIREventProducerHandle a = mailbox.registerProducer();
+	const SIREventProducerHandle b = mailbox.registerProducer();
 	ASSERT_TRUE( mailbox.seal() );
 	const uint32_t x[] = { 1, 2, 3 };
 	const uint32_t y[] = { 10, 20 };
@@ -258,15 +256,15 @@ TEST( SIREventFurtherOptimizationGoogleTest, OptInInterestFilteringSkipsUnobserv
 	SIRDeferredEventChannel<uint32_t, 8, 2, true> deferred;
 	SIRAsyncEventChannel<uint32_t, 8, 2> lossless;
 	uint64_t nAsync = 0, nDeferred = 0;
-	EXPECT_EQ( async.tryPublish( 3 ), SIR_EVENT_ENQUEUE_NO_LISTENERS );
+	EXPECT_EQ( async.tryPublish( 3 ), EventEnqueueNoListeners );
 	EXPECT_FALSE( deferred.enqueue( 3 ) );
-	EXPECT_EQ( lossless.tryPublish( 3 ), SIR_EVENT_ENQUEUE_OK );
+	EXPECT_EQ( lossless.tryPublish( 3 ), EventEnqueueOk );
 	EXPECT_EQ( async.approximatePendingCount(), 0U );
-	const sirSubscriptionHandle_t a = async.subscribe( &nAsync, sirFurtherSum );
-	const sirSubscriptionHandle_t b = deferred.subscribe( &nDeferred, sirFurtherSum );
+	const SIRSubscriptionHandle a = async.subscribe( &nAsync, sirFurtherSum );
+	const SIRSubscriptionHandle b = deferred.subscribe( &nDeferred, sirFurtherSum );
 	ASSERT_TRUE( a.isValid() );
 	ASSERT_TRUE( b.isValid() );
-	EXPECT_EQ( async.tryPublish( 5 ), SIR_EVENT_ENQUEUE_OK );
+	EXPECT_EQ( async.tryPublish( 5 ), EventEnqueueOk );
 	EXPECT_TRUE( deferred.enqueue( 7 ) );
 	EXPECT_EQ( async.pump(), 1U );
 	EXPECT_EQ( deferred.pump(), 1U );
@@ -274,21 +272,21 @@ TEST( SIREventFurtherOptimizationGoogleTest, OptInInterestFilteringSkipsUnobserv
 	EXPECT_EQ( nDeferred, 7U );
 	ASSERT_TRUE( async.unsubscribe( a ) );
 	ASSERT_TRUE( deferred.unsubscribe( b ) );
-	EXPECT_EQ( async.tryPublish( 9 ), SIR_EVENT_ENQUEUE_NO_LISTENERS );
+	EXPECT_EQ( async.tryPublish( 9 ), EventEnqueueNoListeners );
 	EXPECT_FALSE( deferred.enqueue( 9 ) );
 }
 
 TEST( SIREventFurtherOptimizationGoogleTest, BudgetedPhaseProcessingPreservesOldThenReentrantOrder )
 {
 	SIREventPhaseQueue<uint32_t, 2, 8> queue;
-	struct state_s
+	struct SIRState
 	{
 		SIREventPhaseQueue<uint32_t, 2, 8> *pQueue;
 		uint32_t szValues[8];
 		uint32_t nCount;
 	} state{ &queue, {}, 0 };
-	auto cb = []( void *pContext, sirEventTargetRef_t, const uint32_t& value ) noexcept {
-		state_s& ctx = *( ( state_s * )pContext );
+	auto cb = []( void *pContext, SIREventTargetRef, const uint32_t& value ) noexcept {
+		SIRState& ctx = *( ( SIRState * )pContext );
 		ctx.szValues[ctx.nCount++] = value;
 		if ( value == 1 ) {
 			ctx.pQueue->enqueue( 0, 9 );
@@ -313,7 +311,7 @@ TEST( SIREventFurtherOptimizationGoogleTest, TimingWheelBitmapSkipsSparseBuckets
 {
 	SIREventTimingWheel<uint32_t, 8, 16> wheel;
 	uint64_t nTotal = 0;
-	sirEventScheduleHandle_t a{}, b{};
+	SIREventScheduleHandle a{}, b{};
 	ASSERT_TRUE( wheel.schedule( &nTotal, sirFurtherSum, 4, 100, 12, 0, a ) );
 	ASSERT_TRUE( wheel.schedule( &nTotal, sirFurtherSum, 7, 100, 2, 0, b ) );
 	EXPECT_EQ( wheel.pump( 101 ), 0U );
@@ -398,14 +396,14 @@ TEST( SIREventFurtherOptimizationGoogleTest, ColdSizedExternalQueueAvoidsInlineS
 TEST( SIREventFurtherOptimizationGoogleTest, RandomizedDirtySetMatchesReferenceAcrossEpochs )
 {
 	SIRDirtyEventSet<130> set;
-	struct context_s
+	struct SIRContext
 	{
 		uint32_t nObserved[130];
 		uint32_t nLast;
 		bool bSorted;
 	} state{};
-	auto cb = []( void *pContext, sirCompactEventRef_t ref ) noexcept {
-		context_s& ctx = *( ( context_s * )pContext );
+	auto cb = []( void *pContext, SIRCompactEventRef ref ) noexcept {
+		SIRContext& ctx = *( ( SIRContext * )pContext );
 		if ( ref.nSlot <= ctx.nLast || ref.nSlot > 130 ) {
 			ctx.bSorted = false;
 		}
@@ -441,7 +439,7 @@ TEST( SIREventFurtherOptimizationGoogleTest, RandomizedDirtySetMatchesReferenceA
 TEST( SIREventFurtherOptimizationGoogleTest, RandomizedChannelFifoMatchesReference )
 {
 	SIRChannelEventQueue<uint32_t, 31> queue;
-	struct context_s
+	struct SIRContext
 	{
 		std::deque<uint32_t> *pReference;
 		bool bCorrect;
@@ -450,7 +448,7 @@ TEST( SIREventFurtherOptimizationGoogleTest, RandomizedChannelFifoMatchesReferen
 	context.pReference = &reference;
 	context.bCorrect = true;
 	auto callback = []( void *pContext, const uint32_t& value ) noexcept {
-		context_s& ctx = *( ( context_s * )pContext );
+		SIRContext& ctx = *( ( SIRContext * )pContext );
 		if ( ctx.pReference->empty() || ctx.pReference->front() != value ) {
 			ctx.bCorrect = false;
 		} else {
@@ -485,22 +483,22 @@ TEST( SIREventFurtherOptimizationGoogleTest, CompactPhaseStorageValidatesEightBy
 	static_assert( sizeof( SIRCompactPhaseQueue<uint32_t, 4, 256> ) < sizeof( SIREventPhaseQueue<uint32_t, 4, 256> ),
 	               "Compact phase records should use less memory" );
 	SIRCompactPhaseQueue<uint32_t, 2, 8> queue;
-	struct context_s
+	struct SIRContext
 	{
 		uint32_t nExpectedGeneration;
 		uint32_t nTotal;
 	} state{ 5, 0 };
-	const sirCompactEventRef_t fresh{ 42, 5 };
-	const sirCompactEventRef_t stale{ 42, 4 };
+	const SIRCompactEventRef fresh{ 42, 5 };
+	const SIRCompactEventRef stale{ 42, 4 };
 	EXPECT_FALSE( queue.enqueue( 0, 9, { 0, 5 } ) );
 	ASSERT_TRUE( queue.enqueue( 0, 3, fresh ) );
 	ASSERT_TRUE( queue.enqueue( 0, 7, stale ) );
 	ASSERT_TRUE( queue.enqueue( 0, 11 ) );
-	auto validator = []( void *pContext, sirCompactEventRef_t ref ) noexcept {
-		return ref.nGeneration == ( ( context_s * )pContext )->nExpectedGeneration;
+	auto validator = []( void *pContext, SIRCompactEventRef ref ) noexcept {
+		return ref.nGeneration == ( ( SIRContext * )pContext )->nExpectedGeneration;
 	};
-	auto callback = []( void *pContext, sirCompactEventRef_t, const uint32_t& payload ) noexcept {
-		( ( context_s * )pContext )->nTotal += payload;
+	auto callback = []( void *pContext, SIRCompactEventRef, const uint32_t& payload ) noexcept {
+		( ( SIRContext * )pContext )->nTotal += payload;
 	};
 	EXPECT_EQ( queue.pumpPhase( 0, &state, callback, validator ), 2U );
 	EXPECT_EQ( queue.staleDiscardCount(), 1U );

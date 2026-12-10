@@ -40,16 +40,15 @@ static void makePage( uint8_t *p )
 	p[110] = 2;
 }
 
-typedef struct sirMeshPackMutation_s
+struct SIRMeshPackMutation
 {
 	uint64_t nOffset;
 	uint64_t nValue;
 	uint32_t nWidth;
-} sirMeshPackMutation_t;
-
+};
 // Rehash a structurally forged manifest to force the semantic parser to
 // inspect the altered field, rather than merely failing its digest check.
-static bool expectRejectedManifest( uint8_t *pBytes, uint64_t nBytes, const sirMeshPackMutation_t& mutation )
+static bool expectRejectedManifest( uint8_t *pBytes, uint64_t nBytes, const SIRMeshPackMutation& mutation )
 {
 	if ( mutation.nOffset + mutation.nWidth > nBytes || ( mutation.nWidth != 4 && mutation.nWidth != 8 ) )
 		return false;
@@ -77,7 +76,7 @@ int main()
 	makePage( rootPayload );
 	makePage( leafPayload );
 	uint8_t digest[32] = {};
-	sirMeshPackPage_t pages[2] = {};
+	SIRMeshPackPage pages[2] = {};
 	pages[0].nParent = SIR_MESH_PACK_NO_PARENT;
 	pages[0].nFirstCluster = 0;
 	pages[0].nClusterCount = 1;
@@ -92,14 +91,14 @@ int main()
 	pages[1].nByteCount = sizeof( leafPayload );
 	sirPackSha256( leafPayload, sizeof( leafPayload ), digest );
 	memcpy( pages[1].szDigest, digest, 16 );
-	sirMeshPackGroup_t groups[2] = {};
+	SIRMeshPackGroup groups[2] = {};
 	groups[0] = { SIR_MESH_PACK_NO_PARENT, 0, 1, 1, 1, 0, 1, 0, 0.5f };
 	groups[1] = { 0, 1, 1, 0, 0, 0, 0, 1, 0.0f };
-	sirMeshPackCluster_t clusters[2] = {};
+	SIRMeshPackCluster clusters[2] = {};
 	clusters[0] = { 0, 0, 3, 1, 4, sizeof( rootPayload ) - 4, 0.5f };
 	clusters[1] = { 1, 1, 3, 1, 4, sizeof( leafPayload ) - 4, 0.0f };
-	sirMeshPackCollision_t collision = { 1, SIR_MESH_PACK_COLLISION_SOURCE_FLAGS, 3, 3, 3, 9 };
-	sirMeshPackDesc_t desc = { { 123, 9, 1, 0 }, groups, clusters, pages, &collision, 2, 2, 2, 1, 3, 1 };
+	SIRMeshPackCollision collision = { 1, SIR_MESH_PACK_COLLISION_SOURCE_FLAGS, 3, 3, 3, 9 };
+	SIRMeshPackDesc desc = { { 123, 9, 1, 0 }, groups, clusters, pages, &collision, 2, 2, 2, 1, 3, 1 };
 	uint8_t buffer[1024] = {};
 	const uint64_t bytes = SIRMeshPackSchema::requiredBytes( desc );
 	TEST( bytes == 128 + 2 * 48 + 2 * 48 + 2 * 48 + 48 );
@@ -108,7 +107,7 @@ int main()
 	TEST( reader.open( buffer, bytes ) == SIR_MESH_PACK_OK );
 	// Parent cycles, cross-table offsets and mismatched chunk IDs must fail
 	// even when an attacker recomputes the valid SIRG digest.
-	static constexpr sirMeshPackMutation_t mutations[] = {
+	static constexpr SIRMeshPackMutation mutations[] = {
 	    { 176, 1, 4 },          // group 1 -> itself
 	    { 368, 1, 4 },          // page 1 -> itself
 	    { 288, 1000, 8 },       // cluster 1 exceeds decoded page
@@ -118,17 +117,17 @@ int main()
 	    { 120, 1, 4 },          // reserved header bits
 	    { 40, 0xffffffffU, 4 }, // overflowing/truncated record table
 	};
-	for ( const sirMeshPackMutation_t& mutation : mutations ) {
+	for ( const SIRMeshPackMutation& mutation : mutations ) {
 		TEST( expectRejectedManifest( buffer, bytes, mutation ) );
 	}
 	TEST( reader.open( buffer, bytes ) == SIR_MESH_PACK_OK );
 	TEST( reader.getKey().nRevision == 9 );
-	sirPackResource_t resource = {};
+	SIRPackResource resource = {};
 	resource.key = { 123, 103, 1 };
 	resource.nRevision = 9;
 	resource.nFormatId = SIR_MESH_PACK_FORMAT_ID;
 	resource.nSchemaVersion = SIR_MESH_PACK_VERSION;
-	resource.nKind = SIR_RESOURCE_KIND_GEOMETRY;
+	resource.nKind = ResourceKindGeometry;
 	resource.nChunkCount = 4;
 	TEST( reader.validateResource( resource ) == SIR_MESH_PACK_OK );
 	++resource.nRevision;
@@ -146,7 +145,7 @@ int main()
 	resource.nChunkCount = 3;
 	TEST( reader.validateResource( resource ) == SIR_MESH_PACK_INVALID_FORMAT );
 	resource.nChunkCount = 4;
-	sirPackChunk_t packedChunk = {};
+	SIRPackChunk packedChunk = {};
 	packedChunk.nChunkId = 0;
 	packedChunk.nDecodedBytes = bytes;
 	sirPackSha256( buffer, bytes, packedChunk.szDigest );
@@ -172,7 +171,7 @@ int main()
 	packedChunk.nDecodedBytes = 67;
 	TEST( reader.validateChunk( 3, packedChunk ) == SIR_MESH_PACK_INVALID_FORMAT );
 	TEST( reader.validateChunk( 4, packedChunk ) == SIR_MESH_PACK_INVALID_ARGUMENT );
-	sirMeshPackGroup_t recovered = {};
+	SIRMeshPackGroup recovered = {};
 	TEST( reader.groupAt( 1, &recovered ) == SIR_MESH_PACK_OK && recovered.nParent == 0 );
 	TEST( reader.verifyPage( 0, rootPayload, sizeof( rootPayload ) ) == SIR_MESH_PACK_OK );
 	rootPayload[109] = 0;
@@ -204,8 +203,8 @@ int main()
 	TEST( reader.open( buffer, bytes ) == SIR_MESH_PACK_BAD_DIGEST );
 	buffer[128 + 8] ^= 1;
 	TEST( reader.open( buffer, bytes ) == SIR_MESH_PACK_OK );
-	sirMeshPackVertex_t decoded = {};
-	sirMeshPackVertexQuery_t query = { rootPayload, sizeof( rootPayload ), 0, 0, 1 };
+	SIRMeshPackVertex decoded = {};
+	SIRMeshPackVertexQuery query = { rootPayload, sizeof( rootPayload ), 0, 0, 1 };
 	TEST( reader.decodeVertex( query, &decoded ) == SIR_MESH_PACK_OK );
 	TEST( decoded.szNormal[2] > 0.99f && decoded.szTangent[3] == 1.0f );
 	query.nVertex = 3;

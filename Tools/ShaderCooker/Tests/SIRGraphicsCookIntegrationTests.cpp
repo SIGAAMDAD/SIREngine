@@ -63,16 +63,16 @@ static void fixedRecipeRoundtrip( void ) noexcept
 	recipe.nLightCount = 1;
 	uint8_t szCooked[2048] = {};
 	uint32_t nCooked = 0;
-	CHECK( sirShaderFixedCook( recipe, szCooked, sizeof( szCooked ), &nCooked ) == SIR_SHADER_COOK_OK );
-	const sirShaderArchiveStageInput_t input = { SIR_GRAPHICS_SHADER_FIXED_FUNCTION, 0, 123, szCooked, nCooked };
-	const sirShaderArchiveBuildDesc_t desc = { 123, SIR_SHADER_ARCHIVE_TARGET_ABI_V1, &input, 1 };
+	CHECK( sirShaderFixedCook( recipe, szCooked, sizeof( szCooked ), &nCooked ) == SIRShaderCookResult::Ok );
+	const SIRShaderArchiveStageInput input = { SIR_GRAPHICS_SHADER_FIXED_FUNCTION, 0, 123, szCooked, nCooked };
+	const SIRShaderArchiveBuildDesc desc = { 123, SIR_SHADER_ARCHIVE_TARGET_ABI_V1, &input, 1 };
 	uint8_t szArchive[4096] = {};
-	sirShaderArchiveBuildResult_t built = {};
-	CHECK( sirShaderArchiveBuild( desc, szArchive, sizeof( szArchive ), &built ) == SIR_SHADER_COOK_OK );
-	sirShaderArchiveStageView_t view = {};
-	CHECK( sirShaderArchiveResolve( szArchive, built.nRequiredBytes, 0, &view ) == SIR_SHADER_COOK_OK );
-	sirShaderFixedDecoded_t decoded = {};
-	CHECK( sirShaderFixedLoad( view.pBytes, view.nByteCount, &decoded ) == SIR_SHADER_COOK_OK );
+	SIRShaderArchiveBuildResult built = {};
+	CHECK( sirShaderArchiveBuild( desc, szArchive, sizeof( szArchive ), &built ) == SIRShaderCookResult::Ok );
+	SIRShaderArchiveStageView view = {};
+	CHECK( sirShaderArchiveResolve( szArchive, built.nRequiredBytes, 0, &view ) == SIRShaderCookResult::Ok );
+	SIRShaderFixedDecoded decoded = {};
+	CHECK( sirShaderFixedLoad( view.pBytes, view.nByteCount, &decoded ) == SIRShaderCookResult::Ok );
 	CHECK( decoded.recipe.pStages == decoded.szStages && decoded.recipe.pLights == decoded.szLights );
 	sirGraphicsABIPipelineModelCaps_t caps = basicCaps( SIR_GRAPHICS_PIPELINE_MODEL_FIXED_FUNCTION );
 	caps.nRequiredFeatureMask |= SIR_GRAPHICS_FEATURE_FIXED_FUNCTION;
@@ -101,17 +101,17 @@ static void programmableTokensRoundtrip( void ) noexcept
 {
 	const uint8_t szVs[] = { 0x00, 0x03, 0xfe, 0xff, 0xff, 0xff, 0x00, 0x00 };
 	const uint8_t szPs[] = { 0x00, 0x03, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00 };
-	const sirShaderArchiveStageInput_t szInputs[2] = {
+	const SIRShaderArchiveStageInput szInputs[2] = {
 	    { SIR_GRAPHICS_SHADER_D3D_LEGACY_TOKENS, SIR_GRAPHICS_STAGE_VERTEX, 12, szVs, sizeof( szVs ) },
 	    { SIR_GRAPHICS_SHADER_D3D_LEGACY_TOKENS, SIR_GRAPHICS_STAGE_FRAGMENT, 13, szPs, sizeof( szPs ) } };
-	const sirShaderArchiveBuildDesc_t archive = { 321, SIR_SHADER_ARCHIVE_TARGET_ABI_V1, szInputs, 2 };
+	const SIRShaderArchiveBuildDesc archive = { 321, SIR_SHADER_ARCHIVE_TARGET_ABI_V1, szInputs, 2 };
 	uint8_t szArchive[512] = {};
-	sirShaderArchiveBuildResult_t built = {};
-	CHECK( sirShaderArchiveBuild( archive, szArchive, sizeof( szArchive ), &built ) == SIR_SHADER_COOK_OK );
-	sirShaderArchiveStageView_t vs = {};
-	sirShaderArchiveStageView_t ps = {};
-	CHECK( sirShaderArchiveResolve( szArchive, built.nRequiredBytes, 0, &vs ) == SIR_SHADER_COOK_OK );
-	CHECK( sirShaderArchiveResolve( szArchive, built.nRequiredBytes, 1, &ps ) == SIR_SHADER_COOK_OK );
+	SIRShaderArchiveBuildResult built = {};
+	CHECK( sirShaderArchiveBuild( archive, szArchive, sizeof( szArchive ), &built ) == SIRShaderCookResult::Ok );
+	SIRShaderArchiveStageView vs = {};
+	SIRShaderArchiveStageView ps = {};
+	CHECK( sirShaderArchiveResolve( szArchive, built.nRequiredBytes, 0, &vs ) == SIRShaderCookResult::Ok );
+	CHECK( sirShaderArchiveResolve( szArchive, built.nRequiredBytes, 1, &ps ) == SIRShaderCookResult::Ok );
 	sirGraphicsABIPipelineModelCaps_t caps = basicCaps( SIR_GRAPHICS_PIPELINE_MODEL_PROGRAMMABLE );
 	caps.nShaderStageMask = SIR_GRAPHICS_STAGE_VERTEX | SIR_GRAPHICS_STAGE_FRAGMENT;
 	caps.nShaderFormatMask = 1U << ( SIR_GRAPHICS_SHADER_D3D_LEGACY_TOKENS - 1 );

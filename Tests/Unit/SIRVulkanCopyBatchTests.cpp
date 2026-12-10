@@ -19,17 +19,17 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 int main( void )
 {
-	sirVulkanBuffer_t source = {};
+	SIRVulkanBuffer source = {};
 	source.nSize = 4096;
 	source.nUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-	sirVulkanBuffer_t staging = {};
+	SIRVulkanBuffer staging = {};
 	staging.nSize = 4096;
 	staging.nUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-	sirVulkanBuffer_t readback = {};
+	SIRVulkanBuffer readback = {};
 	readback.nSize = 4096;
 	readback.nUsage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 
-	sirVulkanBufferCopy_t copies[SIR_VULKAN_COPY_BATCH_CAPACITY + 1] = {};
+	SIRVulkanBufferCopy copies[SIR_VULKAN_COPY_BATCH_CAPACITY + 1] = {};
 	for ( uint32_t i = 0; i < SIR_VULKAN_COPY_BATCH_CAPACITY; ++i ) {
 		copies[i] = { ( i & 1 ) == 0 ? &source : &staging, ( i & 1 ) == 0 ? &staging : &readback, ( i / 2 ) * 128, ( i / 2 ) * 128, 128 };
 	}

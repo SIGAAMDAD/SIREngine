@@ -19,7 +19,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 SIRCompressionType SIRLZ4Codec::getType( void ) const noexcept
 {
-	return SIRCompressionType::SIR_COMPRESSION_TYPE_LZ4;
+	return SIRCompressionType::CompressionTypeLz4;
 }
 
 uint64_t SIRLZ4Codec::getMaximumEncodedSize( uint64_t nDecodedBytes ) const noexcept
@@ -30,72 +30,57 @@ uint64_t SIRLZ4Codec::getMaximumEncodedSize( uint64_t nDecodedBytes ) const noex
 	return static_cast<uint64_t>( LZ4_compressBound( static_cast<int>( nDecodedBytes ) ) );
 }
 
-uint64_t SIRLZ4Codec::getScratchSize( void ) const noexcept
-{
-	return 0;
-}
-
 SIRCompressionResult SIRLZ4Codec::encode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, size_t& nBytesWritten ) noexcept
 {
-	nBytesWritten = 0;
-	if ( ( rInput.getSize() != 0 && rInput.getData() == nullptr ) || ( rOutput.getSize() != 0 && rOutput.getData() == nullptr ) ) {
-		return SIRCompressionResult::SIR_COMPRESSION_INVALID_ARGUMENT;
+	if ( !prepareBuffers( rInput, rOutput, nBytesWritten ) ) {
+		return SIRCompressionResult::CompressionInvalidArgument;
 	}
-	if ( rInput.getSize() == 0 ) {
-		return SIRCompressionResult::SIR_COMPRESSION_SUCCESS;
+	if ( rInput.size() == 0 ) {
+		return SIRCompressionResult::CompressionSuccess;
 	}
-	if ( rInput.getSize() > static_cast<size_t>( INT_MAX ) || rOutput.getSize() > static_cast<size_t>( INT_MAX ) ) {
-		return SIRCompressionResult::SIR_COMPRESSION_SIZE_MISMATCH;
+	if ( rInput.size() > static_cast<size_t>( INT_MAX ) || rOutput.size() > static_cast<size_t>( INT_MAX ) ) {
+		return SIRCompressionResult::CompressionSizeMismatch;
 	}
-	const uint64_t nBound = getMaximumEncodedSize( rInput.getSize() );
-	if ( rOutput.getSize() < nBound ) {
-		return SIRCompressionResult::SIR_COMPRESSION_INSUFFICIENT_CAPACITY;
+	const uint64_t nBound = getMaximumEncodedSize( rInput.size() );
+	if ( rOutput.size() < nBound ) {
+		return SIRCompressionResult::CompressionInsufficientCapacity;
 	}
-	const int nEncoded = LZ4_compress_default( reinterpret_cast<const char *>( rInput.getData() ),
-	                                           reinterpret_cast<char *>( rOutput.getData() ),
-	                                           static_cast<int>( rInput.getSize() ),
-	                                           static_cast<int>( rOutput.getSize() ) );
+	const int nEncoded = LZ4_compress_default(
+		reinterpret_cast<const char *>( rInput.data() ),
+		reinterpret_cast<char *>( rOutput.data() ),
+		static_cast<int>( rInput.size() ),
+		static_cast<int>( rOutput.size() )
+	);
 	if ( nEncoded <= 0 ) {
-		return SIRCompressionResult::SIR_COMPRESSION_ENCODING_FAILED;
+		return SIRCompressionResult::CompressionEncodingFailed;
 	}
 	nBytesWritten = static_cast<size_t>( nEncoded );
-	return SIRCompressionResult::SIR_COMPRESSION_SUCCESS;
+	return SIRCompressionResult::CompressionSuccess;
 }
 
 SIRCompressionResult SIRLZ4Codec::decode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, size_t& nBytesWritten ) noexcept
 {
-	nBytesWritten = 0;
-	if ( ( rInput.getSize() != 0 && rInput.getData() == nullptr ) || ( rOutput.getSize() != 0 && rOutput.getData() == nullptr ) ) {
-		return SIRCompressionResult::SIR_COMPRESSION_INVALID_ARGUMENT;
+	if ( !prepareBuffers( rInput, rOutput, nBytesWritten ) ) {
+		return SIRCompressionResult::CompressionInvalidArgument;
 	}
-	if ( rInput.getSize() == 0 ) {
-		return SIRCompressionResult::SIR_COMPRESSION_SUCCESS;
+	if ( rInput.size() == 0 ) {
+		return SIRCompressionResult::CompressionSuccess;
 	}
-	if ( rInput.getSize() > static_cast<size_t>( INT_MAX ) || rOutput.getSize() > static_cast<size_t>( INT_MAX ) ) {
-		return SIRCompressionResult::SIR_COMPRESSION_SIZE_MISMATCH;
+	if ( rInput.size() > static_cast<size_t>( INT_MAX ) || rOutput.size() > static_cast<size_t>( INT_MAX ) ) {
+		return SIRCompressionResult::CompressionSizeMismatch;
 	}
-	if ( rOutput.getSize() == 0 ) {
-		return SIRCompressionResult::SIR_COMPRESSION_INSUFFICIENT_CAPACITY;
+	if ( rOutput.size() == 0 ) {
+		return SIRCompressionResult::CompressionInsufficientCapacity;
 	}
-	const int nDecoded = LZ4_decompress_safe( reinterpret_cast<const char *>( rInput.getData() ),
-	                                          reinterpret_cast<char *>( rOutput.getData() ),
-	                                          static_cast<int>( rInput.getSize() ),
-	                                          static_cast<int>( rOutput.getSize() ) );
+	const int nDecoded = LZ4_decompress_safe(
+		reinterpret_cast<const char *>( rInput.data() ),
+		reinterpret_cast<char *>( rOutput.data() ),
+		static_cast<int>( rInput.size() ),
+		static_cast<int>( rOutput.size() )
+	);
 	if ( nDecoded < 0 ) {
-		return SIRCompressionResult::SIR_COMPRESSION_CORRUPTED_DATA;
+		return SIRCompressionResult::CompressionCorruptedData;
 	}
 	nBytesWritten = static_cast<size_t>( nDecoded );
-	return SIRCompressionResult::SIR_COMPRESSION_SUCCESS;
-}
-
-SIRCompressionResult SIRLZ4Codec::encode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, SIRSpan<uint8_t>& rScratch, size_t& nBytesWritten ) noexcept
-{
-	static_cast<void>( rScratch );
-	return encode( rInput, rOutput, nBytesWritten );
-}
-
-SIRCompressionResult SIRLZ4Codec::decode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, SIRSpan<uint8_t>& rScratch, size_t& nBytesWritten ) noexcept
-{
-	static_cast<void>( rScratch );
-	return decode( rInput, rOutput, nBytesWritten );
+	return SIRCompressionResult::CompressionSuccess;
 }

@@ -18,15 +18,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct sirFMODSnapshotFixtureInstance_s
+struct SIRFMODSnapshotFixtureInstance
 {
 	uint8_t bAllocated;
 	uint8_t bPlaying;
-} sirFMODSnapshotFixtureInstance_t;
-
-typedef struct sirFMODSnapshotFixture_s
+};
+struct SIRFMODSnapshotFixture
 {
-	sirFMODSnapshotFixtureInstance_t instances[4] = {};
+	SIRFMODSnapshotFixtureInstance instances[4] = {};
 	uint32_t nDescription = 7;
 	uint32_t nResolves = 0;
 	uint32_t nCreates = 0;
@@ -38,10 +37,9 @@ typedef struct sirFMODSnapshotFixture_s
 	uint32_t nFailStart = 0;
 	uint32_t nFailStop = 0;
 	uint32_t nFailRelease = 0;
-	sirAudioStopMode_t eLastStop = SIR_AUDIO_STOP_IMMEDIATE;
+	sirAudioStopMode_t eLastStop = AudioStopImmediate;
 	bool bStudioAlive = false;
-} sirFMODSnapshotFixture_t;
-
+};
 static uint32_t s_nSnapshotAllocations = 0;
 static bool s_bSnapshotRejectAllocation = false;
 
@@ -74,7 +72,7 @@ static void snapshotDeallocate( void *, void *pMemory, size_t, size_t ) noexcept
 
 static int32_t snapshotStudioCreate( void *pData, void **ppStudio ) noexcept
 {
-	sirFMODSnapshotFixture_t *pFixture = ( sirFMODSnapshotFixture_t * )pData;
+	SIRFMODSnapshotFixture *pFixture = ( SIRFMODSnapshotFixture * )pData;
 	pFixture->bStudioAlive = true;
 	*ppStudio = pFixture;
 	return 0;
@@ -109,7 +107,7 @@ static int32_t snapshotSetNoSound( void *, void * ) noexcept
 	return 0;
 }
 
-static int32_t snapshotStudioInitialize( void *, void *, const sirFMODContextConfig_t * ) noexcept
+static int32_t snapshotStudioInitialize( void *, void *, const SIRFMODContextConfig * ) noexcept
 {
 	return 0;
 }
@@ -122,7 +120,7 @@ static int32_t snapshotStudioUpdate( void *, void * ) noexcept
 static int32_t snapshotStudioRelease( void *pData, void *pStudio ) noexcept
 {
 	checkSnapshot( pData == pStudio );
-	( ( sirFMODSnapshotFixture_t * )pData )->bStudioAlive = false;
+	( ( SIRFMODSnapshotFixture * )pData )->bStudioAlive = false;
 	return 0;
 }
 
@@ -139,7 +137,7 @@ static int32_t fakeQueryOutputDevice( void *pUserData, void *, int32_t *pDriver,
 	return 0;
 }
 
-static sirFMODNativeOps_t makeSnapshotContextOps( sirFMODSnapshotFixture_t *pFixture ) noexcept
+static SIRFMODNativeOps makeSnapshotContextOps( SIRFMODSnapshotFixture *pFixture ) noexcept
 {
 	return { 3,
 	         0x00020400,
@@ -159,7 +157,7 @@ static sirFMODNativeOps_t makeSnapshotContextOps( sirFMODSnapshotFixture_t *pFix
 
 static int32_t snapshotResolve( void *pData, void *pStudio, const char *szPath, void **ppDescription ) noexcept
 {
-	sirFMODSnapshotFixture_t *pFixture = ( sirFMODSnapshotFixture_t * )pData;
+	SIRFMODSnapshotFixture *pFixture = ( SIRFMODSnapshotFixture * )pData;
 	checkSnapshot( pStudio == pFixture );
 	++pFixture->nResolves;
 	if ( pFixture->nFailResolve != 0 ) {
@@ -175,11 +173,11 @@ static int32_t snapshotResolve( void *pData, void *pStudio, const char *szPath, 
 
 static int32_t snapshotCreate( void *pData, void *pDescription, void **ppInstance ) noexcept
 {
-	sirFMODSnapshotFixture_t *pFixture = ( sirFMODSnapshotFixture_t * )pData;
+	SIRFMODSnapshotFixture *pFixture = ( SIRFMODSnapshotFixture * )pData;
 	checkSnapshot( pDescription == &pFixture->nDescription );
 	++pFixture->nCreates;
 	for ( uint32_t iInstance = 0; iInstance < 4; ++iInstance ) {
-		sirFMODSnapshotFixtureInstance_t& instance = pFixture->instances[iInstance];
+		SIRFMODSnapshotFixtureInstance& instance = pFixture->instances[iInstance];
 		if ( instance.bAllocated != 0 ) {
 			continue;
 		}
@@ -197,8 +195,8 @@ static int32_t snapshotCreate( void *pData, void *pDescription, void **ppInstanc
 
 static int32_t snapshotStart( void *pData, void *pInstance ) noexcept
 {
-	sirFMODSnapshotFixture_t *pFixture = ( sirFMODSnapshotFixture_t * )pData;
-	sirFMODSnapshotFixtureInstance_t *pSlot = ( sirFMODSnapshotFixtureInstance_t * )pInstance;
+	SIRFMODSnapshotFixture *pFixture = ( SIRFMODSnapshotFixture * )pData;
+	SIRFMODSnapshotFixtureInstance *pSlot = ( SIRFMODSnapshotFixtureInstance * )pInstance;
 	checkSnapshot( pSlot->bAllocated != 0 );
 	++pFixture->nStarts;
 	if ( pFixture->nFailStart != 0 ) {
@@ -211,8 +209,8 @@ static int32_t snapshotStart( void *pData, void *pInstance ) noexcept
 
 static int32_t snapshotStop( void *pData, void *pInstance, sirAudioStopMode_t eMode ) noexcept
 {
-	sirFMODSnapshotFixture_t *pFixture = ( sirFMODSnapshotFixture_t * )pData;
-	sirFMODSnapshotFixtureInstance_t *pSlot = ( sirFMODSnapshotFixtureInstance_t * )pInstance;
+	SIRFMODSnapshotFixture *pFixture = ( SIRFMODSnapshotFixture * )pData;
+	SIRFMODSnapshotFixtureInstance *pSlot = ( SIRFMODSnapshotFixtureInstance * )pInstance;
 	checkSnapshot( pSlot->bAllocated != 0 && pSlot->bPlaying != 0 );
 	++pFixture->nStops;
 	pFixture->eLastStop = eMode;
@@ -226,8 +224,8 @@ static int32_t snapshotStop( void *pData, void *pInstance, sirAudioStopMode_t eM
 
 static int32_t snapshotRelease( void *pData, void *pInstance ) noexcept
 {
-	sirFMODSnapshotFixture_t *pFixture = ( sirFMODSnapshotFixture_t * )pData;
-	sirFMODSnapshotFixtureInstance_t *pSlot = ( sirFMODSnapshotFixtureInstance_t * )pInstance;
+	SIRFMODSnapshotFixture *pFixture = ( SIRFMODSnapshotFixture * )pData;
+	SIRFMODSnapshotFixtureInstance *pSlot = ( SIRFMODSnapshotFixtureInstance * )pInstance;
 	checkSnapshot( pSlot->bAllocated != 0 );
 	++pFixture->nReleases;
 	if ( pFixture->nFailRelease != 0 ) {
@@ -239,129 +237,129 @@ static int32_t snapshotRelease( void *pData, void *pInstance ) noexcept
 	return 0;
 }
 
-static sirFMODSnapshotNativeOps_t makeSnapshotOps( sirFMODSnapshotFixture_t *pFixture ) noexcept
+static SIRFMODSnapshotNativeOps makeSnapshotOps( SIRFMODSnapshotFixture *pFixture ) noexcept
 {
 	return { 1, pFixture, snapshotResolve, snapshotCreate, snapshotStart, snapshotStop, snapshotRelease };
 }
 
-static void testSnapshotLifecycle( const sirContainerAllocator_t *pAllocator )
+static void testSnapshotLifecycle( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODSnapshotFixture_t fixture = {};
+	SIRFMODSnapshotFixture fixture = {};
 	SIRFMODContext context;
-	const sirFMODContextConfig_t config = { 16, -1, 1, 1, 0, 0 };
-	checkSnapshot( context.initialize( config, makeSnapshotContextOps( &fixture ) ) == SIR_FMOD_OK );
+	const SIRFMODContextConfig config = { 16, -1, 1, 1, 0, 0 };
+	checkSnapshot( context.initialize( config, makeSnapshotContextOps( &fixture ) ) == FmodOk );
 	SIRFMODSnapshotBackend snapshots;
-	sirFMODSnapshotNativeOps_t ops = makeSnapshotOps( &fixture );
+	SIRFMODSnapshotNativeOps ops = makeSnapshotOps( &fixture );
 	ops.nAbiVersion = 2;
-	checkSnapshot( snapshots.configure( &context, pAllocator, ops, 2 ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkSnapshot( snapshots.configure( &context, pAllocator, makeSnapshotOps( &fixture ), 0 ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkSnapshot( snapshots.configure( &context, pAllocator, makeSnapshotOps( &fixture ), 2 ) == SIR_AUDIO_OK );
-	checkSnapshot( snapshots.initialize() == SIR_AUDIO_OK );
-	checkSnapshot( snapshots.initialize() == SIR_AUDIO_NOT_INITIALIZED );
-	checkSnapshot( snapshots.registerSnapshot( 0, "snapshot:/Storm" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkSnapshot( snapshots.registerSnapshot( 30, nullptr ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkSnapshot( snapshots.registerSnapshot( 30, "event:/Noise" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkSnapshot( snapshots.registerSnapshot( 30, "snapshot:/" ) == SIR_AUDIO_INVALID_ARGUMENT );
+	checkSnapshot( snapshots.configure( &context, pAllocator, ops, 2 ) == AudioInvalidArgument );
+	checkSnapshot( snapshots.configure( &context, pAllocator, makeSnapshotOps( &fixture ), 0 ) == AudioInvalidArgument );
+	checkSnapshot( snapshots.configure( &context, pAllocator, makeSnapshotOps( &fixture ), 2 ) == AudioOk );
+	checkSnapshot( snapshots.initialize() == AudioOk );
+	checkSnapshot( snapshots.initialize() == AudioNotInitialized );
+	checkSnapshot( snapshots.registerSnapshot( 0, "snapshot:/Storm" ) == AudioInvalidArgument );
+	checkSnapshot( snapshots.registerSnapshot( 30, nullptr ) == AudioInvalidArgument );
+	checkSnapshot( snapshots.registerSnapshot( 30, "event:/Noise" ) == AudioInvalidArgument );
+	checkSnapshot( snapshots.registerSnapshot( 30, "snapshot:/" ) == AudioInvalidArgument );
 	fixture.nFailResolve = 1;
-	checkSnapshot( snapshots.registerSnapshot( 30, "snapshot:/Storm" ) == SIR_AUDIO_BACKEND_ERROR );
+	checkSnapshot( snapshots.registerSnapshot( 30, "snapshot:/Storm" ) == AudioBackendError );
 	checkSnapshot( snapshots.getLastNativeResult() == -21 && snapshots.getSnapshotCount() == 0 );
-	checkSnapshot( snapshots.registerSnapshot( 30, "snapshot:/Storm" ) == SIR_AUDIO_OK );
-	checkSnapshot( snapshots.registerSnapshot( 10, "snapshot:/Combat" ) == SIR_AUDIO_OK );
+	checkSnapshot( snapshots.registerSnapshot( 30, "snapshot:/Storm" ) == AudioOk );
+	checkSnapshot( snapshots.registerSnapshot( 10, "snapshot:/Combat" ) == AudioOk );
 	checkSnapshot( context.getBorrowedBankObjectCount() == 2 );
-	checkSnapshot( snapshots.registerSnapshot( 30, "snapshot:/Storm" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkSnapshot( snapshots.registerSnapshot( 40, "snapshot:/Storm" ) == SIR_AUDIO_CAPACITY );
+	checkSnapshot( snapshots.registerSnapshot( 30, "snapshot:/Storm" ) == AudioInvalidArgument );
+	checkSnapshot( snapshots.registerSnapshot( 40, "snapshot:/Storm" ) == AudioCapacity );
 
-	checkSnapshot( snapshots.startSnapshot( 30 ) == SIR_AUDIO_OK );
+	checkSnapshot( snapshots.startSnapshot( 30 ) == AudioOk );
 	checkSnapshot( snapshots.getActiveInstanceCount() == 1 );
-	checkSnapshot( snapshots.startSnapshot( 30 ) == SIR_AUDIO_BUSY );
-	checkSnapshot( snapshots.unregisterSnapshot( 30 ) == SIR_AUDIO_BUSY );
-	checkSnapshot( snapshots.stopSnapshot( 30, ( sirAudioStopMode_t )7 ) == SIR_AUDIO_INVALID_ARGUMENT );
+	checkSnapshot( snapshots.startSnapshot( 30 ) == AudioBusy );
+	checkSnapshot( snapshots.unregisterSnapshot( 30 ) == AudioBusy );
+	checkSnapshot( snapshots.stopSnapshot( 30, ( sirAudioStopMode_t )7 ) == AudioInvalidArgument );
 	fixture.nFailStop = 1;
-	checkSnapshot( snapshots.stopSnapshot( 30, SIR_AUDIO_STOP_ALLOW_FADE ) == SIR_AUDIO_BACKEND_ERROR );
+	checkSnapshot( snapshots.stopSnapshot( 30, AudioStopAllowFade ) == AudioBackendError );
 	checkSnapshot( snapshots.getLastNativeResult() == -51 && snapshots.getActiveInstanceCount() == 1 );
 	fixture.nFailRelease = 1;
-	checkSnapshot( snapshots.stopSnapshot( 30, SIR_AUDIO_STOP_ALLOW_FADE ) == SIR_AUDIO_BACKEND_ERROR );
+	checkSnapshot( snapshots.stopSnapshot( 30, AudioStopAllowFade ) == AudioBackendError );
 	checkSnapshot( snapshots.getLastNativeResult() == -61 && snapshots.getActiveInstanceCount() == 1 );
 	const uint32_t nStopped = fixture.nStops;
-	checkSnapshot( snapshots.stopSnapshot( 30, SIR_AUDIO_STOP_ALLOW_FADE ) == SIR_AUDIO_OK );
-	checkSnapshot( fixture.nStops == nStopped && fixture.eLastStop == SIR_AUDIO_STOP_ALLOW_FADE );
+	checkSnapshot( snapshots.stopSnapshot( 30, AudioStopAllowFade ) == AudioOk );
+	checkSnapshot( fixture.nStops == nStopped && fixture.eLastStop == AudioStopAllowFade );
 	checkSnapshot( snapshots.getActiveInstanceCount() == 0 );
-	checkSnapshot( snapshots.stopSnapshot( 30, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_INVALID_HANDLE );
+	checkSnapshot( snapshots.stopSnapshot( 30, AudioStopImmediate ) == AudioInvalidHandle );
 
 	fixture.nFailStart = 1;
-	checkSnapshot( snapshots.startSnapshot( 10 ) == SIR_AUDIO_BACKEND_ERROR );
+	checkSnapshot( snapshots.startSnapshot( 10 ) == AudioBackendError );
 	checkSnapshot( snapshots.getLastNativeResult() == -41 && snapshots.getActiveInstanceCount() == 0 );
 	fixture.nFailCreate = 1;
 	fixture.nFailRelease = 1;
-	checkSnapshot( snapshots.startSnapshot( 10 ) == SIR_AUDIO_BACKEND_ERROR );
+	checkSnapshot( snapshots.startSnapshot( 10 ) == AudioBackendError );
 	checkSnapshot( snapshots.getLastNativeResult() == -61 && snapshots.getActiveInstanceCount() == 1 );
-	checkSnapshot( snapshots.startSnapshot( 10 ) == SIR_AUDIO_BUSY );
-	checkSnapshot( snapshots.stopSnapshot( 10, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_OK );
+	checkSnapshot( snapshots.startSnapshot( 10 ) == AudioBusy );
+	checkSnapshot( snapshots.stopSnapshot( 10, AudioStopImmediate ) == AudioOk );
 	checkSnapshot( snapshots.getActiveInstanceCount() == 0 );
-	checkSnapshot( snapshots.unregisterSnapshot( 10 ) == SIR_AUDIO_OK );
+	checkSnapshot( snapshots.unregisterSnapshot( 10 ) == AudioOk );
 	checkSnapshot( context.getBorrowedBankObjectCount() == 1 );
-	checkSnapshot( snapshots.registerSnapshot( 5, "snapshot:/Combat" ) == SIR_AUDIO_OK );
-	checkSnapshot( snapshots.startSnapshot( 5 ) == SIR_AUDIO_OK );
-	checkSnapshot( snapshots.stopSnapshot( 5, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_OK );
-	checkSnapshot( fixture.eLastStop == SIR_AUDIO_STOP_IMMEDIATE );
-	checkSnapshot( snapshots.unregisterSnapshot( 30 ) == SIR_AUDIO_OK );
-	checkSnapshot( snapshots.unregisterSnapshot( 5 ) == SIR_AUDIO_OK );
+	checkSnapshot( snapshots.registerSnapshot( 5, "snapshot:/Combat" ) == AudioOk );
+	checkSnapshot( snapshots.startSnapshot( 5 ) == AudioOk );
+	checkSnapshot( snapshots.stopSnapshot( 5, AudioStopImmediate ) == AudioOk );
+	checkSnapshot( fixture.eLastStop == AudioStopImmediate );
+	checkSnapshot( snapshots.unregisterSnapshot( 30 ) == AudioOk );
+	checkSnapshot( snapshots.unregisterSnapshot( 5 ) == AudioOk );
 	checkSnapshot( snapshots.getSnapshotCount() == 0 );
 	checkSnapshot( context.getBorrowedBankObjectCount() == 0 );
-	checkSnapshot( snapshots.shutdown() == SIR_AUDIO_OK );
-	checkSnapshot( context.shutdown() == SIR_FMOD_OK );
+	checkSnapshot( snapshots.shutdown() == AudioOk );
+	checkSnapshot( context.shutdown() == FmodOk );
 }
 
-static void testShutdownFailureRetry( const sirContainerAllocator_t *pAllocator )
+static void testShutdownFailureRetry( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODSnapshotFixture_t fixture = {};
+	SIRFMODSnapshotFixture fixture = {};
 	SIRFMODContext context;
-	const sirFMODContextConfig_t config = { 16, -1, 1, 1, 0, 0 };
-	checkSnapshot( context.initialize( config, makeSnapshotContextOps( &fixture ) ) == SIR_FMOD_OK );
+	const SIRFMODContextConfig config = { 16, -1, 1, 1, 0, 0 };
+	checkSnapshot( context.initialize( config, makeSnapshotContextOps( &fixture ) ) == FmodOk );
 	SIRFMODSnapshotBackend snapshots;
-	checkSnapshot( snapshots.configure( &context, pAllocator, makeSnapshotOps( &fixture ), 2 ) == SIR_AUDIO_OK );
-	checkSnapshot( snapshots.initialize() == SIR_AUDIO_OK );
-	checkSnapshot( snapshots.registerSnapshot( 4, "snapshot:/Storm" ) == SIR_AUDIO_OK );
-	checkSnapshot( snapshots.startSnapshot( 4 ) == SIR_AUDIO_OK );
+	checkSnapshot( snapshots.configure( &context, pAllocator, makeSnapshotOps( &fixture ), 2 ) == AudioOk );
+	checkSnapshot( snapshots.initialize() == AudioOk );
+	checkSnapshot( snapshots.registerSnapshot( 4, "snapshot:/Storm" ) == AudioOk );
+	checkSnapshot( snapshots.startSnapshot( 4 ) == AudioOk );
 	fixture.nFailStop = 1;
-	checkSnapshot( snapshots.shutdown() == SIR_AUDIO_BACKEND_ERROR );
+	checkSnapshot( snapshots.shutdown() == AudioBackendError );
 	checkSnapshot( snapshots.getActiveInstanceCount() == 1 );
 	fixture.nFailRelease = 1;
-	checkSnapshot( snapshots.shutdown() == SIR_AUDIO_BACKEND_ERROR );
+	checkSnapshot( snapshots.shutdown() == AudioBackendError );
 	checkSnapshot( snapshots.getActiveInstanceCount() == 1 );
-	checkSnapshot( snapshots.shutdown() == SIR_AUDIO_OK );
+	checkSnapshot( snapshots.shutdown() == AudioOk );
 	checkSnapshot( snapshots.getActiveInstanceCount() == 0 );
-	checkSnapshot( context.shutdown() == SIR_FMOD_OK );
+	checkSnapshot( context.shutdown() == FmodOk );
 }
 
-static void testAllocationAndEpoch( const sirContainerAllocator_t *pAllocator )
+static void testAllocationAndEpoch( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODSnapshotFixture_t fixture = {};
+	SIRFMODSnapshotFixture fixture = {};
 	SIRFMODContext context;
-	const sirFMODContextConfig_t config = { 16, -1, 1, 1, 0, 0 };
-	checkSnapshot( context.initialize( config, makeSnapshotContextOps( &fixture ) ) == SIR_FMOD_OK );
+	const SIRFMODContextConfig config = { 16, -1, 1, 1, 0, 0 };
+	checkSnapshot( context.initialize( config, makeSnapshotContextOps( &fixture ) ) == FmodOk );
 	SIRFMODSnapshotBackend snapshots;
-	checkSnapshot( snapshots.configure( &context, pAllocator, makeSnapshotOps( &fixture ), 1 ) == SIR_AUDIO_OK );
+	checkSnapshot( snapshots.configure( &context, pAllocator, makeSnapshotOps( &fixture ), 1 ) == AudioOk );
 	s_bSnapshotRejectAllocation = true;
-	checkSnapshot( snapshots.initialize() == SIR_AUDIO_CAPACITY );
+	checkSnapshot( snapshots.initialize() == AudioCapacity );
 	s_bSnapshotRejectAllocation = false;
-	checkSnapshot( snapshots.initialize() == SIR_AUDIO_OK );
-	checkSnapshot( snapshots.registerSnapshot( 1, "snapshot:/Storm" ) == SIR_AUDIO_OK );
+	checkSnapshot( snapshots.initialize() == AudioOk );
+	checkSnapshot( snapshots.registerSnapshot( 1, "snapshot:/Storm" ) == AudioOk );
 	checkSnapshot( context.getBorrowedBankObjectCount() == 1 );
-	checkSnapshot( context.shutdown() == SIR_FMOD_BAD_STATE );
-	checkSnapshot( snapshots.startSnapshot( 1 ) == SIR_AUDIO_OK );
-	checkSnapshot( context.shutdown() == SIR_FMOD_BAD_STATE );
-	checkSnapshot( snapshots.shutdown() == SIR_AUDIO_OK );
+	checkSnapshot( context.shutdown() == FmodBadState );
+	checkSnapshot( snapshots.startSnapshot( 1 ) == AudioOk );
+	checkSnapshot( context.shutdown() == FmodBadState );
+	checkSnapshot( snapshots.shutdown() == AudioOk );
 	checkSnapshot( context.getBorrowedBankObjectCount() == 0 );
-	checkSnapshot( context.shutdown() == SIR_FMOD_OK );
-	checkSnapshot( context.initialize( config, makeSnapshotContextOps( &fixture ) ) == SIR_FMOD_OK );
-	checkSnapshot( snapshots.startSnapshot( 1 ) == SIR_AUDIO_NOT_INITIALIZED );
-	checkSnapshot( context.shutdown() == SIR_FMOD_OK );
+	checkSnapshot( context.shutdown() == FmodOk );
+	checkSnapshot( context.initialize( config, makeSnapshotContextOps( &fixture ) ) == FmodOk );
+	checkSnapshot( snapshots.startSnapshot( 1 ) == AudioNotInitialized );
+	checkSnapshot( context.shutdown() == FmodOk );
 }
 
 int main( void )
 {
-	const sirContainerAllocator_t allocator = { nullptr, snapshotAllocate, snapshotDeallocate, 0, 0 };
+	const SIRContainerAllocator allocator = { nullptr, snapshotAllocate, snapshotDeallocate, 0, 0 };
 	testSnapshotLifecycle( &allocator );
 	testShutdownFailureRetry( &allocator );
 	testAllocationAndEpoch( &allocator );

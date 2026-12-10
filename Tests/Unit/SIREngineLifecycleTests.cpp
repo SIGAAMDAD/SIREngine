@@ -1,16 +1,15 @@
 #include <Core/SIRApplication.h>
 
-typedef struct sirLifecycleTrace_s
+struct SIRLifecycleTrace
 {
 	uint32_t szEvents[128];
 	uint32_t nCount;
-} sirLifecycleTrace_t;
-
+};
 class SIRLifecycleTestSystem final : public SIREngineSystem
 {
 public:
 	SIRLifecycleTestSystem( void ) noexcept = default;
-	SIRLifecycleTestSystem( uint32_t nId, sirLifecycleTrace_t *pTrace ) noexcept;
+	SIRLifecycleTestSystem( uint32_t nId, SIRLifecycleTrace *pTrace ) noexcept;
 	~SIRLifecycleTestSystem( void ) noexcept override = default;
 
 	void setInitializeResult( sirSystemResult_t eResult ) noexcept;
@@ -24,14 +23,14 @@ public:
 protected:
 private:
 	uint32_t m_nId = 0;
-	sirLifecycleTrace_t *m_pTrace = nullptr;
-	sirSystemResult_t m_eInitResult = SIR_SYSTEM_OK;
-	sirSystemResult_t m_eShutdownResult = SIR_SYSTEM_OK;
+	SIRLifecycleTrace *m_pTrace = nullptr;
+	sirSystemResult_t m_eInitResult = SystemOk;
+	sirSystemResult_t m_eShutdownResult = SystemOk;
 
 	void record( uint32_t nPhase ) noexcept;
 };
 
-SIRLifecycleTestSystem::SIRLifecycleTestSystem( uint32_t nId, sirLifecycleTrace_t *pTrace ) noexcept : m_nId( nId ), m_pTrace( pTrace )
+SIRLifecycleTestSystem::SIRLifecycleTestSystem( uint32_t nId, SIRLifecycleTrace *pTrace ) noexcept : m_nId( nId ), m_pTrace( pTrace )
 {
 }
 
@@ -78,7 +77,7 @@ sirSystemResult_t SIRLifecycleTestSystem::shutdown( void ) noexcept
 	return m_eShutdownResult;
 }
 
-static bool matches( const sirLifecycleTrace_t& trace, const uint32_t *pExpected, uint32_t nCount ) noexcept
+static bool matches( const SIRLifecycleTrace& trace, const uint32_t *pExpected, uint32_t nCount ) noexcept
 {
 	if ( trace.nCount != nCount ) {
 		return false;
@@ -93,11 +92,11 @@ static bool matches( const sirLifecycleTrace_t& trace, const uint32_t *pExpected
 
 static int testSuccessfulLifecycle( void ) noexcept
 {
-	sirLifecycleTrace_t trace = {};
+	SIRLifecycleTrace trace = {};
 	SIRLifecycleTestSystem first( 1, &trace );
 	SIRLifecycleTestSystem second( 2, &trace );
 	SIRApplication application;
-	if ( application.getState() != SIR_APP_UNINITIALIZED || application.tick() || application.fixedTick( 0.02f ) ) {
+	if ( application.getState() != AppUninitialized || application.tick() || application.fixedTick( 0.02f ) ) {
 		return 1;
 	}
 	if ( application.registerSystem( nullptr ) || !application.registerSystem( &first ) || application.registerSystem( &first ) ) {
@@ -106,7 +105,7 @@ static int testSuccessfulLifecycle( void ) noexcept
 	if ( !application.registerSystem( &second ) || application.getSystemCount() != 2 ) {
 		return 2;
 	}
-	if ( !application.initialize() || application.getState() != SIR_APP_READY ) {
+	if ( !application.initialize() || application.getState() != AppReady ) {
 		return 3;
 	}
 	if ( application.initialize() || application.registerSystem( &first ) ) {
@@ -119,14 +118,14 @@ static int testSuccessfulLifecycle( void ) noexcept
 	if ( !matches( trace, szExpectedRunning, 6 ) ) {
 		return 5;
 	}
-	if ( application.shutdown() != SIR_SYSTEM_OK || application.getState() != SIR_APP_STOPPED ) {
+	if ( application.shutdown() != SystemOk || application.getState() != AppStopped ) {
 		return 6;
 	}
 	const uint32_t szExpectedStopped[] = { 11, 21, 12, 22, 13, 23, 24, 14 };
 	if ( !matches( trace, szExpectedStopped, 8 ) || application.tick() || application.fixedTick( 0.02f ) ) {
 		return 7;
 	}
-	if ( application.shutdown() != SIR_SYSTEM_OK || application.initialize() || application.registerSystem( &first ) ) {
+	if ( application.shutdown() != SystemOk || application.initialize() || application.registerSystem( &first ) ) {
 		return 7;
 	}
 	return 0;
@@ -134,19 +133,19 @@ static int testSuccessfulLifecycle( void ) noexcept
 
 static int testInitializationRollback( void ) noexcept
 {
-	sirLifecycleTrace_t trace = {};
+	SIRLifecycleTrace trace = {};
 	SIRLifecycleTestSystem first( 1, &trace );
 	SIRLifecycleTestSystem failing( 2, &trace );
-	failing.setInitializeResult( SIR_SYSTEM_ERROR );
+	failing.setInitializeResult( SystemError );
 	SIRApplication application;
 	if ( !application.registerSystem( &first ) || !application.registerSystem( &failing ) || application.initialize() ) {
 		return 10;
 	}
 	const uint32_t szExpected[] = { 11, 21, 14 };
-	if ( !matches( trace, szExpected, 3 ) || application.getState() != SIR_APP_STOPPED || application.tick() ) {
+	if ( !matches( trace, szExpected, 3 ) || application.getState() != AppStopped || application.tick() ) {
 		return 11;
 	}
-	if ( application.shutdown() != SIR_SYSTEM_OK ) {
+	if ( application.shutdown() != SystemOk ) {
 		return 11;
 	}
 	return 0;
@@ -154,19 +153,19 @@ static int testInitializationRollback( void ) noexcept
 
 static int testRetryableShutdown( void ) noexcept
 {
-	sirLifecycleTrace_t trace = {};
+	SIRLifecycleTrace trace = {};
 	SIRLifecycleTestSystem first( 1, &trace );
 	SIRLifecycleTestSystem second( 2, &trace );
-	second.setShutdownResult( SIR_SYSTEM_BUSY );
+	second.setShutdownResult( SystemBusy );
 	SIRApplication application;
 	if ( !application.registerSystem( &first ) || !application.registerSystem( &second ) || !application.initialize() ) {
 		return 20;
 	}
-	if ( application.shutdown() != SIR_SYSTEM_BUSY || application.getState() != SIR_APP_STOPPING || application.tick() ) {
+	if ( application.shutdown() != SystemBusy || application.getState() != AppStopping || application.tick() ) {
 		return 21;
 	}
-	second.setShutdownResult( SIR_SYSTEM_OK );
-	if ( application.shutdown() != SIR_SYSTEM_OK || application.getState() != SIR_APP_STOPPED ) {
+	second.setShutdownResult( SystemOk );
+	if ( application.shutdown() != SystemOk || application.getState() != AppStopped ) {
 		return 22;
 	}
 	const uint32_t szExpected[] = { 11, 21, 24, 24, 14 };
@@ -178,20 +177,20 @@ static int testRetryableShutdown( void ) noexcept
 
 static int testRollbackRetry( void ) noexcept
 {
-	sirLifecycleTrace_t trace = {};
+	SIRLifecycleTrace trace = {};
 	SIRLifecycleTestSystem first( 1, &trace );
 	SIRLifecycleTestSystem failing( 2, &trace );
-	first.setShutdownResult( SIR_SYSTEM_BUSY );
-	failing.setInitializeResult( SIR_SYSTEM_ERROR );
+	first.setShutdownResult( SystemBusy );
+	failing.setInitializeResult( SystemError );
 	SIRApplication application;
 	if ( !application.registerSystem( &first ) || !application.registerSystem( &failing ) ) {
 		return 30;
 	}
-	if ( application.initialize() || application.getState() != SIR_APP_STOPPING ) {
+	if ( application.initialize() || application.getState() != AppStopping ) {
 		return 30;
 	}
-	first.setShutdownResult( SIR_SYSTEM_OK );
-	if ( application.shutdown() != SIR_SYSTEM_OK || application.getState() != SIR_APP_STOPPED ) {
+	first.setShutdownResult( SystemOk );
+	if ( application.shutdown() != SystemOk || application.getState() != AppStopped ) {
 		return 31;
 	}
 	const uint32_t szExpected[] = { 11, 21, 14, 14 };
@@ -214,7 +213,7 @@ static int testCapacity( void ) noexcept
 	     application.getSystemCount() != SIR_APPLICATION_MAX_SYSTEMS || !application.initialize() ) {
 		return 41;
 	}
-	if ( application.shutdown() != SIR_SYSTEM_OK ) {
+	if ( application.shutdown() != SystemOk ) {
 		return 41;
 	}
 	return 0;
@@ -222,7 +221,7 @@ static int testCapacity( void ) noexcept
 
 static int testDependencyOrdering( void ) noexcept
 {
-	sirLifecycleTrace_t trace = {};
+	SIRLifecycleTrace trace = {};
 	SIRLifecycleTestSystem consumer( 3, &trace );
 	SIRLifecycleTestSystem provider( 2, &trace );
 	SIRLifecycleTestSystem foundation( 1, &trace );
@@ -238,10 +237,10 @@ static int testDependencyOrdering( void ) noexcept
 	if ( application.addDependency( consumer, provider ) || application.addDependency( foundation, foundation ) ) {
 		return 51;
 	}
-	if ( !application.initialize() || application.getInitializationResult() != SIR_SYSTEM_OK || application.getFailedSystem() != nullptr ) {
+	if ( !application.initialize() || application.getInitializationResult() != SystemOk || application.getFailedSystem() != nullptr ) {
 		return 52;
 	}
-	if ( !application.tick( 0.01f ) || !application.fixedTick( 0.02f ) || application.shutdown() != SIR_SYSTEM_OK ) {
+	if ( !application.tick( 0.01f ) || !application.fixedTick( 0.02f ) || application.shutdown() != SystemOk ) {
 		return 52;
 	}
 
@@ -251,7 +250,7 @@ static int testDependencyOrdering( void ) noexcept
 
 static int testIndependentDependencyOrdering( void ) noexcept
 {
-	sirLifecycleTrace_t trace = {};
+	SIRLifecycleTrace trace = {};
 	SIRLifecycleTestSystem consumer( 1, &trace );
 	SIRLifecycleTestSystem independent( 2, &trace );
 	SIRLifecycleTestSystem provider( 3, &trace );
@@ -264,7 +263,7 @@ static int testIndependentDependencyOrdering( void ) noexcept
 	if ( !application.addDependency( consumer, provider ) ) {
 		return 60;
 	}
-	if ( !application.initialize() || application.shutdown() != SIR_SYSTEM_OK ) {
+	if ( !application.initialize() || application.shutdown() != SystemOk ) {
 		return 61;
 	}
 
@@ -274,7 +273,7 @@ static int testIndependentDependencyOrdering( void ) noexcept
 
 static int testDependencyCycleAndUnknownSystem( void ) noexcept
 {
-	sirLifecycleTrace_t trace = {};
+	SIRLifecycleTrace trace = {};
 	SIRLifecycleTestSystem first( 1, &trace );
 	SIRLifecycleTestSystem second( 2, &trace );
 	SIRLifecycleTestSystem unregistered( 3, &trace );
@@ -289,11 +288,11 @@ static int testDependencyCycleAndUnknownSystem( void ) noexcept
 	if ( !application.addDependency( first, second ) || !application.addDependency( second, first ) ) {
 		return 70;
 	}
-	if ( application.initialize() || application.getState() != SIR_APP_STOPPED ||
-	     application.getInitializationResult() != SIR_SYSTEM_ERROR ) {
+	if ( application.initialize() || application.getState() != AppStopped ||
+	     application.getInitializationResult() != SystemError ) {
 		return 71;
 	}
-	if ( application.getFailedSystem() != nullptr || trace.nCount != 0 || application.shutdown() != SIR_SYSTEM_OK ) {
+	if ( application.getFailedSystem() != nullptr || trace.nCount != 0 || application.shutdown() != SystemOk ) {
 		return 71;
 	}
 	return 0;
@@ -301,11 +300,11 @@ static int testDependencyCycleAndUnknownSystem( void ) noexcept
 
 static int testDependencyFailureRollback( void ) noexcept
 {
-	sirLifecycleTrace_t trace = {};
+	SIRLifecycleTrace trace = {};
 	SIRLifecycleTestSystem consumer( 3, &trace );
 	SIRLifecycleTestSystem failing( 2, &trace );
 	SIRLifecycleTestSystem provider( 1, &trace );
-	failing.setInitializeResult( SIR_SYSTEM_BUSY );
+	failing.setInitializeResult( SystemBusy );
 	SIRApplication application;
 
 	if ( !application.registerSystem( &consumer ) || !application.registerSystem( &failing ) || !application.registerSystem( &provider ) ) {
@@ -314,7 +313,7 @@ static int testDependencyFailureRollback( void ) noexcept
 	if ( !application.addDependency( consumer, failing ) || !application.addDependency( failing, provider ) || application.initialize() ) {
 		return 80;
 	}
-	if ( application.getState() != SIR_APP_STOPPED || application.getInitializationResult() != SIR_SYSTEM_BUSY ||
+	if ( application.getState() != AppStopped || application.getInitializationResult() != SystemBusy ||
 	     application.getFailedSystem() != &failing ) {
 		return 81;
 	}
@@ -330,7 +329,7 @@ public:
 	sirSystemResult_t initialize( void ) noexcept override;
 	sirSystemResult_t shutdown( void ) noexcept override;
 
-	sirSystemResult_t m_eRecursiveResult = SIR_SYSTEM_OK;
+	sirSystemResult_t m_eRecursiveResult = SystemOk;
 	uint32_t m_nShutdownCalls = 0;
 
 private:
@@ -343,24 +342,24 @@ SIRLifecycleReentrantSystem::SIRLifecycleReentrantSystem( SIRApplication& applic
 
 sirSystemResult_t SIRLifecycleReentrantSystem::initialize( void ) noexcept
 {
-	return SIR_SYSTEM_OK;
+	return SystemOk;
 }
 
 sirSystemResult_t SIRLifecycleReentrantSystem::shutdown( void ) noexcept
 {
 	++m_nShutdownCalls;
 	m_eRecursiveResult = m_pApplication->shutdown();
-	return SIR_SYSTEM_OK;
+	return SystemOk;
 }
 
 static int testReentrantShutdown( void ) noexcept
 {
 	SIRApplication application;
 	SIRLifecycleReentrantSystem system( application );
-	if ( !application.registerSystem( &system ) || !application.initialize() || application.shutdown() != SIR_SYSTEM_OK ) {
+	if ( !application.registerSystem( &system ) || !application.initialize() || application.shutdown() != SystemOk ) {
 		return 90;
 	}
-	if ( system.m_nShutdownCalls != 1 || system.m_eRecursiveResult != SIR_SYSTEM_BUSY || application.getState() != SIR_APP_STOPPED ) {
+	if ( system.m_nShutdownCalls != 1 || system.m_eRecursiveResult != SystemBusy || application.getState() != AppStopped ) {
 		return 91;
 	}
 	return 0;
@@ -377,8 +376,8 @@ public:
 
 	bool m_bNestedTickAccepted = false;
 	bool m_bNestedFixedAccepted = false;
-	sirSystemResult_t m_eShutdownDuringTick = SIR_SYSTEM_OK;
-	sirSystemResult_t m_eShutdownDuringFixed = SIR_SYSTEM_OK;
+	sirSystemResult_t m_eShutdownDuringTick = SystemOk;
+	sirSystemResult_t m_eShutdownDuringFixed = SystemOk;
 	uint32_t m_nShutdownCalls = 0;
 
 private:
@@ -391,7 +390,7 @@ SIRLifecycleFrameCallbackSystem::SIRLifecycleFrameCallbackSystem( SIRApplication
 
 sirSystemResult_t SIRLifecycleFrameCallbackSystem::initialize( void ) noexcept
 {
-	return SIR_SYSTEM_OK;
+	return SystemOk;
 }
 
 void SIRLifecycleFrameCallbackSystem::update( float fDeltaSeconds ) noexcept
@@ -409,7 +408,7 @@ void SIRLifecycleFrameCallbackSystem::fixedUpdate( float fDeltaSeconds ) noexcep
 sirSystemResult_t SIRLifecycleFrameCallbackSystem::shutdown( void ) noexcept
 {
 	++m_nShutdownCalls;
-	return SIR_SYSTEM_OK;
+	return SystemOk;
 }
 
 static int testFrameReentrancy( void ) noexcept
@@ -422,13 +421,13 @@ static int testFrameReentrancy( void ) noexcept
 	if ( !application.fixedTick( 0.02f ) ) {
 		return 92;
 	}
-	if ( system.m_bNestedTickAccepted || system.m_bNestedFixedAccepted || system.m_eShutdownDuringTick != SIR_SYSTEM_BUSY ) {
+	if ( system.m_bNestedTickAccepted || system.m_bNestedFixedAccepted || system.m_eShutdownDuringTick != SystemBusy ) {
 		return 93;
 	}
-	if ( system.m_eShutdownDuringFixed != SIR_SYSTEM_BUSY || application.getTickCount() != 1 || application.getState() != SIR_APP_READY ) {
+	if ( system.m_eShutdownDuringFixed != SystemBusy || application.getTickCount() != 1 || application.getState() != AppReady ) {
 		return 93;
 	}
-	return application.shutdown() == SIR_SYSTEM_OK && system.m_nShutdownCalls == 1 ? 0 : 94;
+	return application.shutdown() == SystemOk && system.m_nShutdownCalls == 1 ? 0 : 94;
 }
 
 int main( void )

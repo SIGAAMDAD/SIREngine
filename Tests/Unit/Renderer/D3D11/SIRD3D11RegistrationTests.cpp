@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D11/SIRD3D11Driver.h>
+#include <Renderer/Drivers/D3d11/SIRD3D11Driver.h>
 #include <stdio.h>
 
 static uint32_t s_nFailures = 0;
@@ -23,7 +23,7 @@ static void sirD3D11Check( bool bSuccess, const char *pszTest ) noexcept
 {
 	++s_nAssertions;
 	if ( !bSuccess ) {
-		fprintf( stderr, "D3D11 registration failure: %s\n", pszTest );
+		fprintf( stderr, "D3d11 registration failure: %s\n", pszTest );
 		++s_nFailures;
 	}
 }
@@ -53,14 +53,14 @@ int main( void )
 		adapter = {};
 		sirD3D11Check( driver.queryAdapter( iAdapter, &adapter ) == SIR_GRAPHICS_SUCCESS, "native adapter query" );
 		sirD3D11Check( adapter.nAdapterIndex == iAdapter, "adapter indexing" );
-		sirD3D11Check( adapter.nApiVersion.nMajor == 11, "D3D11 API identity" );
+		sirD3D11Check( adapter.nApiVersion.nMajor == 11, "D3d11 API identity" );
 		sirD3D11Check( adapter.szName[0] != '\0', "adapter diagnostic name" );
 		if ( adapter.bSoftwareAdapter ) {
 			++nWarpCount;
 		} else {
 			++nHardwareCount;
 		}
-		printf( "D3D11 adapter %u: %s, vendor=0x%04x device=0x%04x LUID=0x%016llx name=%s\n", iAdapter,
+		printf( "D3d11 adapter %u: %s, vendor=0x%04x device=0x%04x LUID=0x%016llx name=%s\n", iAdapter,
 		        adapter.bSoftwareAdapter ? "WARP" : "hardware", adapter.nVendorId, adapter.nDeviceId,
 		        ( unsigned long long )adapter.nAdapterLuid, adapter.szName );
 		sirD3D11Check( ( adapter.nFeatureMask & SIR_GRAPHICS_FEATURE_GRAPHICS ) != 0, "graphics capability" );
@@ -76,7 +76,7 @@ int main( void )
 			               "WARP blocked without explicit opt in" );
 		}
 		request.bAllowSoftware = true;
-		sirD3D11Check( driver.createDevice( request, &pDevice ) == SIR_GRAPHICS_SUCCESS && pDevice != nullptr, "native D3D11 device" );
+		sirD3D11Check( driver.createDevice( request, &pDevice ) == SIR_GRAPHICS_SUCCESS && pDevice != nullptr, "native D3d11 device" );
 		if ( pDevice != nullptr ) {
 			sirGraphicsCapabilities_t capabilities = {};
 			sirD3D11Check( pDevice->queryCapabilities( &capabilities ) == SIR_GRAPHICS_SUCCESS, "device capabilities" );
@@ -110,10 +110,10 @@ int main( void )
 	}
 
 	sirD3D11Check( nWarpCount == 1, "exactly one advertised and created WARP device" );
-	printf( "D3D11 adapter matrix: %u hardware, %u WARP; %u device generations\n", nHardwareCount, nWarpCount, nPreviousGeneration );
+	printf( "D3d11 adapter matrix: %u hardware, %u WARP; %u device generations\n", nHardwareCount, nWarpCount, nPreviousGeneration );
 	sirD3D11Check( driver.destroyDevice( nullptr ) == SIR_GRAPHICS_INVALID_ARGUMENT, "null destroy" );
 	sirD3D11Check( registry.unregisterDriver( SIR_GRAPHICS_BACKEND_D3D11 ) == SIR_GRAPHICS_SUCCESS, "unregister" );
 	sirD3D11Check( registry.getCount() == 0, "registry restored" );
-	printf( "D3D11 native registration: %u assertions, %u failures\n", s_nAssertions, s_nFailures );
+	printf( "D3d11 native registration: %u assertions, %u failures\n", s_nAssertions, s_nFailures );
 	return s_nFailures == 0 ? 0 : 1;
 }

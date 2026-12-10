@@ -13,10 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
+#ifndef __SIR_TERRAIN_3D_VT_CONTRACT_H__
+#define __SIR_TERRAIN_3D_VT_CONTRACT_H__
 
-#ifndef TERRAIN3D_VT_CONTRACT_H
-#define TERRAIN3D_VT_CONTRACT_H
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
 
 #include "Terrain3DTypes.h"
 
@@ -63,13 +71,13 @@ static_assert( T3D_VT_COMPRESSOR_ABI_VERSION == 1u, "Sparse VT V1 RGBA compresso
 // A distinct stable-key namespace identifies logical terrain regions.
 inline uint64_t t3d_vt_terrain_region_stable_key( const uint32_t nRegionMapIndex )
 {
-	return 0x5445525245470000ull | static_cast<uint64_t>(nRegionMapIndex);
+	return 0x5445525245470000ull | static_cast<uint64_t>( nRegionMapIndex );
 }
+
 inline uint32_t t3d_vt_allocation_capacity( const uint32_t nMaxMaterials )
 {
-	return nMaxMaterials <= UINT32_MAX / 4u - T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY * 3u
-	           ? ( nMaxMaterials + T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY * 3u ) * 4u
-			   : 0u;
+	return nMaxMaterials <= UINT32_MAX / 4u - T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY * 3u ? ( nMaxMaterials + T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY * 3u ) * 4u
+																						  : 0u;
 }
 
 // Stable-key namespace reserved for Terrain3D logical terrain material layers.
@@ -100,8 +108,9 @@ static inline bool t3d_vt_decode_terrain_material_stable_key( const uint64_t nSt
 // stored in the existing allocation table, never a second composed page table.
 inline uint64_t t3d_vt_composed_region_stable_key( const uint32_t nRegionMapIndex )
 {
-	return 0x5443535245470000ull | static_cast<uint64_t>(nRegionMapIndex);
+	return 0x5443535245470000ull | static_cast<uint64_t>( nRegionMapIndex );
 }
+
 inline bool t3d_vt_is_composed_region_stable_key( const uint64_t nStableKey )
 {
 	return ( nStableKey & 0xffffffffffff0000ull ) == 0x5443535245470000ull;
@@ -113,7 +122,7 @@ inline bool t3d_vt_is_terrain_region_stable_key( const uint64_t nStableKey )
 }
 
 // SH-B frozen shared shader descriptor contract. These constants mirror the
-// literal GLSL layout declarations; the literals stay in GLSL so SH-A's
+// literal Glsl layout declarations; the literals stay in Glsl so SH-A's
 // descriptor reflection remains authoritative and can detect drift.
 #define T3D_VT_SAMPLE_DESCRIPTOR_SET 0u
 #define T3D_VT_SAMPLE_ALLOCATION_BINDING 8u
@@ -165,9 +174,9 @@ inline bool t3d_vt_is_terrain_region_stable_key( const uint64_t nStableKey )
 #define T3D_VT_NEUTRAL_HEIGHT8 128u
 
 // V1 logical channels are semantic/format pools. Terrain clipmaps consume
-// ALBEDO/PBR/(HEIGHT); instances consume ALBEDO/(NORMAL)/(ORM).
+// ALBEDO/PBR/(HEIGHT); instances consume ALBEDO/(NORMAL)/(Orm).
 
-// V1 physical residency is format-family based. Logical ALBEDO and ORM both
+// V1 physical residency is format-family based. Logical ALBEDO and Orm both
 // normally occupy the BC1 UNORM family; the shader applies semantic decode from the
 // logical channel rather than from the physical bank.
 
@@ -179,15 +188,15 @@ inline bool t3d_vt_is_terrain_region_stable_key( const uint64_t nStableKey )
 
 static inline uint32_t t3d_vt_pack_physical_address( const t3dVTPhysicalFormatFamily_t Family, const uint32_t nSlot )
 {
-	if ( static_cast<uint32_t>(Family) >= T3D_VT_PHYSICAL_FORMAT_COUNT || nSlot > T3D_VT_PHYSICAL_SLOT_MASK ) {
+	if ( static_cast<uint32_t>( Family ) >= T3D_VT_PHYSICAL_FORMAT_COUNT || nSlot > T3D_VT_PHYSICAL_SLOT_MASK ) {
 		return T3D_VT_INVALID_SLOT;
 	}
-	return ( static_cast<uint32_t>(Family) << T3D_VT_PHYSICAL_FAMILY_SHIFT ) | nSlot;
+	return ( static_cast<uint32_t>( Family ) << T3D_VT_PHYSICAL_FAMILY_SHIFT ) | nSlot;
 }
 
 static inline t3dVTPhysicalFormatFamily_t t3d_vt_physical_address_family( const uint32_t nAddress )
 {
-	return static_cast<t3dVTPhysicalFormatFamily_t>(  ( nAddress & T3D_VT_PHYSICAL_FAMILY_MASK ) >> T3D_VT_PHYSICAL_FAMILY_SHIFT  );
+	return static_cast<t3dVTPhysicalFormatFamily_t>( ( nAddress & T3D_VT_PHYSICAL_FAMILY_MASK ) >> T3D_VT_PHYSICAL_FAMILY_SHIFT );
 }
 
 static inline uint32_t t3d_vt_physical_address_slot( const uint32_t nAddress )
@@ -218,8 +227,8 @@ static inline uint32_t t3d_vt_physical_family_legacy_resource_channel( const t3d
 
 // ALBEDO RGBA is an allocation-wide choice, shared by regular pages and tails.
 #define T3D_VT_FORMAT_MAP_ALBEDO_RGBA 1u
-static inline t3dVTPhysicalFormatFamily_t t3d_vt_logical_channel_physical_family( const t3dVTLogicalChannel_t Channel,
-                                                                                  const uint16_t nFlags = 0u )
+
+static inline t3dVTPhysicalFormatFamily_t t3d_vt_logical_channel_physical_family( const t3dVTLogicalChannel_t Channel, const uint16_t nFlags = 0u )
 {
 	if ( Channel == T3D_VT_LOGICAL_CHANNEL_ALBEDO && ( nFlags & T3D_VT_ALLOCATION_ALBEDO_RGBA ) != 0u ) {
 		return T3D_VT_PHYSICAL_FORMAT_BC7_UNORM;
@@ -303,8 +312,7 @@ static inline uint32_t t3d_vt_runtime_allocation_base( const uint32_t nAllocatio
 	return nAllocationId * T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION;
 }
 
-static inline bool t3d_vt_logical_channel_for_runtime_slot( const t3dVTConsumer_t Consumer, const uint32_t nSlot,
-                                                            t3dVTLogicalChannel_t& rChannel )
+static inline bool t3d_vt_logical_channel_for_runtime_slot( const t3dVTConsumer_t Consumer, const uint32_t nSlot, t3dVTLogicalChannel_t& rChannel )
 {
 	if ( nSlot == 0u ) {
 		rChannel = T3D_VT_LOGICAL_CHANNEL_ALBEDO;
@@ -342,19 +350,19 @@ static inline bool t3d_vt_logical_channel_for_runtime_slot( const t3dVTConsumer_
 }
 
 #define T3D_VT_LOGICAL_CHANNEL_BIT( channel ) ( 1u << static_cast<uint32_t>( channel ) )
-#define T3D_VT_CLIPMAP_ALLOWED_CHANNEL_MASK                                                                                                \
-	( T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_ALBEDO ) | T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_PBR ) |             \
-	  T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_HEIGHT ) )
+#define T3D_VT_CLIPMAP_ALLOWED_CHANNEL_MASK \
+	( T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_ALBEDO ) | T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_PBR ) | \
+		T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_HEIGHT ) )
 // Composed pages are BC1 albedo, BC5 normal and BC7 packed surface.
 // The three slots share the existing V1 allocator and physical BC banks.
-#define T3D_VT_COMPOSED_ALLOWED_CHANNEL_MASK                                                                                               \
-	( T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_ALBEDO ) | T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_NORMAL ) |          \
-	  T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_PBR ) )
+#define T3D_VT_COMPOSED_ALLOWED_CHANNEL_MASK \
+	( T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_ALBEDO ) | T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_NORMAL ) | \
+		T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_PBR ) )
 #define T3D_VT_COMPOSED_REQUIRED_CHANNEL_MASK T3D_VT_COMPOSED_ALLOWED_CHANNEL_MASK
 
-#define T3D_VT_INSTANCE_ALLOWED_CHANNEL_MASK                                                                                               \
-	( T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_ALBEDO ) | T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_NORMAL ) |          \
-	  T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_ORM ) )
+#define T3D_VT_INSTANCE_ALLOWED_CHANNEL_MASK \
+	( T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_ALBEDO ) | T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_NORMAL ) | \
+		T3D_VT_LOGICAL_CHANNEL_BIT( T3D_VT_LOGICAL_CHANNEL_ORM ) )
 
 static inline uint32_t t3d_vt_consumer_allowed_mask( const t3dVTConsumer_t consumer )
 {
@@ -369,6 +377,7 @@ static inline uint32_t t3d_vt_consumer_allowed_mask( const t3dVTConsumer_t consu
 		return 0u;
 	}
 }
+
 static inline uint32_t t3d_vt_consumer_required_mask( const t3dVTConsumer_t consumer )
 {
 	switch ( consumer ) {
@@ -404,7 +413,7 @@ static inline t3dVTLogicalChannelFormat_t t3d_vt_logical_channel_format( const t
 
 static inline uint32_t t3d_vt_allocation_quality_base_mip( const uint16_t nFlags )
 {
-	return ( static_cast<uint32_t>( static_cast<nFlags>( & T3D_VT_ALLOCATION_QUALITY_BASE_MIP_MASK ) ) ) >> T3D_VT_ALLOCATION_QUALITY_BASE_MIP_SHIFT;
+	return ( static_cast<uint32_t>( static_cast<nFlags>( &T3D_VT_ALLOCATION_QUALITY_BASE_MIP_MASK ) ) ) >> T3D_VT_ALLOCATION_QUALITY_BASE_MIP_SHIFT;
 }
 
 static inline bool t3d_vt_allocation_quality_enabled( const uint16_t nFlags )
@@ -412,7 +421,7 @@ static inline bool t3d_vt_allocation_quality_enabled( const uint16_t nFlags )
 	return ( nFlags & T3D_VT_ALLOCATION_QUALITY_DISABLED ) == 0u;
 }
 
-// CPU fields at offsets 8/10 and 12/14 are consumed by GLSL as two packed
+// CPU fields at offsets 8/10 and 12/14 are consumed by Glsl as two packed
 // uints: packedMip0Extent and packedMipCountFlags respectively.
 
 // V1 uses one record per allocation/logical-channel pair. Index is
@@ -424,7 +433,7 @@ static inline bool t3d_vt_allocation_quality_enabled( const uint16_t nFlags )
 // channel-allocation directory remains a fixed allocation x logical-channel
 // matrix; absent channels carry a zero record and allocate no pages/tail.
 
-// CPU fields at offsets 12/14 are consumed by GLSL as packedResolvedMipFlags.
+// CPU fields at offsets 12/14 are consumed by Glsl as packedResolvedMipFlags.
 
 // GPU-only precomputed allocation mip layout. This is deliberately separate
 // from the frozen 32-byte serialized allocation ABI. One allocation owns
@@ -438,9 +447,9 @@ static inline bool t3d_vt_allocation_quality_enabled( const uint16_t nFlags )
 // invalid tail index. A terminal tail resolution has the inverse.
 
 // The slot number selects the same bank/layer for every material channel.
-// CPU 16-bit fields at offsets 16..23 are consumed by GLSL as packed words.
+// CPU 16-bit fields at offsets 16..23 are consumed by Glsl as packed words.
 
-// CPU wantedMip/priority at offsets 4/6 are consumed by GLSL as one packed uint.
+// CPU wantedMip/priority at offsets 4/6 are consumed by Glsl as one packed uint.
 
 // Fixed 64-byte material ABI. Texture identity is represented only by stable
 // virtual-texture allocation IDs; source Texture2D/RID identity is cook input.
@@ -492,6 +501,7 @@ inline bool t3d_vt_material_has_surface_texture( const uint32_t flags )
 {
 	return ( flags & T3D_VT_MATERIAL_HAS_SURFACE_TEXTURE ) != 0u || ( flags & T3D_VT_MATERIAL_SURFACE_TEXTURE_KNOWN ) == 0u;
 }
+
 static_assert( offsetof( t3dRenderingMaterialGpu_t, m_nVtAllocation ) == 0u, "VT material allocation ABI changed" );
 static_assert( offsetof( t3dRenderingMaterialGpu_t, m_vBaseColor ) == 16u, "VT material base-color ABI changed" );
 static_assert( offsetof( t3dRenderingMaterialGpu_t, m_vUvScaleBias ) == 32u, "VT material UV ABI changed" );
@@ -499,7 +509,7 @@ static_assert( offsetof( t3dRenderingMaterialGpu_t, m_nPackedEmission ) == 48u, 
 static_assert( offsetof( t3dRenderingMaterialGpu_t, m_nSamplerClass ) == 56u, "VT material sampler ABI changed" );
 
 // P21/P22 shared request-hash contract. The table is fixed-capacity and owner
-// controlled. Hash entries never allocate or chain; bounded probing either
+// controlled. SIRHash entries never allocate or chain; bounded probing either
 // merges the request or records an observable overflow.
 // Version 1 remains the active hash ABI; the new grid uses version 2.
 // Raster shaders switch only once their own source and reflection are verified.
@@ -567,4 +577,4 @@ static_assert( T3D_VT_FRAGMENT_FEEDBACK_DESCRIPTOR_COUNT == 5u, "VT fragment fee
 // Budget planning and residency admission must agree on this runtime minimum.
 inline constexpr uint32_t T3D_VT_MIN_PHYSICAL_PAGE_SETS = 3u;
 
-#endif // TERRAIN3D_VT_CONTRACT_H
+#endif // __SIR_TERRAIN_3D_VT_CONTRACT_H__

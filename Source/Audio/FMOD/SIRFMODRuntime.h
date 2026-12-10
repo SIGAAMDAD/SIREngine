@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FMODRUNTIME_H__
-#define __SIR_FMODRUNTIME_H__
+#ifndef __SIR_FMOD_RUNTIME_H__
+#define __SIR_FMOD_RUNTIME_H__
 
 #include <Core/SIRPCH.h>
 
@@ -34,65 +34,64 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // Paths are temporary borrowings, valid until the synchronous register call
 // returns. Stable provider keys come from the immutable cooked manifest.
-typedef struct sirFMODRuntimeEventResolver_s
+struct SIRFMODRuntimeEventResolver
 {
 	void *pUserData;
 	SIRAudioResult ( *resolve )( void *pUserData, uint64_t nEventId, uint64_t nProviderKey, const char **pszEventPath ) noexcept;
-} sirFMODRuntimeEventResolver_t;
-
-enum class SIRFMODRuntimeObjectKind : uint8_t {
-	SIR_FMOD_RUNTIME_BUS = 1,
-	SIR_FMOD_RUNTIME_VCA = 2,
-	SIR_FMOD_RUNTIME_SNAPSHOT = 3
+};
+enum class SIRFMODRuntimeObjectKind : uint8_t
+{
+	FmodRuntimeBus = 1,
+	FmodRuntimeVca = 2,
+	FmodRuntimeSnapshot = 3
 };
 
 // The editor/cooker provides these immutable records beside the existing v1
 // audio manifest. The package ID must name the bank supplying this object.
-typedef struct sirFMODRuntimeObject_s
+struct SIRFMODRuntimeObject
 {
 	uint64_t nObjectId;
 	uint64_t nPackageId;
 	uint64_t nProviderKey;
 	SIRFMODRuntimeObjectKind eKind;
 	uint8_t nReserved[7];
-} sirFMODRuntimeObject_t;
+};
 
-typedef struct sirFMODRuntimeObjectResolver_s
+struct SIRFMODRuntimeObjectResolver
 {
 	void *pUserData;
-	SIRAudioResult ( *resolve )( void *pUserData, SIRFMODRuntimeObjectKind eKind, uint64_t nObjectId, uint64_t nProviderKey,
-	                               const char **pszPath ) noexcept;
-} sirFMODRuntimeObjectResolver_t;
+	SIRAudioResult ( *resolve )( void *pUserData, SIRFMODRuntimeObjectKind eKind, uint64_t nObjectId, uint64_t nProviderKey, const char **pszPath ) noexcept;
+};
 
 // FMOD Memory_Initialize is process-global and must precede System::create.
 // The NMD allocator supplied at installation must remain process-lifetime.
-typedef struct sirFMODRuntimeMemoryNativeOps_s
+struct SIRFMODRuntimeMemoryNativeOps
 {
 	uint32_t nAbiVersion;
-	SIRAudioResult ( *install )( const sirContainerAllocator_t *pAllocator, uint64_t nBudgetBytes ) noexcept;
-	sirFMODMemoryBudgetStats_t ( *getStats )( void ) noexcept;
-} sirFMODRuntimeMemoryNativeOps_t;
+	SIRAudioResult ( *install )( const SIRContainerAllocator *pAllocator, uint64_t nBudgetBytes ) noexcept;
+	SIRFMODMemoryBudgetStats ( *getStats )( void ) noexcept;
+};
 
-typedef struct sirFMODRuntimeNativeOps_s
+struct SIRFMODRuntimeNativeOps
 {
-	sirFMODNativeOps_t context;
-	sirFMODVoiceNativeOps_t voice;
-	sirFMODBankNativeOps_t bank;
-	sirFMODMixerNativeOps_t mixer;
-	sirFMODSnapshotNativeOps_t snapshot;
-	sirFMODRuntimeMemoryNativeOps_t memory;
-} sirFMODRuntimeNativeOps_t;
+	SIRFMODNativeOps context;
+	SIRFMODVoiceNativeOps voice;
+	SIRFMODBankNativeOps bank;
+	SIRFMODMixerNativeOps mixer;
+	SIRFMODSnapshotNativeOps snapshot;
+	SIRFMODRuntimeMemoryNativeOps memory;
+};
 
-typedef struct sirFMODRuntimeConfig_s
+struct SIRFMODRuntimeConfig
 {
-	sirFMODContextConfig_t context;
-	sirAudioSystemConfig_t audio;
-	const sirContainerAllocator_t *pAllocator;
+	SIRFMODContextConfig context;
+	SIRAudioSystemConfig audio;
+	const SIRContainerAllocator *pAllocator;
 	const SIRAudioResourceStore *pManifest;
-	sirFMODPackagePathResolver_t packageResolver;
-	sirFMODRuntimeEventResolver_t eventResolver;
-	sirFMODRuntimeObjectResolver_t objectResolver;
-	const sirFMODRuntimeObject_t *pObjects;
+	SIRFMODPackagePathResolver packageResolver;
+	SIRFMODRuntimeEventResolver eventResolver;
+	SIRFMODRuntimeObjectResolver objectResolver;
+	const SIRFMODRuntimeObject *pObjects;
 	uint32_t nObjectCount;
 	uint32_t nMaxRegisteredEvents;
 	uint32_t nMaxRegisteredParameters;
@@ -103,7 +102,7 @@ typedef struct sirFMODRuntimeConfig_s
 	uint32_t nMaxSnapshots;
 	uint64_t nEngineMemoryBudgetBytes;
 	uint64_t nNativeMemoryBudgetBytes;
-} sirFMODRuntimeConfig_t;
+};
 
 // One audio owner. Quiesce producers before shutdown. Native FMOD objects,
 // manifest pointers and temporary path strings never enter portable queues.
@@ -120,10 +119,10 @@ private:
 	SIRFMODSnapshotBackend m_Snapshots;
 	SIRFMODPackageLoader m_Packages;
 	const SIRAudioResourceStore *m_pManifest = nullptr;
-	const sirContainerAllocator_t *m_pAllocator = nullptr;
-	sirFMODRuntimeEventResolver_t m_EventResolver {};
-	sirFMODRuntimeObjectResolver_t m_ObjectResolver {};
-	const sirFMODRuntimeObject_t *m_pObjects = nullptr;
+	const SIRContainerAllocator *m_pAllocator = nullptr;
+	SIRFMODRuntimeEventResolver m_EventResolver{};
+	SIRFMODRuntimeObjectResolver m_ObjectResolver{};
+	const SIRFMODRuntimeObject *m_pObjects = nullptr;
 	uint8_t *m_pEventStates = nullptr;
 	uint8_t *m_pObjectStates = nullptr;
 	uint64_t m_nManifestEpoch = 0;
@@ -131,7 +130,7 @@ private:
 	uint32_t m_nObjectCount = 0;
 	int32_t m_nLastNativeResult = 0;
 	bool m_bInitialized = false;
-	sirFMODMemoryBudgetStats_t ( *m_NativeMemoryStats )( void ) noexcept = nullptr;
+	SIRFMODMemoryBudgetStats ( *m_NativeMemoryStats )( void ) noexcept = nullptr;
 
 	SIRAudioResult registerNativeParameters( void ) noexcept;
 	SIRAudioResult bindPackageResources( void ) noexcept;
@@ -146,7 +145,7 @@ public:
 	SIRFMODRuntime( const SIRFMODRuntime& ) = delete;
 	SIRFMODRuntime& operator=( const SIRFMODRuntime& ) = delete;
 
-	SIRAudioResult initialize( const sirFMODRuntimeConfig_t& config, const sirFMODRuntimeNativeOps_t& ops ) noexcept;
+	SIRAudioResult initialize( const SIRFMODRuntimeConfig& config, const SIRFMODRuntimeNativeOps& ops ) noexcept;
 	SIRAudioResult shutdown( void ) noexcept;
 	SIRAudioResult loadPackage( uint64_t nPackageId, bool bPreloadSamples ) noexcept;
 	SIRAudioResult beginLoadPackage( uint64_t nPackageId, bool bPreloadSamples ) noexcept;
@@ -158,7 +157,7 @@ public:
 	SIRAudioResult releasePackage( uint64_t nPackageId ) noexcept;
 	SIRAudioResult collectUnused( void ) noexcept;
 	uint32_t update( void ) noexcept;
-	SIRAudioResult getPlayingTimeline( sirAudioPlayingHandle_t hPlaying, uint32_t& nMilliseconds ) noexcept;
+	SIRAudioResult getPlayingTimeline( SIRAudioPlayingHandle hPlaying, uint32_t& nMilliseconds ) noexcept;
 	bool isReady( void ) const noexcept;
 	SIRAudioSystem& getAudio( void ) noexcept;
 	SIRFMODContext& getContext( void ) noexcept;
@@ -167,12 +166,12 @@ public:
 	SIRFMODBankStore& getBanks( void ) noexcept;
 	SIRFMODPackageLoader& getPackages( void ) noexcept;
 	int32_t getLastNativeResult( void ) const noexcept;
-	sirFMODMemoryBudgetStats_t getMemoryStats( void ) const noexcept;
-	sirFMODMemoryBudgetStats_t getNativeMemoryStats( void ) const noexcept;
+	SIRFMODMemoryBudgetStats getMemoryStats( void ) const noexcept;
+	SIRFMODMemoryBudgetStats getNativeMemoryStats( void ) const noexcept;
 };
 
-// Defined only in SDK-enabled SIRFMODRuntimeNativeApi.cpp.
-sirFMODRuntimeNativeOps_t sirGetFMODRuntimeNativeOps( void ) noexcept;
-sirFMODRuntimeMemoryNativeOps_t sirGetFMODNativeMemoryOps( void ) noexcept;
+// Defined only in SDK-SIREnabled SIRFMODRuntimeNativeApi.cpp.
+SIRFMODRuntimeNativeOps sirGetFMODRuntimeNativeOps( void ) noexcept;
+SIRFMODRuntimeMemoryNativeOps sirGetFMODNativeMemoryOps( void ) noexcept;
 
-#endif // __SIR_FMODRUNTIME_H__
+#endif // __SIR_FMOD_RUNTIME_H__

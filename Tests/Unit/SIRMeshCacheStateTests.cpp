@@ -25,32 +25,30 @@ static constexpr uint32_t SIR_MESH_TEST_STEPS = 20000;
 static const float s_szPositions[9] = { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
 static const uint32_t s_nIndices[3] = { 0, 1, 2 };
 
-typedef struct sirMeshStatePin_s
+struct SIRMeshStatePin
 {
 	uint32_t nReleaseCount;
-} sirMeshStatePin_t;
-
-typedef struct sirMeshStateSlot_s
+};
+struct SIRMeshStateSlot
 {
-	sirMeshHandle_t handle;
-	sirMeshKey_t key;
-	sirMeshStatePin_t *pPin;
+	SIRMeshHandle handle;
+	SIRMeshKey key;
+	SIRMeshStatePin *pPin;
 	uint32_t nBorrows;
 	bool bOccupied;
 	bool bRetiring;
-} sirMeshStateSlot_t;
-
+};
 static void checkMeshState( bool bCondition, const char *pszMessage, uint32_t nStep ) noexcept
 {
 	if ( !bCondition ) {
-		fprintf( stderr, "mesh state-model FAILED at step %u: %s\n", nStep, pszMessage );
+		fprintf( stderr, "mesh state-model Failed at step %u: %s\n", nStep, pszMessage );
 		abort();
 	}
 }
 
 static void retirePin( void *pContext ) noexcept
 {
-	sirMeshStatePin_t *pPin = ( sirMeshStatePin_t * )pContext;
+	SIRMeshStatePin *pPin = ( SIRMeshStatePin * )pContext;
 	++pPin->nReleaseCount;
 	checkMeshState( pPin->nReleaseCount == 1, "pin released more than once", 0 );
 }
@@ -65,12 +63,12 @@ static uint32_t nextMeshRandom( uint32_t *pState ) noexcept
 	return nValue;
 }
 
-static sirMeshGeometrySource_t makeMeshSource( const sirMeshKey_t& key, sirMeshStatePin_t *pPin ) noexcept
+static SIRMeshGeometrySource makeMeshSource( const SIRMeshKey& key, SIRMeshStatePin *pPin ) noexcept
 {
 	return { key, s_szPositions, s_nIndices, 3, 3, pPin, retirePin };
 }
 
-static void checkCounters( SIRMeshCache& cache, const sirMeshStateSlot_t *pSlots, uint32_t nStep ) noexcept
+static void checkCounters( SIRMeshCache& cache, const SIRMeshStateSlot *pSlots, uint32_t nStep ) noexcept
 {
 	uint32_t nLive = 0;
 	uint32_t nBorrows = 0;
@@ -89,9 +87,9 @@ static void checkCounters( SIRMeshCache& cache, const sirMeshStateSlot_t *pSlots
 static void testRandomizedMeshLifecycle( void ) noexcept
 {
 	alignas( 64 ) uint8_t szStorage[4096] = {};
-	sirMeshStatePin_t szPins[SIR_MESH_TEST_STEPS] = {};
-	sirMeshStateSlot_t szSlots[SIR_MESH_TEST_CAPACITY] = {};
-	sirMeshHandle_t szPrevious[SIR_MESH_TEST_CAPACITY] = {};
+	SIRMeshStatePin szPins[SIR_MESH_TEST_STEPS] = {};
+	SIRMeshStateSlot szSlots[SIR_MESH_TEST_CAPACITY] = {};
+	SIRMeshHandle szPrevious[SIR_MESH_TEST_CAPACITY] = {};
 	uint32_t szPreviousGeneration[SIR_MESH_TEST_CAPACITY] = {};
 	uint32_t nSeed = 0xD15EA5E5U;
 	uint32_t nSuccessfulInsertions = 0;
@@ -108,15 +106,15 @@ static void testRandomizedMeshLifecycle( void ) noexcept
 	for ( uint32_t nStep = 0; nStep < SIR_MESH_TEST_STEPS; ++nStep ) {
 		const uint32_t nRandom = nextMeshRandom( &nSeed );
 		const uint32_t nSlot = ( nRandom >> 8U ) % SIR_MESH_TEST_CAPACITY;
-		sirMeshStateSlot_t *pModel = &szSlots[nSlot];
-		sirMeshGeometryRead_t read = {};
-		sirMeshHandle_t output = {};
+		SIRMeshStateSlot *pModel = &szSlots[nSlot];
+		SIRMeshGeometryRead read = {};
+		SIRMeshHandle output = {};
 		const uint32_t nAction = nRandom % 8U;
 		if ( nAction == 0U ) {
 			checkMeshState( nNextPin < SIR_MESH_TEST_STEPS, "pin array exhausted", nStep );
-			sirMeshKey_t key = { nNextAssetId++, 1, nStep & 7U, 0 };
-			sirMeshStatePin_t *pPin = &szPins[nNextPin++];
-			sirMeshGeometrySource_t source = makeMeshSource( key, pPin );
+			SIRMeshKey key = { nNextAssetId++, 1, nStep & 7U, 0 };
+			SIRMeshStatePin *pPin = &szPins[nNextPin++];
+			SIRMeshGeometrySource source = makeMeshSource( key, pPin );
 			const sirMeshResult_t eResult = cache.insert( &source, &output );
 			uint32_t nLive = 0;
 			for ( uint32_t i = 0; i < SIR_MESH_TEST_CAPACITY; ++i ) {
@@ -171,7 +169,7 @@ static void testRandomizedMeshLifecycle( void ) noexcept
 				checkMeshState( read.pPositionsXYZ == nullptr, "retired borrow exposed geometry", nStep );
 			}
 		} else if ( nAction == 5U ) {
-			sirMeshHandle_t stale = { UINT32_MAX, UINT32_MAX, UINT64_MAX };
+			SIRMeshHandle stale = { UINT32_MAX, UINT32_MAX, UINT64_MAX };
 			if ( szPrevious[nSlot].nGeneration != 0 ) {
 				stale = szPrevious[nSlot];
 			}
@@ -200,7 +198,7 @@ static void testRandomizedMeshLifecycle( void ) noexcept
 				++nSuccessfulShutdowns;
 			}
 		} else if ( nAction == 7U && pModel->bOccupied ) {
-			sirMeshGeometrySource_t source = makeMeshSource( pModel->key, pModel->pPin );
+			SIRMeshGeometrySource source = makeMeshSource( pModel->key, pModel->pPin );
 			checkMeshState( cache.insert( &source, &output ) == SIR_MESH_DUPLICATE, "duplicate key accepted", nStep );
 		}
 		checkCounters( cache, szSlots, nStep );

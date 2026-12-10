@@ -21,7 +21,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 int main( void )
 {
 	SIRVulkanDevice device;
-	const sirVulkanPoolBudget_t budget = { 8ULL << 20, 2ULL << 20, 2ULL << 20 };
+	const SIRVulkanPoolBudget budget = { 8ULL << 20, 2ULL << 20, 2ULL << 20 };
 	const sirVulkanResult_t eInit = device.initialize( &budget );
 	if ( eInit == SIR_VULKAN_LOADER_UNAVAILABLE || eInit == SIR_VULKAN_API_UNSUPPORTED || eInit == SIR_VULKAN_DEVICE_UNAVAILABLE ) {
 		printf( "SKIP: Vulkan 1.4 device unavailable\n" );
@@ -30,17 +30,17 @@ int main( void )
 	if ( eInit != SIR_VULKAN_SUCCESS ) {
 		return 1;
 	}
-	sirVulkanMemoryStats_t before = {};
+	SIRVulkanMemoryStats before = {};
 	if ( !device.queryMemoryStats( &before ) || before.nBlockBytes < budget.nResidentBytes + budget.nUploadBytes + budget.nReadbackBytes ||
 	     before.nPeakCommittedBytes < before.nBlockBytes || before.nUploadMappedBytes != 0 || before.nReadbackMappedBytes != 0 ||
 	     before.nSealedBudgetBytes != budget.nResidentBytes + budget.nUploadBytes + budget.nReadbackBytes ) {
 		return 2;
 	}
 
-	sirVulkanBuffer_t upload = {};
-	sirVulkanBuffer_t readback = {};
-	sirVulkanBuffer_t gpu = {};
-	sirVulkanBuffer_t explicitReadback = {};
+	SIRVulkanBuffer upload = {};
+	SIRVulkanBuffer readback = {};
+	SIRVulkanBuffer gpu = {};
+	SIRVulkanBuffer explicitReadback = {};
 	const VkBufferUsageFlags nTransfer = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 	if ( device.createBuffer( 65536, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, &upload ) != SIR_VULKAN_SUCCESS ||
 	     device.createBuffer( 65536, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, &readback ) != SIR_VULKAN_SUCCESS ||
@@ -57,7 +57,7 @@ int main( void )
 		return 4;
 	}
 
-	sirVulkanImage_t image = {};
+	SIRVulkanImage image = {};
 	VkImageCreateInfo imageInfo = {};
 	imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
 	imageInfo.imageType = VK_IMAGE_TYPE_2D;
@@ -73,19 +73,19 @@ int main( void )
 	if ( device.createImage( imageInfo, &image ) != SIR_VULKAN_SUCCESS ) {
 		return 5;
 	}
-	sirVulkanMemoryStats_t afterCreate = {};
+	SIRVulkanMemoryStats afterCreate = {};
 	if ( !device.queryMemoryStats( &afterCreate ) || afterCreate.nBlockBytes != before.nBlockBytes ||
 	     afterCreate.nPeakCommittedBytes < afterCreate.nBlockBytes || afterCreate.nPeakCommittedBytes < before.nPeakCommittedBytes ||
 	     afterCreate.nUploadMappedBytes < upload.nAllocationBytes ||
 	     afterCreate.nReadbackMappedBytes < readback.nAllocationBytes + explicitReadback.nAllocationBytes ) {
 		return 6;
 	}
-	sirVulkanBuffer_t oversized = {};
+	SIRVulkanBuffer oversized = {};
 	if ( device.createBuffer( 16ULL << 20, nTransfer, false, &oversized ) != SIR_VULKAN_ALLOCATION_FAILED ||
 	     oversized.hBuffer != VK_NULL_HANDLE || oversized.pAllocation != nullptr ) {
 		return 7;
 	}
-	sirVulkanMemoryStats_t afterReject = {};
+	SIRVulkanMemoryStats afterReject = {};
 	if ( !device.queryMemoryStats( &afterReject ) || afterReject.nBlockBytes != before.nBlockBytes ) {
 		return 8;
 	}
@@ -94,7 +94,7 @@ int main( void )
 	     device.destroyIdleBuffer( &explicitReadback ) != SIR_VULKAN_SUCCESS ) {
 		return 9;
 	}
-	sirVulkanMemoryStats_t afterRetire = {};
+	SIRVulkanMemoryStats afterRetire = {};
 	if ( !device.queryMemoryStats( &afterRetire ) || afterRetire.nBlockBytes != before.nBlockBytes || afterRetire.nUploadMappedBytes != 0 ||
 	     afterRetire.nReadbackMappedBytes != 0 || afterRetire.nPeakCommittedBytes < afterCreate.nPeakCommittedBytes ||
 	     !device.shutdown() ) {

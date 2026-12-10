@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-// Generated from the supplied sirVulkanProcs_t inventory (SDK 1.4.363.1).
+// Generated from the supplied SIRVulkanProcs inventory (SDK 1.4.363.1).
 // No include guard: define SIR_VK_PROC before each inclusion.
 // Arguments: method name, Vulkan symbol, return type, declaration, call arguments.
 // Only VkDevice-first commands receive m_Device implicitly.
@@ -579,7 +579,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
         (physicalDevice, queueFamilyIndex, device) )
 #endif
 
-    // Device procedures.
+    // SIRDevice procedures.
 #if defined(VK_VERSION_1_0)
     SIR_VK_PROC( destroyDevice, vkDestroyDevice, void,
         (const VkAllocationCallbacks* pAllocator),

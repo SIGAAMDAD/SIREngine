@@ -13,10 +13,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ANIMATIONSIMD_H__
-#define __SIR_ANIMATIONSIMD_H__
+#ifndef __SIR_ANIMATION_SIMD_H__
+#define __SIR_ANIMATION_SIMD_H__
 
 #include <Core/SIRPCH.h>
+
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
@@ -25,20 +26,21 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Animation/Cooked/SIRAnimationCooked.h>
 
-enum class SIRAnimationSIMDPath : uint8_t {
-	SIR_ANIMATION_SIMD_SCALAR = 0,
-	SIR_ANIMATION_SIMD_SSE2 = 1,
-	SIR_ANIMATION_SIMD_AVX2 = 2,
-	SIR_ANIMATION_SIMD_NEON = 3
+enum class SIRAnimationSIMDPath : uint8_t
+{
+	AnimationSimdScalar = 0,
+	AnimationSimdSse2 = 1,
+	AnimationSimdAvx2 = 2,
+	AnimationSimdNeon = 3
 };
 
-typedef struct sirAnimationSoaBlend_s
+struct SIRAnimationSoaBlend
 {
 	float *pDestination;
 	const float *pSource;
 	uint32_t nCount;
 	float fWeight;
-} sirAnimationSoaBlend_t;
+};
 
 class SIRAnimationSIMD
 {
@@ -46,10 +48,10 @@ public:
 	SIRAnimationSIMD( void ) noexcept = delete;
 
 	static SIRAnimationSIMDPath getCompiledPath( void ) noexcept;
-	static SIRAnimationCookResult blendChannels( const sirAnimationSoaBlend_t& options ) noexcept;
+	static SIRAnimationCookResult blendChannels( const SIRAnimationSoaBlend& options ) noexcept;
 
 protected:
 private:
 };
 
-#endif // __SIR_ANIMATIONSIMD_H__
+#endif // __SIR_ANIMATION_SIMD_H__

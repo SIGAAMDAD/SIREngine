@@ -24,14 +24,14 @@ class SIRApplicationMockInput final : public SIRInputBackend
 public:
 	sirInputBackendId_t id( void ) const noexcept override
 	{
-		return SIR_INPUT_TEST;
+		return InputTest;
 	}
 	void sample( SIRInputService& input ) noexcept override
 	{
 		++m_nSamples;
 		if ( m_bConnectOnSample ) {
 			m_bConnectOnSample = false;
-			( void )input.connect( { 0, 99, id(), SIR_INPUT_KEYBOARD }, &m_hDevice );
+			( void )input.connect( { 0, 99, id(), InputKeyboard }, &m_hDevice );
 		}
 	}
 	void resynchronize( SIRInputService& input ) noexcept override
@@ -39,7 +39,7 @@ public:
 		( void )input;
 		++m_nResyncs;
 	}
-	bool vibrate( sirInputDeviceId_t hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
+	bool vibrate( SIRInputDeviceId hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
 	{
 		( void )hDevice;
 		( void )nLeft;
@@ -51,36 +51,35 @@ public:
 		( void )input;
 		++m_nStops;
 	}
-	sirInputDeviceId_t m_hDevice = {};
+	SIRInputDeviceId m_hDevice = {};
 	uint32_t m_nSamples = 0;
 	uint32_t m_nStops = 0;
 	uint32_t m_nResyncs = 0;
 	bool m_bConnectOnSample = false;
 };
 
-typedef struct sirInputAppTestContext_s
+struct SIRInputAppTestContext
 {
 	SIRApplicationMockInput *pBackend;
 	SIRInputService *pInput;
 	uint32_t nPumps;
 	bool bReject;
-} sirInputAppTestContext_t;
-
+};
 static sirAppWindowPumpResult_t sirApplicationInputPump( void *pContext )
 {
-	sirInputAppTestContext_t *pTest = ( sirInputAppTestContext_t * )pContext;
+	SIRInputAppTestContext *pTest = ( SIRInputAppTestContext * )pContext;
 	SIRInputService& input = *pTest->pInput;
 	++pTest->nPumps;
 	if ( pTest->nPumps == 1 ) {
-		return input.connect( { 0, 99, SIR_INPUT_TEST, SIR_INPUT_KEYBOARD }, &pTest->pBackend->m_hDevice ) ? SIR_APP_WINDOW_CONTINUE
-		                                                                                                   : SIR_APP_WINDOW_ERROR;
+		return input.connect( { 0, 99, InputTest, InputKeyboard }, &pTest->pBackend->m_hDevice ) ? AppWindowContinue
+		                                                                                                   : AppWindowError;
 	}
 
-	const sirInputControlChange_t change = { SIR_INPUT_BUTTON, 38, pTest->nPumps == 2 ? 1 : 0 };
-	if ( !input.emitControls( SIR_INPUT_TEST, pTest->pBackend->m_hDevice, &change, 1 ) ) {
-		return SIR_APP_WINDOW_ERROR;
+	const SIRInputControlChange change = { InputButton, 38, pTest->nPumps == 2 ? 1 : 0 };
+	if ( !input.emitControls( InputTest, pTest->pBackend->m_hDevice, &change, 1 ) ) {
+		return AppWindowError;
 	}
-	return pTest->bReject ? SIR_APP_WINDOW_STOP : SIR_APP_WINDOW_CONTINUE;
+	return pTest->bReject ? AppWindowStop : AppWindowContinue;
 }
 
 static bool sirTestApplicationInputLifecycle( void )
@@ -88,7 +87,7 @@ static bool sirTestApplicationInputLifecycle( void )
 	SIRInputService input;
 	SIRApplicationMockInput backend;
 	SIRApplication application;
-	sirInputAppTestContext_t context = { &backend, &input, 0, false };
+	SIRInputAppTestContext context = { &backend, &input, 0, false };
 	if ( !input.attach( backend ) || !application.attachInput( input ) || application.attachInput( input ) ||
 	     !application.attachWindowPump( sirApplicationInputPump, &context ) ||
 	     application.attachWindowPump( sirApplicationInputPump, &context ) || application.getInputFrame() != nullptr ) {
@@ -98,7 +97,7 @@ static bool sirTestApplicationInputLifecycle( void )
 	if ( !application.initialize() || application.attachInput( input ) || !application.tick() ) {
 		return false;
 	}
-	const sirInputFrame_t *pFrame = application.getInputFrame();
+	const SIRInputFrame *pFrame = application.getInputFrame();
 	if ( pFrame == nullptr || pFrame->nTick != 1 || pFrame->nCount != 1 || backend.m_nSamples != 1 ||
 	     !pFrame->nConnected[backend.m_hDevice.nSlot] ) {
 		return false;
@@ -138,26 +137,25 @@ static bool sirTestHeadlessApplicationStillWorks( void )
 		return false;
 	}
 	application.shutdown();
-	return application.getState() == SIR_APP_STOPPED;
+	return application.getState() == AppStopped;
 }
 
-typedef struct sirNoInputWindowPumpContext_s
+struct SIRNoInputWindowPumpContext
 {
 	uint32_t nPumps;
 	bool bReject;
-} sirNoInputWindowPumpContext_t;
-
+};
 static sirAppWindowPumpResult_t sirApplicationNoInputWindowPump( void *pContext )
 {
-	sirNoInputWindowPumpContext_t *pTest = ( sirNoInputWindowPumpContext_t * )pContext;
+	SIRNoInputWindowPumpContext *pTest = ( SIRNoInputWindowPumpContext * )pContext;
 	++pTest->nPumps;
-	return pTest->bReject ? SIR_APP_WINDOW_STOP : SIR_APP_WINDOW_CONTINUE;
+	return pTest->bReject ? AppWindowStop : AppWindowContinue;
 }
 
 static bool sirTestWindowPumpWithoutInput( void ) noexcept
 {
 	SIRApplication application;
-	sirNoInputWindowPumpContext_t context = { 0, false };
+	SIRNoInputWindowPumpContext context = { 0, false };
 	if ( application.attachWindowPump( nullptr, &context ) || !application.attachWindowPump( sirApplicationNoInputWindowPump, &context ) ||
 	     application.attachWindowPump( sirApplicationNoInputWindowPump, &context ) ) {
 		return false;
@@ -171,7 +169,7 @@ static bool sirTestWindowPumpWithoutInput( void ) noexcept
 		return false;
 	}
 	( void )application.shutdown();
-	return application.getState() == SIR_APP_STOPPED && !application.tick();
+	return application.getState() == AppStopped && !application.tick();
 }
 
 // Native OS dispatch cannot be gated by the optional input collector's
@@ -181,7 +179,7 @@ static bool sirTestWindowPumpAfterInputFailure( void ) noexcept
 	SIRInputService input;
 	SIRApplicationMockInput backend;
 	SIRApplication app;
-	sirNoInputWindowPumpContext_t context = { 0, false };
+	SIRNoInputWindowPumpContext context = { 0, false };
 	if ( !input.attach( backend ) || !app.attachInput( input ) || !app.attachWindowPump( sirApplicationNoInputWindowPump, &context ) ||
 	     !app.initialize() ) {
 		return false;
@@ -196,19 +194,18 @@ static bool sirTestWindowPumpAfterInputFailure( void ) noexcept
 	if ( app.tick() || context.nPumps != 2 || app.getTickCount() != 0 ) {
 		return false;
 	}
-	return app.shutdown() == SIR_SYSTEM_OK && app.getState() == SIR_APP_STOPPED;
+	return app.shutdown() == SystemOk && app.getState() == AppStopped;
 }
 
-typedef struct sirInputReentrantPumpContext_s
+struct SIRInputReentrantPumpContext
 {
 	SIRApplication *pApplication;
 	sirSystemResult_t eShutdownResult;
-} sirInputReentrantPumpContext_t;
-
+};
 static bool sirInputReentrantPump( SIRInputService& input, void *pContext )
 {
 	( void )input;
-	sirInputReentrantPumpContext_t *pPump = ( sirInputReentrantPumpContext_t * )pContext;
+	SIRInputReentrantPumpContext *pPump = ( SIRInputReentrantPumpContext * )pContext;
 	pPump->eShutdownResult = pPump->pApplication->shutdown();
 	return true;
 }
@@ -218,22 +215,22 @@ static bool sirTestShutdownDuringInputPump( void )
 	SIRInputService input;
 	SIRApplicationMockInput backend;
 	SIRApplication application;
-	sirInputReentrantPumpContext_t context = { &application, SIR_SYSTEM_ERROR };
+	SIRInputReentrantPumpContext context = { &application, SystemError };
 	if ( !input.attach( backend ) || !application.attachInput( input, sirInputReentrantPump, &context ) || !application.initialize() ||
 	     !application.tick() ) {
 		return false;
 	}
-	if ( context.eShutdownResult != SIR_SYSTEM_BUSY || application.getState() != SIR_APP_READY ) {
+	if ( context.eShutdownResult != SystemBusy || application.getState() != AppReady ) {
 		return false;
 	}
-	return application.shutdown() == SIR_SYSTEM_OK && backend.m_nStops == 1;
+	return application.shutdown() == SystemOk && backend.m_nStops == 1;
 }
 
 int main( void )
 {
 	if ( !sirTestHeadlessApplicationStillWorks() || !sirTestApplicationInputLifecycle() || !sirTestWindowPumpWithoutInput() ||
 	     !sirTestWindowPumpAfterInputFailure() || !sirTestShutdownDuringInputPump() ) {
-		fputs( "SIRApplicationInputTests FAILED\n", stderr );
+		fputs( "SIRApplicationInputTests Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRApplicationInputTests PASS" );

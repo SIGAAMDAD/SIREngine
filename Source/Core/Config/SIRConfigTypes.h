@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONFIGTYPES_H__
-#define __SIR_CONFIGTYPES_H__
+#ifndef __SIR_CONFIG_TYPES_H__
+#define __SIR_CONFIG_TYPES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,49 +24,50 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/SIRContainerResult.h>
-#include <Core/Containers/SIRString.h>
+#include <Core/Memory/Storage/SIRStorageTypes.h>
+#include <Core/Strings/SIRString.h>
 
-enum class SIRConfigResult : uint8_t {
-	SIR_CONFIG_OK = 0,
-	SIR_CONFIG_END,
-	SIR_CONFIG_NOT_FOUND,
-	SIR_CONFIG_INVALID_ARGUMENT,
-	SIR_CONFIG_INVALID_ENCODING,
-	SIR_CONFIG_SYNTAX_ERROR,
-	SIR_CONFIG_TYPE_MISMATCH,
-	SIR_CONFIG_DUPLICATE_KEY,
-	SIR_CONFIG_INVALID_HANDLE,
-	SIR_CONFIG_LIMIT_EXCEEDED,
-	SIR_CONFIG_OUT_OF_MEMORY,
-	SIR_CONFIG_IO_ERROR,
-	SIR_CONFIG_RESOLUTION_ERROR,
-	SIR_CONFIG_CANCELLED,
-	SIR_CONFIG_UNSUPPORTED_FEATURE,
-	SIR_CONFIG_UNSUPPORTED_VERSION,
-	SIR_CONFIG_INTERNAL_ERROR
+enum class SIRConfigResult : uint8_t
+{
+	ConfigOk = 0,
+	ConfigEnd,
+	ConfigNotFound,
+	ConfigInvalidArgument,
+	ConfigInvalidEncoding,
+	ConfigSyntaxError,
+	ConfigTypeMismatch,
+	ConfigDuplicateKey,
+	ConfigInvalidHandle,
+	ConfigLimitExceeded,
+	ConfigOutOfMemory,
+	ConfigIoError,
+	ConfigResolutionError,
+	ConfigCancelled,
+	ConfigUnsupportedFeature,
+	ConfigUnsupportedVersion,
+	ConfigInternalError
 };
 
-typedef struct sirConfigInput_s
+struct SIRConfigInput
 {
 	const uint8_t *pBytes;
 	uint64_t nBytes;
-	sirStringView_t sourceName;
-} sirConfigInput_t;
+	SIRStringView sourceName;
+};
 
-typedef struct sirConfigSource_s
+struct SIRConfigSource
 {
 	void *pContext;
 	SIRConfigResult ( *pfnRead )( void *, uint8_t *, uint64_t, uint64_t * );
-} sirConfigSource_t;
+};
 
-typedef struct sirConfigSink_s
+struct SIRConfigSink
 {
 	void *pContext;
 	SIRConfigResult ( *pfnWrite )( void *, const uint8_t *, uint64_t );
-} sirConfigSink_t;
+};
 
-typedef struct sirConfigLimits_s
+struct SIRConfigLimits
 {
 	uint64_t nMaxInputBytes;
 	uint64_t nMaxDocumentLiveBytes;
@@ -82,16 +83,16 @@ typedef struct sirConfigLimits_s
 	uint32_t nMaxRowBytes;
 	uint32_t nMaxColumns;
 	uint32_t nMaxRows;
-} sirConfigLimits_t;
+};
 
-typedef struct sirConfigParseContext_s
+struct SIRConfigParseContext
 {
-	const sirContainerAllocator_t *pDocumentAllocator;
-	const sirContainerAllocator_t *pScratchAllocator;
-	sirConfigLimits_t limits;
-} sirConfigParseContext_t;
+	const SIRContainerAllocator *pDocumentAllocator;
+	const SIRContainerAllocator *pScratchAllocator;
+	SIRConfigLimits limits;
+};
 
-typedef struct sirConfigDiagnostic_s
+struct SIRConfigDiagnostic
 {
 	SIRConfigResult eResult;
 	uint64_t nByteOffset;
@@ -99,6 +100,6 @@ typedef struct sirConfigDiagnostic_s
 	uint32_t nColumn;
 	uint32_t nSourceId;
 	uint32_t nFormatErrorCode;
-} sirConfigDiagnostic_t;
+};
 
-#endif // __SIR_CONFIGTYPES_H__
+#endif // __SIR_CONFIG_TYPES_H__

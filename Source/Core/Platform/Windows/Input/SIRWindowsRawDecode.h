@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WINDOWSRAWDECODE_H__
-#define __SIR_WINDOWSRAWDECODE_H__
+#ifndef __SIR_WINDOWS_RAW_DECODE_H__
+#define __SIR_WINDOWS_RAW_DECODE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,15 +24,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <Windows.h>
-
 class SIRInputService;
 
 // Internal Win32 collector processing: the raw OS record, then aligned batches.
 bool sirInputDecodeWindowsRawRecord( SIRInputService& service, const RAWINPUT& input ) noexcept;
 bool sirInputDecodeWindowsRawBatch( SIRInputService& service, const RAWINPUT *pRecords, uint32_t nCount, uint32_t nCapacityBytes ) noexcept;
 
-#endif // __SIR_WINDOWSRAWDECODE_H__
+#endif // __SIR_WINDOWS_RAW_DECODE_H__

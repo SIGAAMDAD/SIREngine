@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SYNCADVANCED_H__
-#define __SIR_SYNCADVANCED_H__
+#ifndef __SIR_SYNC_ADVANCED_H__
+#define __SIR_SYNC_ADVANCED_H__
 
 #include <Core/SIRPCH.h>
 
@@ -27,7 +27,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <atomic>
 #include <Core/Platform/Shared/Threading/SIRSync.h>
 
-// FIFO spinlock for short, nonblocking critical sections. A ticket owner
+// Fifo spinlock for short, nonblocking critical sections. A ticket owner
 // must keep running; do not use for I/O or scheduler-suspending jobs.
 // Requires fewer than 2^31 simultaneously outstanding tickets.
 class SIRTicketLock final
@@ -51,11 +51,11 @@ private:
 // Caller-owned queue node: one distinct node per concurrent acquisition.
 // A node must remain alive and must not be reused until its unlock returns.
 // Queue nodes must not be moved while enqueued or holding the lock.
-typedef struct sirMCSNode_s
+struct SIRMCSNode
 {
-	std::atomic<sirMCSNode_s *> pNext;
+	std::atomic<SIRMCSNode *> pNext;
 	std::atomic<bool> bWaiting;
-} sirMCSNode_t;
+};
 
 // Scalable queued spinlock: each waiter spins on its own node, and the
 // releasing owner explicitly transfers ownership to the next waiter.
@@ -68,12 +68,12 @@ public:
 
 	SIRMCSLock& operator=( const SIRMCSLock& ) = delete;
 	SIRMCSLock& operator=( SIRMCSLock&& ) = delete;
-	void lock( sirMCSNode_t& node ) noexcept;
-	bool tryLock( sirMCSNode_t& node ) noexcept;
-	void unlock( sirMCSNode_t& node ) noexcept;
+	void lock( SIRMCSNode& node ) noexcept;
+	bool tryLock( SIRMCSNode& node ) noexcept;
+	void unlock( SIRMCSNode& node ) noexcept;
 
 private:
-	std::atomic<sirMCSNode_t *> m_pTail;
+	std::atomic<SIRMCSNode *> m_pTail;
 };
 
 // Bounded spin followed by a condition-variable wait. The fast path has
@@ -287,4 +287,4 @@ private:
 	uint32_t m_nArrived;
 };
 
-#endif // __SIR_SYNCADVANCED_H__
+#endif // __SIR_SYNC_ADVANCED_H__

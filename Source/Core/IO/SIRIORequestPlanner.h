@@ -13,19 +13,38 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_IOREQUESTPLANNER_H__
-#define __SIR_IOREQUESTPLANNER_H__
+#ifndef __SIR_IO_REQUEST_PLANNER_H__
+#define __SIR_IO_REQUEST_PLANNER_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 #include <Core/IO/SIRIOTypes.h>
+
 class SIRIORequestPlanner final
 {
 public:
 	SIRIORequestPlanner( void ) noexcept;
-	sirIOResult_t initialize( const sirIOPlannerConfig_t& config ) noexcept;
-	sirIOResult_t enqueue( const sirIOPlanInput_t& input ) noexcept;
-	sirIOResult_t buildBatch( const sirIOBatchBudget_t& budget, sirIOPlannedBatch_t *pBatch ) noexcept;
-	sirIOResult_t commitBatch( sirIOHandle_t handle ) noexcept;
-	sirIOResult_t discardBatch( sirIOHandle_t handle ) noexcept;
+	SIRIOResult initialize( const SIRIOPlannerConfig& config ) noexcept;
+	SIRIOResult enqueue( const SIRIOPlanInput& input ) noexcept;
+	SIRIOResult buildBatch( const SIRIOBatchBudget& budget, SIRIOPlannedBatch *pBatch ) noexcept;
+	SIRIOResult commitBatch( SIRIOHandle handle ) noexcept;
+	SIRIOResult discardBatch( SIRIOHandle handle ) noexcept;
 	void reset( void ) noexcept;
-private: sirIOPlanInput_t *m_pPending; uint32_t m_nCount,m_nCapacity,m_nNextGeneration,m_nBuiltCount; uint32_t m_nMergeGap; uint64_t m_nMaxMerged; bool m_bInitialized,m_bBuilt;
+
+private:
+	SIRIOPlanInput *m_pPending;
+	uint32_t m_nCount, m_nCapacity, m_nNextGeneration, m_nBuiltCount;
+	uint32_t m_nMergeGap;
+	uint64_t m_nMaxMerged;
+	bool m_bInitialized, m_bBuilt;
+	// Track selected indices for commitBatch
+	uint32_t m_aSelectedIndices[256]; // Max batch size
 };
-#endif // __SIR_IOREQUESTPLANNER_H__
+
+#endif // __SIR_IO_REQUEST_PLANNER_H__

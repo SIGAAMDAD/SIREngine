@@ -14,54 +14,65 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Hardware/SIRHardwareCatalog.h>
+#include <Core/Diagnostics/Logging/SIRLogMacros.h>
+#include <Core/Diagnostics/Debugging/SIRDiagnosticBreadcrumbs.h>
 #include <Core/Platform/Shared/Threading/SIRScopedLock.h>
 
-SIRHardwareResult SIRHardwareCatalog::initialize( void ) noexcept
+SIRHardwareResult SIRHardwareCatalog::initialize( void *pScratch, size_t nScratchBytes ) noexcept
 {
 	if ( m_Snapshot.nGeneration != 0 ) {
-		return SIRHardwareResult::SIR_HARDWARE_INVALID;
+		return SIRHardwareResult::HardwareInvalid;
 	}
-	return discover();
+	m_pScratch = pScratch;
+	m_nScratchBytes = nScratchBytes;
+	SIR_BREADCRUMB( "Hardware.Discover" );
+	const SIRHardwareResult eResult = discover();
+	if ( eResult == SIRHardwareResult::HardwareOk ) {
+		SIR_LOG_INFO( LogHardware, "Hardware discovery completed" );
+	} else {
+		SIR_LOG_WARNING( LogHardware, "Hardware discovery result {}", static_cast<uint32_t>( eResult ) );
+	}
+	return eResult;
 }
 
 SIRHardwareResult SIRHardwareCatalog::refresh( void ) noexcept
 {
 	if ( m_Snapshot.nGeneration == 0 ) {
-		return SIRHardwareResult::SIR_HARDWARE_INVALID;
+		return SIRHardwareResult::HardwareInvalid;
 	}
 	return discover();
 }
 
-SIRHardwareResult SIRHardwareCatalog::copySnapshot( sirHardwareSnapshot_t *pSnapshot ) const noexcept
+SIRHardwareResult SIRHardwareCatalog::copySnapshot( SIRHardwareSnapshot *pSnapshot ) const noexcept
 {
 	if ( pSnapshot == nullptr ) {
-		return SIRHardwareResult::SIR_HARDWARE_INVALID;
+		return SIRHardwareResult::HardwareInvalid;
 	}
 	const SIRScopedLock<SIRSpinLock> lock( m_MetadataLock );
 	*pSnapshot = m_Snapshot;
 	return m_eSnapshotResult;
 }
 
-SIRHardwareResult SIRHardwareCatalog::queryStorage( const sirStorageQuery_t& rQuery, sirStorageDescriptor_t *pDescriptor ) const noexcept
+SIRHardwareResult SIRHardwareCatalog::queryStorage( const SIRStorageQuery& rQuery, SIRStorageDescriptor *pDescriptor ) const noexcept
 {
 	if ( pDescriptor == nullptr ) {
-		return SIRHardwareResult::SIR_HARDWARE_INVALID;
+		return SIRHardwareResult::HardwareInvalid;
 	}
 	*pDescriptor = {};
 	const SIRHardwareResult eBefore = validateGeneration( rQuery.nGeneration );
-	if ( eBefore != SIRHardwareResult::SIR_HARDWARE_OK ) {
+	if ( eBefore != SIRHardwareResult::HardwareOk ) {
 		return eBefore;
 	}
 
-	sirPlatformStorageObservation_t volume{};
-	const SIRHardwareResult eStorage = storageResult( SIRPlatformStorageQuery::queryPath( rQuery.pszUtf8Path, &volume ) );
+	SIRPlatformStorageObservation volume{};
+	const SIRHardwareResult eStorage = storageResult( SIRPlatformStorageQuery::queryPath( rQuery.Path, &volume ) );
 	const SIRHardwareResult eAfter = validateGeneration( rQuery.nGeneration );
-	if ( eAfter != SIRHardwareResult::SIR_HARDWARE_OK ) {
+	if ( eAfter != SIRHardwareResult::HardwareOk ) {
 		return eAfter;
 	}
 
 	pDescriptor->volume = volume;
-	if ( eStorage == SIRHardwareResult::SIR_HARDWARE_PARTIAL ) {
+	if ( eStorage == SIRHardwareResult::HardwarePartial ) {
 		pDescriptor->nGeneration = rQuery.nGeneration;
 	}
 	return eStorage;
@@ -70,8 +81,10 @@ SIRHardwareResult SIRHardwareCatalog::queryStorage( const sirStorageQuery_t& rQu
 void SIRHardwareCatalog::shutdown( void ) noexcept
 {
 	const SIRScopedLock<SIRSpinLock> lock( m_MetadataLock );
+	m_pScratch = nullptr;
+	m_nScratchBytes = 0;
 	m_Snapshot = {};
-	m_eSnapshotResult = SIRHardwareResult::SIR_HARDWARE_INVALID;
+	m_eSnapshotResult = SIRHardwareResult::HardwareInvalid;
 }
 
 SIRHardwareResult SIRHardwareCatalog::discover( void ) noexcept
@@ -79,32 +92,32 @@ SIRHardwareResult SIRHardwareCatalog::discover( void ) noexcept
 	if ( m_nLastGeneration == UINT32_MAX ) {
 		const SIRScopedLock<SIRSpinLock> lock( m_MetadataLock );
 		if ( m_Snapshot.nGeneration != 0 ) {
-			m_eSnapshotResult = SIRHardwareResult::SIR_HARDWARE_STALE;
+			m_eSnapshotResult = SIRHardwareResult::HardwareStale;
 		}
-		return SIRHardwareResult::SIR_HARDWARE_OUT_OF_CAPACITY;
+		return SIRHardwareResult::HardwareOutOfCapacity;
 	}
 
-	sirHardwareSnapshot_t next{};
+	SIRHardwareSnapshot next{};
 	readCPU( &next.cpu );
 	const bool bSystem = SIRPlatformMemory::querySystem( &next.memory.system );
 	const bool bProcess = SIRPlatformMemory::queryProcess( &next.memory.process );
 	if ( bSystem ) {
-		next.memory.nValidFields = static_cast<uint32_t>( SIRMemoryDescriptorField::SIR_MEMORY_DESCRIPTOR_TOTAL_PHYSICAL ) |
-		                           static_cast<uint32_t>( SIRMemoryDescriptorField::SIR_MEMORY_DESCRIPTOR_AVAILABLE_PHYSICAL );
+		next.memory.nValidFields = static_cast<uint32_t>( SIRMemoryDescriptorField::MemoryDescriptorTotalPhysical ) |
+								   static_cast<uint32_t>( SIRMemoryDescriptorField::MemoryDescriptorAvailablePhysical );
 	}
 
 	const SIRScopedLock<SIRSpinLock> lock( m_MetadataLock );
 	const bool bCPU = next.cpu.nValidFields != 0;
 	if ( !bCPU && !bSystem && !bProcess ) {
 		if ( m_Snapshot.nGeneration != 0 ) {
-			m_eSnapshotResult = SIRHardwareResult::SIR_HARDWARE_STALE;
+			m_eSnapshotResult = SIRHardwareResult::HardwareStale;
 		}
-		return SIRHardwareResult::SIR_HARDWARE_OS_ERROR;
+		return SIRHardwareResult::HardwareOsError;
 	}
 
 	next.nGeneration = ++m_nLastGeneration;
 	m_Snapshot = next;
-	m_eSnapshotResult = bCPU && bSystem && bProcess ? SIRHardwareResult::SIR_HARDWARE_OK : SIRHardwareResult::SIR_HARDWARE_PARTIAL;
+	m_eSnapshotResult = bCPU && bSystem && bProcess ? SIRHardwareResult::HardwareOk : SIRHardwareResult::HardwarePartial;
 	return m_eSnapshotResult;
 }
 
@@ -112,65 +125,65 @@ SIRHardwareResult SIRHardwareCatalog::validateGeneration( uint32_t nGeneration )
 {
 	const SIRScopedLock<SIRSpinLock> lock( m_MetadataLock );
 	if ( nGeneration == 0 ) {
-		return SIRHardwareResult::SIR_HARDWARE_INVALID;
+		return SIRHardwareResult::HardwareInvalid;
 	}
-	if ( nGeneration != m_Snapshot.nGeneration || m_eSnapshotResult == SIRHardwareResult::SIR_HARDWARE_STALE ) {
-		return SIRHardwareResult::SIR_HARDWARE_STALE;
+	if ( nGeneration != m_Snapshot.nGeneration || m_eSnapshotResult == SIRHardwareResult::HardwareStale ) {
+		return SIRHardwareResult::HardwareStale;
 	}
-	return SIRHardwareResult::SIR_HARDWARE_OK;
+	return SIRHardwareResult::HardwareOk;
 }
 
-void SIRHardwareCatalog::readCPU( sirCPUDescriptor_t *pCPU ) noexcept
+void SIRHardwareCatalog::readCPU( SIRCPUDescriptor *pCPU ) noexcept
 {
-	if ( !SIRCPUInfo::query( &pCPU->info ) ) {
+	if ( !SIRCPUInfo::query( &pCPU->info, m_pScratch, m_nScratchBytes ) ) {
 		return;
 	}
-	const sirCPUInfo_t& rInfo = pCPU->info;
-	uint32_t nFields = static_cast<uint32_t>( SIRCPUDescriptorField::SIR_CPU_DESCRIPTOR_LOGICAL_COUNT );
+	const SIRCPUInfoData& rInfo = pCPU->info;
+	uint32_t nFields = static_cast<uint32_t>( SIRCPUDescriptorField::CpuDescriptorLogicalCount );
 	if ( rInfo.nPhysicalCoreCount != 0 ) {
-		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::SIR_CPU_DESCRIPTOR_PHYSICAL_COUNT );
+		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::CpuDescriptorPhysicalCount );
 	}
 	if ( rInfo.szVendor[0] != '\0' ) {
-		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::SIR_CPU_DESCRIPTOR_VENDOR );
+		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::CpuDescriptorVendor );
 	}
 	if ( rInfo.szBrand[0] != '\0' ) {
-		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::SIR_CPU_DESCRIPTOR_BRAND );
+		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::CpuDescriptorBrand );
 	}
 	// A zero raw feature mask does not distinguish an unprobed architecture from no usable features.
 	if ( rInfo.nFeatures != 0 ) {
-		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::SIR_CPU_DESCRIPTOR_FEATURES );
+		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::CpuDescriptorFeatures );
 	}
 	if ( rInfo.nCacheLineBytes != 0 ) {
-		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::SIR_CPU_DESCRIPTOR_CACHE_LINE );
+		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::CpuDescriptorCacheLine );
 	}
 	if ( rInfo.nL1DataCacheBytes != 0 ) {
-		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::SIR_CPU_DESCRIPTOR_L1_DATA_CACHE );
+		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::CpuDescriptorL1DataCache );
 	}
 	if ( rInfo.nL2CacheBytes != 0 ) {
-		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::SIR_CPU_DESCRIPTOR_L2_CACHE );
+		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::CpuDescriptorL2Cache );
 	}
 	if ( rInfo.nL3CacheBytes != 0 ) {
-		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::SIR_CPU_DESCRIPTOR_L3_CACHE );
+		nFields |= static_cast<uint32_t>( SIRCPUDescriptorField::CpuDescriptorL3Cache );
 	}
 	pCPU->nValidFields = nFields;
 }
 
-SIRHardwareResult SIRHardwareCatalog::storageResult( sirPlatformStorageResult eResult ) noexcept
+SIRHardwareResult SIRHardwareCatalog::storageResult( SIRPlatformStorageResult eResult ) noexcept
 {
 	switch ( eResult ) {
-	case sirPlatformStorageResult::SIR_PLATFORM_STORAGE_OK:
-	case sirPlatformStorageResult::SIR_PLATFORM_STORAGE_PARTIAL:
-		return SIRHardwareResult::SIR_HARDWARE_PARTIAL;
-	case sirPlatformStorageResult::SIR_PLATFORM_STORAGE_UNKNOWN:
-		return SIRHardwareResult::SIR_HARDWARE_UNKNOWN;
-	case sirPlatformStorageResult::SIR_PLATFORM_STORAGE_UNSUPPORTED:
-		return SIRHardwareResult::SIR_HARDWARE_UNSUPPORTED;
-	case sirPlatformStorageResult::SIR_PLATFORM_STORAGE_ACCESS_DENIED:
-		return SIRHardwareResult::SIR_HARDWARE_ACCESS_DENIED;
-	case sirPlatformStorageResult::SIR_PLATFORM_STORAGE_INVALID:
-		return SIRHardwareResult::SIR_HARDWARE_INVALID;
-	case sirPlatformStorageResult::SIR_PLATFORM_STORAGE_OS_ERROR:
-		return SIRHardwareResult::SIR_HARDWARE_OS_ERROR;
+	case SIRPlatformStorageResult::PlatformStorageOk:
+	case SIRPlatformStorageResult::PlatformStoragePartial:
+		return SIRHardwareResult::HardwarePartial;
+	case SIRPlatformStorageResult::PlatformStorageUnknown:
+		return SIRHardwareResult::HardwareUnknown;
+	case SIRPlatformStorageResult::PlatformStorageUnsupported:
+		return SIRHardwareResult::HardwareUnsupported;
+	case SIRPlatformStorageResult::PlatformStorageAccessDenied:
+		return SIRHardwareResult::HardwareAccessDenied;
+	case SIRPlatformStorageResult::PlatformStorageInvalid:
+		return SIRHardwareResult::HardwareInvalid;
+	case SIRPlatformStorageResult::PlatformStorageOsError:
+		return SIRHardwareResult::HardwareOsError;
 	}
-	return SIRHardwareResult::SIR_HARDWARE_OS_ERROR;
+	return SIRHardwareResult::HardwareOsError;
 }

@@ -14,7 +14,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Renderer/SIRGraphicsABIOperations.h>
-#include <Renderer/Drivers/D3D12/SIRD3D12Driver.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Driver.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -312,7 +312,7 @@ int main( void )
 	const sirGraphicsResult_t eShutdown = driver.destroyDevice( pDevice );
 	free( pBytes );
 	if ( nResult != 0 || eShutdown != SIR_GRAPHICS_SUCCESS ) {
-		fprintf( stderr, "D3D12 binding-set regression failed at step %d, shutdown %u\n", nResult, ( unsigned )eShutdown );
+		fprintf( stderr, "D3d12 binding-set regression failed at step %d, shutdown %u\n", nResult, ( unsigned )eShutdown );
 		return nResult != 0 ? nResult : 6;
 	}
 	return 0;

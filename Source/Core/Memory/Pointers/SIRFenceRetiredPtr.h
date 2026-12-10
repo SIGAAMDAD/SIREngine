@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FENCERETIREDPTR_H__
-#define __SIR_FENCERETIREDPTR_H__
+#ifndef __SIR_FENCE_RETIRED_PTR_H__
+#define __SIR_FENCE_RETIRED_PTR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,169 +25,74 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Resources/SIRProviderCompletion.h>
-#include <Core/Platform/Shared/Threading/SIRScopedLock.h>
-#include <Core/Platform/Shared/Threading/SIRSync.h>
+#include <Core/Memory/Pointers/SIRDeferredPtr.h>
 #include <stdint.h>
 #include <stdlib.h>
 
-typedef struct sirFenceRetiredEntry_s
+struct SIRFenceRetiredEntry
 {
 	void *pObject;
 	void *pContext;
 	void ( *pDestroy )( void *pContext, void *pObject ) noexcept;
-	sirProviderCompletionSet_t required;
-} sirFenceRetiredEntry_t;
+	SIRProviderCompletionSet required;
+};
 
-typedef struct sirFenceRetirementPolicy_s
+struct SIRFenceRetirementPolicy
 {
 	void *pContext;
 	void ( *pDestroy )( void *pContext, void *pObject ) noexcept;
-	sirProviderCompletionSet_t required;
-} sirFenceRetirementPolicy_t;
+	SIRProviderCompletionSet required;
+};
 
-// Bounded completion-aware retirement queue. Only the native provider reports
-// observed fence values, and only the owning executor calls collect().
-class SIRFenceRetirementQueue
+// Completion-aware selection; only the provider reports observed fence values.
+class SIRFenceRetirementQueue : public SIRRetirementQueueStorage<SIRFenceRetiredEntry>
 {
-public:
-	SIRFenceRetirementQueue( sirFenceRetiredEntry_t *pEntries, uint32_t nCapacity ) noexcept
-	    : m_pEntries( pEntries ), m_nCapacity( nCapacity )
+	struct Selection
 	{
-	}
-	~SIRFenceRetirementQueue( void ) noexcept
-	{
-		SIRScopedLock<SIRMutex> lock( m_Mutex );
-		if ( m_nCount != 0 ) {
-			abort();
-		}
-	}
-	SIRFenceRetirementQueue( const SIRFenceRetirementQueue& ) = delete;
-	SIRFenceRetirementQueue& operator=( const SIRFenceRetirementQueue& ) = delete;
-	bool enqueue( const sirFenceRetiredEntry_t& rEntry ) noexcept
-	{
-		if ( rEntry.pObject == nullptr || rEntry.pDestroy == nullptr || !sirProviderCompletionValid( rEntry.required ) ) {
-			return false;
-		}
-		SIRScopedLock<SIRMutex> lock( m_Mutex );
-		if ( m_nCount >= m_nCapacity ) {
-			return false;
-		}
-		m_pEntries[m_nCount] = rEntry;
-		++m_nCount;
-		return true;
-	}
-	uint32_t collect( const sirProviderCompletionSet_t& rObserved, uint32_t nMaximum ) noexcept
-	{
-		if ( !sirProviderCompletionValid( rObserved ) ) {
-			return 0;
-		}
-		constexpr uint32_t SIR_FENCE_BATCH_SIZE = 16;
-		sirFenceRetiredEntry_t szBatch[SIR_FENCE_BATCH_SIZE] = {};
-		uint32_t nCollected = 0;
-		while ( nCollected < nMaximum ) {
+		const SIRProviderCompletionSet& rObserved;
+
+		uint32_t select( SIRFenceRetiredEntry *pEntries, uint32_t& nCount, SIRFenceRetiredEntry *pBatch, uint32_t nLimit ) const noexcept
+		{
 			uint32_t nSelected = 0;
-			{
-				SIRScopedLock<SIRMutex> lock( m_Mutex );
-				uint32_t iEntry = 0;
-				while ( iEntry < m_nCount && nSelected < SIR_FENCE_BATCH_SIZE && nCollected + nSelected < nMaximum ) {
-					if ( sirProviderCompletionSatisfied( m_pEntries[iEntry].required, rObserved ) ) {
-						szBatch[nSelected] = m_pEntries[iEntry];
-						++nSelected;
-						--m_nCount;
-						m_pEntries[iEntry] = m_pEntries[m_nCount];
-					} else {
-						++iEntry;
-					}
+			uint32_t i = 0;
+			while ( i < nCount && nSelected < nLimit ) {
+				if ( sirProviderCompletionSatisfied( pEntries[i].required, rObserved ) ) {
+					pBatch[nSelected++] = pEntries[i];
+					pEntries[i] = pEntries[--nCount];
+				} else {
+					++i;
 				}
 			}
-			if ( nSelected == 0 ) {
-				break;
-			}
-			for ( uint32_t iBatch = 0; iBatch < nSelected; ++iBatch ) {
-				szBatch[iBatch].pDestroy( szBatch[iBatch].pContext, szBatch[iBatch].pObject );
-			}
-			nCollected += nSelected;
+			return nSelected;
 		}
-		return nCollected;
-	}
-	uint32_t pending( void ) noexcept
+	};
+
+public:
+	using SIRRetirementQueueStorage::SIRRetirementQueueStorage;
+
+	bool enqueue( const SIRFenceRetiredEntry& rEntry ) noexcept
 	{
-		SIRScopedLock<SIRMutex> lock( m_Mutex );
-		return m_nCount;
+		return sirProviderCompletionValid( rEntry.required ) && SIRRetirementQueueStorage::enqueue( rEntry );
 	}
 
-private:
-	sirFenceRetiredEntry_t *m_pEntries;
-	uint32_t m_nCapacity;
-	uint32_t m_nCount = 0;
-	SIRMutex m_Mutex;
+	uint32_t collect( const SIRProviderCompletionSet& rObserved, uint32_t nMaximum ) noexcept
+	{
+		return sirProviderCompletionValid( rObserved ) ? collectSelected<16>( nMaximum, Selection{ rObserved } ) : 0;
+	}
 };
 
 template <typename T>
-class SIRFenceRetiredPtr
+class SIRFenceRetiredPtr : public SIRRetiredPointer<T, SIRFenceRetirementQueue, SIRFenceRetiredEntry>
 {
+	using Base = SIRRetiredPointer<T, SIRFenceRetirementQueue, SIRFenceRetiredEntry>;
+
 public:
 	SIRFenceRetiredPtr( void ) noexcept = default;
-	SIRFenceRetiredPtr( T *pObject, SIRFenceRetirementQueue& rQueue, const sirFenceRetirementPolicy_t& rPolicy ) noexcept
-	    : m_pObject( pObject ), m_pQueue( &rQueue ), m_pContext( rPolicy.pContext ), m_pDestroy( rPolicy.pDestroy ),
-	      m_Required( rPolicy.required )
-	{
-	}
-	~SIRFenceRetiredPtr( void ) noexcept
-	{
-		if ( !reset() ) {
-			abort();
-		}
-	}
-	SIRFenceRetiredPtr( const SIRFenceRetiredPtr& ) = delete;
-	SIRFenceRetiredPtr& operator=( const SIRFenceRetiredPtr& ) = delete;
-	SIRFenceRetiredPtr( SIRFenceRetiredPtr&& rOther ) noexcept
-	    : m_pObject( rOther.m_pObject ), m_pQueue( rOther.m_pQueue ), m_pContext( rOther.m_pContext ), m_pDestroy( rOther.m_pDestroy ),
-	      m_Required( rOther.m_Required )
-	{
-		rOther.m_pObject = nullptr;
-	}
-	SIRFenceRetiredPtr& operator=( SIRFenceRetiredPtr&& rOther ) noexcept
-	{
-		if ( this != &rOther ) {
-			if ( !reset() ) {
-				abort();
-			}
-			m_pObject = rOther.m_pObject;
-			m_pQueue = rOther.m_pQueue;
-			m_pContext = rOther.m_pContext;
-			m_pDestroy = rOther.m_pDestroy;
-			m_Required = rOther.m_Required;
-			rOther.m_pObject = nullptr;
-		}
-		return *this;
-	}
-	T *get( void ) const noexcept
-	{
-		return m_pObject;
-	}
-	bool reset( void ) noexcept
-	{
-		if ( m_pObject == nullptr ) {
-			return true;
-		}
-		if ( m_pQueue == nullptr || m_pDestroy == nullptr ) {
-			return false;
-		}
-		const sirFenceRetiredEntry_t entry = { m_pObject, m_pContext, m_pDestroy, m_Required };
-		if ( !m_pQueue->enqueue( entry ) ) {
-			return false;
-		}
-		m_pObject = nullptr;
-		return true;
-	}
 
-private:
-	T *m_pObject = nullptr;
-	SIRFenceRetirementQueue *m_pQueue = nullptr;
-	void *m_pContext = nullptr;
-	void ( *m_pDestroy )( void *, void * ) noexcept = nullptr;
-	sirProviderCompletionSet_t m_Required {};
+	SIRFenceRetiredPtr( T *pObject, SIRFenceRetirementQueue& rQueue, const SIRFenceRetirementPolicy& rPolicy ) noexcept
+		: Base( rQueue, { pObject, rPolicy.pContext, rPolicy.pDestroy, rPolicy.required } )
+	{
+	}
 };
 
-#endif // __SIR_FENCERETIREDPTR_H__
+#endif // __SIR_FENCE_RETIRED_PTR_H__

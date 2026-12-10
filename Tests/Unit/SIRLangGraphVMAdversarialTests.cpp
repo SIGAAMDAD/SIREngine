@@ -28,12 +28,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static bool testAdversarialCIR( void ) noexcept
 {
-	const sirLangCIRFunction_t function = { 900, 0, 2, 1, 0, 0, SIR_LANG_VALUE_U16 };
-	const sirLangCIRInstruction_t baseline[] = { { SIR_LANG_OP_CONST, SIR_LANG_VALUE_U16, 0, 0, 0, 0, 0, 42, 1 },
-	                                             { SIR_LANG_OP_RETURN, SIR_LANG_VALUE_U16, 0, UINT32_MAX, 0, 0, 0, 0, 2 } };
-	sirLangCIRInstruction_t instructions[2] = {};
-	sirLangCIRProgram_t program = {};
-	static const sirLangValueKind_t szTypes[] = { SIR_LANG_VALUE_U16 };
+	const SIRLangCIRFunction function = { 900, 0, 2, 1, 0, 0, LangValueU16 };
+	const SIRLangCIRInstruction baseline[] = { { LangOpConst, LangValueU16, 0, 0, 0, 0, 0, 42, 1 },
+	                                             { LangOpReturn, LangValueU16, 0, UINT32_MAX, 0, 0, 0, 0, 2 } };
+	SIRLangCIRInstruction instructions[2] = {};
+	SIRLangCIRProgram program = {};
+	static const sirLangValueKind_t szTypes[] = { LangValueU16 };
 	program.pParameterTypes = szTypes;
 	program.nParameterTypeCount = 1;
 	program.pFunctions = &function;
@@ -44,15 +44,15 @@ static bool testAdversarialCIR( void ) noexcept
 	program.nLayoutDigest = 2;
 	program.nBindingDigest = 3;
 	program.nRevision = SIR_LANG_VM_VERSION;
-	sirLangVMInvocation_t invocation = {};
+	SIRLangVMInvocation invocation = {};
 	invocation.nFunctionId = 900;
 	invocation.nFuel = 32;
 	invocation.nExpectedLayoutDigest = 2;
 	invocation.nExpectedBindingDigest = 3;
 	memcpy( instructions, baseline, sizeof( instructions ) );
-	SIR_TEST_CHECK( SIRLangVerifyCIR( &program ) == SIR_LANG_VM_OK );
-	const sirLangVMRunResult_t initial = SIRLangRunGraphVM( &program, invocation );
-	SIR_TEST_CHECK( initial.eError == SIR_LANG_VM_OK && initial.result.nBits == 42 );
+	SIR_TEST_CHECK( SIRLangVerifyCIR( &program ) == LangVmOk );
+	const SIRLangVMRunResult initial = SIRLangRunGraphVM( &program, invocation );
+	SIR_TEST_CHECK( initial.eError == LangVmOk && initial.result.nBits == 42 );
 
 	// Every individual field is mutated independently. Invalid bytecode must
 	// be rejected deterministically; accepted bytecode must execute without
@@ -62,7 +62,7 @@ static bool testAdversarialCIR( void ) noexcept
 		for ( uint32_t iField = 0; iField < 8; ++iField ) {
 			for ( uint64_t nValue : s_szValues ) {
 				memcpy( instructions, baseline, sizeof( instructions ) );
-				sirLangCIRInstruction_t& item = instructions[iInstruction];
+				SIRLangCIRInstruction& item = instructions[iInstruction];
 				switch ( iField ) {
 				case 0:
 					item.eOpcode = ( sirLangOpcode_t )nValue;
@@ -92,9 +92,9 @@ static bool testAdversarialCIR( void ) noexcept
 				const sirLangVMError_t eFirst = SIRLangVerifyCIR( &program );
 				const sirLangVMError_t eSecond = SIRLangVerifyCIR( &program );
 				SIR_TEST_CHECK( eFirst == eSecond );
-				if ( eFirst == SIR_LANG_VM_OK ) {
-					const sirLangVMRunResult_t first = SIRLangRunGraphVM( &program, invocation );
-					const sirLangVMRunResult_t second = SIRLangRunGraphVM( &program, invocation );
+				if ( eFirst == LangVmOk ) {
+					const SIRLangVMRunResult first = SIRLangRunGraphVM( &program, invocation );
+					const SIRLangVMRunResult second = SIRLangRunGraphVM( &program, invocation );
 					SIR_TEST_CHECK( first.eError == second.eError && first.result.eType == second.result.eType &&
 					                first.result.nBits == second.result.nBits && first.nFuelConsumed == second.nFuelConsumed );
 				}
@@ -104,15 +104,15 @@ static bool testAdversarialCIR( void ) noexcept
 	memcpy( instructions, baseline, sizeof( instructions ) );
 	// Failures on malformed program metadata must not dereference missing
 	// function, instruction, call-argument or capability buffers.
-	SIR_TEST_CHECK( SIRLangVerifyCIR( nullptr ) == SIR_LANG_VM_INVALID_FORMAT );
+	SIR_TEST_CHECK( SIRLangVerifyCIR( nullptr ) == LangVmInvalidFormat );
 	program.pFunctions = nullptr;
-	SIR_TEST_CHECK( SIRLangVerifyCIR( &program ) != SIR_LANG_VM_OK );
+	SIR_TEST_CHECK( SIRLangVerifyCIR( &program ) != LangVmOk );
 	program.pFunctions = &function;
 	program.pInstructions = nullptr;
-	SIR_TEST_CHECK( SIRLangVerifyCIR( &program ) != SIR_LANG_VM_OK );
+	SIR_TEST_CHECK( SIRLangVerifyCIR( &program ) != LangVmOk );
 	program.pInstructions = instructions;
 	program.nRevision = 0;
-	SIR_TEST_CHECK( SIRLangVerifyCIR( &program ) != SIR_LANG_VM_OK );
+	SIR_TEST_CHECK( SIRLangVerifyCIR( &program ) != LangVmOk );
 	return true;
 }
 

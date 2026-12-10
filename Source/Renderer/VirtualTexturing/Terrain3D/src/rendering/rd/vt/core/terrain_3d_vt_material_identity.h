@@ -13,10 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
+#ifndef __SIR_TERRAIN_3D_VT_MATERIAL_IDENTITY_H__
+#define __SIR_TERRAIN_3D_VT_MATERIAL_IDENTITY_H__
 
-#ifndef TERRAIN3D_VT_MATERIAL_IDENTITY_H
-#define TERRAIN3D_VT_MATERIAL_IDENTITY_H
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
 
 #include <godot_cpp/variant/char_string.hpp>
 #include <godot_cpp/variant/string.hpp>
@@ -34,7 +42,7 @@ static inline uint64_t t3d_vt_material_stable_key_from_resource_path( const godo
 	if ( Path.length() <= 0 ) {
 		return 0u;
 	}
-	const uint64_t nKey = t3dHashStableBytes( Path.get_data(), static_cast<uint64_t>(Path.length() ));
+	const uint64_t nKey = t3dHashStableBytes( Path.get_data(), static_cast<uint64_t>( Path.length() ) );
 	return nKey == 0u ? 1u : nKey;
 }
 
@@ -47,4 +55,4 @@ static inline uint64_t t3d_vt_material_stable_key_from_owner_role( const godot::
 	return t3d_vt_material_stable_key_from_resource_path( identity );
 }
 
-#endif // TERRAIN3D_VT_MATERIAL_IDENTITY_H
+#endif // __SIR_TERRAIN_3D_VT_MATERIAL_IDENTITY_H__

@@ -1,14 +1,22 @@
 #include "SIRGLProgram.h"
 #include "Renderer/RHI/SIRRenderProgram.h"
-#include <GL/gl.h>
+#include "SIRGLDevice.h"
 
-SIRGLProgram::SIRGLProgram( const SIRSharedPtr<SIRRenderDevice>& device, const SIRString& shaderFile ) noexcept
-	: SIRRenderProgram( device, shaderFile )
+SIRGLProgram::SIRGLProgram( const SIRSharedPtr<SIRRenderDevice>& pDevice ) noexcept
+	: SIRRenderProgram( pDevice ),
+	  m_hProgramId( 0 )
 {
+	const SIRGLDevice& glDevice = getDevice<SIRGLDevice>();
+
+	m_hProgramId = glDevice.createProgram();
 }
 
 SIRGLProgram::~SIRGLProgram() noexcept
 {
-	if ( m_hProgramId != GL_INVALID_VALUE ) {
+	const SIRGLDevice& glDevice = getDevice<SIRGLDevice>();
+
+	if ( m_hProgramId != 0 ) {
+		glDevice.deleteProgram( m_hProgramId );
+		m_hProgramId = 0;
 	}
 }

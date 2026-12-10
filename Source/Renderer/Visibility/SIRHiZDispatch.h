@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_HIZDISPATCH_H__
-#define __SIR_HIZDISPATCH_H__
+#ifndef __SIR_HI_Z_DISPATCH_H__
+#define __SIR_HI_Z_DISPATCH_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,9 +26,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Renderer/Visibility/SIRVisibilityFoundation.h>
 
-// Layout shared with the HLSL SIRHiZParameters constant buffer (b0).
+// SIRLayout shared with the HLSL SIRHiZParameters constant buffer (b0).
 // A pass consumes a single-sample source view and writes one R32F mip view.
-typedef struct sirHiZShaderParameters_s
+struct SIRHiZShaderParameters
 {
 	uint32_t nSourceWidth;
 	uint32_t nSourceHeight;
@@ -38,42 +38,38 @@ typedef struct sirHiZShaderParameters_s
 	uint32_t nSourceOriginY;
 	uint32_t nReserved0;
 	uint32_t nReserved1;
-} sirHiZShaderParameters_t;
-
-typedef struct sirHiZDispatch_s
+};
+struct SIRHiZDispatch
 {
-	sirHiZShaderParameters_t parameters;
+	SIRHiZShaderParameters parameters;
 	uint32_t nSourceMip;
 	uint32_t nDestinationMip;
 	uint32_t nWorkgroupsX;
 	uint32_t nWorkgroupsY;
 	bool bCopyDepth;
-} sirHiZDispatch_t;
-
-typedef struct sirHiZDepthInput_s
+};
+struct SIRHiZDepthInput
 {
 	sirGraphicsTextureDesc_t texture;
 	sirGraphicsRect_t viewport;
 	SIRVisibilityDepthConvention eConvention;
-} sirHiZDepthInput_t;
-
-typedef struct sirHiZDispatchPlan_s
+};
+struct SIRHiZDispatchPlan
 {
 	sirGraphicsTextureDesc_t pyramid;
 	uint32_t nPassCount;
-	sirHiZDispatch_t szPasses[32];
-} sirHiZDispatchPlan_t;
-
+	SIRHiZDispatch szPasses[32];
+};
 // Produces the R32F texture descriptor and deterministic per-mip dispatches.
 // Does not create GPU resources or submit commands. A caller must bind each
 // source/destination mip separately and synchronize writes before later reads.
 // Multisampled depth returns UNSUPPORTED until the device supplies an explicit
 // reverse-Z conservative resolve (min across samples) into a single-sample
 // view. Invalid input leaves the caller's plan untouched.
-SIRGraphicsResult sirHiZPlanDispatches( const sirHiZLayout_t& layout, const sirHiZDepthInput_t& depth,
-                                          sirHiZDispatchPlan_t *pPlan ) noexcept;
+SIRGraphicsResult sirHiZPlanDispatches( const SIRHiZLayout& layout, const SIRHiZDepthInput& depth,
+                                          SIRHiZDispatchPlan *pPlan ) noexcept;
 
-static_assert( sizeof( sirHiZShaderParameters_t ) == 32, "Hi-Z HLSL b0 layout changed" );
-static_assert( offsetof( sirHiZShaderParameters_t, nSourceOriginX ) == 16, "Hi-Z shader origin offset changed" );
+static_assert( sizeof( SIRHiZShaderParameters ) == 32, "Hi-Z HLSL b0 layout changed" );
+static_assert( offsetof( SIRHiZShaderParameters, nSourceOriginX ) == 16, "Hi-Z shader origin offset changed" );
 
-#endif // __SIR_HIZDISPATCH_H__
+#endif // __SIR_HI_Z_DISPATCH_H__

@@ -13,16 +13,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RCUPTR_H__
-#define __SIR_RCUPTR_H__
+#ifndef __SIR_RCU_PTR_H__
+#define __SIR_RCU_PTR_H__
 
 #include <Core/SIRPCH.h>
+#include <Core/Memory/Pointers/SIRReaderPointer.h>
+#include <Core/Memory/Pointers/SIRWriterRetireList.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
+
+#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -31,20 +35,22 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRRCUReaderRecord
 {
 public:
-	SIRRCUReaderRecord( void ) noexcept : m_nEpoch( 0 )
+	SIRRCUReaderRecord( void ) noexcept
+		: m_nEpoch( 0 )
 	{
 	}
+
 	SIRRCUReaderRecord( const SIRRCUReaderRecord& ) = delete;
 	SIRRCUReaderRecord& operator=( const SIRRCUReaderRecord& ) = delete;
-	
+
 	std::atomic<uint64_t> m_nEpoch;
 };
 
-typedef struct sirRCURetiredEntry_s
+struct SIRRCURetiredEntry
 {
 	void *pObject;
 	uint64_t nEpoch;
-} sirRCURetiredEntry_t;
+};
 
 // One publishing writer; arbitrarily many readers up to the fixed capacity.
 // The caller retains and frees retired objects ONLY after canReclaim().
@@ -52,17 +58,22 @@ class SIRRCUDomain
 {
 public:
 	SIRRCUDomain( SIRRCUReaderRecord *pReaders, uint32_t nCapacity ) noexcept
-	    : m_pReaders( pReaders ), m_nCapacity( nCapacity ), m_nClaimCursor( 0 ), m_nEpoch( 1 )
+		: m_pReaders( pReaders ),
+		  m_nCapacity( nCapacity ),
+		  m_nClaimCursor( 0 ),
+		  m_nEpoch( 1 )
 	{
 	}
+
 	~SIRRCUDomain( void ) noexcept
 	{
 		for ( uint32_t iReader = 0; iReader < m_nCapacity; ++iReader ) {
 			if ( m_pReaders[iReader].m_nEpoch.load() != 0 ) {
-				abort();
+				SIR_CHECK( false );
 			}
 		}
 	}
+
 	SIRRCUDomain( const SIRRCUDomain& ) = delete;
 	SIRRCUDomain& operator=( const SIRRCUDomain& ) = delete;
 
@@ -88,10 +99,12 @@ public:
 		}
 		return nullptr;
 	}
+
 	uint64_t currentEpoch( void ) const noexcept
 	{
 		return m_nEpoch.load();
 	}
+
 	bool canReclaim( uint64_t nRetiredEpoch ) const noexcept
 	{
 		if ( nRetiredEpoch == 0 ) {
@@ -108,12 +121,13 @@ public:
 		}
 		return true;
 	}
+
 	template <typename T>
-	sirRCURetiredEntry_t publish( std::atomic<T *>& rSource, T *pReplacement ) noexcept
+	SIRRCURetiredEntry publish( std::atomic<T *>& rSource, T *pReplacement ) noexcept
 	{
 		const uint64_t nOldEpoch = m_nEpoch.load();
 		if ( nOldEpoch >= UINT64_MAX - 1 ) {
-			abort();
+			SIR_CHECK( false );
 		}
 		T *pOld = rSource.exchange( pReplacement );
 		m_nEpoch.store( nOldEpoch + 1 );
@@ -127,99 +141,53 @@ private:
 	std::atomic<uint64_t> m_nEpoch;
 };
 
-typedef struct sirRCURetirementEntry_s
+struct SIRRCURetirementEntry
 {
-	sirRCURetiredEntry_t retired;
+	SIRRCURetiredEntry retired;
 	void *pContext;
 	void ( *pDestroy )( void *pContext, void *pObject ) noexcept;
-} sirRCURetirementEntry_t;
+};
 
 // Writer-owned bounded retirement queue for RCU. Reader epochs protect each
 // retained object, and callbacks run only after the corresponding grace period.
-class SIRRCURetireList
+class SIRRCURetireList : public SIRWriterRetireList<SIRRCURetirementEntry, SIRRCUDomain, SIRRCURetireList>
 {
 public:
-	SIRRCURetireList( SIRRCUDomain& rDomain, sirRCURetirementEntry_t *pEntries, uint32_t nCapacity ) noexcept
-	    : m_pDomain( &rDomain ), m_pEntries( pEntries ), m_nCapacity( nCapacity )
+	SIRRCURetireList( SIRRCUDomain& rDomain, SIRRCURetirementEntry *pEntries, uint32_t nCapacity ) noexcept
+		: SIRWriterRetireList<SIRRCURetirementEntry, SIRRCUDomain, SIRRCURetireList>( rDomain, pEntries, nCapacity )
 	{
-	}
-	~SIRRCURetireList( void ) noexcept
-	{
-		if ( m_nCount != 0 ) {
-			abort();
-		}
-	}
-	bool retire( const sirRCURetirementEntry_t& rEntry ) noexcept
-	{
-		if ( rEntry.retired.pObject == nullptr || rEntry.pDestroy == nullptr || m_nCount == m_nCapacity ) {
-			return false;
-		}
-		if ( rEntry.retired.nEpoch == 0 ) {
-			return false;
-		}
-		m_pEntries[m_nCount] = rEntry;
-		++m_nCount;
-		return true;
-	}
-	uint32_t collect( void ) noexcept
-	{
-		uint32_t nCollected = 0;
-		uint32_t iEntry = 0;
-		while ( iEntry < m_nCount ) {
-			const sirRCURetirementEntry_t entry = m_pEntries[iEntry];
-			if ( !m_pDomain->canReclaim( entry.retired.nEpoch ) ) {
-				++iEntry;
-				continue;
-			}
-			--m_nCount;
-			m_pEntries[iEntry] = m_pEntries[m_nCount];
-			entry.pDestroy( entry.pContext, entry.retired.pObject );
-			++nCollected;
-		}
-		return nCollected;
-	}
-	uint32_t pending( void ) const noexcept
-	{
-		return m_nCount;
 	}
 
 private:
-	SIRRCUDomain *m_pDomain;
-	sirRCURetirementEntry_t *m_pEntries;
-	uint32_t m_nCapacity;
-	uint32_t m_nCount = 0;
+	friend SIRWriterRetireList<SIRRCURetirementEntry, SIRRCUDomain, SIRRCURetireList>;
+
+	static bool validEntry( const SIRRCURetirementEntry& rEntry ) noexcept
+	{
+		return rEntry.retired.pObject != nullptr && rEntry.retired.nEpoch != 0;
+	}
+
+	static bool eligible( SIRRCUDomain& rDomain, const SIRRCURetirementEntry& rEntry ) noexcept
+	{
+		return rDomain.canReclaim( rEntry.retired.nEpoch );
+	}
+
+	static void *object( const SIRRCURetirementEntry& rEntry ) noexcept
+	{
+		return rEntry.retired.pObject;
+	}
 };
 
 template <typename T>
-class SIRRCUPtr
+class SIRRCUPtr : public SIRReaderPointer<T, SIRRCUReaderRecord, SIRRCUPtr<T>>
 {
 public:
-	SIRRCUPtr( void ) noexcept = default;
-	~SIRRCUPtr( void ) noexcept
+	SIRRCUPtr( void ) noexcept
 	{
-		reset();
 	}
-	SIRRCUPtr( const SIRRCUPtr& ) = delete;
-	SIRRCUPtr& operator=( const SIRRCUPtr& ) = delete;
-	SIRRCUPtr( SIRRCUPtr&& rOther ) noexcept : m_pReader( rOther.m_pReader ), m_pObject( rOther.m_pObject )
-	{
-		rOther.m_pReader = nullptr;
-		rOther.m_pObject = nullptr;
-	}
-	SIRRCUPtr& operator=( SIRRCUPtr&& rOther ) noexcept
-	{
-		if ( this != &rOther ) {
-			reset();
-			m_pReader = rOther.m_pReader;
-			m_pObject = rOther.m_pObject;
-			rOther.m_pReader = nullptr;
-			rOther.m_pObject = nullptr;
-		}
-		return *this;
-	}
+
 	bool read( SIRRCUDomain& rDomain, const std::atomic<T *>& rSource ) noexcept
 	{
-		reset();
+		this->reset();
 		SIRRCUReaderRecord *pReader = rDomain.claim();
 		if ( pReader == nullptr ) {
 			return false;
@@ -234,30 +202,18 @@ public:
 			}
 			pReader->m_nEpoch.store( UINT64_MAX );
 		}
-		m_pReader = pReader;
-		m_pObject = pObject;
+		this->m_pRecord = pReader;
+		this->m_pObject = pObject;
 		return true;
-	}
-	T *get( void ) const noexcept
-	{
-		return m_pObject;
-	}
-	T *operator->( void ) const noexcept
-	{
-		return m_pObject;
-	}
-	void reset( void ) noexcept
-	{
-		if ( m_pReader != nullptr ) {
-			m_pReader->m_nEpoch.store( 0 );
-		}
-		m_pReader = nullptr;
-		m_pObject = nullptr;
 	}
 
 private:
-	SIRRCUReaderRecord *m_pReader = nullptr;
-	T *m_pObject = nullptr;
+	friend SIRReaderPointer<T, SIRRCUReaderRecord, SIRRCUPtr<T>>;
+
+	static void releaseRecord( SIRRCUReaderRecord *pRecord ) noexcept
+	{
+		pRecord->m_nEpoch.store( 0 );
+	}
 };
 
-#endif // __SIR_RCUPTR_H__
+#endif // __SIR_RCU_PTR_H__

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_TASKFENCETRACKER_H__
-#define __SIR_TASKFENCETRACKER_H__
+#ifndef __SIR_TASK_FENCE_TRACKER_H__
+#define __SIR_TASK_FENCE_TRACKER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,14 +29,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 class SIRMemoryManager;
 class SIRTaskScheduler;
-typedef struct sirTaskFenceRecord_s sirTaskFenceRecord_t;
+struct SIRTaskFenceRecord;
 
 // Runs on the registered provider safe-point thread. A false return leaves
 // the task pending and the finalizer may be retried. A successful finalizer
 // must release all provider-side references before dependents can become ready.
 typedef bool ( *sirTaskFenceFinalize_t )( void *pContext ) noexcept;
 
-// Tracks monotonic D3D12/Vulkan-style completion fences for deferred provider
+// Tracks monotonic D3d12/Vulkan-style completion fences for deferred provider
 // tasks. All methods after init() are single-owner-thread operations. Nothing
 // allocates during tracking, cancellation or completion. The provider owns
 // native fences, commands and GRDG pins; this tracker owns only task tickets.
@@ -59,16 +59,15 @@ public:
 	// Register while the callback is RUNNING (before issuing native work), or
 	// after it returns PENDING. Values must be nondecreasing and above the last
 	// observed completion fence; several tasks may share one fence value.
-	bool track( sirTaskHandle_t task, uint64_t nFenceValue, sirTaskFenceFinalize_t pfnFinalize = nullptr,
-	            void *pContext = nullptr ) noexcept;
+	bool track( SIRTaskHandle task, uint64_t nFenceValue, sirTaskFenceFinalize_t pfnFinalize = nullptr, void *pContext = nullptr ) noexcept;
 	// Roll back only the latest registration while its callback is still
 	// RUNNING, if native submission failed and it will return FAILURE.
-	bool untrackLast( sirTaskHandle_t task ) noexcept;
+	bool untrackLast( SIRTaskHandle task ) noexcept;
 	// Call after observing native fence advancement, at the provider safe
 	// point (never from a realtime callback). Acknowledgement makes dependent
 	// tasks runnable only after pfnFinalize has returned true.
 	bool advanceCompleted( uint64_t nCompletedFence, SIRTaskResult eResult, uint32_t *pnAcknowledged ) noexcept;
-	// Device-loss path. Valid only AFTER all native work has been quiesced;
+	// SIRDevice-loss path. Valid only AFTER all native work has been quiesced;
 	// invokes finalizers before failing remaining deferred tasks.
 	bool failQuiesced( uint32_t *pnAcknowledged ) noexcept;
 
@@ -77,7 +76,7 @@ private:
 	bool drain( uint64_t nCompletedFence, SIRTaskResult eResult, uint32_t *pnAcknowledged ) noexcept;
 
 	SIRTaskScheduler *m_pScheduler;
-	sirTaskFenceRecord_t *m_pRecords;
+	SIRTaskFenceRecord *m_pRecords;
 	std::thread::id m_OwnerThread;
 	SIRTaskExecutor m_eProvider;
 	uint64_t m_nLastTrackedFence;
@@ -90,4 +89,4 @@ private:
 	bool m_bEverInitialized;
 };
 
-#endif // __SIR_TASKFENCETRACKER_H__
+#endif // __SIR_TASK_FENCE_TRACKER_H__

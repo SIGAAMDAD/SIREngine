@@ -28,6 +28,10 @@ if(NOT SIR_UNITY_BATCH_SIZE MATCHES "^[1-9][0-9]*$")
 endif()
 
 function(sir_configure_owned_target sirTarget)
+    get_target_property(sirTargetType ${sirTarget} TYPE)
+    if(sirTargetType STREQUAL "INTERFACE_LIBRARY")
+        return()
+    endif()
     if(SIR_ENABLE_UNITY)
         set_target_properties(${sirTarget} PROPERTIES UNITY_BUILD ON
             UNITY_BUILD_BATCH_SIZE "${SIR_UNITY_BATCH_SIZE}")

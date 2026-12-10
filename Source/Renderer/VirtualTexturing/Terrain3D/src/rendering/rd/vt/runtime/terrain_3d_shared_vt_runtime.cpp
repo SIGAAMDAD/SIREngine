@@ -22,6 +22,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 using namespace godot;
 
 Terrain3DSharedVTRuntime::Terrain3DSharedVTRuntime() = default;
+
 Terrain3DSharedVTRuntime::~Terrain3DSharedVTRuntime()
 {
 	shutdown_cold();
@@ -31,43 +32,42 @@ bool Terrain3DSharedVTRuntime::findComposedRegionAllocationCold( const uint32_t 
 {
 	rAllocation = T3D_VT_INVALID_ALLOCATION;
 	return nRegionMapIndex < T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY &&
-	       m_VirtualTexture.findMaterialAllocationCold( t3d_vt_composed_region_stable_key( nRegionMapIndex ), rAllocation );
+		   m_VirtualTexture.findMaterialAllocationCold( t3d_vt_composed_region_stable_key( nRegionMapIndex ), rAllocation );
 }
 
 bool Terrain3DSharedVTRuntime::bindRuntimeAllocator( Terrain3DMemoryZone *const pZone )
 {
-	if ( pZone == NULL || ( m_pRuntimeAllocatorZone != NULL && m_pRuntimeAllocatorZone != pZone ) ||
-	     !m_VirtualTexture.bindRuntimeAllocator( pZone ) ) {
+	if ( pZone == NULL || ( m_pRuntimeAllocatorZone != NULL && m_pRuntimeAllocatorZone != pZone ) || !m_VirtualTexture.bindRuntimeAllocator( pZone ) ) {
 		return false;
 	}
 	m_pRuntimeAllocatorZone = pZone;
 	return true;
 }
+
 bool Terrain3DSharedVTRuntime::refresh_shared_vt_bindings_hot()
 {
 	if ( !m_Resources.is_initialized() || !m_VirtualTexture.is_initialized() ) {
 		return false;
 	}
-	t3dSharedVTBindings_t next {};
+	SIRSharedVTBindings next{};
 	next.hAllocationTable = m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_ALLOCATION_TABLE );
 	next.hPageTable = m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_PAGE_TABLE );
 	next.hAncestorHints = m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_ANCESTOR_HINTS );
 	next.hMipLayoutTable = m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_MIP_LAYOUT_TABLE );
 	next.hTailMetadata = m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_TAIL_METADATA );
-	if ( !next.hAllocationTable.is_valid() || !next.hPageTable.is_valid() || !next.hMipLayoutTable.is_valid() ||
-	     !next.hTailMetadata.is_valid() ) {
+	if ( !next.hAllocationTable.is_valid() || !next.hPageTable.is_valid() || !next.hMipLayoutTable.is_valid() || !next.hTailMetadata.is_valid() ) {
 		return false;
 	}
 	for ( uint32_t c = 0u; c < T3D_VT_CHANNEL_COUNT; ++c ) {
-		next.hTail[c] = m_Resources.get_vt_tail_ridstatic_cast<t3dVTResourceChannel_t>(c);
-		next.nBankCount[c] = m_Resources.get_vt_bank_countstatic_cast<t3dVTResourceChannel_t>(c);
+		next.hTail[c] = m_Resources.get_vt_tail_ridstatic_cast<t3dVTResourceChannel_t>( c );
+		next.nBankCount[c] = m_Resources.get_vt_bank_countstatic_cast<t3dVTResourceChannel_t>( c );
 		// Current shader/descriptor ABI binds exactly one physical bank per channel.
 		if ( !next.hTail[c].is_valid() || next.nBankCount[c] != 1u ) {
 			return false;
 		}
 		for ( uint32_t b = 0u; b < next.nBankCount[c]; ++b ) {
-			next.hPhysical[c][b] = m_Resources.get_vt_bank_rid( static_cast<t3dVTResourceChannel_t>(c), b );
-			next.nBankLayers[c][b] = m_Resources.get_vt_bank_layer_count( static_cast<t3dVTResourceChannel_t>(c), b );
+			next.hPhysical[c][b] = m_Resources.get_vt_bank_rid( static_cast<t3dVTResourceChannel_t>( c ), b );
+			next.nBankLayers[c][b] = m_Resources.get_vt_bank_layer_count( static_cast<t3dVTResourceChannel_t>( c ), b );
 			if ( !next.hPhysical[c][b].is_valid() || next.nBankLayers[c][b] == 0u ) {
 				return false;
 			}
@@ -79,18 +79,16 @@ bool Terrain3DSharedVTRuntime::refresh_shared_vt_bindings_hot()
 	next.nResourceGeneration = m_Resources.get_stats().nResourceGeneration;
 	const uint64_t nDeviceGeneration = Terrain3DRdContext::getShared().getDeviceGeneration();
 	bool bResourceChanged = m_SharedVTBindings.nBindingGeneration == 0u || m_nPublishedDeviceGeneration != nDeviceGeneration ||
-	                        m_SharedVTBindings.nResourceGeneration != next.nResourceGeneration ||
-	                        m_SharedVTBindings.hAllocationTable != next.hAllocationTable ||
-	                        m_SharedVTBindings.hPageTable != next.hPageTable || m_SharedVTBindings.hAncestorHints != next.hAncestorHints ||
-	                        m_SharedVTBindings.hMipLayoutTable != next.hMipLayoutTable ||
-	                        m_SharedVTBindings.hTailMetadata != next.hTailMetadata;
+							m_SharedVTBindings.nResourceGeneration != next.nResourceGeneration ||
+							m_SharedVTBindings.hAllocationTable != next.hAllocationTable || m_SharedVTBindings.hPageTable != next.hPageTable ||
+							m_SharedVTBindings.hAncestorHints != next.hAncestorHints || m_SharedVTBindings.hMipLayoutTable != next.hMipLayoutTable ||
+							m_SharedVTBindings.hTailMetadata != next.hTailMetadata;
 	for ( uint32_t c = 0u; c < T3D_VT_CHANNEL_COUNT; ++c ) {
 		if ( m_SharedVTBindings.hTail[c] != next.hTail[c] || m_SharedVTBindings.nBankCount[c] != next.nBankCount[c] ) {
 			bResourceChanged = true;
 		}
 		for ( uint32_t b = 0u; b < T3D_VT_MAX_TEXTURE_BANKS; ++b ) {
-			if ( m_SharedVTBindings.hPhysical[c][b] != next.hPhysical[c][b] ||
-			     m_SharedVTBindings.nBankLayers[c][b] != next.nBankLayers[c][b] ) {
+			if ( m_SharedVTBindings.hPhysical[c][b] != next.hPhysical[c][b] || m_SharedVTBindings.nBankLayers[c][b] != next.nBankLayers[c][b] ) {
 				bResourceChanged = true;
 			}
 		}
@@ -108,23 +106,33 @@ bool Terrain3DSharedVTRuntime::refresh_shared_vt_bindings_hot()
 	return true;
 }
 
-bool Terrain3DSharedVTRuntime::prepare_shared_vt_cpu_cold( const t3dVTSharedResourceClass_t eResourceClass,
-                                                           const uint32_t nPreviewMaterialCapacity,
-                                                           const uint32_t nPreviewVirtualPageCapacity,
-                                                           const t3dWorldResourceLimits_t *const pProductionWorldLimits )
+bool Terrain3DSharedVTRuntime::prepare_shared_vt_cpu_cold(
+	const t3dVTSharedResourceClass_t eResourceClass,
+	const uint32_t nPreviewMaterialCapacity,
+	const uint32_t nPreviewVirtualPageCapacity,
+	const t3dWorldResourceLimits_t *const pProductionWorldLimits
+)
 {
 	if ( eResourceClass != T3D_VT_SHARED_RESOURCES_PREVIEW && eResourceClass != T3D_VT_SHARED_RESOURCES_PRODUCTION ) {
-		UtilityFunctions::push_error( "[Terrain3D][Startup][VT][CpuPlan] Invalid resource class=", static_cast<int>(eResourceClass) );
+		UtilityFunctions::push_error( "[Terrain3D][Startup][VT][CpuPlan] Invalid resource class=", static_cast<int>( eResourceClass ) );
 		return false;
 	}
 	if ( m_bSharedResourcesInitialized || m_pRuntimeAllocatorZone == NULL ) {
-		UtilityFunctions::push_error( "[Terrain3D][Startup][VT][CpuPlan] Invalid owner resources_initialized=",
-		                              m_bSharedResourcesInitialized, " allocator_bound=", m_pRuntimeAllocatorZone != NULL );
+		UtilityFunctions::push_error(
+			"[Terrain3D][Startup][VT][CpuPlan] Invalid owner resources_initialized=",
+			m_bSharedResourcesInitialized,
+			" allocator_bound=",
+			m_pRuntimeAllocatorZone != NULL
+		);
 		return false;
 	}
 	if ( m_ePreparingSharedResourceClass != T3D_VT_SHARED_RESOURCES_NONE && m_ePreparingSharedResourceClass != eResourceClass ) {
-		UtilityFunctions::push_error( "[Terrain3D][Startup][VT][CpuPlan] Resource class conflict requested=", static_cast<int>(eResourceClass),
-		                              " preparing=", static_cast<int>(m_ePreparingSharedResourceClass) );
+		UtilityFunctions::push_error(
+			"[Terrain3D][Startup][VT][CpuPlan] Resource class conflict requested=",
+			static_cast<int>( eResourceClass ),
+			" preparing=",
+			static_cast<int>( m_ePreparingSharedResourceClass )
+		);
 		return false;
 	}
 	if ( m_VirtualTexture.is_cpu_ready() ) {
@@ -142,17 +150,17 @@ bool Terrain3DSharedVTRuntime::prepare_shared_vt_cpu_cold( const t3dVTSharedReso
 		m_Profile = t3d_vt_make_runtime_gpu_profile( *pProductionWorldLimits );
 	}
 	if ( !t3d_world_validate_limits( m_Limits ) || !t3d_vt_validate_gpu_profile( m_Profile ) ) {
-		UtilityFunctions::push_error( "[Terrain3D][Startup][VT][CpuPlan] Invalid world limits or GPU profile class=",
-		                              static_cast<int>(eResourceClass) );
+		UtilityFunctions::push_error( "[Terrain3D][Startup][VT][CpuPlan] Invalid world limits or GPU profile class=", static_cast<int>( eResourceClass ) );
 		memset( &m_Limits, 0, sizeof( m_Limits ) );
 		memset( &m_Profile, 0, sizeof( m_Profile ) );
 		return false;
 	}
-	t3dVTGpuResourcePlan_t Plan {};
+	t3dVTGpuResourcePlan_t Plan{};
 	const uint32_t nTailHeight = m_VirtualTexture.getLoadedPackageTailAtlasHeightCold();
 	if ( nTailHeight == 0u || !t3d_vt_compute_resource_plan( m_Limits, m_Profile, Plan, nTailHeight ) ) {
-		UtilityFunctions::push_error( "[Terrain3D][Startup][VT][CpuPlan] Resource-plan generation failed tail_height=", nTailHeight,
-		                              " class=", static_cast<int>(eResourceClass) );
+		UtilityFunctions::push_error(
+			"[Terrain3D][Startup][VT][CpuPlan] Resource-plan generation failed tail_height=", nTailHeight, " class=", static_cast<int>( eResourceClass )
+		);
 		memset( &m_Limits, 0, sizeof( m_Limits ) );
 		memset( &m_Profile, 0, sizeof( m_Profile ) );
 		return false;
@@ -162,8 +170,16 @@ bool Terrain3DSharedVTRuntime::prepare_shared_vt_cpu_cold( const t3dVTSharedReso
 		if ( domain.limit ) {
 			const uint64_t available = domain.limit > domain.committed ? domain.limit - domain.committed : 0;
 			if ( !t3d_vt_fit_resource_plan_to_budget( m_Limits, m_Profile, available, Plan, nTailHeight ) ) {
-				UtilityFunctions::push_error( "[Terrain3D][Startup][VT][CpuPlan] Memory budget rejection limit=", domain.limit,
-				                              " committed=", domain.committed, " available=", available, " tail_height=", nTailHeight );
+				UtilityFunctions::push_error(
+					"[Terrain3D][Startup][VT][CpuPlan] Memory budget rejection limit=",
+					domain.limit,
+					" committed=",
+					domain.committed,
+					" available=",
+					available,
+					" tail_height=",
+					nTailHeight
+				);
 				g_t3dMemoryAccount->recordDenial( Terrain3DMemoryAccount::VIRTUAL_TEXTURE );
 				memset( &m_Limits, 0, sizeof( m_Limits ) );
 				memset( &m_Profile, 0, sizeof( m_Profile ) );
@@ -174,15 +190,17 @@ bool Terrain3DSharedVTRuntime::prepare_shared_vt_cpu_cold( const t3dVTSharedReso
 	m_ePreparingSharedResourceClass = eResourceClass;
 	const uint32_t nGeneration = m_VirtualTexture.get_startup_snapshot().m_nGeneration;
 	if ( !m_VirtualTexture.prepare_cpu_cold( m_Limits, Plan, nGeneration ) ) {
-		UtilityFunctions::push_error( "[Terrain3D][Startup][VT][CpuPlan] VT CPU preparation rejected generation=", nGeneration,
-		                              " class=", static_cast<int>(eResourceClass) );
+		UtilityFunctions::push_error(
+			"[Terrain3D][Startup][VT][CpuPlan] VT CPU preparation rejected generation=", nGeneration, " class=", static_cast<int>( eResourceClass )
+		);
 		m_ePreparingSharedResourceClass = T3D_VT_SHARED_RESOURCES_NONE;
 		memset( &m_Limits, 0, sizeof( m_Limits ) );
 		memset( &m_Profile, 0, sizeof( m_Profile ) );
 		return false;
 	}
-	UtilityFunctions::print( "[Terrain3D][Startup][VT][CpuPlan] READY generation=", nGeneration, " class=", static_cast<int>(eResourceClass),
-	                         " tail_height=", nTailHeight );
+	UtilityFunctions::print(
+		"[Terrain3D][Startup][VT][CpuPlan] Ready generation=", nGeneration, " class=", static_cast<int>( eResourceClass ), " tail_height=", nTailHeight
+	);
 	return true;
 }
 
@@ -198,8 +216,8 @@ bool Terrain3DSharedVTRuntime::prepare_shared_vt_storage_cold( Terrain3DRdContex
 
 bool Terrain3DSharedVTRuntime::service_shared_vt_storage_cold( Terrain3DRdContext& rContext, const uint32_t nMaxWorkUnits )
 {
-	if ( m_bSharedResourcesInitialized || m_ePreparingSharedResourceClass == T3D_VT_SHARED_RESOURCES_NONE ||
-	     !m_VirtualTexture.is_cpu_ready() || nMaxWorkUnits == 0u ) {
+	if ( m_bSharedResourcesInitialized || m_ePreparingSharedResourceClass == T3D_VT_SHARED_RESOURCES_NONE || !m_VirtualTexture.is_cpu_ready() ||
+		 nMaxWorkUnits == 0u ) {
 		return false;
 	}
 	if ( m_VirtualTexture.is_gpu_storage_ready() ) {
@@ -212,15 +230,12 @@ bool Terrain3DSharedVTRuntime::service_shared_vt_storage_cold( Terrain3DRdContex
 	uint32_t nUnitsRemaining = nMaxWorkUnits;
 	if ( !m_Resources.is_initialized() ) {
 		if ( !m_Resources.is_initialize_pending_cold() &&
-		     !m_Resources.begin_initialize_cold( rContext, m_Limits, m_Profile,
-		                                         m_VirtualTexture.get_gpu().get_cpu_resource_plan().nVtTailAtlasHeight ) ) {
-			UtilityFunctions::push_error( "[Terrain3D][Startup][VT][Storage] GPU resource allocation begin failed reason=",
-			                              rContext.getLastFailure() );
+			 !m_Resources.begin_initialize_cold( rContext, m_Limits, m_Profile, m_VirtualTexture.get_gpu().get_cpu_resource_plan().nVtTailAtlasHeight ) ) {
+			UtilityFunctions::push_error( "[Terrain3D][Startup][VT][Storage] GPU resource allocation begin failed reason=", rContext.getLastFailure() );
 			return false;
 		}
 		if ( !m_Resources.service_initialize_cold( nUnitsRemaining ) ) {
-			UtilityFunctions::push_error( "[Terrain3D][Startup][VT][Storage] GPU resource allocation service failed reason=",
-			                              rContext.getLastFailure() );
+			UtilityFunctions::push_error( "[Terrain3D][Startup][VT][Storage] GPU resource allocation service failed reason=", rContext.getLastFailure() );
 			return false;
 		}
 		if ( !m_Resources.is_initialized() ) {
@@ -285,13 +300,13 @@ bool Terrain3DSharedVTRuntime::service_shared_vt_publication_cold( const uint64_
 	if ( m_bSharedResourcesInitialized ) {
 		return true;
 	}
-	if ( m_ePreparingSharedResourceClass == T3D_VT_SHARED_RESOURCES_NONE || !m_VirtualTexture.is_gpu_ready() || nMaxBytes == 0u ||
-	     nMaxWorkUnits == 0u ) {
+	if ( m_ePreparingSharedResourceClass == T3D_VT_SHARED_RESOURCES_NONE || !m_VirtualTexture.is_gpu_ready() || nMaxBytes == 0u || nMaxWorkUnits == 0u ) {
 		return false;
 	}
 	if ( !m_VirtualTexture.is_initial_published() && !m_VirtualTexture.service_initial_publication_cold( nMaxBytes, nMaxWorkUnits ) ) {
-		UtilityFunctions::push_error( "[Terrain3D][Startup][VT][Publication] Initial page/bank publication failed bytes_budget=", nMaxBytes,
-		                              " work_budget=", nMaxWorkUnits );
+		UtilityFunctions::push_error(
+			"[Terrain3D][Startup][VT][Publication] Initial page/bank publication failed bytes_budget=", nMaxBytes, " work_budget=", nMaxWorkUnits
+		);
 		m_Resources.shutdown_cold();
 		m_ePreparingSharedResourceClass = T3D_VT_SHARED_RESOURCES_NONE;
 		memset( &m_Limits, 0, sizeof( m_Limits ) );
@@ -310,7 +325,7 @@ bool Terrain3DSharedVTRuntime::service_shared_vt_publication_cold( const uint64_
 		m_Resources.shutdown_cold();
 		m_bSharedResourcesInitialized = false;
 		m_eSharedResourceClass = T3D_VT_SHARED_RESOURCES_NONE;
-		m_SharedVTBindings = t3dSharedVTBindings_t{};
+		m_SharedVTBindings = SIRSharedVTBindings{};
 		memset( &m_Limits, 0, sizeof( m_Limits ) );
 		memset( &m_Profile, 0, sizeof( m_Profile ) );
 		return false;
@@ -319,30 +334,37 @@ bool Terrain3DSharedVTRuntime::service_shared_vt_publication_cold( const uint64_
 	// admitted requests can use its existing bounded streaming/upload path.
 	m_Resources.seal_hot_runtime();
 	m_VirtualTexture.seal_hot_runtime();
-	UtilityFunctions::print( "[Terrain3D][Startup][VT][Publication] READY binding_generation=", m_SharedVTBindings.nBindingGeneration,
-	                         " page_table_generation=", m_SharedVTBindings.nVTPageTableGeneration,
-	                         " resources_generation=", m_SharedVTBindings.nResourceGeneration );
+	UtilityFunctions::print(
+		"[Terrain3D][Startup][VT][Publication] Ready binding_generation=",
+		m_SharedVTBindings.nBindingGeneration,
+		" page_table_generation=",
+		m_SharedVTBindings.nVTPageTableGeneration,
+		" resources_generation=",
+		m_SharedVTBindings.nResourceGeneration
+	);
 	return true;
 }
 
-bool Terrain3DSharedVTRuntime::ensure_shared_resources_cold( Terrain3DRdContext& rContext, const t3dVTSharedResourceClass_t eResourceClass,
-                                                             const uint32_t nPreviewMaterialCapacity,
-                                                             const uint32_t nPreviewVirtualPageCapacity,
-                                                             const t3dWorldResourceLimits_t *const pProductionWorldLimits )
+bool Terrain3DSharedVTRuntime::ensure_shared_resources_cold(
+	Terrain3DRdContext& rContext,
+	const t3dVTSharedResourceClass_t eResourceClass,
+	const uint32_t nPreviewMaterialCapacity,
+	const uint32_t nPreviewVirtualPageCapacity,
+	const t3dWorldResourceLimits_t *const pProductionWorldLimits
+)
 {
 	if ( eResourceClass != T3D_VT_SHARED_RESOURCES_PREVIEW && eResourceClass != T3D_VT_SHARED_RESOURCES_PRODUCTION ) {
 		return false;
 	}
 	if ( m_bSharedResourcesInitialized ) {
-		const bool bClassCompatible =
-		    m_eSharedResourceClass == eResourceClass ||
-		    ( m_eSharedResourceClass == T3D_VT_SHARED_RESOURCES_PRODUCTION && eResourceClass == T3D_VT_SHARED_RESOURCES_PREVIEW );
+		const bool bClassCompatible = m_eSharedResourceClass == eResourceClass ||
+									  ( m_eSharedResourceClass == T3D_VT_SHARED_RESOURCES_PRODUCTION && eResourceClass == T3D_VT_SHARED_RESOURCES_PREVIEW );
 		if ( !bClassCompatible || !m_Resources.is_initialized() || !m_VirtualTexture.is_initialized() ) {
 			return false;
 		}
 		const bool bBindingsReady = m_SharedVTBindings.hAllocationTable.is_valid() && m_SharedVTBindings.hPageTable.is_valid() &&
-		                            m_SharedVTBindings.hMipLayoutTable.is_valid() && m_SharedVTBindings.hTailMetadata.is_valid() &&
-		                            m_SharedVTBindings.nResourceGeneration == m_Resources.get_stats().nResourceGeneration;
+									m_SharedVTBindings.hMipLayoutTable.is_valid() && m_SharedVTBindings.hTailMetadata.is_valid() &&
+									m_SharedVTBindings.nResourceGeneration == m_Resources.get_stats().nResourceGeneration;
 		if ( bBindingsReady ) {
 			m_SharedVTBindings.nAllocationCount = m_VirtualTexture.getActiveAllocationCount();
 			m_SharedVTBindings.nVirtualPageCount = m_VirtualTexture.getActiveVirtualPageCount();
@@ -351,10 +373,10 @@ bool Terrain3DSharedVTRuntime::ensure_shared_resources_cold( Terrain3DRdContext&
 		}
 		return refresh_shared_vt_bindings_hot();
 	}
-	return ( m_VirtualTexture.is_cpu_ready() || prepare_shared_vt_cpu_cold( eResourceClass, nPreviewMaterialCapacity,
-	                                                                        nPreviewVirtualPageCapacity, pProductionWorldLimits ) ) &&
-	       ( m_VirtualTexture.is_gpu_storage_ready() || prepare_shared_vt_storage_cold( rContext ) ) &&
-	       ( m_VirtualTexture.is_gpu_ready() || bind_shared_vt_executable_cold() ) && publish_shared_vt_cold();
+	return ( m_VirtualTexture.is_cpu_ready() ||
+			   prepare_shared_vt_cpu_cold( eResourceClass, nPreviewMaterialCapacity, nPreviewVirtualPageCapacity, pProductionWorldLimits ) ) &&
+		   ( m_VirtualTexture.is_gpu_storage_ready() || prepare_shared_vt_storage_cold( rContext ) ) &&
+		   ( m_VirtualTexture.is_gpu_ready() || bind_shared_vt_executable_cold() ) && publish_shared_vt_cold();
 }
 
 void Terrain3DSharedVTRuntime::invalidateBoundDescriptorsCold( Terrain3DRdContext& rContext )
@@ -367,7 +389,7 @@ void Terrain3DSharedVTRuntime::invalidateBoundDescriptorsCold( Terrain3DRdContex
 	if ( nDeviceGeneration == 0u ) {
 		return;
 	}
-	const t3dSharedVTBindings_t& rBindings = m_SharedVTBindings;
+	const SIRSharedVTBindings& rBindings = m_SharedVTBindings;
 	pCache->invalidateDependencyCold( rBindings.hAllocationTable, nDeviceGeneration );
 	pCache->invalidateDependencyCold( rBindings.hPageTable, nDeviceGeneration );
 	pCache->invalidateDependencyCold( rBindings.hMipLayoutTable, nDeviceGeneration );
@@ -394,8 +416,8 @@ bool Terrain3DSharedVTRuntime::beginVtResourceReplacementCold( Terrain3DRdContex
 
 bool Terrain3DSharedVTRuntime::commitVtResourceReplacementCold( Terrain3DRdContext& rContext )
 {
-	if ( !Terrain3DRdContext::isOnRenderThread() || !m_bResourceReplacementInProgress || !m_bSharedResourcesInitialized ||
-	     !rContext.validateDevice() || !refresh_shared_vt_bindings_hot() ) {
+	if ( !Terrain3DRdContext::isOnRenderThread() || !m_bResourceReplacementInProgress || !m_bSharedResourcesInitialized || !rContext.validateDevice() ||
+		 !refresh_shared_vt_bindings_hot() ) {
 		return false;
 	}
 	m_bResourceReplacementInProgress = false;
@@ -425,21 +447,25 @@ void Terrain3DSharedVTRuntime::shutdown_cold( const bool bPreserveTailStaging )
 	// Retained world descriptors key on this generation. Reusing generation 1
 	// after a VT-only replacement would let them bind retired resource handles.
 	const uint64_t nBindingGeneration = m_SharedVTBindings.nBindingGeneration;
-	m_SharedVTBindings = t3dSharedVTBindings_t{};
+	m_SharedVTBindings = SIRSharedVTBindings{};
 	m_SharedVTBindings.nBindingGeneration = nBindingGeneration;
 	memset( &m_Limits, 0, sizeof( m_Limits ) );
 	memset( &m_Profile, 0, sizeof( m_Profile ) );
 	m_bResourceReplacementInProgress = bReplacementAlreadyActive;
 }
 
-bool Terrain3DSharedVTRuntime::replacePackageResourcesCold( Terrain3DRdContext& rContext, const void *const pBytes, const uint64_t nBytes,
-                                                            const bool bNeutral, const t3dVTSharedResourceClass_t eResourceClass,
-                                                            const t3dWorldResourceLimits_t *const pProductionWorldLimits )
+bool Terrain3DSharedVTRuntime::replacePackageResourcesCold(
+	Terrain3DRdContext& rContext,
+	const void *const pBytes,
+	const uint64_t nBytes,
+	const bool bNeutral,
+	const t3dVTSharedResourceClass_t eResourceClass,
+	const t3dWorldResourceLimits_t *const pProductionWorldLimits
+)
 {
 	if ( !Terrain3DRdContext::isOnRenderThread() || m_pRuntimeAllocatorZone == NULL ||
-	     ( eResourceClass != T3D_VT_SHARED_RESOURCES_PREVIEW && eResourceClass != T3D_VT_SHARED_RESOURCES_PRODUCTION ) ||
-	     ( eResourceClass == T3D_VT_SHARED_RESOURCES_PRODUCTION && pProductionWorldLimits == NULL ) ||
-	     ( !bNeutral && ( pBytes == NULL || nBytes == 0u ) ) ) {
+		 ( eResourceClass != T3D_VT_SHARED_RESOURCES_PREVIEW && eResourceClass != T3D_VT_SHARED_RESOURCES_PRODUCTION ) ||
+		 ( eResourceClass == T3D_VT_SHARED_RESOURCES_PRODUCTION && pProductionWorldLimits == NULL ) || ( !bNeutral && ( pBytes == NULL || nBytes == 0u ) ) ) {
 		return false;
 	}
 	// The caller retains last-good package bytes for rollback. Free only VT
@@ -496,58 +522,62 @@ void Terrain3DSharedVTRuntime::abortPackageRepublishWarm()
 
 bool Terrain3DSharedVTRuntime::are_shared_resources_ready() const
 {
-	t3dSharedVTBindings_t bindings {};
-	return acquirePublishedBindingsHot( m_eSharedResourceClass, bindings ) == SIRVTAcquireStatus::T3D_VT_ACQUIRE_READY;
+	SIRSharedVTBindings bindings{};
+	return acquirePublishedBindingsHot( m_eSharedResourceClass, bindings ) == SIRVTAcquireStatus::T3dVtAcquireReady;
 }
+
 t3dVTSharedResourceClass_t Terrain3DSharedVTRuntime::get_shared_resource_class() const
 {
 	return m_eSharedResourceClass;
 }
+
 const t3dWorldLimits_t& Terrain3DSharedVTRuntime::get_limits() const
 {
 	return m_Limits;
 }
+
 const Terrain3DVTResourceImage& Terrain3DSharedVTRuntime::get_resources() const
 {
 	return m_Resources;
 }
-SIRVTAcquireStatus Terrain3DSharedVTRuntime::acquirePublishedBindingsHot( const t3dVTSharedResourceClass_t eRequestedClass,
-                                                                            t3dSharedVTBindings_t& rBindings ) const
+
+SIRVTAcquireStatus Terrain3DSharedVTRuntime::acquirePublishedBindingsHot(
+	const t3dVTSharedResourceClass_t eRequestedClass,
+	SIRSharedVTBindings& rBindings
+) const
 {
 	if ( eRequestedClass != T3D_VT_SHARED_RESOURCES_PREVIEW && eRequestedClass != T3D_VT_SHARED_RESOURCES_PRODUCTION ) {
-		return SIRVTAcquireStatus::T3D_VT_ACQUIRE_FAILED;
+		return SIRVTAcquireStatus::T3dVtAcquireFailed;
 	}
-	if ( m_bResourceReplacementInProgress ||
-	     ( m_ePreparingSharedResourceClass != T3D_VT_SHARED_RESOURCES_NONE && !m_bSharedResourcesInitialized ) ) {
-		return SIRVTAcquireStatus::T3D_VT_ACQUIRE_REBUILD_IN_PROGRESS;
+	if ( m_bResourceReplacementInProgress || ( m_ePreparingSharedResourceClass != T3D_VT_SHARED_RESOURCES_NONE && !m_bSharedResourcesInitialized ) ) {
+		return SIRVTAcquireStatus::T3dVtAcquireRebuildInProgress;
 	}
 	if ( !m_bSharedResourcesInitialized || !m_Resources.is_initialized() || !m_VirtualTexture.is_initialized() ) {
-		return SIRVTAcquireStatus::T3D_VT_ACQUIRE_UNPUBLISHED;
+		return SIRVTAcquireStatus::T3dVtAcquireUnpublished;
 	}
 	if ( m_eSharedResourceClass != eRequestedClass &&
-	     !( m_eSharedResourceClass == T3D_VT_SHARED_RESOURCES_PRODUCTION && eRequestedClass == T3D_VT_SHARED_RESOURCES_PREVIEW ) ) {
-		return SIRVTAcquireStatus::T3D_VT_ACQUIRE_RESOURCE_CLASS_MISMATCH;
+		 !( m_eSharedResourceClass == T3D_VT_SHARED_RESOURCES_PRODUCTION && eRequestedClass == T3D_VT_SHARED_RESOURCES_PREVIEW ) ) {
+		return SIRVTAcquireStatus::T3dVtAcquireResourceClassMismatch;
 	}
-	const t3dSharedVTBindings_t& published = m_SharedVTBindings;
+	const SIRSharedVTBindings& published = m_SharedVTBindings;
 	if ( published.nBindingGeneration == 0u || published.nResourceGeneration != m_Resources.get_stats().nResourceGeneration ||
-	     m_nPublishedDeviceGeneration != Terrain3DRdContext::getShared().getDeviceGeneration() || !published.hAllocationTable.is_valid() ||
-	     !published.hPageTable.is_valid() || !published.hMipLayoutTable.is_valid() || !published.hTailMetadata.is_valid() ||
-	     published.hAllocationTable != m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_ALLOCATION_TABLE ) ||
-	     published.hPageTable != m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_PAGE_TABLE ) ||
-	     published.hMipLayoutTable != m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_MIP_LAYOUT_TABLE ) ||
-	     published.hTailMetadata != m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_TAIL_METADATA ) ) {
-		return SIRVTAcquireStatus::T3D_VT_ACQUIRE_INVALID_BINDINGS;
+		 m_nPublishedDeviceGeneration != Terrain3DRdContext::getShared().getDeviceGeneration() || !published.hAllocationTable.is_valid() ||
+		 !published.hPageTable.is_valid() || !published.hMipLayoutTable.is_valid() || !published.hTailMetadata.is_valid() ||
+		 published.hAllocationTable != m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_ALLOCATION_TABLE ) ||
+		 published.hPageTable != m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_PAGE_TABLE ) ||
+		 published.hMipLayoutTable != m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_MIP_LAYOUT_TABLE ) ||
+		 published.hTailMetadata != m_Resources.get_buffer_rid( T3D_VT_GPU_BUFFER_TAIL_METADATA ) ) {
+		return SIRVTAcquireStatus::T3dVtAcquireInvalidBindings;
 	}
 	for ( uint32_t c = 0u; c < T3D_VT_CHANNEL_COUNT; ++c ) {
-		const t3dVTResourceChannel_t eChannel = static_cast<t3dVTResourceChannel_t>(c);
-		if ( published.nBankCount[c] != 1u || !published.hTail[c].is_valid() || !published.hPhysical[c][0].is_valid() ||
-		     published.nBankLayers[c][0] == 0u || published.hTail[c] != m_Resources.get_vt_tail_rid( eChannel ) ||
-		     published.nBankCount[c] != m_Resources.get_vt_bank_count( eChannel ) ||
-		     published.hPhysical[c][0] != m_Resources.get_vt_bank_rid( eChannel, 0u ) ||
-		     published.nBankLayers[c][0] != m_Resources.get_vt_bank_layer_count( eChannel, 0u ) ) {
-			return SIRVTAcquireStatus::T3D_VT_ACQUIRE_INVALID_BINDINGS;
+		const t3dVTResourceChannel_t eChannel = static_cast<t3dVTResourceChannel_t>( c );
+		if ( published.nBankCount[c] != 1u || !published.hTail[c].is_valid() || !published.hPhysical[c][0].is_valid() || published.nBankLayers[c][0] == 0u ||
+			 published.hTail[c] != m_Resources.get_vt_tail_rid( eChannel ) || published.nBankCount[c] != m_Resources.get_vt_bank_count( eChannel ) ||
+			 published.hPhysical[c][0] != m_Resources.get_vt_bank_rid( eChannel, 0u ) ||
+			 published.nBankLayers[c][0] != m_Resources.get_vt_bank_layer_count( eChannel, 0u ) ) {
+			return SIRVTAcquireStatus::T3dVtAcquireInvalidBindings;
 		}
 	}
 	rBindings = published;
-	return SIRVTAcquireStatus::T3D_VT_ACQUIRE_READY;
+	return SIRVTAcquireStatus::T3dVtAcquireReady;
 }

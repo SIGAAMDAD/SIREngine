@@ -16,7 +16,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Renderer/SIRGraphicsABIOperations.h>
-#include <Renderer/Drivers/D3D12/SIRD3D12Driver.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Driver.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -241,7 +241,7 @@ static int sirTestNativePipelineCache( SIRD3D12Driver& driver, SIRRenderingDevic
 		return 30;
 	}
 	SIRD3D12RenderingDevice *pNative = static_cast<SIRD3D12RenderingDevice *>( *ppDevice );
-	sirD3D12PipelineCacheStats_t stats = {};
+	SIRD3D12PipelineCacheStats stats = {};
 	if ( pNative->queryNativePipelineCacheStats( nullptr ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     pNative->queryNativePipelineCacheStats( &stats ) != SIR_GRAPHICS_SUCCESS ) {
 		return 31;
@@ -412,11 +412,11 @@ int main( void )
 	free( pVertex );
 	free( pPixel );
 	if ( nResult != 0 ) {
-		fprintf( stderr, "General D3D12 PSO test failed at stage %d\\n", nResult );
+		fprintf( stderr, "General D3d12 PSO test failed at stage %d\\n", nResult );
 		return nResult;
 	}
 	if ( nCacheResult != 0 ) {
-		fprintf( stderr, "Native D3D12 pipeline-cache test failed at stage %d\\n", nCacheResult );
+		fprintf( stderr, "Native D3d12 pipeline-cache test failed at stage %d\\n", nCacheResult );
 		return nCacheResult;
 	}
 	return eShutdown == SIR_GRAPHICS_SUCCESS ? 0 : 6;

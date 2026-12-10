@@ -31,36 +31,36 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRAudioMockBackend
 {
 private:
-	SIRAudioQueue<sirAudioCompletion_t> m_Completions;
-	const sirContainerAllocator_t *m_pAllocator = nullptr;
+	SIRAudioQueue<SIRAudioCompletion> m_Completions;
+	const SIRContainerAllocator *m_pAllocator = nullptr;
 	bool m_bInitialized = false;
 	bool m_bFailNextPlay = false;
 	bool m_bFailNextStop = false;
 	uint64_t m_nSubmitted = 0;
 	uint32_t m_nSpatialUpdates = 0;
-	sirAudioAttributes_t m_LastAttributes = {};
-	sirAudioCommandType_t m_eLastSpatialType = SIR_AUDIO_COMMAND_PLAY;
+	SIRAudioAttributes m_LastAttributes = {};
+	sirAudioCommandType_t m_eLastSpatialType = AudioCommandPlay;
 	bool m_bFailNextRelease = false;
 
-	static sirAudioResult_t initializeCallback( void *pContext, const sirAudioBackendConfig_t *pConfig ) noexcept;
+	static sirAudioResult_t initializeCallback( void *pContext, const SIRAudioBackendConfig *pConfig ) noexcept;
 	static void shutdownCallback( void *pContext ) noexcept;
-	static sirAudioResult_t submitCallback( void *pContext, const sirAudioCommand_t *pCommands, uint32_t nCount ) noexcept;
-	static uint32_t drainCallback( void *pContext, sirAudioCompletion_t *pOutput, uint32_t nCapacity ) noexcept;
+	static sirAudioResult_t submitCallback( void *pContext, const SIRAudioCommand *pCommands, uint32_t nCount ) noexcept;
+	static uint32_t drainCallback( void *pContext, SIRAudioCompletion *pOutput, uint32_t nCapacity ) noexcept;
 	static void updateCallback( void *pContext ) noexcept;
 	static uint64_t capabilitiesCallback( const void *pContext ) noexcept;
-	static sirAudioResult_t submitSpatialCallback( void *pContext, const sirAudioCommand_t *pCommand,
-	                                               const sirAudioAttributes_t *pAttributes ) noexcept;
+	static sirAudioResult_t submitSpatialCallback( void *pContext, const SIRAudioCommand *pCommand,
+	                                               const SIRAudioAttributes *pAttributes ) noexcept;
 
 public:
-	explicit SIRAudioMockBackend( const sirContainerAllocator_t *pAllocator ) noexcept;
-	static sirAudioBackendOps_t getOps( void ) noexcept;
+	explicit SIRAudioMockBackend( const SIRContainerAllocator *pAllocator ) noexcept;
+	static SIRAudioBackendOps getOps( void ) noexcept;
 	void failNextPlay( void ) noexcept;
 	void failNextStop( void ) noexcept;
-	bool injectCompletion( const sirAudioCompletion_t& completion ) noexcept;
+	bool injectCompletion( const SIRAudioCompletion& completion ) noexcept;
 	uint64_t getSubmittedCount( void ) const noexcept;
 	uint32_t getSpatialUpdateCount( void ) const noexcept;
 	sirAudioCommandType_t getLastSpatialType( void ) const noexcept;
-	sirAudioAttributes_t getLastAttributes( void ) const noexcept;
+	SIRAudioAttributes getLastAttributes( void ) const noexcept;
 	void failNextRelease( void ) noexcept;
 };
 

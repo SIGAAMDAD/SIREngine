@@ -21,7 +21,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 static void requireOwner( bool bCondition, const char *pszReason ) noexcept
 {
 	if ( !bCondition ) {
-		fprintf( stderr, "owner limit FAILED: %s\n", pszReason );
+		fprintf( stderr, "owner limit Failed: %s\n", pszReason );
 		abort();
 	}
 }

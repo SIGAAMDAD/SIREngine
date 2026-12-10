@@ -193,7 +193,7 @@ static bool sirTestHistoryBoundaries( void ) noexcept
 int main( void )
 {
 	if ( !sirTestHistoryRing() || !sirTestHistoryHash() || !sirTestHistoryStress() || !sirTestHistoryBoundaries() ) {
-		fputs( "SIRInputHistoryTests FAILED\n", stderr );
+		fputs( "SIRInputHistoryTests Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRInputHistoryTests PASS" );

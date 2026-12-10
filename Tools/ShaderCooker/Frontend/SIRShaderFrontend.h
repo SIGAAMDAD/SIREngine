@@ -60,49 +60,45 @@ constexpr uint32_t SIR_GRAPHICS_STAGE_TESS_EVALUATION = 1U << 5;
 constexpr uint32_t SIR_GRAPHICS_STAGE_MESH = 1U << 6;
 constexpr uint32_t SIR_GRAPHICS_STAGE_TASK = 1U << 7;
 
-typedef enum sirShaderCookResult_e : uint32_t
-{
-	SIR_SHADER_COOK_OK = 0,
-	SIR_SHADER_COOK_INVALID_ARGUMENT = 1,
-	SIR_SHADER_COOK_UNSUPPORTED = 2,
-	SIR_SHADER_COOK_IO_ERROR = 3,
-	SIR_SHADER_COOK_BAD_DIRECTIVE = 4,
-	SIR_SHADER_COOK_INCLUDE_CYCLE = 5,
-	SIR_SHADER_COOK_PATH_ESCAPE = 6,
-	SIR_SHADER_COOK_CAPACITY_EXCEEDED = 7
-} sirShaderCookResult_t;
+enum class SIRShaderCookResult : uint32_t {
+	Ok = 0,
+	InvalidArgument = 1,
+	Unsupported = 2,
+	IoError = 3,
+	BadDirective = 4,
+	IncludeCycle = 5,
+	PathEscape = 6,
+	CapacityExceeded = 7
+};
 
-typedef struct sirShaderCookDefine_s
+struct SIRShaderCookDefine
 {
 	std::string sName;
 	std::string sValue;
-} sirShaderCookDefine_t;
-
-typedef struct sirShaderCookRequest_s
+};
+struct SIRShaderCookRequest
 {
 	std::filesystem::path sRoot;
 	std::string sEntryFile;
 	std::string sEntryPoint;
 	sirGraphicsBackend_t eBackend = SIR_GRAPHICS_BACKEND_AUTO;
 	uint32_t nStage = 0;
-	uint32_t nShaderMajor = 0; // D3D9 SM2/SM3 selection; 0 uses the backend default.
-	std::vector<sirShaderCookDefine_t> szDefines;
-} sirShaderCookRequest_t;
-
-typedef struct sirShaderCookFile_s
+	uint32_t nShaderMajor = 0; // D3d9 SM2/SM3 selection; 0 uses the backend default.
+	std::vector<SIRShaderCookDefine> szDefines;
+};
+struct SIRShaderCookFile
 {
 	std::string sPath;
 	uint64_t nContentHash = 0;
 	std::vector<std::string> szIncludes;
-} sirShaderCookFile_t;
-
-typedef struct sirShaderCookManifest_s
+};
+struct SIRShaderCookManifest
 {
 	std::string sExpandedSource;
 	std::string sEntryPoint;
 	std::string sProfile;
-	std::vector<sirShaderCookFile_t> szFiles;
-	std::vector<sirShaderCookDefine_t> szDefines;
+	std::vector<SIRShaderCookFile> szFiles;
+	std::vector<SIRShaderCookDefine> szDefines;
 	uint64_t nSourceHash = 0;
 	uint64_t nClosureHash = 0;
 	uint64_t nDefinesHash = 0;
@@ -111,11 +107,10 @@ typedef struct sirShaderCookManifest_s
 	sirGraphicsShaderFormat_t eFormat = SIR_GRAPHICS_SHADER_DXIL;
 	uint32_t nCompilerKind = 0;
 	bool bSpirv = false;
-} sirShaderCookManifest_t;
-
+};
 // Deterministic, relative-path-only HLSL source expansion. The resulting
-// source must still be compiled by a real offline compiler; it is not DXIL/SPIR-V.
-sirShaderCookResult_t sirShaderCookPreprocess( const sirShaderCookRequest_t& request, sirShaderCookManifest_t *pManifest,
+// source must still be compiled by a real offline compiler; it is not Dxil/SPIR-V.
+SIRShaderCookResult sirShaderCookPreprocess( const SIRShaderCookRequest& request, SIRShaderCookManifest *pManifest,
                                                std::string *pDiagnostic );
 
 #endif // __SIRENGINE_SIRSHADERFRONTEND_H__

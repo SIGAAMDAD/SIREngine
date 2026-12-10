@@ -13,16 +13,32 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_VT_COMPACT_TAIL_LAYOUT_H__
+#define __SIR_TERRAIN_3D_VT_COMPACT_TAIL_LAYOUT_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Compact COMPOSED V1 root placement. Cold package importer only.
 // This helper is independent of Godot to support deterministic footprint tests.
-#ifndef TERRAIN3D_VT_COMPACT_TAIL_LAYOUT_H
-#define TERRAIN3D_VT_COMPACT_TAIL_LAYOUT_H
 
 #include <stdint.h>
 #include <limits.h>
 
-static inline bool t3dVtPlaceCompactTailCold( uint32_t& rNextHalf, const bool bCompact, const uint32_t nSlotsPerRow,
-                                              const uint32_t nSlotWidth, const uint32_t nSlotHeight, uint32_t& rAtlasX, uint32_t& rAtlasY )
+static inline bool t3dVtPlaceCompactTailCold(
+	uint32_t& rNextHalf,
+	const bool bCompact,
+	const uint32_t nSlotsPerRow,
+	const uint32_t nSlotWidth,
+	const uint32_t nSlotHeight,
+	uint32_t& rAtlasX,
+	uint32_t& rAtlasY
+)
 {
 	if ( nSlotsPerRow == 0u || nSlotWidth == 0u || ( nSlotWidth & 1u ) || nSlotHeight == 0u || nSlotWidth > UINT32_MAX / nSlotsPerRow ) {
 		return false;
@@ -47,4 +63,4 @@ static inline bool t3dVtPlaceCompactTailCold( uint32_t& rNextHalf, const bool bC
 	return true;
 }
 
-#endif // TERRAIN3D_VT_COMPACT_TAIL_LAYOUT_H
+#endif // __SIR_TERRAIN_3D_VT_COMPACT_TAIL_LAYOUT_H__

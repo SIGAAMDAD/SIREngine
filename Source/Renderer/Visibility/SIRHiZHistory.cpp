@@ -29,8 +29,8 @@ static void sirHiZHistoryRecordCompletion( sirGraphicsCompletionSet_t *pSet, con
 	}
 }
 
-SIRGraphicsResult sirHiZHistoryCreate( SIRRenderingDevice& device, const sirHiZDispatchPlan_t& plan, const sirVisibilityView_t& view,
-                                         sirHiZHistoryBacking_t *pBacking ) noexcept
+SIRGraphicsResult sirHiZHistoryCreate( SIRRenderingDevice& device, const SIRHiZDispatchPlan& plan, const SIRVisibilityView& view,
+                                         SIRHiZHistoryBacking *pBacking ) noexcept
 {
 	if ( pBacking == nullptr ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -42,7 +42,7 @@ SIRGraphicsResult sirHiZHistoryCreate( SIRRenderingDevice& device, const sirHiZD
 	if ( nGeneration == 0 || nGeneration != view.nDeviceGeneration || view.nViewId == 0 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	if ( view.eDepthConvention != SIRVisibilityDepthConvention::SIR_VISIBILITY_REVERSE_Z || view.nSampleCount != 1 ) {
+	if ( view.eDepthConvention != SIRVisibilityDepthConvention::VisibilityReverseZ || view.nSampleCount != 1 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
 	}
 	if ( view.eDepthFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D16_UNORM && view.eDepthFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D24_UNORM_S8_UINT &&
@@ -63,7 +63,7 @@ SIRGraphicsResult sirHiZHistoryCreate( SIRRenderingDevice& device, const sirHiZD
 	if ( ( texture.nUsage & REQUIRED_USAGE ) != REQUIRED_USAGE ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	sirHiZLayout_t layout {};
+	SIRHiZLayout layout {};
 	if ( sirHiZCalculateLayout( texture.nWidth, texture.nHeight, &layout ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
@@ -80,7 +80,7 @@ SIRGraphicsResult sirHiZHistoryCreate( SIRRenderingDevice& device, const sirHiZD
 		return SIRGraphicsResult::SIR_GRAPHICS_DRIVER_ERROR;
 	}
 
-	sirHiZHistoryBacking_t backing {};
+	SIRHiZHistoryBacking backing {};
 	backing.hPyramid = hTexture;
 	backing.producerView = view;
 	backing.lastUse.nDeviceGeneration = nGeneration;
@@ -88,7 +88,7 @@ SIRGraphicsResult sirHiZHistoryCreate( SIRRenderingDevice& device, const sirHiZD
 	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 }
 
-SIRGraphicsResult sirHiZHistoryPublish( sirHiZHistoryBacking_t *pBacking, const sirGraphicsCompletion_t& completion ) noexcept
+SIRGraphicsResult sirHiZHistoryPublish( SIRHiZHistoryBacking *pBacking, const sirGraphicsCompletion_t& completion ) noexcept
 {
 	if ( pBacking == nullptr || pBacking->hPyramid.nGeneration == 0 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -109,7 +109,7 @@ SIRGraphicsResult sirHiZHistoryPublish( sirHiZHistoryBacking_t *pBacking, const 
 	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 }
 
-bool sirHiZHistoryTryRead( const sirHiZHistoryBacking_t& backing, const sirVisibilityView_t& current, sirGraphicsHandle_t *pTexture,
+bool sirHiZHistoryTryRead( const SIRHiZHistoryBacking& backing, const SIRVisibilityView& current, sirGraphicsHandle_t *pTexture,
                            sirGraphicsCompletion_t *pWait ) noexcept
 {
 	if ( pTexture == nullptr || pWait == nullptr || !backing.bPublished || backing.hPyramid.nGeneration == 0 ) {
@@ -127,7 +127,7 @@ bool sirHiZHistoryTryRead( const sirHiZHistoryBacking_t& backing, const sirVisib
 	return true;
 }
 
-SIRGraphicsResult sirHiZHistoryTrackRead( sirHiZHistoryBacking_t *pBacking, const sirGraphicsCompletion_t& completion ) noexcept
+SIRGraphicsResult sirHiZHistoryTrackRead( SIRHiZHistoryBacking *pBacking, const sirGraphicsCompletion_t& completion ) noexcept
 {
 	if ( pBacking == nullptr || pBacking->hPyramid.nGeneration == 0 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -142,7 +142,7 @@ SIRGraphicsResult sirHiZHistoryTrackRead( sirHiZHistoryBacking_t *pBacking, cons
 	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 }
 
-SIRGraphicsResult sirHiZHistoryRetire( SIRRenderingDevice& device, sirHiZHistoryBacking_t *pBacking ) noexcept
+SIRGraphicsResult sirHiZHistoryRetire( SIRRenderingDevice& device, SIRHiZHistoryBacking *pBacking ) noexcept
 {
 	if ( pBacking == nullptr || pBacking->hPyramid.nGeneration == 0 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -158,7 +158,7 @@ SIRGraphicsResult sirHiZHistoryRetire( SIRRenderingDevice& device, sirHiZHistory
 	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 }
 
-SIRGraphicsResult sirHiZHistoryDiscardLost( sirHiZHistoryBacking_t *pBacking, uint32_t nReplacementGeneration ) noexcept
+SIRGraphicsResult sirHiZHistoryDiscardLost( SIRHiZHistoryBacking *pBacking, uint32_t nReplacementGeneration ) noexcept
 {
 	if ( pBacking == nullptr || pBacking->hPyramid.nGeneration == 0 || nReplacementGeneration == 0 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;

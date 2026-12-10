@@ -15,41 +15,39 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Scripting/Language/SIRLangNativeBinding.h>
 
-SIRLangVMError SIRLangInvokeNativeBinding( const sirLangVMCall_t& call, sirLangVMValue_t *pResult, void *pUser ) noexcept
+SIRLangVMError SIRLangInvokeNativeBinding( const SIRLangVMCall& call, SIRLangVMValue *pResult, void *pUser ) noexcept
 {
-	const sirLangNativeBindingContext_t *pContext = static_cast<const sirLangNativeBindingContext_t *>(pUser);
+	const SIRLangNativeBindingContext *pContext = static_cast<const SIRLangNativeBindingContext *>( pUser );
 	if ( pContext == nullptr || pContext->pRegistry == nullptr || pContext->nBindingDigest == 0 ) {
-		return SIRLangVMError::SIR_LANG_VM_INVALID_CAPABILITY;
+		return SIRLangVMError::LangVmInvalidCapability;
 	}
 	const SIRScriptBindingRegistry *pRegistry = pContext->pRegistry;
-	if ( !pRegistry->isPublished() || pRegistry->schemaFingerprint() != pContext->nBindingDigest ||
-	     call.nArgumentCount > SIR_LANG_VM_MAX_PARAMETERS ) {
-		return SIRLangVMError::SIR_LANG_VM_INVALID_CAPABILITY;
+	if ( !pRegistry->isPublished() || pRegistry->schemaFingerprint() != pContext->nBindingDigest || call.nArgumentCount > SIR_LANG_VM_MAX_PARAMETERS ) {
+		return SIRLangVMError::LangVmInvalidCapability;
 	}
 
-	sirScriptFunctionDescriptor_t descriptor {};
+	SIRScriptFunctionDescriptor descriptor{};
 	if ( !pRegistry->describeFunction( call.nFunctionId, &descriptor ) ) {
-		return SIRLangVMError::SIR_LANG_VM_INVALID_CAPABILITY;
+		return SIRLangVMError::LangVmInvalidCapability;
 	}
-	if ( descriptor.nSignatureId != call.nSignatureId || descriptor.nBindingRevision != call.nBindingRevision ||
-	     descriptor.nOwnerLane != call.nOwnerLane || descriptor.nOwnerLane != pContext->nOwnerLane ||
-	     descriptor.nEffects != call.nEffects ) {
-		return SIRLangVMError::SIR_LANG_VM_INVALID_CAPABILITY;
+	if ( descriptor.nSignatureId != call.nSignatureId || descriptor.nBindingRevision != call.nBindingRevision || descriptor.nOwnerLane != call.nOwnerLane ||
+		 descriptor.nOwnerLane != pContext->nOwnerLane || descriptor.nEffects != call.nEffects ) {
+		return SIRLangVMError::LangVmInvalidCapability;
 	}
 	if ( call.nArgumentCount > 0 && call.pArguments == nullptr ) {
-		return SIRLangVMError::SIR_LANG_VM_INVALID_ARGUMENT;
+		return SIRLangVMError::LangVmInvalidArgument;
 	}
 	if ( descriptor.nReturnTypeId != 0 && pResult == nullptr ) {
-		return SIRLangVMError::SIR_LANG_VM_INVALID_ARGUMENT;
+		return SIRLangVMError::LangVmInvalidArgument;
 	}
 
-	const uint32_t nBytes = call.nArgumentCount * sizeof( sirLangVMValue_t );
-	const sirScriptReadFrame_t arguments = { nBytes != 0 ? call.pArguments : nullptr, nBytes,
-	                                         nBytes != 0 ? static_cast<uint32_t>(alignof( sirLangVMValue_t )) : 1 };
-	const sirScriptWriteFrame_t result = { descriptor.nReturnTypeId != 0 ? pResult : nullptr,
-	                                       descriptor.nReturnTypeId != 0 ? static_cast<uint32_t>(sizeof( sirLangVMValue_t )) : 0,
-	                                       descriptor.nReturnTypeId != 0 ? static_cast<uint32_t>(alignof( sirLangVMValue_t )) : 1 };
-	const sirScriptNativeInvocation_t request = { call.nFunctionId, call.nSignatureId, call.nBindingRevision, arguments, result };
+	const uint32_t nBytes = call.nArgumentCount * sizeof( SIRLangVMValue );
+	const SIRScriptReadFrame arguments = {
+		nBytes != 0 ? call.pArguments : nullptr, nBytes, nBytes != 0 ? static_cast<uint32_t>( alignof( SIRLangVMValue ) ) : 1 };
+	const SIRScriptWriteFrame result = { descriptor.nReturnTypeId != 0 ? pResult : nullptr,
+		descriptor.nReturnTypeId != 0 ? static_cast<uint32_t>( sizeof( SIRLangVMValue ) ) : 0,
+		descriptor.nReturnTypeId != 0 ? static_cast<uint32_t>( alignof( SIRLangVMValue ) ) : 1 };
+	const SIRScriptNativeInvocation request = { call.nFunctionId, call.nSignatureId, call.nBindingRevision, arguments, result };
 	const SIRScriptResult eResult = pRegistry->invokeNative( request );
-	return eResult == SIRScriptResult::SIR_SCRIPT_OK ? SIRLangVMError::SIR_LANG_VM_OK : SIRLangVMError::SIR_LANG_VM_INVALID_CAPABILITY;
+	return eResult == SIRScriptResult::ScriptOk ? SIRLangVMError::LangVmOk : SIRLangVMError::LangVmInvalidCapability;
 }

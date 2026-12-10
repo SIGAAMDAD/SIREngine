@@ -13,8 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_COMPRESSIONREGISTRY_H__
-#define __SIR_COMPRESSIONREGISTRY_H__
+#ifndef __SIR_COMPRESSION_REGISTRY_H__
+#define __SIR_COMPRESSION_REGISTRY_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include <Streaming/Pack/SIRCompressionTypes.h>
 #include <Core/Compression/SIRCompressionCodec.h>
@@ -27,7 +35,7 @@ public:
 	SIRCompressionRegistry( void ) noexcept;
 	SIRPackResult registerCodec( SIRCompressionCodec& codec ) noexcept;
 	const SIRCompressionCodec *find( sirPackCodec_t codec ) const noexcept;
-	SIRPackResult decompress( sirPackCodec_t codec, const sirCompressionDesc_t& desc ) const noexcept;
+	SIRPackResult decompress( sirPackCodec_t codec, const SIRCompressionDesc& desc ) const noexcept;
 	void freeze( void ) noexcept;
 	bool isFrozen( void ) const noexcept;
 
@@ -37,4 +45,4 @@ private:
 	bool m_bFrozen;
 };
 
-#endif // __SIR_COMPRESSIONREGISTRY_H__
+#endif // __SIR_COMPRESSION_REGISTRY_H__

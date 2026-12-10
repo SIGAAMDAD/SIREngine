@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WINDOWSRAWBACKEND_H__
-#define __SIR_WINDOWSRAWBACKEND_H__
+#ifndef __SIR_WINDOWS_RAW_BACKEND_H__
+#define __SIR_WINDOWS_RAW_BACKEND_H__
 
 #include <Core/SIRPCH.h>
 
@@ -37,7 +37,7 @@ public:
 	SIRInputBackendId id( void ) const noexcept override;
 	void sample( SIRInputService& service ) noexcept override;
 	void resynchronize( SIRInputService& service ) noexcept override;
-	bool vibrate( sirInputDeviceId_t hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override;
+	bool vibrate( SIRInputDeviceId hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override;
 	void stop( SIRInputService& service ) noexcept override;
 	bool attachWindow( void *pWindow ) noexcept;
 	bool retargetWindow( void *pWindow ) noexcept;
@@ -49,4 +49,4 @@ private:
 	void *m_pWindow;
 };
 
-#endif // __SIR_WINDOWSRAWBACKEND_H__
+#endif // __SIR_WINDOWS_RAW_BACKEND_H__

@@ -13,25 +13,27 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WINDOWSXINPUTBACKEND_H__
-#define __SIR_WINDOWSXINPUTBACKEND_H__
+#ifndef __SIR_WINDOWS_X_INPUT_BACKEND_H__
+#define __SIR_WINDOWS_X_INPUT_BACKEND_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/Input/SIRInputBackend.h>
 #include <Core/Input/SIRInputService.h>
 
-typedef struct sirXInputNativeSlot_s
+struct SIRXInputNativeSlot
 {
-	sirInputDeviceId_t id;
+	SIRInputDeviceId id;
 	uint32_t nPacket;
 	bool bConnected;
 	bool bForceSample;
-} sirXInputNativeSlot_t;
+};
 
 // Native XInput compatibility backend. Future GameInput/HID backends must
 // resolve physical device identity through the registry before connecting.
@@ -43,15 +45,15 @@ public:
 	bool initialize( void ) noexcept;
 	void sample( SIRInputService& service ) noexcept override;
 	void resynchronize( SIRInputService& service ) noexcept override;
-	bool vibrate( sirInputDeviceId_t hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override;
-	uint32_t hapticCapabilities( sirInputDeviceId_t hDevice ) const noexcept override;
+	bool vibrate( SIRInputDeviceId hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override;
+	uint32_t hapticCapabilities( SIRInputDeviceId hDevice ) const noexcept override;
 	void stop( SIRInputService& service ) noexcept override;
 
 private:
 	void *m_pLibrary;
 	void *m_pGetState;
 	void *m_pSetState;
-	sirXInputNativeSlot_t m_Slots[4];
+	SIRXInputNativeSlot m_Slots[4];
 };
 
-#endif // __SIR_WINDOWSXINPUTBACKEND_H__
+#endif // __SIR_WINDOWS_X_INPUT_BACKEND_H__

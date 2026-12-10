@@ -21,28 +21,30 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <string.h>
 #include <vector>
 
-struct Page_t
+struct SIRPage
 {
 	uint32_t parent;
 	uint16_t mip;
 };
+
 static bool lookup( void *pData, uint32_t nPage, uint32_t& rParent, uint16_t& rMip )
 {
 	if ( nPage >= 16u )
 		return false;
-	const Page_t *const pages = static_cast<const Page_t *>(pData);
+	const SIRPage *const pages = static_cast<const SIRPage *>( pData );
 	rParent = pages[nPage].parent;
 	rMip = pages[nPage].mip;
 	return true;
 }
+
 int main()
 {
-	t3dVTFeedbackGridLayout_t layout{};
+	SIRVTFeedbackGridLayout layout{};
 	assert( t3d_vt_feedback_multi_layout( 30000u, layout ) );
 	t3dVTFeedbackMultiParams_t params{};
 	assert( t3d_vt_feedback_multi_params( layout, 160u, 90u, 2u, 16u, 4u, params ) );
 	const uint64_t viewport = 0x12341234u;
-	const t3dVTFeedbackGridHeader_t header = t3d_vt_feedback_multi_header( params, 100u, 44u, 5u, 17u, viewport );
+	const SIRVTFeedbackGridHeader header = t3d_vt_feedback_multi_header( params, 100u, 44u, 5u, 17u, viewport );
 	assert( t3d_vt_feedback_multi_shadow_frame_valid( header, params, 100u, 44u, 5u, 17u, viewport ) );
 	assert( t3d_vt_feedback_multi_shadow_frame_valid( header, params, 104u, 44u, 5u, 17u, viewport ) );
 	for ( uint32_t i = 0u; i < 1000u; ++i ) {
@@ -70,30 +72,42 @@ int main()
 	}
 	words[T3D_VT_FEEDBACK_GRID_HEADER_WORDS] = 3u;
 	words[T3D_VT_FEEDBACK_GRID_HEADER_WORDS + 4u] = 4u;
-	Page_t pages[16]{};
+	SIRPage pages[16]{};
 	for ( uint32_t i = 0u; i < 16u; ++i ) {
 		pages[i].parent = UINT32_MAX;
 		pages[i].mip = 0u;
 	}
 	uint32_t epochs[16]{}, direct[16]{}, aggregate[16]{}, touched[16]{};
-	t3dVTFeedbackCandidate_t candidates[16]{};
+	SIRVTFeedbackCandidate candidates[16]{};
 	Terrain3DVTFeedbackReducer reducer;
 	reducer.bindCold( 16u, 16u, epochs, direct, aggregate, touched, candidates );
-	t3dVTFeedbackPolicy_t policy{};
+	SIRVTFeedbackPolicy policy{};
 	policy.m_nMinimumSamples = 1u;
 	policy.m_nMaxCandidates = 16u;
-	t3dVTFeedbackReductionStats_t reductions{};
+	SIRVTFeedbackReductionStats reductions{};
 	const uint32_t legacy[2] = { 2u, 2u };
-	assert( reducer.reduce( reinterpret_cast<const uint8_t *>(legacy), 2u, 16u, lookup, pages, policy, reductions ) );
+	assert( reducer.reduce( reinterpret_cast<const uint8_t *>( legacy ), 2u, 16u, lookup, pages, policy, reductions ) );
 	assert( reducer.getSelectedCount() == 1u );
 	// The runtime consumes/stages V2 results before doing diagnostics-only V1.
 	const uint32_t productionStagedPage = reducer.getSelected( 0u ).m_nPage;
 	uint32_t productionStagedCount = 1u;
-	assert( t3d_vt_feedback_multi_reduce_capture( reinterpret_cast<const uint8_t *>(words.data()), words.size() * sizeof( uint32_t ), params, 100u, 44u, 5u,
-	                                              17u, viewport, reducer, lookup, pages, policy, reductions ) );
+	assert( t3d_vt_feedback_multi_reduce_capture(
+		reinterpret_cast<const uint8_t *>( words.data() ),
+		words.size() * sizeof( uint32_t ),
+		params,
+		100u,
+		44u,
+		5u,
+		17u,
+		viewport,
+		reducer,
+		lookup,
+		pages,
+		policy,
+		reductions
+	) );
 	t3dVTFeedbackMultiShadowStats_t stats{};
-	t3d_vt_feedback_multi_shadow_accept( stats, reductions.m_nSamples, reductions.m_nValidSamples, reductions.m_nDirectUniquePages,
-	                                     reductions.m_nCandidates );
+	t3d_vt_feedback_multi_shadow_accept( stats, reductions.m_nSamples, reductions.m_nValidSamples, reductions.m_nDirectUniquePages, reductions.m_nCandidates );
 	assert( stats.m_nAccepted == 1u && stats.m_nSamples == 4u );
 	assert( stats.m_nValidSamples == 4u && stats.m_nUniquePages == 1u );
 	assert( productionStagedPage == 2u && productionStagedCount == 1u );

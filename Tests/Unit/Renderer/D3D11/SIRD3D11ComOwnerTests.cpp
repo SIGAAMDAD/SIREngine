@@ -9,12 +9,12 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D11/SIRD3D11ComOwner.h>
+#include <Renderer/Drivers/D3d11/SIRD3D11ComOwner.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <type_traits>
 
-struct sirD3D11MockCom_t
+struct SIRD3D11MockCom
 {
 	uint32_t *pReleases;
 	void Release( void ) noexcept
@@ -23,18 +23,18 @@ struct sirD3D11MockCom_t
 	}
 };
 
-static_assert( !std::is_copy_constructible<SIRD3D11ComOwner<sirD3D11MockCom_t>>::value, "COM owner must be unique" );
-static_assert( !std::is_move_constructible<SIRD3D11ComOwner<sirD3D11MockCom_t>>::value, "COM owner cannot move implicitly" );
+static_assert( !std::is_copy_constructible<SIRD3D11ComOwner<SIRD3D11MockCom>>::value, "COM owner must be unique" );
+static_assert( !std::is_move_constructible<SIRD3D11ComOwner<SIRD3D11MockCom>>::value, "COM owner cannot move implicitly" );
 
 int main( void )
 {
 	uint32_t nReleasedA = 0;
 	uint32_t nReleasedB = 0;
-	sirD3D11MockCom_t nativeA = { &nReleasedA };
-	sirD3D11MockCom_t nativeB = { &nReleasedB };
+	SIRD3D11MockCom nativeA = { &nReleasedA };
+	SIRD3D11MockCom nativeB = { &nReleasedB };
 	bool bValid = true;
 	{
-		SIRD3D11ComOwner<sirD3D11MockCom_t> unpublished( &nativeA );
+		SIRD3D11ComOwner<SIRD3D11MockCom> unpublished( &nativeA );
 		bValid = bValid && unpublished.get() == &nativeA;
 		unpublished.reset( &nativeA );
 		bValid = bValid && nReleasedA == 0;
@@ -46,19 +46,19 @@ int main( void )
 		bValid = bValid && nReleasedB == 1;
 	}
 	{
-		SIRD3D11ComOwner<sirD3D11MockCom_t> pending;
+		SIRD3D11ComOwner<SIRD3D11MockCom> pending;
 		*pending.put() = &nativeA;
 		bValid = bValid && pending.get() == &nativeA;
-		sirD3D11MockCom_t *pPublished = pending.release();
+		SIRD3D11MockCom *pPublished = pending.release();
 		bValid = bValid && pPublished == &nativeA && pending.get() == nullptr;
 		bValid = bValid && nReleasedA == 1;
 		pPublished->Release();
 	}
 	bValid = bValid && nReleasedA == 2;
 	{
-		SIRD3D11ComOwner<sirD3D11MockCom_t> rejected( &nativeA );
+		SIRD3D11ComOwner<SIRD3D11MockCom> rejected( &nativeA );
 	}
 	bValid = bValid && nReleasedA == 3;
-	printf( "D3D11 RAII guard tests: %s\n", bValid ? "PASS" : "FAIL" );
+	printf( "D3d11 RAII guard tests: %s\n", bValid ? "PASS" : "FAIL" );
 	return bValid ? 0 : 1;
 }

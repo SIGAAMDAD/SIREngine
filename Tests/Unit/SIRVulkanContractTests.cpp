@@ -19,8 +19,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 int main( void )
 {
 	SIRVulkanDevice device;
-	sirVulkanBuffer_t buffer = {};
-	sirVulkanCompletion_t completion = {};
+	SIRVulkanBuffer buffer = {};
+	SIRVulkanCompletion completion = {};
 	uint8_t szBytes[8] = {};
 	bool bComplete = true;
 

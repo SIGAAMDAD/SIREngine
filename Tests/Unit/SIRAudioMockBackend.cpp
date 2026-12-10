@@ -15,11 +15,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include "SIRAudioMockBackend.h"
 
-SIRAudioMockBackend::SIRAudioMockBackend( const sirContainerAllocator_t *pAllocator ) noexcept : m_pAllocator( pAllocator )
+SIRAudioMockBackend::SIRAudioMockBackend( const SIRContainerAllocator *pAllocator ) noexcept : m_pAllocator( pAllocator )
 {
 }
 
-sirAudioBackendOps_t SIRAudioMockBackend::getOps( void ) noexcept
+SIRAudioBackendOps SIRAudioMockBackend::getOps( void ) noexcept
 {
 	return { 2,
 	         initializeCallback,
@@ -31,17 +31,17 @@ sirAudioBackendOps_t SIRAudioMockBackend::getOps( void ) noexcept
 	         submitSpatialCallback };
 }
 
-sirAudioResult_t SIRAudioMockBackend::initializeCallback( void *pContext, const sirAudioBackendConfig_t *pConfig ) noexcept
+sirAudioResult_t SIRAudioMockBackend::initializeCallback( void *pContext, const SIRAudioBackendConfig *pConfig ) noexcept
 {
 	SIRAudioMockBackend *pBackend = ( SIRAudioMockBackend * )pContext;
 	if ( pBackend == nullptr || pConfig == nullptr || pBackend->m_bInitialized ||
 	     !pBackend->m_Completions.initialize( pBackend->m_pAllocator, pConfig->nCompletionCapacity ) ) {
-		return SIR_AUDIO_CAPACITY;
+		return AudioCapacity;
 	}
 	pBackend->m_bInitialized = true;
 	pBackend->m_nSubmitted = 0;
 	pBackend->m_nSpatialUpdates = 0;
-	return SIR_AUDIO_OK;
+	return AudioOk;
 }
 
 void SIRAudioMockBackend::shutdownCallback( void *pContext ) noexcept
@@ -56,49 +56,49 @@ void SIRAudioMockBackend::shutdownCallback( void *pContext ) noexcept
 	}
 }
 
-sirAudioResult_t SIRAudioMockBackend::submitCallback( void *pContext, const sirAudioCommand_t *pCommands, uint32_t nCount ) noexcept
+sirAudioResult_t SIRAudioMockBackend::submitCallback( void *pContext, const SIRAudioCommand *pCommands, uint32_t nCount ) noexcept
 {
 	SIRAudioMockBackend *pBackend = ( SIRAudioMockBackend * )pContext;
 	if ( pBackend == nullptr || !pBackend->m_bInitialized || ( pCommands == nullptr && nCount != 0 ) ) {
-		return SIR_AUDIO_INVALID_ARGUMENT;
+		return AudioInvalidArgument;
 	}
 	for ( uint32_t iCommand = 0; iCommand < nCount; ++iCommand ) {
-		const sirAudioCommand_t& command = pCommands[iCommand];
+		const SIRAudioCommand& command = pCommands[iCommand];
 		++pBackend->m_nSubmitted;
-		if ( ( command.eType == SIR_AUDIO_COMMAND_RELEASE_EMITTER || command.eType == SIR_AUDIO_COMMAND_RELEASE_LISTENER ) &&
+		if ( ( command.eType == AudioCommandReleaseEmitter || command.eType == AudioCommandReleaseListener ) &&
 		     pBackend->m_bFailNextRelease ) {
 			pBackend->m_bFailNextRelease = false;
-			return SIR_AUDIO_BACKEND_ERROR;
+			return AudioBackendError;
 		}
-		if ( command.eType != SIR_AUDIO_COMMAND_PLAY && command.eType != SIR_AUDIO_COMMAND_STOP ) {
+		if ( command.eType != AudioCommandPlay && command.eType != AudioCommandStop ) {
 			continue;
 		}
-		if ( command.eType == SIR_AUDIO_COMMAND_STOP && pBackend->m_bFailNextStop ) {
+		if ( command.eType == AudioCommandStop && pBackend->m_bFailNextStop ) {
 			pBackend->m_bFailNextStop = false;
-			return SIR_AUDIO_BACKEND_ERROR;
+			return AudioBackendError;
 		}
-		sirAudioCompletion_t completion = {};
+		SIRAudioCompletion completion = {};
 		completion.hPlaying = command.hPlaying;
 		completion.nSequence = command.nSequence;
-		if ( command.eType == SIR_AUDIO_COMMAND_STOP ) {
-			completion.eType = SIR_AUDIO_COMPLETION_STOPPED;
-			completion.eResult = SIR_AUDIO_OK;
+		if ( command.eType == AudioCommandStop ) {
+			completion.eType = AudioCompletionStopped;
+			completion.eResult = AudioOk;
 		} else if ( pBackend->m_bFailNextPlay ) {
 			pBackend->m_bFailNextPlay = false;
-			completion.eType = SIR_AUDIO_COMPLETION_FAILED;
-			completion.eResult = SIR_AUDIO_BACKEND_ERROR;
+			completion.eType = AudioCompletionFailed;
+			completion.eResult = AudioBackendError;
 		} else {
-			completion.eType = SIR_AUDIO_COMPLETION_STARTED;
-			completion.eResult = SIR_AUDIO_OK;
+			completion.eType = AudioCompletionStarted;
+			completion.eResult = AudioOk;
 		}
 		if ( !pBackend->m_Completions.tryPush( completion ) ) {
-			return SIR_AUDIO_CAPACITY;
+			return AudioCapacity;
 		}
 	}
-	return SIR_AUDIO_OK;
+	return AudioOk;
 }
 
-uint32_t SIRAudioMockBackend::drainCallback( void *pContext, sirAudioCompletion_t *pOutput, uint32_t nCapacity ) noexcept
+uint32_t SIRAudioMockBackend::drainCallback( void *pContext, SIRAudioCompletion *pOutput, uint32_t nCapacity ) noexcept
 {
 	SIRAudioMockBackend *pBackend = ( SIRAudioMockBackend * )pContext;
 	if ( pBackend == nullptr || pOutput == nullptr ) {
@@ -125,17 +125,17 @@ void SIRAudioMockBackend::failNextPlay( void ) noexcept
 	m_bFailNextPlay = true;
 }
 
-sirAudioResult_t SIRAudioMockBackend::submitSpatialCallback( void *pContext, const sirAudioCommand_t *pCommand,
-                                                             const sirAudioAttributes_t *pAttributes ) noexcept
+sirAudioResult_t SIRAudioMockBackend::submitSpatialCallback( void *pContext, const SIRAudioCommand *pCommand,
+                                                             const SIRAudioAttributes *pAttributes ) noexcept
 {
 	SIRAudioMockBackend *pBackend = ( SIRAudioMockBackend * )pContext;
 	if ( pBackend == nullptr || !pBackend->m_bInitialized || pCommand == nullptr || pAttributes == nullptr ) {
-		return SIR_AUDIO_INVALID_ARGUMENT;
+		return AudioInvalidArgument;
 	}
 	++pBackend->m_nSpatialUpdates;
 	pBackend->m_LastAttributes = *pAttributes;
 	pBackend->m_eLastSpatialType = pCommand->eType;
-	return SIR_AUDIO_OK;
+	return AudioOk;
 }
 
 uint32_t SIRAudioMockBackend::getSpatialUpdateCount( void ) const noexcept
@@ -148,7 +148,7 @@ sirAudioCommandType_t SIRAudioMockBackend::getLastSpatialType( void ) const noex
 	return m_eLastSpatialType;
 }
 
-sirAudioAttributes_t SIRAudioMockBackend::getLastAttributes( void ) const noexcept
+SIRAudioAttributes SIRAudioMockBackend::getLastAttributes( void ) const noexcept
 {
 	return m_LastAttributes;
 }
@@ -168,7 +168,7 @@ void SIRAudioMockBackend::failNextStop( void ) noexcept
 	m_bFailNextStop = true;
 }
 
-bool SIRAudioMockBackend::injectCompletion( const sirAudioCompletion_t& completion ) noexcept
+bool SIRAudioMockBackend::injectCompletion( const SIRAudioCompletion& completion ) noexcept
 {
 	return m_bInitialized && m_Completions.tryPush( completion );
 }

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCRIPTOPTIMIZERPROCESSTRANSPORT_H__
-#define __SIR_SCRIPTOPTIMIZERPROCESSTRANSPORT_H__
+#ifndef __SIR_SCRIPT_OPTIMIZER_PROCESS_TRANSPORT_H__
+#define __SIR_SCRIPT_OPTIMIZER_PROCESS_TRANSPORT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -27,22 +27,22 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Scripting/Core/SIRScriptOptimizationCoordinator.h>
 #include <atomic>
 #include <chrono>
-#include <Core/Platform/Shared/Threading/SIRSync.h>
+#include <Core/Platform/Shared/SIRSync.h>
 
-#include <Core/Platform/Shared/Threading/SIRThread.h>
+#include <Core/Platform/Shared/SIRThread.h>
 
 // Paths and arguments are copied at configuration time. The host owns
 // executable and cache-input staging; no shell is involved in launching.
 static constexpr uint32_t SIR_SCRIPT_OPT_MAX_ARGUMENTS = 8;
 static constexpr uint32_t SIR_SCRIPT_OPT_MAX_QUEUED_FRAMES = 16;
 
-typedef struct sirScriptOptimizerProcessConfig_s
+struct SIRScriptOptimizerProcessConfig
 {
 	char szExecutable[512];
 	char szArguments[SIR_SCRIPT_OPT_MAX_ARGUMENTS][256];
 	uint32_t nArgumentCount;
 	uint32_t nWatchdogMilliseconds;
-} sirScriptOptimizerProcessConfig_t;
+};
 
 // Separately hosted optimizer transport. Two I/O threads isolate blocking
 // anonymous pipes from owner-thread coordinator callbacks. One queue entry
@@ -56,11 +56,11 @@ public:
 	SIRScriptOptimizerProcessTransport( const SIRScriptOptimizerProcessTransport& ) = delete;
 	SIRScriptOptimizerProcessTransport& operator=( const SIRScriptOptimizerProcessTransport& ) = delete;
 
-	sirScriptOptimizationTransportAPI_t getAPI( void ) noexcept;
+	SIRScriptOptimizationTransportAPI getAPI( void ) noexcept;
 	bool isRunning( void ) const noexcept;
 	bool hasFailed( void ) const noexcept;
 
-	SIRScriptResult configure( const sirScriptOptimizerProcessConfig_t& config ) noexcept;
+	SIRScriptResult configure( const SIRScriptOptimizerProcessConfig& config ) noexcept;
 	SIRScriptResult start( void ) noexcept;
 	void stop( void ) noexcept;
 	SIRScriptResult send( const uint8_t *pWire, uint32_t nBytes ) noexcept;
@@ -86,8 +86,8 @@ private:
 	void readerMain( void ) noexcept;
 	void failTransport( void ) noexcept;
 
-	sirScriptOptimizerProcessConfig_t m_Config;
-	const sirThreadId_t m_OwnerThread;
+	SIRScriptOptimizerProcessConfig m_Config;
+	const SIRThreadId m_OwnerThread;
 	SIRThread m_Writer;
 	SIRThread m_Reader;
 	SIRMutex m_Mutex;
@@ -117,4 +117,4 @@ private:
 #endif
 };
 
-#endif // __SIR_SCRIPTOPTIMIZERPROCESSTRANSPORT_H__
+#endif // __SIR_SCRIPT_OPTIMIZER_PROCESS_TRANSPORT_H__

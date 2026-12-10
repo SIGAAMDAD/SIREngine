@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FMODVOICEBACKEND_H__
-#define __SIR_FMODVOICEBACKEND_H__
+#ifndef __SIR_FMOD_VOICE_BACKEND_H__
+#define __SIR_FMOD_VOICE_BACKEND_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Audio/FMOD/SIRFMODContext.h>
-#include <Core/Platform/Shared/Diagnostics/SIRPlatformContext.h>
+#include <Core/Platform/Shared/SIRPlatformContext.h>
 #include <Audio/SIRAudioBackend.h>
 #include <Core/Containers/SIRContainerResult.h>
 
@@ -35,7 +35,7 @@ class SIRFMODSnapshotBackend;
 // FMOD SDK objects are provider-private. The native operations are injected so
 // that the exact same lifetime controller is testable without licensed binaries.
 // All operations are single-owner-thread; no native callback touches these slots.
-typedef struct sirFMODVoiceNativeOps_s
+struct SIRFMODVoiceNativeOps
 {
 	uint32_t nAbiVersion;
 	void *pUserData;
@@ -47,8 +47,8 @@ typedef struct sirFMODVoiceNativeOps_s
 	int32_t ( *releaseInstance )( void *pUserData, void *pInstance ) noexcept;
 	int32_t ( *setInstanceParameter )( void *pUserData, void *pInstance, uint64_t nNativeId, float fValue ) noexcept;
 	int32_t ( *setGlobalParameter )( void *pUserData, void *pStudio, uint64_t nNativeId, float fValue ) noexcept;
-	int32_t ( *setInstanceSpatial )( void *pUserData, void *pInstance, const sirAudioAttributes_t *pAttributes ) noexcept;
-	int32_t ( *setListenerSpatial )( void *pUserData, void *pStudio, uint32_t iListener, const sirAudioAttributes_t *pAttributes ) noexcept;
+	int32_t ( *setInstanceSpatial )( void *pUserData, void *pInstance, const SIRAudioAttributes *pAttributes ) noexcept;
+	int32_t ( *setListenerSpatial )( void *pUserData, void *pStudio, uint32_t iListener, const SIRAudioAttributes *pAttributes ) noexcept;
 	int32_t ( *setListenerCount )( void *pUserData, void *pStudio, uint32_t nListeners ) noexcept;
 	int32_t ( *setListenerWeight )( void *pUserData, void *pStudio, uint32_t iListener, float fWeight ) noexcept;
 	int32_t ( *setInstanceVolume )( void *pUserData, void *pInstance, float fVolume ) noexcept;
@@ -56,43 +56,43 @@ typedef struct sirFMODVoiceNativeOps_s
 	int32_t ( *setInstancePaused )( void *pUserData, void *pInstance, uint8_t bPaused ) noexcept;
 	int32_t ( *setInstanceTimeline )( void *pUserData, void *pInstance, int32_t nMilliseconds ) noexcept;
 	int32_t ( *getInstanceTimeline )( void *pUserData, void *pInstance, int32_t *pnMilliseconds ) noexcept;
-} sirFMODVoiceNativeOps_t;
+};
 
-typedef struct sirFMODRegisteredEvent_s
+struct SIRFMODRegisteredEvent
 {
 	uint64_t nEventId;
 	void *pDescription;
-} sirFMODRegisteredEvent_t;
+};
 
-typedef struct sirFMODParameterBinding_s
+struct SIRFMODParameterBinding
 {
 	uint64_t nControlId;
 	uint64_t nNativeId;
 	SIRAudioControlScope eScope;
 	uint8_t nReserved[7];
-} sirFMODParameterBinding_t;
+};
 
-typedef struct sirFMODEmitterSpatial_s
+struct SIRFMODEmitterSpatial
 {
-	sirAudioEmitterHandle_t hEmitter;
-	sirAudioAttributes_t attributes;
+	SIRAudioEmitterHandle hEmitter;
+	SIRAudioAttributes attributes;
 	uint8_t bHasAttributes;
 	uint8_t nReserved[7];
-} sirFMODEmitterSpatial_t;
+};
 
-typedef struct sirFMODEmitterParameter_s
+struct SIRFMODEmitterParameter
 {
-	sirAudioEmitterHandle_t hEmitter;
+	SIRAudioEmitterHandle hEmitter;
 	uint64_t nControlId;
 	float fValue;
 	uint8_t bDirty;
 	uint8_t nReserved[3];
-} sirFMODEmitterParameter_t;
+};
 
-typedef struct sirFMODVoiceSlot_s
+struct SIRFMODVoiceSlot
 {
-	sirAudioPlayingHandle_t hPlaying;
-	sirAudioEmitterHandle_t hEmitter;
+	SIRAudioPlayingHandle hPlaying;
+	SIRAudioEmitterHandle hEmitter;
 	void *pInstance;
 	uint64_t nEventId;
 	uint64_t nStartSequence;
@@ -101,22 +101,22 @@ typedef struct sirFMODVoiceSlot_s
 	uint8_t bStartFailed;
 	uint8_t bSpatialDirty;
 	uint8_t nReserved[5];
-} sirFMODVoiceSlot_t;
+};
 
 class SIRFMODVoiceBackend
 {
 private:
 	SIRFMODContext *m_pContext = nullptr;
-	const sirContainerAllocator_t *m_pAllocator = nullptr;
-	sirFMODVoiceNativeOps_t m_Ops {};
+	const SIRContainerAllocator *m_pAllocator = nullptr;
+	SIRFMODVoiceNativeOps m_Ops{};
 	SIRFMODMixerBackend *m_pMixerBackend = nullptr;
 	SIRFMODSnapshotBackend *m_pSnapshotBackend = nullptr;
-	sirFMODRegisteredEvent_t *m_pEvents = nullptr;
-	sirFMODParameterBinding_t *m_pParameters = nullptr;
-	sirFMODEmitterSpatial_t *m_pEmitters = nullptr;
-	sirFMODEmitterParameter_t *m_pEmitterParameters = nullptr;
-	sirFMODVoiceSlot_t *m_pVoices = nullptr;
-	sirAudioCompletion_t *m_pCompletions = nullptr;
+	SIRFMODRegisteredEvent *m_pEvents = nullptr;
+	SIRFMODParameterBinding *m_pParameters = nullptr;
+	SIRFMODEmitterSpatial *m_pEmitters = nullptr;
+	SIRFMODEmitterParameter *m_pEmitterParameters = nullptr;
+	SIRFMODVoiceSlot *m_pVoices = nullptr;
+	SIRAudioCompletion *m_pCompletions = nullptr;
 	uint64_t m_nContextEpoch = 0;
 	uint32_t m_nEventCapacity = 0;
 	uint32_t m_nEventCount = 0;
@@ -133,29 +133,28 @@ private:
 	uint32_t m_nCompletions = 0;
 	uint32_t m_nReservedCompletions = 0;
 	int32_t m_nLastNativeResult = 0;
-	sirPlatformContext_t m_Platform {};
+	SIRPlatformContextData m_Platform{};
 	bool m_bInitialized = false;
 
-	static SIRAudioResult initializeCallback( void *pContext, const sirAudioBackendConfig_t *pConfig ) noexcept;
+	static SIRAudioResult initializeCallback( void *pContext, const SIRAudioBackendConfig *pConfig ) noexcept;
 	static void shutdownCallback( void *pContext ) noexcept;
-	static SIRAudioResult submitCallback( void *pContext, const sirAudioCommand_t *pCommands, uint32_t nCount ) noexcept;
-	static uint32_t drainCallback( void *pContext, sirAudioCompletion_t *pOutput, uint32_t nCapacity ) noexcept;
+	static SIRAudioResult submitCallback( void *pContext, const SIRAudioCommand *pCommands, uint32_t nCount ) noexcept;
+	static uint32_t drainCallback( void *pContext, SIRAudioCompletion *pOutput, uint32_t nCapacity ) noexcept;
 	static void updateCallback( void *pContext ) noexcept;
 	static uint64_t capabilitiesCallback( const void *pContext ) noexcept;
-	static SIRAudioResult submitSpatialCallback( void *pContext, const sirAudioCommand_t *pCommand,
-	                                               const sirAudioAttributes_t *pAttributes ) noexcept;
+	static SIRAudioResult submitSpatialCallback( void *pContext, const SIRAudioCommand *pCommand, const SIRAudioAttributes *pAttributes ) noexcept;
 
 	bool findEvent( uint64_t nEventId, uint32_t& iEvent ) const noexcept;
 	bool findParameter( uint64_t nControlId, uint32_t& iParameter ) const noexcept;
-	bool writeCompletion( const sirAudioCompletion_t& completion ) noexcept;
+	bool writeCompletion( const SIRAudioCompletion& completion ) noexcept;
 	void pollVoices( void ) noexcept;
 	void retrySpatial( void ) noexcept;
 	void retryEmitterParameters( void ) noexcept;
-	void clearEmitterParameters( sirAudioEmitterHandle_t hEmitter ) noexcept;
-	SIRAudioResult updateEmitterParameter( const sirAudioCommand_t& command ) noexcept;
-	SIRAudioResult applyEmitterParametersToNewInstance( void *pInstance, sirAudioEmitterHandle_t hEmitter ) noexcept;
+	void clearEmitterParameters( SIRAudioEmitterHandle hEmitter ) noexcept;
+	SIRAudioResult updateEmitterParameter( const SIRAudioCommand& command ) noexcept;
+	SIRAudioResult applyEmitterParametersToNewInstance( void *pInstance, SIRAudioEmitterHandle hEmitter ) noexcept;
 	void releaseStorage( void ) noexcept;
-	SIRAudioResult submitOne( const sirAudioCommand_t& command ) noexcept;
+	SIRAudioResult submitOne( const SIRAudioCommand& command ) noexcept;
 
 public:
 	SIRFMODVoiceBackend( void ) noexcept = default;
@@ -163,9 +162,16 @@ public:
 	SIRFMODVoiceBackend( const SIRFMODVoiceBackend& ) = delete;
 	SIRFMODVoiceBackend& operator=( const SIRFMODVoiceBackend& ) = delete;
 
-	SIRAudioResult configure( SIRFMODContext *pContext, const sirContainerAllocator_t *pAllocator, const sirFMODVoiceNativeOps_t& ops,
-	                            uint32_t nMaxRegisteredEvents, uint32_t nMaxRegisteredParameters = 0, uint32_t nMaxEmitters = 0,
-	                            uint32_t nMaxListeners = 0, uint32_t nMaxEmitterParameters = 0 ) noexcept;
+	SIRAudioResult configure(
+		SIRFMODContext *pContext,
+		const SIRContainerAllocator *pAllocator,
+		const SIRFMODVoiceNativeOps& ops,
+		uint32_t nMaxRegisteredEvents,
+		uint32_t nMaxRegisteredParameters = 0,
+		uint32_t nMaxEmitters = 0,
+		uint32_t nMaxListeners = 0,
+		uint32_t nMaxEmitterParameters = 0
+	) noexcept;
 	// Borrowed controllers must remain alive through SIRAudioSystem::shutdown().
 	// Bind them after their initialize() and before this voice backend initializes.
 	SIRAudioResult bindControllers( SIRFMODMixerBackend *pMixer, SIRFMODSnapshotBackend *pSnapshots ) noexcept;
@@ -177,12 +183,12 @@ public:
 	bool isEventInUse( uint64_t nEventId ) const noexcept;
 	uint32_t getActiveVoiceCount( void ) const noexcept;
 	int32_t getLastNativeResult( void ) const noexcept;
-	SIRAudioResult getPlayingTimeline( sirAudioPlayingHandle_t hPlaying, uint32_t& nMilliseconds ) noexcept;
-	const sirPlatformContext_t& platformContext( void ) const noexcept;
-	static sirAudioBackendOps_t getBackendOps( void ) noexcept;
+	SIRAudioResult getPlayingTimeline( SIRAudioPlayingHandle hPlaying, uint32_t& nMilliseconds ) noexcept;
+	const SIRPlatformContextData& platformContext( void ) const noexcept;
+	static SIRAudioBackendOps getBackendOps( void ) noexcept;
 };
 
 // Implemented by the FMOD SDK-gated provider translation unit only.
-sirFMODVoiceNativeOps_t sirGetFMODVoiceNativeOps( void ) noexcept;
+SIRFMODVoiceNativeOps sirGetFMODVoiceNativeOps( void ) noexcept;
 
-#endif // __SIR_FMODVOICEBACKEND_H__
+#endif // __SIR_FMOD_VOICE_BACKEND_H__

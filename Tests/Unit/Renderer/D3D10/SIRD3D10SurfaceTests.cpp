@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D10/SIRD3D10Surfaces.h>
+#include <Renderer/Drivers/D3d10/SIRD3D10Surfaces.h>
 #include <Renderer/SIRGraphicsTypes.h>
 #include <cstddef>
 #include <cstdint>
@@ -33,7 +33,7 @@ static void sirD3D10Require( bool bCondition, const char *pszMsg ) noexcept
 
 int main( void )
 {
-	std::printf( "D3D10 Surface validation tests (CPU mock)\n" );
+	std::printf( "D3d10 Surface validation tests (CPU mock)\n" );
 
 	// Test surface handle validation
 	{
@@ -73,11 +73,11 @@ int main( void )
 
 	// Test sync interval mapping
 	{
-		sirD3D10Require( sirD3D10MapSyncInterval( SIR_GRAPHICS_PRESENT_FIFO ) == 1, "FIFO sync interval" );
+		sirD3D10Require( sirD3D10MapSyncInterval( SIR_GRAPHICS_PRESENT_FIFO ) == 1, "Fifo sync interval" );
 		sirD3D10Require( sirD3D10MapSyncInterval( SIR_GRAPHICS_PRESENT_IMMEDIATE ) == 0, "IMMEDIATE sync interval" );
-		sirD3D10Require( sirD3D10MapSyncInterval( SIR_GRAPHICS_PRESENT_MAILBOX ) == 1, "MAILBOX falls back to FIFO" );
+		sirD3D10Require( sirD3D10MapSyncInterval( SIR_GRAPHICS_PRESENT_MAILBOX ) == 1, "MAILBOX falls back to Fifo" );
 	}
 
-	std::printf( "\nAll D3D10 Surface validation tests passed!\n" );
+	std::printf( "\nAll D3d10 Surface validation tests passed!\n" );
 	return 0;
 }

@@ -13,18 +13,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STREAMINGCOORDINATOR_H__
-#define __SIR_STREAMINGCOORDINATOR_H__
+#ifndef __SIR_STREAMING_COORDINATOR_H__
+#define __SIR_STREAMING_COORDINATOR_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Streaming/SIRStreamingTypes.h>
 
-struct sirStreamingSlot_s;
+struct SIRStreamingSlot;
 
 // Single owner thread. Work producers must hand demand to that owner through
 // Core Jobs' bounded queues once the GRDG/IO integration is available.
@@ -33,13 +35,13 @@ struct sirStreamingSlot_s;
 class SIRStreamingCoordinator
 {
 private:
-	sirStreamingSlot_s *m_pSlots;
+	SIRStreamingSlot *m_pSlots;
 	uint32_t m_nCapacity;
 	uint32_t m_nOccupied;
 	bool m_bInitialized;
 	bool m_bStopped;
 
-	bool isValid( sirStreamingTicket_t ticket ) const noexcept;
+	bool isValid( SIRStreamingTicket ticket ) const noexcept;
 	void releaseSlot( uint32_t iSlot ) noexcept;
 
 public:
@@ -56,16 +58,16 @@ public:
 
 	// Each consumer submits its own demand. The future GRDG coordinator merges
 	// identical physical resource requests without creating duplicate payloads.
-	SIRStreamingResult submit( const sirStreamingDemand_t& demand, sirStreamingTicket_t *pTicket ) noexcept;
+	SIRStreamingResult submit( const SIRStreamingDemand& demand, SIRStreamingTicket *pTicket ) noexcept;
 	// Refresh an existing ticket without restarting its provider work. Cannot
 	// revive cancellation or demote already-active provider resources.
-	SIRStreamingResult updateDemand( sirStreamingTicket_t ticket, const sirStreamingDemand_t& demand ) noexcept;
-	SIRStreamingResult query( sirStreamingTicket_t ticket, sirStreamingSnapshot_t *pSnapshot ) const noexcept;
+	SIRStreamingResult updateDemand( SIRStreamingTicket ticket, const SIRStreamingDemand& demand ) noexcept;
+	SIRStreamingResult query( SIRStreamingTicket ticket, SIRStreamingSnapshot *pSnapshot ) const noexcept;
 	// Owner-thread enumeration for bounded dispatch. Empty slots return NOT_READY.
-	SIRStreamingResult querySlot( uint32_t iSlot, sirStreamingTicket_t *pTicket, sirStreamingSnapshot_t *pSnapshot ) const noexcept;
-	SIRStreamingResult advance( sirStreamingTicket_t ticket, SIRStreamingStage eNextStage ) noexcept;
-	SIRStreamingResult cancel( sirStreamingTicket_t ticket ) noexcept;
-	sirStreamingStats_t getStats( void ) const noexcept;
+	SIRStreamingResult querySlot( uint32_t iSlot, SIRStreamingTicket *pTicket, SIRStreamingSnapshot *pSnapshot ) const noexcept;
+	SIRStreamingResult advance( SIRStreamingTicket ticket, SIRStreamingStage eNextStage ) noexcept;
+	SIRStreamingResult cancel( SIRStreamingTicket ticket ) noexcept;
+	SIRStreamingStats getStats( void ) const noexcept;
 };
 
-#endif // __SIR_STREAMINGCOORDINATOR_H__
+#endif // __SIR_STREAMING_COORDINATOR_H__

@@ -19,7 +19,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRInputServiceBoundaryBackend final : public SIRInputBackend
 {
 public:
-	explicit SIRInputServiceBoundaryBackend( sirInputBackendId_t eBackend = SIR_INPUT_TEST ) noexcept : m_eBackend( eBackend )
+	explicit SIRInputServiceBoundaryBackend( sirInputBackendId_t eBackend = InputTest ) noexcept : m_eBackend( eBackend )
 	{
 	}
 
@@ -40,7 +40,7 @@ public:
 		++m_nResyncs;
 	}
 
-	bool vibrate( sirInputDeviceId_t hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
+	bool vibrate( SIRInputDeviceId hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
 	{
 		( void )hDevice;
 		m_nLastLeft = nLeft;
@@ -49,13 +49,13 @@ public:
 		return true;
 	}
 
-	uint32_t hapticCapabilities( sirInputDeviceId_t hDevice ) const noexcept override
+	uint32_t hapticCapabilities( SIRInputDeviceId hDevice ) const noexcept override
 	{
 		( void )hDevice;
 		return SIR_INPUT_HAPTIC_CAP_RUMBLE | SIR_INPUT_HAPTIC_CAP_TRIGGER_RUMBLE;
 	}
 
-	bool vibrateTriggers( sirInputDeviceId_t hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
+	bool vibrateTriggers( SIRInputDeviceId hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
 	{
 		( void )hDevice;
 		m_nTriggerLeft = nLeft;
@@ -88,7 +88,7 @@ static bool sirTestServiceBackendOwnership( void ) noexcept
 	SIRInputServiceBoundaryBackend invalid( ( sirInputBackendId_t )0 );
 	SIRInputServiceBoundaryBackend backends[SIR_INPUT_BACKEND_CAPACITY + 1];
 	if ( input.attach( invalid ) || input.frame() != nullptr || input.activeDeviceCount() != 0 || !input.begin( 1 ) ||
-	     input.attach( backends[0] ) || input.connect( { 1, 1, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER }, nullptr ) || !input.publish() ||
+	     input.attach( backends[0] ) || input.connect( { 1, 1, InputTest, InputController }, nullptr ) || !input.publish() ||
 	     !input.attach( backends[0] ) || input.attach( backends[0] ) ) {
 		return false;
 	}
@@ -98,7 +98,7 @@ static bool sirTestServiceBackendOwnership( void ) noexcept
 			return false;
 		}
 	}
-	backends[SIR_INPUT_BACKEND_CAPACITY].m_eBackend = SIR_INPUT_LINUX_EVDEV;
+	backends[SIR_INPUT_BACKEND_CAPACITY].m_eBackend = InputLinuxEvdev;
 	if ( input.attach( backends[SIR_INPUT_BACKEND_CAPACITY] ) || !input.begin( 2 ) ) {
 		return false;
 	}
@@ -128,24 +128,24 @@ static bool sirTestServiceDeviceAndRumble( void ) noexcept
 	if ( !input.attach( backend ) || !input.begin( 1 ) ) {
 		return false;
 	}
-	const sirInputDeviceId_t invalid = {};
-	sirInputDeviceId_t hPad = {};
-	sirInputDeviceId_t hPointer = {};
-	const sirInputHardwareKey_t padKey = { 100, 10, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER };
-	const sirInputHardwareKey_t pointerKey = { 200, 20, SIR_INPUT_TEST, SIR_INPUT_POINTER };
+	const SIRInputDeviceId invalid = {};
+	SIRInputDeviceId hPad = {};
+	SIRInputDeviceId hPointer = {};
+	const SIRInputHardwareKey padKey = { 100, 10, InputTest, InputController };
+	const SIRInputHardwareKey pointerKey = { 200, 20, InputTest, InputPointer };
 	sirInputDeviceDescriptor_t descriptor = {};
-	if ( input.connect( { 1, 1, SIR_INPUT_LINUX_EVDEV, SIR_INPUT_CONTROLLER }, &hPad ) || input.connect( padKey, nullptr ) ||
-	     !input.connect( padKey, &hPad ) || !input.connect( pointerKey, &hPointer ) || !input.findDevice( SIR_INPUT_TEST, 10, &hPad ) ||
-	     !input.describe( hPad, &descriptor ) || input.describe( invalid, &descriptor ) || input.findDevice( SIR_INPUT_TEST, 404, &hPad ) ||
+	if ( input.connect( { 1, 1, InputLinuxEvdev, InputController }, &hPad ) || input.connect( padKey, nullptr ) ||
+	     !input.connect( padKey, &hPad ) || !input.connect( pointerKey, &hPointer ) || !input.findDevice( InputTest, 10, &hPad ) ||
+	     !input.describe( hPad, &descriptor ) || input.describe( invalid, &descriptor ) || input.findDevice( InputTest, 404, &hPad ) ||
 	     !input.pairUser( hPad, 0 ) || input.pairUser( invalid, 0 ) || input.activeDeviceCount() != 2 ) {
 		return false;
 	}
-	const sirInputControlChange_t button = { SIR_INPUT_BUTTON, 0, 1 };
-	if ( input.emitControls( SIR_INPUT_LINUX_EVDEV, hPad, &button, 1 ) || input.emitControls( SIR_INPUT_TEST, invalid, &button, 1 ) ||
-	     !input.emitControls( SIR_INPUT_TEST, hPad, &button, 1, 1999, SIR_INPUT_CLOCK_ENGINE_MONOTONIC ) ||
-	     input.emitPointer( SIR_INPUT_LINUX_EVDEV, hPointer, SIR_INPUT_MOTION, 0, 1, 1 ) ||
-	     !input.emitPointer( SIR_INPUT_TEST, hPointer, SIR_INPUT_MOTION, 0, 20, -10, 1234, SIR_INPUT_CLOCK_EVDEV_MONOTONIC ) ||
-	     input.loseState( SIR_INPUT_LINUX_EVDEV, hPad ) || input.loseBackendState( SIR_INPUT_LINUX_EVDEV ) ) {
+	const SIRInputControlChange button = { InputButton, 0, 1 };
+	if ( input.emitControls( InputLinuxEvdev, hPad, &button, 1 ) || input.emitControls( InputTest, invalid, &button, 1 ) ||
+	     !input.emitControls( InputTest, hPad, &button, 1, 1999, InputClockEngineMonotonic ) ||
+	     input.emitPointer( InputLinuxEvdev, hPointer, InputMotion, 0, 1, 1 ) ||
+	     !input.emitPointer( InputTest, hPointer, InputMotion, 0, 20, -10, 1234, InputClockEvdevMonotonic ) ||
+	     input.loseState( InputLinuxEvdev, hPad ) || input.loseBackendState( InputLinuxEvdev ) ) {
 		return false;
 	}
 	if ( input.hapticCapabilities( invalid ) != SIR_INPUT_HAPTIC_CAP_NONE ||
@@ -161,12 +161,12 @@ static bool sirTestServiceDeviceAndRumble( void ) noexcept
 		return false;
 	}
 	input.setHapticsPaused( false );
-	if ( !input.loseBackendState( SIR_INPUT_TEST ) || !input.publish() || !input.frame() || input.frame()->nResyncCount != 2 ||
+	if ( !input.loseBackendState( InputTest ) || !input.publish() || !input.frame() || input.frame()->nResyncCount != 2 ||
 	     backend.m_nSamples != 0 ) {
 		return false;
 	}
-	if ( !input.begin( 2 ) || input.disconnect( SIR_INPUT_LINUX_EVDEV, hPad ) || !input.disconnect( SIR_INPUT_TEST, hPad ) ||
-	     input.describe( hPad, &descriptor ) || input.vibrate( hPad, 10, 0 ) || !input.disconnect( SIR_INPUT_TEST, hPointer ) ||
+	if ( !input.begin( 2 ) || input.disconnect( InputLinuxEvdev, hPad ) || !input.disconnect( InputTest, hPad ) ||
+	     input.describe( hPad, &descriptor ) || input.vibrate( hPad, 10, 0 ) || !input.disconnect( InputTest, hPointer ) ||
 	     !input.publish() || input.activeDeviceCount() != 0 ) {
 		return false;
 	}
@@ -242,18 +242,18 @@ static bool sirTestServiceRecoveryAndCapture( void ) noexcept
 	if ( !input.begin( 3 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t hPointer = {};
-	if ( !input.connect( { 991, 991, SIR_INPUT_TEST, SIR_INPUT_POINTER }, &hPointer ) ) {
+	SIRInputDeviceId hPointer = {};
+	if ( !input.connect( { 991, 991, InputTest, InputPointer }, &hPointer ) ) {
 		return false;
 	}
 	for ( uint32_t i = 1; i < SIR_INPUT_EVENT_CAPACITY; ++i ) {
-		if ( !input.emitPointer( SIR_INPUT_TEST, hPointer, SIR_INPUT_MOTION, 0, 1, -1 ) ) {
+		if ( !input.emitPointer( InputTest, hPointer, InputMotion, 0, 1, -1 ) ) {
 			return false;
 		}
 	}
-	if ( input.loseBackendState( SIR_INPUT_TEST ) || input.publish() || !input.recover() || backend.m_nResyncs != 1 || !input.publish() ||
+	if ( input.loseBackendState( InputTest ) || input.publish() || !input.recover() || backend.m_nResyncs != 1 || !input.publish() ||
 	     !input.frame() || input.frame()->nResyncCount != 1 || input.frame()->nCount != 1 ||
-	     input.frame()->events[0].eSignal != SIR_INPUT_RESYNC ) {
+	     input.frame()->events[0].eSignal != InputResync ) {
 		return false;
 	}
 	input.shutdown();
@@ -263,19 +263,19 @@ static bool sirTestServiceRecoveryAndCapture( void ) noexcept
 int main( void )
 {
 	if ( !sirTestServiceBackendOwnership() ) {
-		fputs( "SIRInputServiceBoundaryTests backend ownership FAILED\n", stderr );
+		fputs( "SIRInputServiceBoundaryTests backend ownership Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirTestServiceDeviceAndRumble() ) {
-		fputs( "SIRInputServiceBoundaryTests device and rumble FAILED\n", stderr );
+		fputs( "SIRInputServiceBoundaryTests device and rumble Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirTestServiceReplayAndHistory() ) {
-		fputs( "SIRInputServiceBoundaryTests replay and history FAILED\n", stderr );
+		fputs( "SIRInputServiceBoundaryTests replay and history Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirTestServiceRecoveryAndCapture() ) {
-		fputs( "SIRInputServiceBoundaryTests recovery and capture FAILED\n", stderr );
+		fputs( "SIRInputServiceBoundaryTests recovery and capture Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRInputServiceBoundaryTests PASS" );

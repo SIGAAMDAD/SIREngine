@@ -52,11 +52,11 @@ public:
 		if ( pSmall == nullptr || pMedium == nullptr || pLarge == nullptr ) {
 			return false;
 		}
-		const sirCompactBucketConfig_t bucketConfig = { 256, 16, 16384, 2, 0, 0 };
+		const SIRCompactBucketConfig bucketConfig = { 256, 16, 16384, 2, 0, 0 };
 		if ( !m_Small.init( pSmall, bucketConfig ) || !m_Medium.init( pMedium ) || !m_Large.init( pLarge ) ) {
 			return false;
 		}
-		const sirGeneralHeapConfig_t heapConfig = { &m_Small, &m_Medium, nullptr, &m_Large, pSmall, pMedium, pLarge, 256, 4096, false };
+		const SIRGeneralHeapConfig heapConfig = { &m_Small, &m_Medium, nullptr, &m_Large, pSmall, pMedium, pLarge, 256, 4096, false };
 		return m_Heap.init( heapConfig );
 	}
 
@@ -71,25 +71,25 @@ int main( void )
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
 	REQUIRE( nPage != 0 );
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t memoryConfig = { nPage * 8192, nPage * 6144, nPage * 768, 16 };
+	const SIRMemoryConfig memoryConfig = { nPage * 8192, nPage * 6144, nPage * 768, 16 };
 	REQUIRE( memory.init( memoryConfig ) );
 	SIRResourceTestDomain resident;
 	SIRResourceTestDomain streaming;
-	REQUIRE( resident.init( memory, SIR_MEMORY_DOMAIN_RESOURCE_RESIDENT, "grdg.meta.small", "grdg.meta.medium", "grdg.meta.large" ) );
-	REQUIRE( streaming.init( memory, SIR_MEMORY_DOMAIN_STREAMING, "grdg.io.small", "grdg.io.medium", "grdg.io.large" ) );
+	REQUIRE( resident.init( memory, MemoryDomainResourceResident, "grdg.meta.small", "grdg.meta.medium", "grdg.meta.large" ) );
+	REQUIRE( streaming.init( memory, MemoryDomainStreaming, "grdg.io.small", "grdg.io.medium", "grdg.io.large" ) );
 	// Compact bucket bindings are per-thread; the streaming heap uses the
 	// synchronized medium-heap fallback while the resident heap is attached.
 	REQUIRE( resident.m_Heap.attachThread() );
 
 	SIRResourceMemoryAdapter adapter;
-	REQUIRE( adapter.bindDomain( SIR_MEMORY_DOMAIN_RESOURCE_RESIDENT, &resident.m_Heap ) );
-	REQUIRE( adapter.bindDomain( SIR_MEMORY_DOMAIN_STREAMING, &streaming.m_Heap ) );
-	REQUIRE( !adapter.bindDomain( SIR_MEMORY_DOMAIN_RESOURCE_RESIDENT, &resident.m_Heap ) );
-	REQUIRE( !adapter.bindDomain( SIR_MEMORY_DOMAIN_AUDIO, &resident.m_Heap ) );
+	REQUIRE( adapter.bindDomain( MemoryDomainResourceResident, &resident.m_Heap ) );
+	REQUIRE( adapter.bindDomain( MemoryDomainStreaming, &streaming.m_Heap ) );
+	REQUIRE( !adapter.bindDomain( MemoryDomainResourceResident, &resident.m_Heap ) );
+	REQUIRE( !adapter.bindDomain( MemoryDomainAudio, &resident.m_Heap ) );
 
 	SIRResourceGraphConfig graphConfig = {};
 	graphConfig.m_Allocator = adapter.getAllocator();
-	graphConfig.m_nMetadataDomain = SIR_MEMORY_DOMAIN_RESOURCE_RESIDENT;
+	graphConfig.m_nMetadataDomain = MemoryDomainResourceResident;
 	graphConfig.m_nMaxResources = 32;
 	graphConfig.m_nMaxStaging = 8;
 	graphConfig.m_nMaxProviderPins = 8;
@@ -101,36 +101,36 @@ int main( void )
 		REQUIRE( pWriter != nullptr );
 		SIRResourceStagingHandle missing = {};
 		SIRResourceMutableBytes missingBytes = {};
-		REQUIRE( pWriter->allocateStaging( 1024, 16, SIR_MEMORY_DOMAIN_AUDIO, &missing, &missingBytes ) ==
-		         SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		REQUIRE( pWriter->allocateStaging( 1024, 16, MemoryDomainAudio, &missing, &missingBytes ) ==
+		         ResourceResultOutOfBudget );
 
 		SIRResourceStagingHandle staging = {};
 		SIRResourceMutableBytes payload = {};
-		REQUIRE( pWriter->allocateStaging( 8192, 64, SIR_MEMORY_DOMAIN_STREAMING, &staging, &payload ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->allocateStaging( 8192, 64, MemoryDomainStreaming, &staging, &payload ) == ResourceResultSuccess );
 		REQUIRE( streaming.m_Heap.owns( payload.m_pData ) );
 		REQUIRE( !resident.m_Heap.owns( payload.m_pData ) );
 		memset( payload.m_pData, 0x6d, ( size_t )payload.m_nSize );
 		SIRResourceChunkPublication chunk = { { 0 }, { 0x51, 0x97, 4, 0 }, staging, false };
-		SIRResourcePublication publication = { { 1234, 17, 0 }, SIR_RESOURCE_KIND_BLOB, 1, 4, &chunk, 1, nullptr, 0 };
+		SIRResourcePublication publication = { { 1234, 17, 0 }, ResourceKindBlob, 1, 4, &chunk, 1, nullptr, 0 };
 		SIRResourceHandle handle = {};
-		REQUIRE( pWriter->publish( publication, &handle ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( publication, &handle ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 1 );
-		REQUIRE( memory.getDomainStats( SIR_MEMORY_DOMAIN_RESOURCE_RESIDENT ).nCommittedBytes > 0 );
-		REQUIRE( memory.getDomainStats( SIR_MEMORY_DOMAIN_STREAMING ).nCommittedBytes > 0 );
+		REQUIRE( memory.getDomainStats( MemoryDomainResourceResident ).nCommittedBytes > 0 );
+		REQUIRE( memory.getDomainStats( MemoryDomainStreaming ).nCommittedBytes > 0 );
 
 		SIRResourcePinHandle pin = {};
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, handle, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, handle, &view ) == ResourceResultSuccess );
 			SIRResourceConstBytes bytes = {};
-			REQUIRE( view.getChunk( { 0 }, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( view.getChunk( { 0 }, &bytes ) == ResourceResultSuccess );
 			REQUIRE( bytes.m_nSize == 8192 && bytes.m_pData[8191] == 0x6d );
-			REQUIRE( graph.pinForProvider( scope, view, 7, &pin ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.pinForProvider( scope, view, 7, &pin ) == ResourceResultSuccess );
 		}
-		REQUIRE( pWriter->retire( handle ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( handle ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 8 ) == 0 );
-		REQUIRE( graph.releaseProviderPin( pin ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( graph.releaseProviderPin( pin ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 8 ) == 1 );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 0 );
 	}

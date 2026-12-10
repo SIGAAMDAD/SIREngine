@@ -15,8 +15,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Audio/FMOD/SIRFMODRuntime.h>
 
-sirFMODRuntimeNativeOps_t sirGetFMODRuntimeNativeOps( void ) noexcept
+SIRFMODRuntimeNativeOps sirGetFMODRuntimeNativeOps( void ) noexcept
 {
-	return { sirGetFMODNativeOps(),      sirGetFMODVoiceNativeOps(),    sirGetFMODBankNativeOps(),
-	         sirGetFMODMixerNativeOps(), sirGetFMODSnapshotNativeOps(), sirGetFMODNativeMemoryOps() };
+	return { sirGetFMODNativeOps(),
+		sirGetFMODVoiceNativeOps(),
+		sirGetFMODBankNativeOps(),
+		sirGetFMODMixerNativeOps(),
+		sirGetFMODSnapshotNativeOps(),
+		sirGetFMODNativeMemoryOps() };
 }

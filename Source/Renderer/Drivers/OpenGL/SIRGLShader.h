@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v2. If a copy of the MPL was not distributed with this
+License, v. 2.0. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -20,24 +20,24 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-    #pragma once
+	#pragma once
 #endif
 // clang-format on
 
 #include "SIRGLShared.h"
 #include <Renderer/RHI/SIRRenderShader.h>
+#include <Core/Diagnostics/Logging/SIRLogCategory.h>
 
 class SIRGLShader final : public SIRRenderShader
 {
 public:
-	explicit SIRGLShader( const SIRSharedPtr<SIRRenderDevice>& device, const SIRRenderShaderCode& description ) noexcept;
+	explicit SIRGLShader( const SIRSharedPtr<SIRRenderDevice>& device, const SIRRenderShaderDesc& rDesc ) noexcept;
 	~SIRGLShader() noexcept override;
 
-	virtual bool isValid( void ) const noexcept override;
-
 private:
-
 	GLuint m_hShaderID;
 };
+
+SIR_DECLARE_LOG_CATEGORY( LogGLShader, Debug, Debug );
 
 #endif // __SIR_GL_SHADER_H__

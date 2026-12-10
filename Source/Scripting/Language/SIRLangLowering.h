@@ -13,31 +13,34 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LANGLOWERING_H__
-#define __SIR_LANGLOWERING_H__
+#ifndef __SIR_LANG_LOWERING_H__
+#define __SIR_LANG_LOWERING_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Scripting/Language/SIRLangGraphVM.h>
 
-enum class SIRLangLowerError : uint8_t {
-	SIR_LANG_LOWER_OK = 0,
-	SIR_LANG_LOWER_INVALID_INPUT,
-	SIR_LANG_LOWER_UNRESOLVED,
-	SIR_LANG_LOWER_UNSUPPORTED,
-	SIR_LANG_LOWER_CAPACITY,
-	SIR_LANG_LOWER_TYPE,
-	SIR_LANG_LOWER_INVALID_LITERAL,
-	SIR_LANG_LOWER_MISSING_RETURN,
-	SIR_LANG_LOWER_UNVERIFIABLE,
-	SIR_LANG_LOWER_DEPTH
+enum class SIRLangLowerError : uint8_t
+{
+	LangLowerOk = 0,
+	LangLowerInvalidInput,
+	LangLowerUnresolved,
+	LangLowerUnsupported,
+	LangLowerCapacity,
+	LangLowerType,
+	LangLowerInvalidLiteral,
+	LangLowerMissingReturn,
+	LangLowerUnverifiable,
+	LangLowerDepth
 };
 
-typedef struct sirLangHIRNode_s
+struct SIRLangHIRNode
 {
 	uint32_t iSourceNode;
 	uint32_t iDeclarationNode;
@@ -46,46 +49,54 @@ typedef struct sirLangHIRNode_s
 	uint32_t nEffects;
 	SIRLangValueKind eType;
 	SIRLangSyntaxKind eSyntax;
-} sirLangHIRNode_t;
+};
 
-typedef struct sirLangHIRProgram_s
+struct SIRLangHIRProgram
 {
-	sirLangHIRNode_t *pNodes;
+	SIRLangHIRNode *pNodes;
 	uint32_t nCapacity;
 	uint32_t nCount;
 	uint32_t nAggregatedEffects;
 	bool bUsesUnsupportedEffects;
-} sirLangHIRProgram_t;
+};
 
-typedef struct sirLangCIRStorage_s
+struct SIRLangCIRStorage
 {
-	sirLangCIRFunction_t *pFunctions;
+	SIRLangCIRFunction *pFunctions;
 	uint32_t nFunctionCapacity;
-	sirLangCIRInstruction_t *pInstructions;
+	SIRLangCIRInstruction *pInstructions;
 	uint32_t nInstructionCapacity;
 	SIRLangValueKind *pParameterTypes;
 	uint32_t nParameterTypeCapacity;
 	uint32_t *pCallArguments;
 	uint32_t nCallArgumentCapacity;
-	const sirLangCIRCapability_t *pCapabilities;
+	const SIRLangCIRCapability *pCapabilities;
 	uint32_t nCapabilityCount;
 	uint64_t nModuleId;
 	uint64_t nSchemaId;
 	uint64_t nLayoutDigest;
 	uint64_t nBindingDigest;
-	sirLangCIRProgram_t program;
+	SIRLangCIRProgram program;
 	SIRLangLowerError eError;
 	uint32_t iErrorNode;
-} sirLangCIRStorage_t;
+};
 
 // HIR records are node-index aligned with the lossless syntax tree and retain
 // resolved bindings. Unknown executable types fail closed, not 'dynamic any'.
-SIRLangLowerError SIRLangBuildHIR( const sirLangSyntaxTree_t *pTree, const sirLangSemanticOutput_t *pSemantic,
-                                     const sirLangSignatureOutput_t *pSignatures, sirLangHIRProgram_t *pOutput ) noexcept;
+SIRLangLowerError SIRLangBuildHIR(
+	const SIRLangSyntaxTree *pTree,
+	const SIRLangSemanticOutput *pSemantic,
+	const SIRLangSignatureOutput *pSignatures,
+	SIRLangHIRProgram *pOutput
+) noexcept;
 
 // Compiles statically typed scalar functions; unsupported effects and types
 // produce an explicit error. The caller owns all CIR storage and identifiers.
-SIRLangLowerError SIRLangBuildCIR( const sirLangSyntaxTree_t *pTree, const sirLangSignatureOutput_t *pSignatures,
-                                     const sirLangHIRProgram_t *pHIR, sirLangCIRStorage_t *pOutput ) noexcept;
+SIRLangLowerError SIRLangBuildCIR(
+	const SIRLangSyntaxTree *pTree,
+	const SIRLangSignatureOutput *pSignatures,
+	const SIRLangHIRProgram *pHIR,
+	SIRLangCIRStorage *pOutput
+) noexcept;
 
-#endif // __SIR_LANGLOWERING_H__
+#endif // __SIR_LANG_LOWERING_H__

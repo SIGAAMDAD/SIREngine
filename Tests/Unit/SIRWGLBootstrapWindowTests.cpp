@@ -18,7 +18,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 int main( void )
 {
-	sirWGLBootstrapWindow_t window = {};
+	SIRWGLBootstrapWindow window = {};
 	if ( sirCreateWGLBootstrapWindow( nullptr ) || !sirCreateWGLBootstrapWindow( &window ) || window.hWindow == nullptr ||
 	     window.hDC == nullptr || !IsWindow( window.hWindow ) || sirCreateWGLBootstrapWindow( &window ) ) {
 		fputs( "SIRWGLBootstrapWindowTests create failure\n", stderr );

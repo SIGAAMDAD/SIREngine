@@ -13,24 +13,46 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_JOBIOSERVICE_H__
-#define __SIR_JOBIOSERVICE_H__
+#ifndef __SIR_JOB_IO_SERVICE_H__
+#define __SIR_JOB_IO_SERVICE_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 #include <Core/IO/SIRAsyncIOService.h>
 #include <Core/Jobs/SIRTaskScheduler.h>
-typedef struct sirJobIOConfig_s { SIRTaskScheduler *pScheduler; void *pRecordStorage; uint32_t nRecordCapacity; } sirJobIOConfig_t;
+
+struct SIRJobIOConfig
+{
+	SIRTaskScheduler *pScheduler;
+	void *pRecordStorage;
+	uint32_t nRecordCapacity;
+};
+
 class SIRJobIOService final : public SIRAsyncIOService
 {
 public:
 	SIRJobIOService( void ) noexcept;
-	sirIOResult_t initialize( const sirJobIOConfig_t& ) noexcept;
-	sirIOResult_t submit( const sirIORequest_t&, sirIOHandle_t* ) noexcept override;
-	sirIOResult_t submitBatch( const sirIOBatch_t&, sirIOHandle_t* ) noexcept override;
-	sirIOResult_t cancel( sirIOHandle_t ) noexcept override;
-	uint32_t collect( sirIOCompletion_t*, uint32_t ) noexcept override;
-	sirIOResult_t shutdown( void ) noexcept override;
+	SIRIOResult initialize( const SIRJobIOConfig& ) noexcept;
+	SIRIOResult submit( const SIRIORequest&, SIRIOHandle * ) noexcept override;
+	SIRIOResult submitBatch( const SIRIOBatch&, SIRIOHandle * ) noexcept override;
+	SIRIOResult cancel( SIRIOHandle ) noexcept override;
+	uint32_t collect( SIRIOCompletion *, uint32_t ) noexcept override;
+	SIRIOResult shutdown( void ) noexcept override;
+
 private:
-	struct Record;
-	static SIRTaskResult run( void*, sirTaskHandle_t ) noexcept;
-	SIRTaskScheduler *m_pScheduler; Record *m_pRecords; uint32_t m_nCapacity; bool m_bInitialized;
+	struct SIRRecord;
+	static SIRTaskResult run( void *, SIRTaskHandle ) noexcept;
+	SIRTaskScheduler *m_pScheduler;
+	SIRRecord *m_pRecords;
+	uint32_t m_nCapacity;
+	bool m_bInitialized;
+	SIRMutex m_Mutex;
 };
-#endif
+
+#endif // __SIR_JOB_IO_SERVICE_H__

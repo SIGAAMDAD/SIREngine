@@ -1,10 +1,10 @@
-#include <Renderer/Drivers/D3D9/SIRD3D9Resources.h>
+#include <Renderer/Drivers/D3d9/SIRD3D9Resources.h>
 #include <assert.h>
 
 int main( void )
 {
-	sirD3D9ResourceSlot_t slots[2] = {};
-	sirD3D9ResourceTable_t table = {};
+	SIRD3D9ResourceSlot slots[2] = {};
+	SIRD3D9ResourceTable table = {};
 	sirGraphicsHandle_t a = {};
 	sirGraphicsHandle_t b = {};
 	void *pNative = nullptr;

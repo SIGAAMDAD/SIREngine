@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CACHEALLOCATOR_H__
-#define __SIR_CACHEALLOCATOR_H__
+#ifndef __SIR_CACHE_ALLOCATOR_H__
+#define __SIR_CACHE_ALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,35 +29,38 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 class SIRMemorySegment;
 
-typedef struct sirCacheHandle_s
+struct SIRCacheHandle
 {
 	uint32_t nIndex;
 	uint32_t nGeneration;
-} sirCacheHandle_t;
-static_assert( sizeof( sirCacheHandle_t ) == 8, "8-byte cache handle" );
+};
 
-typedef struct sirCachePressureResult_s
+static_assert( sizeof( SIRCacheHandle ) == 8, "8-byte cache handle" );
+
+struct SIRCachePressureResult
 {
 	uint64_t nFreedBlockBytes;
 	uint64_t nReclaimedPagesBytes;
 	uint32_t nEvicted;
-} sirCachePressureResult_t;
+};
 
 // Evictable raw-byte cache with a concrete buddy backing allocator.
 // CLOCK eviction never releases pinned entries. All operations single-owner.
-typedef struct sirCacheDesc_s
+struct SIRCacheDesc
 {
 	uint32_t nOffset;
+
 	union
 	{
 		uint32_t nBytes;
 		uint32_t nNextFree;
 	};
+
 	uint32_t nGeneration;
 	uint32_t nPinCount;
 	uint32_t nActiveSlot;
 	uint32_t nFlags;
-} sirCacheDesc_t;
+};
 
 class SIRCacheAllocator
 {
@@ -68,16 +71,16 @@ public:
 
 	static uint64_t getRequiredMetadataBytes( uint64_t nSegmentBytes, uint64_t nMinimumBlockBytes, uint32_t nMaxEntries );
 	bool init( SIRMemorySegment *pSegment, uint32_t nMaxEntries, uint64_t nMinimumBlockBytes = 0 );
-	void *alloc( uint32_t nBytes, uint32_t nAlignment, sirCacheHandle_t *pHandle );
-	void *resolve( sirCacheHandle_t handle );
-	void *pin( sirCacheHandle_t handle );
-	bool touch( sirCacheHandle_t handle );
-	bool unpin( sirCacheHandle_t handle );
-	bool release( sirCacheHandle_t handle );
+	void *alloc( uint32_t nBytes, uint32_t nAlignment, SIRCacheHandle *pHandle );
+	void *resolve( SIRCacheHandle handle );
+	void *pin( SIRCacheHandle handle );
+	bool touch( SIRCacheHandle handle );
+	bool unpin( SIRCacheHandle handle );
+	bool release( SIRCacheHandle handle );
 	bool evictOne( void );
 	uint64_t evictUntilFree( uint64_t nBytes );
 	bool trimUnusedPages( void );
-	sirCachePressureResult_t reclaimCold( uint64_t nTargetCommittedBytes, uint32_t nMaximumVictims );
+	SIRCachePressureResult reclaimCold( uint64_t nTargetCommittedBytes, uint32_t nMaximumVictims );
 	bool shutdown( void );
 	uint32_t getLiveCount( void ) const;
 	uint64_t getEvictedCount( void ) const;
@@ -86,21 +89,21 @@ private:
 	// Six 32-bit words instead of the original 32-byte pointer descriptor.
 	// nBytes and nNextFree have disjoint live/free lifetimes.
 
-	static_assert( sizeof( sirCacheDesc_t ) == 24, "24-byte cache descriptor" );
+	static_assert( sizeof( SIRCacheDesc ) == 24, "24-byte cache descriptor" );
 
 	static constexpr uint32_t SIR_CACHE_LIVE = 1;
 	static constexpr uint32_t SIR_CACHE_REFERENCED = 2;
-	static constexpr uint32_t SIR_CACHE_NONE = UINT32_MAX;
+	static constexpr uint32_t SIR_CACHE_NONE = std::numeric_limits<uint32_t>::max();
 
-	sirCacheDesc_t *validate( sirCacheHandle_t handle );
+	SIRCacheDesc *validate( SIRCacheHandle handle );
 	bool evictIndex( uint32_t nIndex, bool bEvicted );
 	bool acquireIndex( uint32_t *pIndex );
 	void returnIndex( uint32_t nIndex );
-	uint8_t *entryAddress( const sirCacheDesc_t& desc ) const;
+	uint8_t *entryAddress( const SIRCacheDesc& desc ) const;
 
 	SIRBuddyAllocator m_Buddy;
 	SIRMemorySegment *m_pSegment;
-	sirCacheDesc_t *m_pEntries;
+	SIRCacheDesc *m_pEntries;
 	uint32_t *m_pActiveIndices;
 	uint8_t *m_pBase;
 	uint32_t m_nEntryCount;
@@ -112,4 +115,4 @@ private:
 	uint64_t m_nEvicted;
 };
 
-#endif // __SIR_CACHEALLOCATOR_H__
+#endif // __SIR_CACHE_ALLOCATOR_H__

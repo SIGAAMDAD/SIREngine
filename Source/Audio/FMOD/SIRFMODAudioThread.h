@@ -13,11 +13,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FMODAUDIOTHREAD_H__
-#define __SIR_FMODAUDIOTHREAD_H__
+#ifndef __SIR_FMOD_AUDIO_THREAD_H__
+#define __SIR_FMOD_AUDIO_THREAD_H__
 
 #include <Core/SIRPCH.h>
-#include <atomic>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -25,35 +24,38 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
+#include <atomic>
+
 #include <Audio/FMOD/SIRFMODRuntime.h>
 #include <Audio/SIRAudioQueue.h>
-#include <Core/Platform/Shared/Threading/SIRThread.h>
+#include <Core/Platform/Shared/SIRThread.h>
 #include <condition_variable>
 #include <mutex>
 
-enum class SIRFMODThreadOperation : uint8_t {
-	SIR_FMOD_THREAD_LOAD_PACKAGE = 1,
-	SIR_FMOD_THREAD_RELEASE_PACKAGE = 2,
-	SIR_FMOD_THREAD_COLLECT_UNUSED = 3,
-	SIR_FMOD_THREAD_RECOVER_OUTPUT = 4,
-	SIR_FMOD_THREAD_PLAY_EVENT = 5,
-	SIR_FMOD_THREAD_STOP_EVENT = 6,
-	SIR_FMOD_THREAD_SET_PARAMETER = 7,
-	SIR_FMOD_THREAD_SET_VOLUME = 8,
-	SIR_FMOD_THREAD_SET_PITCH = 9,
-	SIR_FMOD_THREAD_SET_PAUSED = 10,
-	SIR_FMOD_THREAD_SEEK_TIMELINE = 11,
-	SIR_FMOD_THREAD_SET_GLOBAL_PARAMETER = 12,
-	SIR_FMOD_THREAD_SET_BUS_VOLUME = 13,
-	SIR_FMOD_THREAD_SET_BUS_MUTE = 14,
-	SIR_FMOD_THREAD_SET_VCA_VOLUME = 15,
-	SIR_FMOD_THREAD_START_SNAPSHOT = 16,
-	SIR_FMOD_THREAD_STOP_SNAPSHOT = 17,
-	SIR_FMOD_THREAD_QUERY_PLAYBACK = 18,
-	SIR_FMOD_THREAD_QUERY_SAMPLE = 19
+enum class SIRFMODThreadOperation : uint8_t
+{
+	FmodThreadLoadPackage = 1,
+	FmodThreadReleasePackage = 2,
+	FmodThreadCollectUnused = 3,
+	FmodThreadRecoverOutput = 4,
+	FmodThreadPlayEvent = 5,
+	FmodThreadStopEvent = 6,
+	FmodThreadSetParameter = 7,
+	FmodThreadSetVolume = 8,
+	FmodThreadSetPitch = 9,
+	FmodThreadSetPaused = 10,
+	FmodThreadSeekTimeline = 11,
+	FmodThreadSetGlobalParameter = 12,
+	FmodThreadSetBusVolume = 13,
+	FmodThreadSetBusMute = 14,
+	FmodThreadSetVcaVolume = 15,
+	FmodThreadStartSnapshot = 16,
+	FmodThreadStopSnapshot = 17,
+	FmodThreadQueryPlayback = 18,
+	FmodThreadQuerySample = 19
 };
 
-typedef struct sirFMODThreadRequest_s
+struct SIRFMODThreadRequest
 {
 	SIRFMODThreadOperation eOperation;
 	SIRAudioStopMode eStopMode;
@@ -61,42 +63,42 @@ typedef struct sirFMODThreadRequest_s
 	uint8_t nReserved[5];
 	uint64_t nId;
 	uint64_t nArgumentId;
-	sirAudioPlayingHandle_t hPlaying;
-	sirAudioEmitterHandle_t hEmitter;
+	SIRAudioPlayingHandle hPlaying;
+	SIRAudioEmitterHandle hEmitter;
 	float fValue;
 	uint32_t nTimeMilliseconds;
 	int32_t iDriver;
-} sirFMODThreadRequest_t;
+};
 
-typedef struct sirFMODThreadResult_s
+struct SIRFMODThreadResult
 {
 	uint64_t nTicket;
-	sirAudioPlayingHandle_t hPlaying;
+	SIRAudioPlayingHandle hPlaying;
 	SIRAudioResult eResult;
 	SIRAudioPlaybackState ePlaybackState;
 	SIRFMODSampleState eSampleState;
 	uint8_t nReserved;
 	uint32_t nValue;
-} sirFMODThreadResult_t;
+};
 
-typedef struct sirFMODAudioThreadConfig_s
+struct SIRFMODAudioThreadConfig
 {
-	sirFMODRuntimeConfig_t runtime;
-	sirFMODRuntimeNativeOps_t nativeOps;
+	SIRFMODRuntimeConfig runtime;
+	SIRFMODRuntimeNativeOps nativeOps;
 	uint32_t nRequestCapacity;
 	uint32_t nIdleSleepMilliseconds;
-} sirFMODAudioThreadConfig_t;
+};
 
-typedef struct sirFMODThreadSlot_s
+struct SIRFMODThreadSlot
 {
 	std::atomic<uint32_t> nState;
 	std::atomic<uint64_t> nCancelTicket;
 	std::atomic<uint64_t> nTicket;
 	std::atomic<uint8_t> nOperation;
 	uint32_t nGeneration;
-	sirFMODThreadRequest_t request;
-	sirFMODThreadResult_t result;
-} sirFMODThreadSlot_t;
+	SIRFMODThreadRequest request;
+	SIRFMODThreadResult result;
+};
 
 // A single OS thread owns every FMOD Studio/Core call, runtime mutation,
 // package transaction and logical audio update. Producers never receive
@@ -108,10 +110,10 @@ private:
 	SIRThread m_Thread;
 	SIRAudioQueue<uint64_t> m_Requests;
 	SIRAudioQueue<uint64_t> m_Critical;
-	SIRAudioQueue<sirAudioCompletion_t> m_Lifecycle;
-	sirFMODThreadSlot_t *m_pSlots = nullptr;
-	const sirContainerAllocator_t *m_pAllocator = nullptr;
-	sirFMODAudioThreadConfig_t m_Config {};
+	SIRAudioQueue<SIRAudioCompletion> m_Lifecycle;
+	SIRFMODThreadSlot *m_pSlots = nullptr;
+	const SIRContainerAllocator *m_pAllocator = nullptr;
+	SIRFMODAudioThreadConfig m_Config{};
 	std::atomic<uint32_t> m_nState;
 	std::atomic<uint32_t> m_nActiveClients;
 	std::atomic<uint32_t> m_nNextSlot;
@@ -129,11 +131,11 @@ private:
 	bool enterClient( void ) noexcept;
 	void leaveClient( void ) noexcept;
 	void releaseStorage( void ) noexcept;
-	void complete( uint64_t nTicket, const sirFMODThreadResult_t& result ) noexcept;
-	SIRAudioResult execute( const sirFMODThreadRequest_t& request, sirFMODThreadResult_t& result ) noexcept;
+	void complete( uint64_t nTicket, const SIRFMODThreadResult& result ) noexcept;
+	SIRAudioResult execute( const SIRFMODThreadRequest& request, SIRFMODThreadResult& result ) noexcept;
 	void threadMain( void ) noexcept;
 	static void threadCallback( void *pContext );
-	static void lifecycleCallback( void *pContext, const sirAudioCompletion_t *pCompletion ) noexcept;
+	static void lifecycleCallback( void *pContext, const SIRAudioCompletion *pCompletion ) noexcept;
 
 public:
 	SIRFMODAudioThread( void ) noexcept = default;
@@ -141,18 +143,19 @@ public:
 	SIRFMODAudioThread( const SIRFMODAudioThread& ) = delete;
 	SIRFMODAudioThread& operator=( const SIRFMODAudioThread& ) = delete;
 
-	SIRAudioResult start( const sirFMODAudioThreadConfig_t& config ) noexcept;
+	SIRAudioResult start( const SIRFMODAudioThreadConfig& config ) noexcept;
 	SIRAudioResult shutdown( void ) noexcept;
-	SIRAudioResult submit( const sirFMODThreadRequest_t& request, uint64_t& nTicket ) noexcept;
+	SIRAudioResult submit( const SIRFMODThreadRequest& request, uint64_t& nTicket ) noexcept;
 	SIRAudioResult cancel( uint64_t nTicket ) noexcept;
-	SIRAudioResult poll( uint64_t nTicket, sirFMODThreadResult_t& result ) noexcept;
-	bool pollLifecycle( sirAudioCompletion_t& completion ) noexcept;
+	SIRAudioResult poll( uint64_t nTicket, SIRFMODThreadResult& result ) noexcept;
+	bool pollLifecycle( SIRAudioCompletion& completion ) noexcept;
 	bool isReady( void ) const noexcept;
 	uint32_t getDroppedLifecycleCount( void ) const noexcept;
 	uint32_t getAutoRecoveryCount( void ) const noexcept;
 	uint32_t getAutoRecoveryFailureCount( void ) const noexcept;
 	// Thread-safe memory snapshots; no FMOD calls or native pointers escape.
-	sirFMODMemoryBudgetStats_t getEngineMemoryStats( void ) noexcept;
-	sirFMODMemoryBudgetStats_t getNativeMemoryStats( void ) noexcept;
+	SIRFMODMemoryBudgetStats getEngineMemoryStats( void ) noexcept;
+	SIRFMODMemoryBudgetStats getNativeMemoryStats( void ) noexcept;
 };
-#endif // __SIR_FMODAUDIOTHREAD_H__
+
+#endif // __SIR_FMOD_AUDIO_THREAD_H__

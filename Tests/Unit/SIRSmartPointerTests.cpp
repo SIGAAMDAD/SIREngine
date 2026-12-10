@@ -40,16 +40,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( 0 )
 
-typedef struct sirPointerTestAllocator_s
+struct SIRPointerTestAllocator
 {
 	uint32_t nAllocations;
 	uint32_t nFrees;
 	bool bFailNext;
-} sirPointerTestAllocator_t;
-
+};
 static void *sirPointerTestAllocate( void *pContext, size_t nBytes, size_t nAlignment ) noexcept
 {
-	sirPointerTestAllocator_t *pState = ( sirPointerTestAllocator_t * )pContext;
+	SIRPointerTestAllocator *pState = ( SIRPointerTestAllocator * )pContext;
 	++pState->nAllocations;
 	if ( pState->bFailNext ) {
 		pState->bFailNext = false;
@@ -71,7 +70,7 @@ static void *sirPointerTestAllocate( void *pContext, size_t nBytes, size_t nAlig
 
 static void sirPointerTestDeallocate( void *pContext, void *pMemory ) noexcept
 {
-	sirPointerTestAllocator_t *pState = ( sirPointerTestAllocator_t * )pContext;
+	SIRPointerTestAllocator *pState = ( SIRPointerTestAllocator * )pContext;
 	++pState->nFrees;
 #if defined( _MSC_VER )
 	_aligned_free( pMemory );
@@ -80,20 +79,19 @@ static void sirPointerTestDeallocate( void *pContext, void *pMemory ) noexcept
 #endif
 }
 
-typedef struct sirPointerTestObject_s
+struct SIRPointerTestObject
 {
 	uint32_t *pDestroyed;
 	uint32_t nPayload;
 
-	explicit sirPointerTestObject_s( uint32_t *pCounter, uint32_t nInitial ) noexcept : pDestroyed( pCounter ), nPayload( nInitial )
+	explicit SIRPointerTestObject( uint32_t *pCounter, uint32_t nInitial ) noexcept : pDestroyed( pCounter ), nPayload( nInitial )
 	{
 	}
-	~sirPointerTestObject_s( void ) noexcept
+	~SIRPointerTestObject( void ) noexcept
 	{
 		++*pDestroyed;
 	}
-} sirPointerTestObject_t;
-
+};
 class SIRPointerTestBase
 {
 public:
@@ -120,10 +118,10 @@ private:
 	uint32_t *m_pDestroyed;
 };
 
-struct alignas( 64 ) sirPointerAlignedObject_t
+struct alignas( 64 ) SIRPointerAlignedObject
 {
 	uint64_t nData;
-	explicit sirPointerAlignedObject_t( uint64_t nValue ) noexcept : nData( nValue )
+	explicit SIRPointerAlignedObject( uint64_t nValue ) noexcept : nData( nValue )
 	{
 	}
 };
@@ -162,13 +160,13 @@ static void sirPointerTestMakeCom( SIRPointerTestComInterface **pInterface, uint
 	*pInterface = new SIRPointerTestComInterface( pDestroyed );
 }
 
-static void sirTestSharedPointer( const sirSharedAllocationCallbacks_t& rCallbacks, sirPointerTestAllocator_t *pAllocator )
+static void sirTestSharedPointer( const SIRSharedAllocationCallbacks& rCallbacks, SIRPointerTestAllocator *pAllocator )
 {
 	uint32_t nDestroyed = 0;
 	const uint32_t nBeginAllocations = pAllocator->nAllocations;
-	SIRWeakPtr<sirPointerTestObject_t> weak;
+	SIRWeakPtr<SIRPointerTestObject> weak;
 	{
-		auto owner = SIRMakeShared<sirPointerTestObject_t>( rCallbacks, &nDestroyed, 17 );
+		auto owner = SIRMakeShared<SIRPointerTestObject>( rCallbacks, &nDestroyed, 17 );
 		SIR_CHECK( owner && owner->nPayload == 17 );
 		SIR_CHECK( owner.useCount() == 1 );
 		SIR_CHECK( pAllocator->nAllocations == nBeginAllocations + 1 );
@@ -195,7 +193,7 @@ static void sirTestSharedPointer( const sirSharedAllocationCallbacks_t& rCallbac
 	SIR_CHECK( pAllocator->nFrees == pAllocator->nAllocations );
 
 	pAllocator->bFailNext = true;
-	auto failed = SIRMakeShared<sirPointerTestObject_t>( rCallbacks, &nDestroyed, 18 );
+	auto failed = SIRMakeShared<SIRPointerTestObject>( rCallbacks, &nDestroyed, 18 );
 	SIR_CHECK( !failed && nDestroyed == 1 );
 
 	uint32_t nDerivedDestroyed = 0;
@@ -233,20 +231,20 @@ static void sirTestSharedPointer( const sirSharedAllocationCallbacks_t& rCallbac
 	SIR_CHECK( pAllocator->nFrees == nBeforeThrowFrees + 1 );
 #endif
 
-	auto aligned = SIRMakeShared<sirPointerAlignedObject_t>( rCallbacks, 123 );
+	auto aligned = SIRMakeShared<SIRPointerAlignedObject>( rCallbacks, 123 );
 	SIR_CHECK( aligned && ( ( uintptr_t )aligned.get() & 63 ) == 0 );
 	SIR_CHECK( aligned->nData == 123 );
 	aligned.reset();
 }
 
-static void sirTestLocalPointer( const sirSharedAllocationCallbacks_t& rCallbacks )
+static void sirTestLocalPointer( const SIRSharedAllocationCallbacks& rCallbacks )
 {
 	uint32_t nDestroyed = 0;
-	SIRLocalWeakPtr<sirPointerTestObject_t> weak;
+	SIRLocalWeakPtr<SIRPointerTestObject> weak;
 	{
-		auto first = SIRMakeLocalShared<sirPointerTestObject_t>( rCallbacks, &nDestroyed, 22 );
+		auto first = SIRMakeLocalShared<SIRPointerTestObject>( rCallbacks, &nDestroyed, 22 );
 		auto second = first;
-		weak = SIRLocalWeakPtr<sirPointerTestObject_t>( first );
+		weak = SIRLocalWeakPtr<SIRPointerTestObject>( first );
 		SIR_CHECK( first.useCount() == 2 );
 		second.reset();
 		SIR_CHECK( weak.lock()->nPayload == 22 );
@@ -294,15 +292,14 @@ static void sirTestComPointer( void )
 }
 
 #if defined( __linux__ )
-typedef struct sirPointerThreadArgs_s
+struct SIRPointerThreadArgs
 {
-	SIRWeakPtr<sirPointerTestObject_t> *pWeak;
+	SIRWeakPtr<SIRPointerTestObject> *pWeak;
 	std::atomic<uint32_t> *pStarted;
-} sirPointerThreadArgs_t;
-
+};
 static void *sirPointerThreadWorker( void *pData )
 {
-	sirPointerThreadArgs_t *pArgs = ( sirPointerThreadArgs_t * )pData;
+	SIRPointerThreadArgs *pArgs = ( SIRPointerThreadArgs * )pData;
 	pArgs->pStarted->fetch_add( 1, std::memory_order_release );
 	for ( uint32_t iIteration = 0; iIteration < 20000; ++iIteration ) {
 		auto owner = pArgs->pWeak->lock();
@@ -315,14 +312,14 @@ static void *sirPointerThreadWorker( void *pData )
 	return nullptr;
 }
 
-static void sirTestConcurrentWeakLock( const sirSharedAllocationCallbacks_t& rCallbacks )
+static void sirTestConcurrentWeakLock( const SIRSharedAllocationCallbacks& rCallbacks )
 {
 	uint32_t nDestroyed = 0;
-	auto owner = SIRMakeShared<sirPointerTestObject_t>( rCallbacks, &nDestroyed, 77 );
-	SIRWeakPtr<sirPointerTestObject_t> weak( owner );
+	auto owner = SIRMakeShared<SIRPointerTestObject>( rCallbacks, &nDestroyed, 77 );
+	SIRWeakPtr<SIRPointerTestObject> weak( owner );
 	std::atomic<uint32_t> nStarted( 0 );
 	pthread_t szThreads[4];
-	sirPointerThreadArgs_t args{ &weak, &nStarted };
+	SIRPointerThreadArgs args{ &weak, &nStarted };
 	for ( uint32_t iIndex = 0; iIndex < 4; ++iIndex ) {
 		SIR_CHECK( pthread_create( &szThreads[iIndex], nullptr, sirPointerThreadWorker, &args ) == 0 );
 	}
@@ -338,8 +335,8 @@ static void sirTestConcurrentWeakLock( const sirSharedAllocationCallbacks_t& rCa
 
 int main( void )
 {
-	sirPointerTestAllocator_t allocator{};
-	const sirSharedAllocationCallbacks_t callbacks{ &allocator, sirPointerTestAllocate, sirPointerTestDeallocate };
+	SIRPointerTestAllocator allocator{};
+	const SIRSharedAllocationCallbacks callbacks{ &allocator, sirPointerTestAllocate, sirPointerTestDeallocate };
 
 	sirTestSharedPointer( callbacks, &allocator );
 	sirTestLocalPointer( callbacks );

@@ -39,7 +39,7 @@ static bool testCodec( SIRCompressionCodec& rCodec, SIRCompressionType eExpected
 	SIRSpan<uint8_t> Encoded( szEncoded, sizeof( szEncoded ) );
 	SIRSpan<uint8_t> Decoded( szDecoded, sizeof( szDecoded ) );
 	SIRSpan<uint8_t> Scratch( szScratch, sizeof( szScratch ) );
-	SIRCompressionResult eResult = SIRCompressionResult::SIR_COMPRESSION_SUCCESS;
+	SIRCompressionResult eResult = SIRCompressionResult::CompressionSuccess;
 	size_t nEncoded = 0;
 	size_t nDecoded = 0;
 
@@ -49,13 +49,13 @@ static bool testCodec( SIRCompressionCodec& rCodec, SIRCompressionType eExpected
 		return false;
 	}
 	eResult = rCodec.encode( Input, Encoded, Scratch, nEncoded );
-	if ( !SIR_COMPRESSION_CHECK( eResult == SIRCompressionResult::SIR_COMPRESSION_SUCCESS ) ||
+	if ( !SIR_COMPRESSION_CHECK( eResult == SIRCompressionResult::CompressionSuccess ) ||
 	     !SIR_COMPRESSION_CHECK( nEncoded > 0 && nEncoded <= sizeof( szEncoded ) ) ) {
 		return false;
 	}
 	SIRSpan<uint8_t> EncodedPayload( szEncoded, nEncoded );
 	eResult = rCodec.decode( EncodedPayload, Decoded, Scratch, nDecoded );
-	return SIR_COMPRESSION_CHECK( eResult == SIRCompressionResult::SIR_COMPRESSION_SUCCESS ) &&
+	return SIR_COMPRESSION_CHECK( eResult == SIRCompressionResult::CompressionSuccess ) &&
 	       SIR_COMPRESSION_CHECK( nDecoded == sizeof( szInput ) ) &&
 	       SIR_COMPRESSION_CHECK( memcmp( szInput, szDecoded, sizeof( szInput ) ) == 0 );
 }
@@ -74,25 +74,25 @@ static bool testValidation( SIRCompressionCodec& rCodec )
 	size_t nBytesWritten = 17;
 
 	if ( !SIR_COMPRESSION_CHECK( rCodec.encode( InvalidInput, Encoded, nBytesWritten ) ==
-	                             SIRCompressionResult::SIR_COMPRESSION_INVALID_ARGUMENT ) ||
+	                             SIRCompressionResult::CompressionInvalidArgument ) ||
 	     !SIR_COMPRESSION_CHECK( nBytesWritten == 0 ) ) {
 		return false;
 	}
 	nBytesWritten = 17;
 	if ( !SIR_COMPRESSION_CHECK( rCodec.encode( Input, SmallOutput, nBytesWritten ) ==
-	                             SIRCompressionResult::SIR_COMPRESSION_INSUFFICIENT_CAPACITY ) ||
+	                             SIRCompressionResult::CompressionInsufficientCapacity ) ||
 	     !SIR_COMPRESSION_CHECK( nBytesWritten == 0 ) ) {
 		return false;
 	}
 	SIRSpan<uint8_t> EmptyInput( nullptr, 0 );
 	nBytesWritten = 17;
-	if ( !SIR_COMPRESSION_CHECK( rCodec.encode( EmptyInput, Encoded, nBytesWritten ) == SIRCompressionResult::SIR_COMPRESSION_SUCCESS ) ||
+	if ( !SIR_COMPRESSION_CHECK( rCodec.encode( EmptyInput, Encoded, nBytesWritten ) == SIRCompressionResult::CompressionSuccess ) ||
 	     !SIR_COMPRESSION_CHECK( nBytesWritten <= sizeof( szEncoded ) ) ) {
 		return false;
 	}
 	SIRSpan<uint8_t> EmptyEncoded( szEncoded, nBytesWritten );
 	nBytesWritten = 17;
-	return SIR_COMPRESSION_CHECK( rCodec.decode( EmptyEncoded, Output, nBytesWritten ) == SIRCompressionResult::SIR_COMPRESSION_SUCCESS ) &&
+	return SIR_COMPRESSION_CHECK( rCodec.decode( EmptyEncoded, Output, nBytesWritten ) == SIRCompressionResult::CompressionSuccess ) &&
 	       SIR_COMPRESSION_CHECK( nBytesWritten == 0 );
 }
 
@@ -102,10 +102,10 @@ int main( void )
 	SIRBZip2Codec bzip2;
 	SIRZstdCodec zstd;
 	SIRZlibCodec zlib;
-	return testCodec( lz4, SIRCompressionType::SIR_COMPRESSION_TYPE_LZ4 ) && testValidation( lz4 ) &&
-	               testCodec( bzip2, SIRCompressionType::SIR_COMPRESSION_TYPE_BZIP2 ) && testValidation( bzip2 ) &&
-	               testCodec( zstd, SIRCompressionType::SIR_COMPRESSION_TYPE_ZSTD ) && testValidation( zstd ) &&
-	               testCodec( zlib, SIRCompressionType::SIR_COMPRESSION_TYPE_ZLIB ) && testValidation( zlib )
+	return testCodec( lz4, SIRCompressionType::CompressionTypeLz4 ) && testValidation( lz4 ) &&
+	               testCodec( bzip2, SIRCompressionType::CompressionTypeBzip2 ) && testValidation( bzip2 ) &&
+	               testCodec( zstd, SIRCompressionType::CompressionTypeZstd ) && testValidation( zstd ) &&
+	               testCodec( zlib, SIRCompressionType::CompressionTypeZlib ) && testValidation( zlib )
 	           ? 0
 	           : 1;
 }

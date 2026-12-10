@@ -13,99 +13,101 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCRIPTBINDINGREGISTRY_H__
-#define __SIR_SCRIPTBINDINGREGISTRY_H__
+#ifndef __SIR_SCRIPT_BINDING_REGISTRY_H__
+#define __SIR_SCRIPT_BINDING_REGISTRY_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Scripting/Public/SIRScriptTypes.h>
 
-enum class SIRScriptTypeFlags : uint32_t {
-	SIR_SCRIPT_TYPE_PLAIN_BYTES = 1U << 0,
-	SIR_SCRIPT_TYPE_NO_POINTERS = 1U << 1
+enum class SIRScriptTypeFlags : uint32_t
+{
+	ScriptTypePlainBytes = 1U << 0,
+	ScriptTypeNoPointers = 1U << 1
 };
 
-typedef struct sirScriptTypeDescriptor_s
+struct SIRScriptTypeDescriptor
 {
 	uint64_t nTypeId;
 	uint32_t nBytes;
 	uint32_t nAlignment;
 	uint32_t nFlags;
-} sirScriptTypeDescriptor_t;
+};
 
-typedef struct sirScriptFunctionDescriptor_s
+struct SIRScriptFunctionDescriptor
 {
 	uint64_t nFunctionId;
 	uint64_t nSignatureId;
 	uint64_t nArgumentsTypeId; // zero identifies the empty argument frame
-	uint64_t nReturnTypeId;    // zero identifies the void return frame
+	uint64_t nReturnTypeId; // zero identifies the void return frame
 	uint32_t nOwnerLane;
 	uint32_t nBindingRevision;
 	uint32_t nEffects;
-} sirScriptFunctionDescriptor_t;
+};
 
-typedef struct sirScriptEventDescriptor_s
+struct SIRScriptEventDescriptor
 {
 	uint64_t nEventTypeId;
 	uint64_t nPayloadTypeId; // zero identifies an empty event payload
-} sirScriptEventDescriptor_t;
+};
 
-typedef SIRScriptResult ( *sirScriptNativeThunk_t )( void *, sirScriptReadFrame_t, sirScriptWriteFrame_t ) noexcept;
+typedef SIRScriptResult ( *sirScriptNativeThunk_t )( void *, SIRScriptReadFrame, SIRScriptWriteFrame ) noexcept;
 
-typedef struct sirScriptFunctionEntry_s
+struct SIRScriptFunctionEntry
 {
-	sirScriptFunctionDescriptor_t descriptor;
+	SIRScriptFunctionDescriptor descriptor;
 	sirScriptNativeThunk_t pInvoke;
 	void *pUser;
-} sirScriptFunctionEntry_t;
+};
 
 // Typed request shared by GraphVM and native host dispatch. Descriptor
 // layout, effects and revision remain owned by the published registry.
-typedef struct sirScriptNativeInvocation_s
+struct SIRScriptNativeInvocation
 {
 	uint64_t nFunctionId;
 	uint64_t nSignatureId;
 	uint32_t nBindingRevision;
-	sirScriptReadFrame_t arguments;
-	sirScriptWriteFrame_t result;
-} sirScriptNativeInvocation_t;
+	SIRScriptReadFrame arguments;
+	SIRScriptWriteFrame result;
+};
 
 class SIRScriptBindingRegistry
 {
 public:
 	SIRScriptBindingRegistry( void ) noexcept;
 
-	SIRScriptResult registerType( const sirScriptTypeDescriptor_t& descriptor ) noexcept;
-	SIRScriptResult registerFunction( const sirScriptFunctionDescriptor_t& descriptor, sirScriptNativeThunk_t pInvoke,
-	                                    void *pUser ) noexcept;
-	SIRScriptResult registerEvent( const sirScriptEventDescriptor_t& descriptor ) noexcept;
+	SIRScriptResult registerType( const SIRScriptTypeDescriptor& descriptor ) noexcept;
+	SIRScriptResult registerFunction( const SIRScriptFunctionDescriptor& descriptor, sirScriptNativeThunk_t pInvoke, void *pUser ) noexcept;
+	SIRScriptResult registerEvent( const SIRScriptEventDescriptor& descriptor ) noexcept;
 	SIRScriptResult publish( void ) noexcept;
 	bool isPublished( void ) const noexcept;
 	uint64_t schemaFingerprint( void ) const noexcept;
-	bool describeFunction( uint64_t nFunctionId, sirScriptFunctionDescriptor_t *pDescriptor ) const noexcept;
+	bool describeFunction( uint64_t nFunctionId, SIRScriptFunctionDescriptor *pDescriptor ) const noexcept;
 	bool hasEvent( uint64_t nEventTypeId ) const noexcept;
-	SIRScriptResult validateEvent( uint64_t nEventTypeId, sirScriptReadFrame_t payload ) const noexcept;
-	SIRScriptResult validateQueuedEvent( uint64_t nEventTypeId, sirScriptReadFrame_t payload ) const noexcept;
-	SIRScriptResult validateQueuedFrame( uint64_t nTypeId, sirScriptReadFrame_t frame ) const noexcept;
-	SIRScriptResult invokeNative( const sirScriptNativeInvocation_t& request ) const noexcept;
+	SIRScriptResult validateEvent( uint64_t nEventTypeId, SIRScriptReadFrame payload ) const noexcept;
+	SIRScriptResult validateQueuedEvent( uint64_t nEventTypeId, SIRScriptReadFrame payload ) const noexcept;
+	SIRScriptResult validateQueuedFrame( uint64_t nTypeId, SIRScriptReadFrame frame ) const noexcept;
+	SIRScriptResult invokeNative( const SIRScriptNativeInvocation& request ) const noexcept;
 
 private:
 	static constexpr uint32_t MAX_TYPES = 64;
 	static constexpr uint32_t MAX_FUNCTIONS = 128;
 	static constexpr uint32_t MAX_EVENTS = 64;
 
-	const sirScriptTypeDescriptor_t *findType( uint64_t nTypeId ) const noexcept;
+	const SIRScriptTypeDescriptor *findType( uint64_t nTypeId ) const noexcept;
 	static bool isValidAlignment( uint32_t nAlignment ) noexcept;
-	static bool checkReadFrame( sirScriptReadFrame_t frame, uint32_t nBytes, uint32_t nAlignment ) noexcept;
-	static bool checkWriteFrame( sirScriptWriteFrame_t frame, uint32_t nBytes, uint32_t nAlignment ) noexcept;
+	static bool checkReadFrame( SIRScriptReadFrame frame, uint32_t nBytes, uint32_t nAlignment ) noexcept;
+	static bool checkWriteFrame( SIRScriptWriteFrame frame, uint32_t nBytes, uint32_t nAlignment ) noexcept;
 
-	sirScriptTypeDescriptor_t m_szTypes[MAX_TYPES];
-	sirScriptFunctionEntry_t m_szFunctions[MAX_FUNCTIONS];
-	sirScriptEventDescriptor_t m_szEvents[MAX_EVENTS];
+	SIRScriptTypeDescriptor m_szTypes[MAX_TYPES];
+	SIRScriptFunctionEntry m_szFunctions[MAX_FUNCTIONS];
+	SIRScriptEventDescriptor m_szEvents[MAX_EVENTS];
 	uint32_t m_nTypes;
 	uint32_t m_nFunctions;
 	uint32_t m_nEvents;
@@ -113,4 +115,4 @@ private:
 	bool m_bPublished;
 };
 
-#endif // __SIR_SCRIPTBINDINGREGISTRY_H__
+#endif // __SIR_SCRIPT_BINDING_REGISTRY_H__

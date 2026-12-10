@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D12/SIRD3D12Driver.h>
-#include <Renderer/Drivers/D3D12/SIRD3D12Device.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Driver.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Device.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,7 +22,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // Measurements never assume a hosted WARP runner has hardware-GPU throughput.
 // Each case warms its own resource/queue path; GPU timestamps exclude CPU waits.
-typedef struct sirD3D12BenchmarkStats_s
+struct SIRD3D12BenchmarkStats
 {
 	double fMeanNs;
 	double fP50Ns;
@@ -30,15 +30,14 @@ typedef struct sirD3D12BenchmarkStats_s
 	double fP99Ns;
 	double fMinimumNs;
 	double fMaximumNs;
-} sirD3D12BenchmarkStats_t;
-
-typedef struct sirD3D12BenchmarkResults_s
+};
+struct SIRD3D12BenchmarkResults
 {
-	sirD3D12BenchmarkStats_t createBuffer;
-	sirD3D12BenchmarkStats_t submitEmpty;
-	sirD3D12BenchmarkStats_t submitAndWait;
-	sirD3D12BenchmarkStats_t copyRoundtrip;
-	sirD3D12BenchmarkStats_t gpuCopy;
+	SIRD3D12BenchmarkStats createBuffer;
+	SIRD3D12BenchmarkStats submitEmpty;
+	SIRD3D12BenchmarkStats submitAndWait;
+	SIRD3D12BenchmarkStats copyRoundtrip;
+	SIRD3D12BenchmarkStats gpuCopy;
 	sirGraphicsMemoryBudget_t memory;
 	uint64_t nTimestampFrequency;
 	uint32_t nSamples;
@@ -46,8 +45,7 @@ typedef struct sirD3D12BenchmarkResults_s
 	uint32_t nCopiesPerGpuSample;
 	uint32_t nGpuCopyBytes;
 	bool bGpuTimestampAvailable;
-} sirD3D12BenchmarkResults_t;
-
+};
 static double s_szSamples0[4096] = {};
 static double s_szSamples1[4096] = {};
 static double s_szSamples2[4096] = {};
@@ -60,7 +58,7 @@ static int sirCompareBenchDouble( const void *pA, const void *pB )
 	return fA < fB ? -1 : ( fA > fB ? 1 : 0 );
 }
 
-static bool sirBenchStatistics( double *pSortedSamples, uint32_t nSamples, sirD3D12BenchmarkStats_t *pStats ) noexcept
+static bool sirBenchStatistics( double *pSortedSamples, uint32_t nSamples, SIRD3D12BenchmarkStats *pStats ) noexcept
 {
 	if ( pSortedSamples == nullptr || pStats == nullptr || nSamples == 0 ) {
 		return false;
@@ -113,7 +111,7 @@ static bool sirBenchAdapter( SIRD3D12Driver& driver, bool bHardware, uint32_t *p
 }
 
 static bool sirBenchCpuCases( SIRRenderingDevice *pDevice, uint32_t nWarmup, uint32_t nIterations, LARGE_INTEGER nFrequency,
-                              sirD3D12BenchmarkResults_t *pResults ) noexcept
+                              SIRD3D12BenchmarkResults *pResults ) noexcept
 {
 	sirGraphicsCompletionSet_t immediate = {};
 	immediate.nDeviceGeneration = pDevice->getDeviceGeneration();
@@ -228,16 +226,16 @@ static bool sirBenchCpuCases( SIRRenderingDevice *pDevice, uint32_t nWarmup, uin
 	return pDevice->queryMemoryBudget( &pResults->memory ) == SIR_GRAPHICS_SUCCESS;
 }
 
-// Native timestamp path measures GPU copy commands using the D3D12 queue
+// Native timestamp path measures GPU copy commands using the D3d12 queue
 // frequency, never QueryPerformanceCounter or CPU fence-wait elapsed time.
-static bool sirBenchGpuTimestamps( bool bWarp, sirD3D12BenchmarkResults_t *pResults ) noexcept
+static bool sirBenchGpuTimestamps( bool bWarp, SIRD3D12BenchmarkResults *pResults ) noexcept
 {
 	constexpr uint32_t SAMPLES = 8;
 	constexpr uint32_t COPIES_PER_SAMPLE = 32;
 	constexpr uint32_t COPY_BYTES = 64 * 1024;
 	pResults->nCopiesPerGpuSample = COPIES_PER_SAMPLE;
 	pResults->nGpuCopyBytes = COPY_BYTES;
-	sirD3D12TransferPoolConfig_t config = {};
+	SIRD3D12TransferPoolConfig config = {};
 	config.nSlotBytes = 64 * 1024;
 	SIRD3D12Device device;
 	if ( !device.initialize( bWarp, config ) ) {
@@ -247,7 +245,7 @@ static bool sirBenchGpuTimestamps( bool bWarp, sirD3D12BenchmarkResults_t *pResu
 	ID3D12CommandQueue *pQueue = device.getDirectQueue();
 	SIRD3D12Memory *pMemory = device.getMemory();
 	if ( pNative == nullptr || pQueue == nullptr || pMemory == nullptr ||
-	     FAILED( pQueue->GetTimestampFrequency( &pResults->nTimestampFrequency ) ) || pResults->nTimestampFrequency == 0 ) {
+	     Failed( pQueue->GetTimestampFrequency( &pResults->nTimestampFrequency ) ) || pResults->nTimestampFrequency == 0 ) {
 		device.shutdown();
 		return true;
 	}
@@ -255,30 +253,30 @@ static bool sirBenchGpuTimestamps( bool bWarp, sirD3D12BenchmarkResults_t *pResu
 	D3D12_QUERY_HEAP_DESC query = {};
 	query.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
 	query.Count = SAMPLES * 2;
-	if ( FAILED( pNative->CreateQueryHeap( &query, IID_PPV_ARGS( pQueries.GetAddressOf() ) ) ) ) {
+	if ( Failed( pNative->CreateQueryHeap( &query, IID_PPV_ARGS( pQueries.GetAddressOf() ) ) ) ) {
 		device.shutdown();
 		return true;
 	}
-	D3D12MA::Allocation *pUpload = nullptr;
-	D3D12MA::Allocation *pReadback = nullptr;
-	D3D12MA::Allocation *pStamps = nullptr;
+	D3D12MA::SIRAllocation *pUpload = nullptr;
+	D3D12MA::SIRAllocation *pReadback = nullptr;
+	D3D12MA::SIRAllocation *pStamps = nullptr;
 	Microsoft::WRL::ComPtr<ID3D12CommandAllocator> pAllocator;
 	Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> pCommands;
 	bool bSuccess = false;
 	bool bSubmissionInFlight = false;
-	if ( FAILED( pMemory->createBuffer( D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, COPY_BYTES, &pUpload ) ) ||
-	     FAILED( pMemory->createBuffer( D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, COPY_BYTES, &pReadback ) ) ||
-	     FAILED( pMemory->createBuffer( D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, SAMPLES * 2 * sizeof( uint64_t ),
+	if ( Failed( pMemory->createBuffer( D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, COPY_BYTES, &pUpload ) ) ||
+	     Failed( pMemory->createBuffer( D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, COPY_BYTES, &pReadback ) ) ||
+	     Failed( pMemory->createBuffer( D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST, SAMPLES * 2 * sizeof( uint64_t ),
 	                                    &pStamps ) ) ||
-	     FAILED( pNative->CreateCommandAllocator( D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS( pAllocator.GetAddressOf() ) ) ) ||
-	     FAILED( pNative->CreateCommandList( 0, D3D12_COMMAND_LIST_TYPE_DIRECT, pAllocator.Get(), nullptr,
+	     Failed( pNative->CreateCommandAllocator( D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS( pAllocator.GetAddressOf() ) ) ) ||
+	     Failed( pNative->CreateCommandList( 0, D3D12_COMMAND_LIST_TYPE_DIRECT, pAllocator.Get(), nullptr,
 	                                         IID_PPV_ARGS( pCommands.GetAddressOf() ) ) ) ) {
 		goto cleanup;
 	}
 	{
 		D3D12_RANGE noRead = { 0, 0 };
 		void *pBytes = nullptr;
-		if ( FAILED( pUpload->GetResource()->Map( 0, &noRead, &pBytes ) ) || pBytes == nullptr ) {
+		if ( Failed( pUpload->GetResource()->Map( 0, &noRead, &pBytes ) ) || pBytes == nullptr ) {
 			goto cleanup;
 		}
 		memset( pBytes, 0x6D, COPY_BYTES );
@@ -292,7 +290,7 @@ static bool sirBenchGpuTimestamps( bool bWarp, sirD3D12BenchmarkResults_t *pResu
 		pCommands->EndQuery( pQueries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, iSample * 2 + 1 );
 	}
 	pCommands->ResolveQueryData( pQueries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0, SAMPLES * 2, pStamps->GetResource(), 0 );
-	if ( FAILED( pCommands->Close() ) ) {
+	if ( Failed( pCommands->Close() ) ) {
 		goto cleanup;
 	}
 	{
@@ -310,7 +308,7 @@ static bool sirBenchGpuTimestamps( bool bWarp, sirD3D12BenchmarkResults_t *pResu
 	{
 		D3D12_RANGE reading = { 0, SAMPLES * 2 * sizeof( uint64_t ) };
 		const uint64_t *pTicks = nullptr;
-		if ( FAILED( pStamps->GetResource()->Map( 0, &reading, ( void ** )&pTicks ) ) || pTicks == nullptr ) {
+		if ( Failed( pStamps->GetResource()->Map( 0, &reading, ( void ** )&pTicks ) ) || pTicks == nullptr ) {
 			goto cleanup;
 		}
 		for ( uint32_t iSample = 0; iSample < SAMPLES; ++iSample ) {
@@ -325,7 +323,7 @@ static bool sirBenchGpuTimestamps( bool bWarp, sirD3D12BenchmarkResults_t *pResu
 	{
 		D3D12_RANGE reading = { 0, COPY_BYTES };
 		const uint8_t *pBytes = nullptr;
-		if ( FAILED( pReadback->GetResource()->Map( 0, &reading, ( void ** )&pBytes ) ) || pBytes == nullptr ) {
+		if ( Failed( pReadback->GetResource()->Map( 0, &reading, ( void ** )&pBytes ) ) || pBytes == nullptr ) {
 			goto cleanup;
 		}
 		bool bMatches = true;
@@ -372,7 +370,7 @@ cleanup:
 	return bSuccess;
 }
 
-static void sirBenchWriteStats( FILE *pFile, const char *pszName, const sirD3D12BenchmarkStats_t& s, bool bTrailingComma ) noexcept
+static void sirBenchWriteStats( FILE *pFile, const char *pszName, const SIRD3D12BenchmarkStats& s, bool bTrailingComma ) noexcept
 {
 	fprintf( pFile,
 	         "    \"%s\": {\"mean_ns\": %.3f, \"p50_ns\": %.3f, \"p95_ns\": %.3f, \"p99_ns\": %.3f, "
@@ -397,7 +395,7 @@ static void sirBenchWriteJsonString( FILE *pFile, const char *pszValue ) noexcep
 }
 
 static void sirBenchWriteJson( FILE *pFile, const sirGraphicsAdapterInfo_t& adapter, bool bUma,
-                               const sirD3D12BenchmarkResults_t& results ) noexcept
+                               const SIRD3D12BenchmarkResults& results ) noexcept
 {
 	fprintf( pFile, "{\n  \"schema_version\": 1,\n  \"backend\": \"d3d12\",\n" );
 	fprintf( pFile, "  \"adapter\": {\"name\": " );
@@ -489,13 +487,13 @@ int main( int argc, char **argv )
 	if ( pDevice->queryCapabilities( &capability ) == SIR_GRAPHICS_SUCCESS ) {
 		bUma = capability.bUnifiedMemory;
 	}
-	sirD3D12BenchmarkResults_t results = {};
+	SIRD3D12BenchmarkResults results = {};
 	results.nSamples = nIterations;
 	results.nWarmup = nWarmup;
 	const bool bCpuOkay = sirBenchCpuCases( pDevice, nWarmup, nIterations, nFrequency, &results );
 	const sirGraphicsResult_t eShutdown = driver.destroyDevice( pDevice );
 	if ( !bCpuOkay || eShutdown != SIR_GRAPHICS_SUCCESS ) {
-		fprintf( stderr, "CPU D3D12 performance benchmark failed\n" );
+		fprintf( stderr, "CPU D3d12 performance benchmark failed\n" );
 		return 10;
 	}
 	if ( !sirBenchGpuTimestamps( !bHardware, &results ) ) {

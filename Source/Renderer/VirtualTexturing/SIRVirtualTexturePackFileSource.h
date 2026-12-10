@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VIRTUALTEXTUREPACKFILESOURCE_H__
-#define __SIR_VIRTUALTEXTUREPACKFILESOURCE_H__
+#ifndef __SIR_VIRTUAL_TEXTURE_PACK_FILE_SOURCE_H__
+#define __SIR_VIRTUAL_TEXTURE_PACK_FILE_SOURCE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,14 +24,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Platform/Shared/File/SIRPlatformFile.h>
+#include <Core/Platform/Shared/SIRPlatformFile.h>
 #include <Renderer/VirtualTexturing/SIRVirtualTextureClusterDecode.h>
 
-typedef struct sirVirtualTexturePackMetadataBuffer_s
+struct SIRVirtualTexturePackMetadataBuffer
 {
 	uint8_t *pBytes;
 	uint64_t nCapacity;
-} sirVirtualTexturePackMetadataBuffer_t;
+};
 
 // Native Terrain3D Sparse V1 file source, without Godot FileAccess or heap
 // payload staging. Metadata remains caller-owned; the file remains open for
@@ -48,11 +48,14 @@ public:
 	uint64_t getReadCount( void ) const noexcept;
 	bool isOpen( void ) const noexcept;
 
-	bool open( const char *pszPath, const sirVirtualTexturePackMetadataBuffer_t& buffer, bool bStrictHash,
-	           sirVirtualTexturePackView_t *pView ) noexcept;
+	bool open( const char *pszPath, const SIRVirtualTexturePackMetadataBuffer& buffer, bool bStrictHash, SIRVirtualTexturePackView *pView ) noexcept;
 	bool readPayload( uint64_t nOffset, void *pDestination, uint32_t nBytes ) noexcept;
-	bool readCluster( const sirVirtualTexturePackView_t& view, uint32_t nClusterId, const sirVirtualTextureClusterBuffers_t& buffers,
-	                  const sirVirtualTextureClusterCodec_t *pCodec ) noexcept;
+	bool readCluster(
+		const SIRVirtualTexturePackView& view,
+		uint32_t nClusterId,
+		const SIRVirtualTextureClusterBuffers& buffers,
+		const SIRVirtualTextureClusterCodec *pCodec
+	) noexcept;
 	void close( void ) noexcept;
 
 protected:
@@ -66,4 +69,4 @@ private:
 	uint64_t m_nPackageSignature;
 };
 
-#endif // __SIR_VIRTUALTEXTUREPACKFILESOURCE_H__
+#endif // __SIR_VIRTUAL_TEXTURE_PACK_FILE_SOURCE_H__

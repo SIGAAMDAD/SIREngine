@@ -322,15 +322,15 @@ static bool testProfileBoundaries( void ) noexcept
 int main( void )
 {
 	if ( !testNegotiation() || !testExtendedNegotiationFailures() ) {
-		fputs( "graphics.abi.negotiation FAILED\n", stderr );
+		fputs( "graphics.abi.negotiation Failed\n", stderr );
 		return 1;
 	}
 	if ( !testCapabilities() || !testProfileBoundaries() ) {
-		fputs( "graphics.abi.capabilities FAILED\n", stderr );
+		fputs( "graphics.abi.capabilities Failed\n", stderr );
 		return 2;
 	}
 	if ( !testLayoutsAndFormats() ) {
-		fputs( "graphics.abi.formats FAILED\n", stderr );
+		fputs( "graphics.abi.formats Failed\n", stderr );
 		return 3;
 	}
 	puts( "PASS: shared graphics ABI negotiation, layouts, capability profiles and negative cases" );

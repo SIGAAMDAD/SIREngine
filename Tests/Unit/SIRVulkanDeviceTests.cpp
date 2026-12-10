@@ -21,7 +21,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 int main( void )
 {
 	SIRVulkanDevice device;
-	sirVulkanAdapterInfo_t adapter = {};
+	SIRVulkanAdapterInfo adapter = {};
 	if ( device.queryAdapter( &adapter ) ) {
 		return 1;
 	}
@@ -52,7 +52,7 @@ int main( void )
 	imageInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
 	imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-	sirVulkanImage_t image = {};
+	SIRVulkanImage image = {};
 	if ( device.createImage( imageInfo, &image ) != SIR_VULKAN_SUCCESS ) {
 		return 20;
 	}
@@ -63,7 +63,7 @@ int main( void )
 	viewInfo.format = image.eFormat;
 	viewInfo.subresourceRange.levelCount = 1;
 	viewInfo.subresourceRange.layerCount = 1;
-	sirVulkanImageView_t view = {};
+	SIRVulkanImageView view = {};
 	viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
 	if ( device.createImageView( &image, viewInfo, &view ) != SIR_VULKAN_INVALID_ARGUMENT || view.hView != VK_NULL_HANDLE ) {
 		return 21;
@@ -84,12 +84,12 @@ int main( void )
 		return 25;
 	}
 
-	sirVulkanMemoryStats_t before = {};
+	SIRVulkanMemoryStats before = {};
 	if ( !device.queryMemoryStats( &before ) || before.nLiveBuffers != 0 ) {
 		return 4;
 	}
 
-	sirVulkanBuffer_t buffer = {};
+	SIRVulkanBuffer buffer = {};
 	if ( device.createBuffer( 4096, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, &buffer ) != SIR_VULKAN_SUCCESS ) {
 		return 5;
 	}
@@ -102,20 +102,20 @@ int main( void )
 	     device.writeBuffer( &buffer, 4090, szBytes, sizeof( szBytes ) ) != SIR_VULKAN_INVALID_ARGUMENT ) {
 		return 7;
 	}
-	sirVulkanBuffer_t foreign = buffer;
+	SIRVulkanBuffer foreign = buffer;
 	foreign.pOwnerAllocator = nullptr;
 	if ( device.writeBuffer( &foreign, 0, szBytes, sizeof( szBytes ) ) != SIR_VULKAN_INVALID_ARGUMENT ||
 	     device.destroyIdleBuffer( &foreign ) != SIR_VULKAN_INVALID_ARGUMENT ) {
 		return 11;
 	}
-	sirVulkanMemoryStats_t active = {};
+	SIRVulkanMemoryStats active = {};
 	if ( !device.queryMemoryStats( &active ) || active.nLiveBuffers != 1 || active.nAllocationBytes == 0 ) {
 		return 8;
 	}
 	// Copy a CPU-written upload through device-local memory and back. Use
 	// identical buffer contents to check queue completion and visibility.
-	sirVulkanBuffer_t gpu = {};
-	sirVulkanBuffer_t readback = {};
+	SIRVulkanBuffer gpu = {};
+	SIRVulkanBuffer readback = {};
 	if ( device.createBuffer( 4096, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, false, &gpu ) !=
 	     SIR_VULKAN_SUCCESS ) {
 		return 12;
@@ -123,8 +123,8 @@ int main( void )
 	if ( device.createBuffer( 4096, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, &readback ) != SIR_VULKAN_SUCCESS ) {
 		return 13;
 	}
-	sirVulkanCompletion_t first = {};
-	sirVulkanCompletion_t second = {};
+	SIRVulkanCompletion first = {};
+	SIRVulkanCompletion second = {};
 	if ( device.submitBufferCopy( &buffer, 0, &gpu, 0, 128, &first ) != SIR_VULKAN_SUCCESS || first.nValue == 0 ) {
 		return 14;
 	}
@@ -141,7 +141,7 @@ int main( void )
 	     memcmp( szBytes, szReadback, sizeof( szReadback ) ) != 0 ) {
 		return 17;
 	}
-	sirVulkanCompletion_t invalid = second;
+	SIRVulkanCompletion invalid = second;
 	invalid.nDeviceSerial++;
 	if ( device.waitCompletion( &invalid, 0 ) != SIR_VULKAN_INVALID_ARGUMENT ||
 	     device.submitBufferCopy( &readback, 0, &gpu, 0, 128, &invalid ) != SIR_VULKAN_INVALID_ARGUMENT ) {
@@ -154,7 +154,7 @@ int main( void )
 	     device.destroyIdleBuffer( &buffer ) != SIR_VULKAN_INVALID_ARGUMENT ) {
 		return 9;
 	}
-	sirVulkanMemoryStats_t after = {};
+	SIRVulkanMemoryStats after = {};
 	if ( !device.queryMemoryStats( &after ) || after.nLiveBuffers != 0 || !device.shutdown() || device.isReady() ) {
 		return 10;
 	}

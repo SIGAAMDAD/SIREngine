@@ -28,8 +28,7 @@ static bool sirAnimationCanUseAVX2( void ) noexcept
 	return __builtin_cpu_supports( "avx2" );
 }
 
-__attribute__( ( target( "avx2" ) ) ) static void sirAnimationBlendAVX2( const sirAnimationSoaBlend_t& options,
-                                                                         uint32_t *pProcessed ) noexcept
+__attribute__( ( target( "avx2" ) ) ) static void sirAnimationBlendAVX2( const SIRAnimationSoaBlend& options, uint32_t *pProcessed ) noexcept
 {
 	const __m256 w = _mm256_set1_ps( options.fWeight );
 	uint32_t i = 0;
@@ -46,38 +45,37 @@ SIRAnimationSIMDPath SIRAnimationSIMD::getCompiledPath( void ) noexcept
 {
 #if defined( SIR_ANIMATION_X86_SIMD ) && ( defined( __GNUC__ ) || defined( __clang__ ) )
 	if ( sirAnimationCanUseAVX2() ) {
-		return SIRAnimationSIMDPath::SIR_ANIMATION_SIMD_AVX2;
+		return SIRAnimationSIMDPath::AnimationSimdAvx2;
 	}
 #endif
 #if defined( __SSE2__ ) || defined( _M_X64 )
-	return SIRAnimationSIMDPath::SIR_ANIMATION_SIMD_SSE2;
+	return SIRAnimationSIMDPath::AnimationSimdSse2;
 #elif defined( __ARM_NEON ) || defined( __ARM_NEON__ )
-	return SIRAnimationSIMDPath::SIR_ANIMATION_SIMD_NEON;
+	return SIRAnimationSIMDPath::AnimationSimdNeon;
 #else
-	return SIRAnimationSIMDPath::SIR_ANIMATION_SIMD_SCALAR;
+	return SIRAnimationSIMDPath::AnimationSimdScalar;
 #endif
 }
 
-SIRAnimationCookResult SIRAnimationSIMD::blendChannels( const sirAnimationSoaBlend_t& options ) noexcept
+SIRAnimationCookResult SIRAnimationSIMD::blendChannels( const SIRAnimationSoaBlend& options ) noexcept
 {
-	if ( !options.pDestination || !options.pSource || !std::isfinite( options.fWeight ) || options.fWeight < 0.0f ||
-	     options.fWeight > 1.0f || !options.nCount || options.nCount > SIR_ANIM_COOK_MAX_BONES * 10 ) {
-		return SIRAnimationCookResult::SIR_ANIM_COOK_INVALID;
+	if ( !options.pDestination || !options.pSource || !std::isfinite( options.fWeight ) || options.fWeight < 0.0f || options.fWeight > 1.0f ||
+		 !options.nCount || options.nCount > SIR_ANIM_COOK_MAX_BONES * 10 ) {
+		return SIRAnimationCookResult::AnimCookInvalid;
 	}
-	const uintptr_t nDest = reinterpret_cast<uintptr_t>(options.pDestination);
-	const uintptr_t nSource = reinterpret_cast<uintptr_t>(options.pSource);
-	const uintptr_t nBytes = static_cast<uintptr_t>(options.nCount) * sizeof( float );
-	if ( nDest > UINTPTR_MAX - nBytes || nSource > UINTPTR_MAX - nBytes ||
-	     ( nDest != nSource && nDest < nSource + nBytes && nSource < nDest + nBytes ) ) {
-		return SIRAnimationCookResult::SIR_ANIM_COOK_INVALID;
+	const uintptr_t nDest = reinterpret_cast<uintptr_t>( options.pDestination );
+	const uintptr_t nSource = reinterpret_cast<uintptr_t>( options.pSource );
+	const uintptr_t nBytes = static_cast<uintptr_t>( options.nCount ) * sizeof( float );
+	if ( nDest > UINTPTR_MAX - nBytes || nSource > UINTPTR_MAX - nBytes || ( nDest != nSource && nDest < nSource + nBytes && nSource < nDest + nBytes ) ) {
+		return SIRAnimationCookResult::AnimCookInvalid;
 	}
 	for ( uint32_t i = 0; i < options.nCount; ++i ) {
 		if ( !std::isfinite( options.pSource[i] ) || !std::isfinite( options.pDestination[i] ) ) {
-			return SIRAnimationCookResult::SIR_ANIM_COOK_INVALID;
+			return SIRAnimationCookResult::AnimCookInvalid;
 		}
 	}
 	if ( nDest == nSource ) {
-		return SIRAnimationCookResult::SIR_ANIM_COOK_OK;
+		return SIRAnimationCookResult::AnimCookOk;
 	}
 	uint32_t i = 0;
 #if defined( SIR_ANIMATION_X86_SIMD ) && ( defined( __GNUC__ ) || defined( __clang__ ) )
@@ -103,5 +101,5 @@ SIRAnimationCookResult SIRAnimationSIMD::blendChannels( const sirAnimationSoaBle
 	for ( ; i < options.nCount; ++i ) {
 		options.pDestination[i] += ( options.pSource[i] - options.pDestination[i] ) * options.fWeight;
 	}
-	return SIRAnimationCookResult::SIR_ANIM_COOK_OK;
+	return SIRAnimationCookResult::AnimCookOk;
 }

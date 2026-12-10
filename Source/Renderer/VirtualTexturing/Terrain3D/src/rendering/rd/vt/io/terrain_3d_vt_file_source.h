@@ -13,16 +13,25 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_VT_FILE_SOURCE_H__
+#define __SIR_TERRAIN_3D_VT_FILE_SOURCE_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // File-backed V1 VT payload source. One worker owns the mutable read cursor.
-#ifndef TERRAIN3D_VT_FILE_SOURCE_H
-#define TERRAIN3D_VT_FILE_SOURCE_H
 
 #include "Terrain3DTypes.h"
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <stdio.h>
 
-struct t3dVTFileSource_s
+struct SIRVTFileSource
 {
 	FILE *pNativeFile = NULL;
 	godot::Ref<godot::FileAccess> m_File;
@@ -34,11 +43,10 @@ struct t3dVTFileSource_s
 	uint64_t nReadCount = 0u;
 };
 
-bool t3d_vt_file_source_open_cold( const godot::String& rPath, t3dVTFileSource_s& rSource, godot::PackedByteArray& rMetadata,
-                                   bool bStrictHash = true );
+bool t3d_vt_file_source_open_cold( const godot::String& rPath, SIRVTFileSource& rSource, godot::PackedByteArray& rMetadata, bool bStrictHash = true );
 // Only a single I/O worker may use the handle concurrently. CPU-cold tail reads
 // run before worker launch; publication quiesces before replacing the source.
-bool t3d_vt_file_source_read_payload( t3dVTFileSource_s& rSource, uint64_t nOffset, uint8_t *pDestination, uint32_t nLength );
-void t3d_vt_file_source_close( t3dVTFileSource_s& rSource );
+bool t3d_vt_file_source_read_payload( SIRVTFileSource& rSource, uint64_t nOffset, uint8_t *pDestination, uint32_t nLength );
+void t3d_vt_file_source_close( SIRVTFileSource& rSource );
 
-#endif
+#endif // __SIR_TERRAIN_3D_VT_FILE_SOURCE_H__

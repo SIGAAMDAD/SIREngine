@@ -12,38 +12,10 @@
 # ===========================================================================
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../Build/CMake/SIRBuildTreeGuard.cmake")
-add_library(SIRScripting STATIC
-    Core/SIRScriptArtifactCache.cpp
-    Core/SIRScriptCachedProgramSource.cpp
-    Core/SIRScriptBindingRegistry.cpp
-    Core/SIRScriptCodeManager.cpp
-    Core/SIRScriptIngress.cpp
-    Core/SIRScriptMemoryRouter.cpp
-    Core/SIRScriptOptimizationRecipe.cpp
-    Core/SIRScriptOptimizationProtocol.cpp
-    Core/SIRScriptOptimizationCoordinator.cpp
-    Core/SIRScriptOptimizerProcessTransport.cpp
-    Core/SIRScriptOptimizerInputStore.cpp
-    Core/SIRScriptOptimizerWorker.cpp
-    Core/SIRScriptRuntime.cpp
-    Core/SIRScriptScheduler.cpp
-    Core/SIRScriptServer.cpp
-    Core/SIRScriptSHA256.cpp
-    Language/SIRLangLexer.cpp
-    Language/SIRLangParser.cpp
-    Language/SIRLangSemantic.cpp
-    Language/SIRLangSignatures.cpp
-    Language/SIRLangTypeSystem.cpp
-    Language/SIRLangGraphVM.cpp
-    Language/SIRLangLowering.cpp
-    Language/SIRLangBytecode.cpp
-    Language/SIRLangEffects.cpp
-    Language/SIRLangSourceCompiler.cpp
-    Language/SIRLangGraphVMBackend.cpp
-    Language/SIRLangNativeBinding.cpp
-    Language/SIRLangDiagnostics.cpp
-    Language/SIRLangCookRecipe.cpp
-)
+include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRSourceDiscovery.cmake")
+sir_discover_cpp(_sir_script_core ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Core")
+sir_discover_cpp(_sir_script_language ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Language")
+add_library(SIRScripting STATIC ${_sir_script_core} ${_sir_script_language})
 # Validate canonical translation-unit identities before generating build rules.
 include("${CMAKE_CURRENT_LIST_DIR}/SIRCheckUniqueSources.cmake")
 sir_check_unique_scripting_sources(SIRScripting)
@@ -58,15 +30,27 @@ sir_configure_owned_target(SIRScripting)
 
 # Native worker process. Compiler backends are loaded dynamically; no LLVM
 # or game scripting language dependency is linked into the engine runtime.
-add_executable(SIRScriptOptimizerWorker Worker/SIRScriptOptimizerWorkerMain.cpp)
-target_link_libraries(SIRScriptOptimizerWorker PRIVATE SIR::Scripting ${CMAKE_DL_LIBS})
+sir_discover_cpp(_sir_script_worker ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Worker")
+add_executable(SIRScriptOptimizerWorker ${_sir_script_worker})
+target_link_libraries(SIRScriptOptimizerWorker PRIVATE SIR::Scripting)
+if(CMAKE_DL_LIBS)
+    target_link_libraries(SIRScriptOptimizerWorker PRIVATE ${CMAKE_DL_LIBS})
+endif()
 sir_configure_owned_target(SIRScriptOptimizerWorker)
 
 # The host-side cooker is independent of any optional LLVM or VM vendor SDK.
-add_executable(SIRLangCooker Tools/SIRLangCooker.cpp)
+sir_discover_cpp(_sir_lang_cooker ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Tools"
+    INCLUDE_REGEX "/[^/]*Cooker[^/]*\\.cpp$")
+add_executable(SIRLangCooker ${_sir_lang_cooker})
 target_link_libraries(SIRLangCooker PRIVATE SIR::Scripting)
 sir_configure_owned_target(SIRLangCooker)
 
-add_executable(SIRLangRunner Tools/SIRLangRunner.cpp)
+sir_discover_cpp(_sir_lang_runner ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Tools"
+    INCLUDE_REGEX "/[^/]*Runner[^/]*\\.cpp$")
+add_executable(SIRLangRunner ${_sir_lang_runner})
 target_link_libraries(SIRLangRunner PRIVATE SIR::Scripting)
 sir_configure_owned_target(SIRLangRunner)
+
+set_target_properties(SIRScripting PROPERTIES FOLDER "SIREngine/Scripting")
+set_target_properties(SIRScriptOptimizerWorker SIRLangCooker SIRLangRunner
+    PROPERTIES FOLDER "SIREngine/Tools")

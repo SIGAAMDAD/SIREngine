@@ -27,7 +27,7 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 		}                                                                                                                                  \
 	} while ( false )
 
-struct sirSharedTestAllocator_t
+struct SIRSharedTestAllocator
 {
 	uint32_t nLive = 0;
 	uint32_t nAllocationAttempts = 0;
@@ -36,7 +36,7 @@ struct sirSharedTestAllocator_t
 
 static void *testAllocate( void *pContext, uint64_t nBytes, uint32_t nAlignment, uint32_t ) noexcept
 {
-	sirSharedTestAllocator_t *pState = ( sirSharedTestAllocator_t * )pContext;
+	SIRSharedTestAllocator *pState = ( SIRSharedTestAllocator * )pContext;
 	++pState->nAllocationAttempts;
 	if ( pState->bSealed || nBytes > SIZE_MAX ) {
 		return nullptr;
@@ -58,7 +58,7 @@ static void *testAllocate( void *pContext, uint64_t nBytes, uint32_t nAlignment,
 
 static void testFree( void *pContext, void *pMemory, uint64_t, uint32_t, uint32_t ) noexcept
 {
-	--( ( sirSharedTestAllocator_t * )pContext )->nLive;
+	--( ( SIRSharedTestAllocator * )pContext )->nLive;
 #ifdef _WIN32
 	_aligned_free( pMemory );
 #else
@@ -66,7 +66,7 @@ static void testFree( void *pContext, void *pMemory, uint64_t, uint32_t, uint32_
 #endif
 }
 
-struct sirSharedNative_t
+struct SIRSharedNative
 {
 	uint32_t nReleases = 0;
 	uint64_t nLastToken = 0;
@@ -74,7 +74,7 @@ struct sirSharedNative_t
 
 static bool nativeRelease( void *pContext, uint64_t nToken ) noexcept
 {
-	sirSharedNative_t *pNative = ( sirSharedNative_t * )pContext;
+	SIRSharedNative *pNative = ( SIRSharedNative * )pContext;
 	++pNative->nReleases;
 	pNative->nLastToken = nToken;
 	return true;
@@ -84,18 +84,18 @@ static SIRResourceHandle publish( SIRResourceGraphWriter& rWriter, uint64_t nAss
 {
 	SIRResourceStagingHandle staging = {};
 	SIRResourceMutableBytes bytes = {};
-	CHECK( rWriter.allocateStaging( 64, 16, 1, &staging, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+	CHECK( rWriter.allocateStaging( 64, 16, 1, &staging, &bytes ) == ResourceResultSuccess );
 	memset( bytes.m_pData, 0xA5, 64 );
 	const SIRResourceChunkPublication chunk = { { 1 }, { nFingerprint, nFingerprint ^ UINT64_C( 0xac3f875124e6 ), 8, 0 }, staging, false };
-	const SIRResourcePublication publication = { { nAssetId, 18, 0 }, SIR_RESOURCE_KIND_GEOMETRY, 1, 8, &chunk, 1, nullptr, 0 };
+	const SIRResourcePublication publication = { { nAssetId, 18, 0 }, ResourceKindGeometry, 1, 8, &chunk, 1, nullptr, 0 };
 	SIRResourceHandle handle = {};
-	CHECK( rWriter.publish( publication, &handle ) == SIR_RESOURCE_RESULT_SUCCESS );
+	CHECK( rWriter.publish( publication, &handle ) == ResourceResultSuccess );
 	return handle;
 }
 
 static void testSharedBackingLeases( void )
 {
-	sirSharedTestAllocator_t allocator = {};
+	SIRSharedTestAllocator allocator = {};
 	{
 		SIRResourceGraphConfig graphConfig = {};
 		graphConfig.m_Allocator = { &allocator, testAllocate, testFree };
@@ -121,139 +121,139 @@ static void testSharedBackingLeases( void )
 		config.nMaxTrackedBytes = 300;
 		SIRResourceDerivedRegistry registry( graph, config );
 		CHECK( registry.isReady() );
-		sirSharedNative_t driver = {}, physics = {}, audio = {};
-		CHECK( registry.registerProvider( 7, 3, 2, { &driver, nativeRelease } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( registry.registerProvider( 8, 3, 2, { &physics, nativeRelease } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( registry.registerProvider( 9, 3, 2, { &audio, nativeRelease } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		SIRSharedNative driver = {}, physics = {}, audio = {};
+		CHECK( registry.registerProvider( 7, 3, 2, { &driver, nativeRelease } ) == ResourceResultSuccess );
+		CHECK( registry.registerProvider( 8, 3, 2, { &physics, nativeRelease } ) == ResourceResultSuccess );
+		CHECK( registry.registerProvider( 9, 3, 2, { &audio, nativeRelease } ) == ResourceResultSuccess );
 
-		const sirSharedDeviceBackingDesc_t desc = { 44, 3, 11, 8, 0xF, 16, 1, 7, 128, 112 };
+		const SIRSharedDeviceBackingDesc desc = { 44, 3, 11, 8, 0xF, 16, 1, 7, 128, 112 };
 		SIRDerivedResourceHandle hBacking = {};
-		sirSharedDeviceView_t views[4] = {};
+		SIRSharedDeviceView views[4] = {};
 		uint64_t nOriginalBackingId = 0;
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView source, alias;
-			CHECK( graph.resolve( scope, hSource, &source ) == SIR_RESOURCE_RESULT_SUCCESS );
-			CHECK( graph.resolve( scope, hAlias, &alias ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirSharedDeviceBackingReservation_t reservation = {};
-			CHECK( registry.reserveSharedDeviceBacking( scope, source, desc, &reservation ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( graph.resolve( scope, hSource, &source ) == ResourceResultSuccess );
+			CHECK( graph.resolve( scope, hAlias, &alias ) == ResourceResultSuccess );
+			SIRSharedDeviceBackingReservation reservation = {};
+			CHECK( registry.reserveSharedDeviceBacking( scope, source, desc, &reservation ) == ResourceResultSuccess );
 			CHECK( reservation.bNeedsNativeCreation );
 			hBacking = reservation.hBacking;
 			nOriginalBackingId = reservation.nPhysicalBackingId;
-			CHECK( registry.reserveSharedDeviceBacking( scope, alias, desc, &reservation ) == SIR_RESOURCE_RESULT_BUSY );
+			CHECK( registry.reserveSharedDeviceBacking( scope, alias, desc, &reservation ) == ResourceResultBusy );
 			CHECK( !reservation.bNeedsNativeCreation && reservation.nPhysicalBackingId == nOriginalBackingId );
-			CHECK( registry.publishSharedDeviceBacking( hBacking, 9001 ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirSharedDeviceBackingDesc_t staleProvider = desc;
+			CHECK( registry.publishSharedDeviceBacking( hBacking, 9001 ) == ResourceResultSuccess );
+			SIRSharedDeviceBackingDesc staleProvider = desc;
 			staleProvider.nDeviceGeneration = 4;
 			CHECK( registry.reserveSharedDeviceBacking( scope, source, staleProvider, &reservation ) ==
-			       SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			CHECK( registry.publishSharedDeviceBacking( hBacking, 9002 ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-			CHECK( registry.reserveSharedDeviceBacking( scope, alias, desc, &reservation ) == SIR_RESOURCE_RESULT_SUCCESS );
+			       ResourceResultInvalidArgument );
+			CHECK( registry.publishSharedDeviceBacking( hBacking, 9002 ) == ResourceResultInvalidHandle );
+			CHECK( registry.reserveSharedDeviceBacking( scope, alias, desc, &reservation ) == ResourceResultSuccess );
 			CHECK( !reservation.bNeedsNativeCreation && reservation.nPhysicalBackingId == nOriginalBackingId );
-			sirSharedDeviceBackingDesc_t incompatible = desc;
+			SIRSharedDeviceBackingDesc incompatible = desc;
 			incompatible.nStorageLayoutId = 12;
-			CHECK( registry.reserveSharedDeviceBacking( scope, alias, incompatible, &reservation ) == SIR_RESOURCE_RESULT_INVALID_FORMAT );
+			CHECK( registry.reserveSharedDeviceBacking( scope, alias, incompatible, &reservation ) == ResourceResultInvalidFormat );
 			incompatible = desc;
 			incompatible.nSupportedUsageMask = 0x10;
-			CHECK( registry.reserveSharedDeviceBacking( scope, alias, incompatible, &reservation ) == SIR_RESOURCE_RESULT_INVALID_FORMAT );
+			CHECK( registry.reserveSharedDeviceBacking( scope, alias, incompatible, &reservation ) == ResourceResultInvalidFormat );
 			incompatible = desc;
 			incompatible.nAlignment = 32;
-			CHECK( registry.reserveSharedDeviceBacking( scope, alias, incompatible, &reservation ) == SIR_RESOURCE_RESULT_INVALID_FORMAT );
-			sirSharedDeviceBackingDesc_t oversized = desc;
+			CHECK( registry.reserveSharedDeviceBacking( scope, alias, incompatible, &reservation ) == ResourceResultInvalidFormat );
+			SIRSharedDeviceBackingDesc oversized = desc;
 			oversized.nPhysicalDeviceId = 55;
 			oversized.nCommittedBytes = 301;
-			CHECK( registry.reserveSharedDeviceBacking( scope, source, oversized, &reservation ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
-			sirSharedDeviceBackingDesc_t canceled = desc;
+			CHECK( registry.reserveSharedDeviceBacking( scope, source, oversized, &reservation ) == ResourceResultOutOfBudget );
+			SIRSharedDeviceBackingDesc canceled = desc;
 			canceled.nPhysicalDeviceId = 55;
-			CHECK( registry.reserveSharedDeviceBacking( scope, source, canceled, &reservation ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( registry.reserveSharedDeviceBacking( scope, source, canceled, &reservation ) == ResourceResultSuccess );
 			CHECK( reservation.bNeedsNativeCreation );
-			CHECK( registry.retireRepresentation( reservation.hBacking, { 7, 3, 1, 2, { 1, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_BUSY );
-			CHECK( registry.cancelSharedDeviceBacking( reservation.hBacking ) == SIR_RESOURCE_RESULT_SUCCESS );
-			CHECK( registry.getStats( nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			CHECK( registry.retireRepresentation( reservation.hBacking, { 7, 3, 1, 2, { 1, 0, 0, 0 } } ) == ResourceResultBusy );
+			CHECK( registry.cancelSharedDeviceBacking( reservation.hBacking ) == ResourceResultSuccess );
+			CHECK( registry.getStats( nullptr ) == ResourceResultInvalidArgument );
 			SIRResourceDerivedStats stats = {};
-			CHECK( registry.getStats( &stats ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( registry.getStats( &stats ) == ResourceResultSuccess );
 			CHECK( stats.nCommittedBytes[SIR_MEMORY_SPACE_DEVICE] == 128 && stats.nLiveRepresentations == 1 );
 			const uint64_t nEpoch = graph.getStats().nPublicationEpoch;
 			const uint32_t nAllocationsBeforeSealing = allocator.nAllocationAttempts;
 			allocator.bSealed = true;
-			CHECK( registry.reserveSharedDeviceBacking( scope, alias, desc, &reservation ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( registry.reserveSharedDeviceBacking( scope, alias, desc, &reservation ) == ResourceResultSuccess );
 			CHECK( !reservation.bNeedsNativeCreation && allocator.nAllocationAttempts == nAllocationsBeforeSealing );
 			for ( uint32_t i = 0; i < 4; ++i ) {
-				sirSharedDeviceViewRequest_t request = {
+				SIRSharedDeviceViewRequest request = {
 				    44, 1, nEpoch, ( uint64_t )i * 16, 16, 3, 11, 8, 1, 16, i + 1, i == 0 ? 7u : ( i == 1 ? 8u : 9u ) };
 				CHECK( registry.acquireSharedDeviceView( scope, i == 2 ? alias : source, request, &views[i] ) ==
-				       SIR_RESOURCE_RESULT_SUCCESS );
+				       ResourceResultSuccess );
 				CHECK( views[i].nPhysicalBackingId == nOriginalBackingId && views[i].nNativeResourceToken == 9001 );
 				CHECK( views[i].bReadOnly && views[i].nApprovedUsageMask == 1 && views[i].nDeviceGeneration == 3 &&
 				       views[i].nSourceRevision == 1 );
 				request.nExpectedPublicationEpoch = 0;
-				CHECK( registry.acquireSharedDeviceView( scope, source, request, &views[i] ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+				CHECK( registry.acquireSharedDeviceView( scope, source, request, &views[i] ) == ResourceResultInvalidArgument );
 				request.nExpectedPublicationEpoch = nEpoch;
 				request.nBytes = 256;
-				CHECK( registry.acquireSharedDeviceView( scope, source, request, &views[i] ) == SIR_RESOURCE_RESULT_INVALID_FORMAT );
+				CHECK( registry.acquireSharedDeviceView( scope, source, request, &views[i] ) == ResourceResultInvalidFormat );
 				request.nBytes = 16;
 				request.nExpectedPublicationEpoch = nEpoch - 1;
-				CHECK( registry.acquireSharedDeviceView( scope, source, request, &views[i] ) == SIR_RESOURCE_RESULT_STALE_REVISION );
+				CHECK( registry.acquireSharedDeviceView( scope, source, request, &views[i] ) == ResourceResultStaleRevision );
 				request.nExpectedPublicationEpoch = nEpoch;
 				request.nExpectedSourceRevision = 2;
-				CHECK( registry.acquireSharedDeviceView( scope, source, request, &views[i] ) == SIR_RESOURCE_RESULT_STALE_REVISION );
+				CHECK( registry.acquireSharedDeviceView( scope, source, request, &views[i] ) == ResourceResultStaleRevision );
 			}
-			CHECK( registry.getStats( &stats ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( registry.getStats( &stats ) == ResourceResultSuccess );
 			CHECK( stats.nCommittedBytes[SIR_MEMORY_SPACE_DEVICE] == 128 && stats.nLiveSharedBorrows == 4 );
 			CHECK( allocator.nAllocationAttempts == nAllocationsBeforeSealing );
 			allocator.bSealed = false;
 		}
 		// A forged/modified borrowed view must not release somebody else's
 		// canonical source pin, even if the borrow-slot generation is valid.
-		const sirProviderCompletionSet_t releaseFence = { 7, 3, 3, 2, { 4, 9, 0, 0 } };
-		sirSharedDeviceView_t forged = views[0];
+		const SIRProviderCompletionSet releaseFence = { 7, 3, 3, 2, { 4, 9, 0, 0 } };
+		SIRSharedDeviceView forged = views[0];
 		forged.nNativeResourceToken = 12345;
-		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == ResourceResultInvalidHandle );
 		forged = views[0];
 		forged.nOffset = 16;
-		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == ResourceResultInvalidHandle );
 		forged = views[0];
 		forged.nBytes = 8;
-		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == ResourceResultInvalidHandle );
 		forged = views[0];
 		forged.nSourceRevision = 999;
-		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == ResourceResultInvalidHandle );
 		forged = views[0];
 		forged.nDeviceGeneration = 9;
-		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == ResourceResultInvalidHandle );
 		forged = views[0];
 		forged.nApprovedUsageMask = 0xF;
-		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == ResourceResultInvalidHandle );
 		forged = views[0];
 		forged.bReadOnly = false;
-		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == ResourceResultInvalidHandle );
 		forged = views[0];
 		forged.nCompletionProviderId = 999;
-		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		CHECK( registry.releaseSharedDeviceView( forged, releaseFence ) == ResourceResultInvalidHandle );
 		SIRResourceDerivedStats beforeValidRelease = {};
-		CHECK( registry.getStats( &beforeValidRelease ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.getStats( &beforeValidRelease ) == ResourceResultSuccess );
 		CHECK( beforeValidRelease.nLiveSharedBorrows == 4 && driver.nReleases == 0 );
-		CHECK( registry.retireRepresentation( hBacking, { 7, 3, 3, 2, { 4, 9, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( registry.releaseSharedDeviceView( views[0], { 7, 3, 3, 2, { 4, 9, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( registry.releaseSharedDeviceView( views[1], { 8, 3, 1, 2, { 5, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( registry.releaseSharedDeviceView( views[2], { 9, 3, 2, 2, { 0, 7, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( registry.releaseSharedDeviceView( views[3], { 9, 3, 1, 2, { 3, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( registry.releaseSharedDeviceView( views[3], { 9, 3, 1, 2, { 3, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		CHECK( registry.updateProviderCompletion( { 7, 3, 1, 2, { 4, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( registry.updateProviderCompletion( { 7, 3, 2, 2, { 0, 9, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.retireRepresentation( hBacking, { 7, 3, 3, 2, { 4, 9, 0, 0 } } ) == ResourceResultSuccess );
+		CHECK( registry.releaseSharedDeviceView( views[0], { 7, 3, 3, 2, { 4, 9, 0, 0 } } ) == ResourceResultSuccess );
+		CHECK( registry.releaseSharedDeviceView( views[1], { 8, 3, 1, 2, { 5, 0, 0, 0 } } ) == ResourceResultSuccess );
+		CHECK( registry.releaseSharedDeviceView( views[2], { 9, 3, 2, 2, { 0, 7, 0, 0 } } ) == ResourceResultSuccess );
+		CHECK( registry.releaseSharedDeviceView( views[3], { 9, 3, 1, 2, { 3, 0, 0, 0 } } ) == ResourceResultSuccess );
+		CHECK( registry.releaseSharedDeviceView( views[3], { 9, 3, 1, 2, { 3, 0, 0, 0 } } ) == ResourceResultInvalidHandle );
+		CHECK( registry.updateProviderCompletion( { 7, 3, 1, 2, { 4, 0, 0, 0 } } ) == ResourceResultSuccess );
+		CHECK( registry.updateProviderCompletion( { 7, 3, 2, 2, { 0, 9, 0, 0 } } ) == ResourceResultSuccess );
 		CHECK( driver.nReleases == 0 );
-		CHECK( registry.updateProviderCompletion( { 8, 3, 1, 2, { 5, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.updateProviderCompletion( { 8, 3, 1, 2, { 5, 0, 0, 0 } } ) == ResourceResultSuccess );
 		CHECK( driver.nReleases == 0 );
-		CHECK( registry.updateProviderCompletion( { 9, 3, 1, 2, { 3, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.updateProviderCompletion( { 9, 3, 1, 2, { 3, 0, 0, 0 } } ) == ResourceResultSuccess );
 		CHECK( driver.nReleases == 0 );
-		CHECK( registry.updateProviderCompletion( { 9, 3, 2, 2, { 0, 7, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.updateProviderCompletion( { 9, 3, 2, 2, { 0, 7, 0, 0 } } ) == ResourceResultSuccess );
 		CHECK( driver.nReleases == 1 && driver.nLastToken == 9001 && physics.nReleases == 0 && audio.nReleases == 0 );
 		SIRResourceDerivedStats final = {};
-		CHECK( registry.getStats( &final ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.getStats( &final ) == ResourceResultSuccess );
 		CHECK( final.nCommittedBytes[SIR_MEMORY_SPACE_DEVICE] == 0 && final.nLiveSharedBorrows == 0 );
-		CHECK( registry.cancelSharedDeviceBacking( hBacking ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		CHECK( pWriter->retire( hSource ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( pWriter->retire( hAlias ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.cancelSharedDeviceBacking( hBacking ) == ResourceResultInvalidHandle );
+		CHECK( pWriter->retire( hSource ) == ResourceResultSuccess );
+		CHECK( pWriter->retire( hAlias ) == ResourceResultSuccess );
 		CHECK( pWriter->collectRetired( 8 ) == 2 );
 	}
 	CHECK( allocator.nLive == 0 );
@@ -261,7 +261,7 @@ static void testSharedBackingLeases( void )
 
 static void testRevisionAndNativeToken( void )
 {
-	sirSharedTestAllocator_t allocator = {};
+	SIRSharedTestAllocator allocator = {};
 	{
 		SIRResourceGraphConfig config = {};
 		config.m_Allocator = { &allocator, testAllocate, testFree };
@@ -284,99 +284,99 @@ static void testRevisionAndNativeToken( void )
 		registryConfig.nMaxTrackedBytes = 512;
 		SIRResourceDerivedRegistry registry( graph, registryConfig );
 		CHECK( registry.isReady() );
-		sirSharedNative_t native = {};
-		CHECK( registry.registerProvider( 11, 4, 2, { &native, nativeRelease } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		sirSharedNative_t replacementDevice = {};
-		CHECK( registry.registerProvider( 12, 5, 2, { &replacementDevice, nativeRelease } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		const sirSharedDeviceBackingDesc_t desc = { 90, 4, 3, 8, 0xF, 16, 1, 11, 128, 128 };
+		SIRSharedNative native = {};
+		CHECK( registry.registerProvider( 11, 4, 2, { &native, nativeRelease } ) == ResourceResultSuccess );
+		SIRSharedNative replacementDevice = {};
+		CHECK( registry.registerProvider( 12, 5, 2, { &replacementDevice, nativeRelease } ) == ResourceResultSuccess );
+		const SIRSharedDeviceBackingDesc desc = { 90, 4, 3, 8, 0xF, 16, 1, 11, 128, 128 };
 		SIRDerivedResourceHandle hFirst = {}, hSecond = {};
-		sirSharedDeviceView_t older = {}, newer = {};
+		SIRSharedDeviceView older = {}, newer = {};
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView old;
-			CHECK( graph.resolve( scope, hOld, &old ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirSharedDeviceBackingReservation_t reservation = {};
-			CHECK( registry.reserveSharedDeviceBacking( scope, old, desc, &reservation ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( graph.resolve( scope, hOld, &old ) == ResourceResultSuccess );
+			SIRSharedDeviceBackingReservation reservation = {};
+			CHECK( registry.reserveSharedDeviceBacking( scope, old, desc, &reservation ) == ResourceResultSuccess );
 			hFirst = reservation.hBacking;
-			CHECK( registry.publishSharedDeviceBacking( hFirst, 501 ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( registry.publishSharedDeviceBacking( hFirst, 501 ) == ResourceResultSuccess );
 			// A second backend generation must drain the old physical allocation
 			// before creating a replacement, even under a different provider ID.
-			sirSharedDeviceBackingDesc_t switched = desc;
+			SIRSharedDeviceBackingDesc switched = desc;
 			switched.nDeviceGeneration = 5;
 			switched.nProviderId = 12;
 			const uint32_t nNoNewAllocations = allocator.nAllocationAttempts;
-			CHECK( registry.reserveSharedDeviceBacking( scope, old, switched, &reservation ) == SIR_RESOURCE_RESULT_BUSY );
+			CHECK( registry.reserveSharedDeviceBacking( scope, old, switched, &reservation ) == ResourceResultBusy );
 			CHECK( allocator.nAllocationAttempts == nNoNewAllocations );
 			SIRResourceDerivedStats beforeSwitch = {};
-			CHECK( registry.getStats( &beforeSwitch ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( registry.getStats( &beforeSwitch ) == ResourceResultSuccess );
 			CHECK( beforeSwitch.nCommittedBytes[SIR_MEMORY_SPACE_DEVICE] == 128 && beforeSwitch.nLiveRepresentations == 1 );
-			const sirSharedDeviceViewRequest_t request = { 90, 1, graph.getStats().nPublicationEpoch, 0, 64, 4, 3, 8, 1, 16, 1, 11 };
-			CHECK( registry.acquireSharedDeviceView( scope, old, request, &older ) == SIR_RESOURCE_RESULT_SUCCESS );
+			const SIRSharedDeviceViewRequest request = { 90, 1, graph.getStats().nPublicationEpoch, 0, 64, 4, 3, 8, 1, 16, 1, 11 };
+			CHECK( registry.acquireSharedDeviceView( scope, old, request, &older ) == ResourceResultSuccess );
 		}
 		const SIRResourceHandle hNew = publish( *pWriter, 301, 9190 );
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView updated;
-			CHECK( graph.resolve( scope, hNew, &updated ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( graph.resolve( scope, hNew, &updated ) == ResourceResultSuccess );
 			CHECK( updated.getRevision() == 2 );
-			sirSharedDeviceBackingReservation_t reservation = {};
-			CHECK( registry.reserveSharedDeviceBacking( scope, updated, desc, &reservation ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIRSharedDeviceBackingReservation reservation = {};
+			CHECK( registry.reserveSharedDeviceBacking( scope, updated, desc, &reservation ) == ResourceResultSuccess );
 			CHECK( reservation.bNeedsNativeCreation && reservation.hBacking.m_nSlot != hFirst.m_nSlot );
 			hSecond = reservation.hBacking;
-			CHECK( registry.publishSharedDeviceBacking( hSecond, 501 ) == SIR_RESOURCE_RESULT_BUSY );
-			CHECK( registry.publishSharedDeviceBacking( hSecond, 502 ) == SIR_RESOURCE_RESULT_SUCCESS );
-			const sirSharedDeviceViewRequest_t request = { 90, 2, graph.getStats().nPublicationEpoch, 0, 64, 4, 3, 8, 1, 16, 2, 11 };
-			CHECK( registry.acquireSharedDeviceView( scope, updated, request, &newer ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( registry.publishSharedDeviceBacking( hSecond, 501 ) == ResourceResultBusy );
+			CHECK( registry.publishSharedDeviceBacking( hSecond, 502 ) == ResourceResultSuccess );
+			const SIRSharedDeviceViewRequest request = { 90, 2, graph.getStats().nPublicationEpoch, 0, 64, 4, 3, 8, 1, 16, 2, 11 };
+			CHECK( registry.acquireSharedDeviceView( scope, updated, request, &newer ) == ResourceResultSuccess );
 			CHECK( older.nPhysicalBackingId != newer.nPhysicalBackingId );
 			CHECK( older.nNativeResourceToken == 501 && newer.nNativeResourceToken == 502 );
 			// Another physical device may independently allocate the same numeric
 			// native handle. It is a separate device-local object, not an alias.
-			sirSharedDeviceBackingDesc_t independentDevice = desc;
+			SIRSharedDeviceBackingDesc independentDevice = desc;
 			independentDevice.nPhysicalDeviceId = 91;
 			independentDevice.nDeviceGeneration = 5;
 			independentDevice.nProviderId = 12;
-			CHECK( registry.reserveSharedDeviceBacking( scope, updated, independentDevice, &reservation ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( registry.reserveSharedDeviceBacking( scope, updated, independentDevice, &reservation ) == ResourceResultSuccess );
 			CHECK( reservation.bNeedsNativeCreation );
 			const SIRDerivedResourceHandle hIndependent = reservation.hBacking;
-			CHECK( registry.publishSharedDeviceBacking( hIndependent, 501 ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( registry.publishSharedDeviceBacking( hIndependent, 501 ) == ResourceResultSuccess );
 			SIRResourceDerivedStats independentStats = {};
-			CHECK( registry.getStats( &independentStats ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( registry.getStats( &independentStats ) == ResourceResultSuccess );
 			CHECK( independentStats.nCommittedBytes[SIR_MEMORY_SPACE_DEVICE] == 384 );
-			CHECK( registry.retireRepresentation( hIndependent, { 12, 5, 1, 2, { 1, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-			CHECK( registry.updateProviderCompletion( { 12, 5, 1, 2, { 1, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( registry.retireRepresentation( hIndependent, { 12, 5, 1, 2, { 1, 0, 0, 0 } } ) == ResourceResultSuccess );
+			CHECK( registry.updateProviderCompletion( { 12, 5, 1, 2, { 1, 0, 0, 0 } } ) == ResourceResultSuccess );
 			CHECK( replacementDevice.nReleases == 1 && replacementDevice.nLastToken == 501 );
 		}
 		SIRResourceDerivedStats stats = {};
-		CHECK( registry.getStats( &stats ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.getStats( &stats ) == ResourceResultSuccess );
 		CHECK( stats.nCommittedBytes[SIR_MEMORY_SPACE_DEVICE] == 256 && stats.nLiveSharedBorrows == 2 );
-		CHECK( registry.retireRepresentation( hFirst, { 11, 4, 1, 2, { 5, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( registry.releaseSharedDeviceView( older, { 11, 4, 3, 2, { 5, 7, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( registry.updateProviderCompletion( { 11, 4, 1, 2, { 5, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.retireRepresentation( hFirst, { 11, 4, 1, 2, { 5, 0, 0, 0 } } ) == ResourceResultSuccess );
+		CHECK( registry.releaseSharedDeviceView( older, { 11, 4, 3, 2, { 5, 7, 0, 0 } } ) == ResourceResultSuccess );
+		CHECK( registry.updateProviderCompletion( { 11, 4, 1, 2, { 5, 0, 0, 0 } } ) == ResourceResultSuccess );
 		CHECK( native.nReleases == 0 );
-		CHECK( registry.updateProviderCompletion( { 11, 4, 2, 2, { 0, 7, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.updateProviderCompletion( { 11, 4, 2, 2, { 0, 7, 0, 0 } } ) == ResourceResultSuccess );
 		CHECK( native.nReleases == 1 && native.nLastToken == 501 );
-		CHECK( registry.getStats( &stats ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.getStats( &stats ) == ResourceResultSuccess );
 		CHECK( stats.nCommittedBytes[SIR_MEMORY_SPACE_DEVICE] == 128 && stats.nLiveSharedBorrows == 1 );
-		CHECK( registry.retireRepresentation( hSecond, { 11, 4, 1, 2, { 7, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( registry.releaseSharedDeviceView( newer, { 11, 4, 1, 2, { 7, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		CHECK( registry.updateProviderCompletion( { 11, 4, 1, 2, { 7, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.retireRepresentation( hSecond, { 11, 4, 1, 2, { 7, 0, 0, 0 } } ) == ResourceResultSuccess );
+		CHECK( registry.releaseSharedDeviceView( newer, { 11, 4, 1, 2, { 7, 0, 0, 0 } } ) == ResourceResultSuccess );
+		CHECK( registry.updateProviderCompletion( { 11, 4, 1, 2, { 7, 0, 0, 0 } } ) == ResourceResultSuccess );
 		CHECK( native.nReleases == 2 && native.nLastToken == 502 );
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView updated;
-			CHECK( graph.resolve( scope, hNew, &updated ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirSharedDeviceBackingDesc_t switched = desc;
+			CHECK( graph.resolve( scope, hNew, &updated ) == ResourceResultSuccess );
+			SIRSharedDeviceBackingDesc switched = desc;
 			switched.nDeviceGeneration = 5;
 			switched.nProviderId = 12;
-			sirSharedDeviceBackingReservation_t reservation = {};
-			CHECK( registry.reserveSharedDeviceBacking( scope, updated, switched, &reservation ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIRSharedDeviceBackingReservation reservation = {};
+			CHECK( registry.reserveSharedDeviceBacking( scope, updated, switched, &reservation ) == ResourceResultSuccess );
 			CHECK( reservation.bNeedsNativeCreation );
-			CHECK( registry.publishSharedDeviceBacking( reservation.hBacking, 503 ) == SIR_RESOURCE_RESULT_SUCCESS );
-			CHECK( registry.retireRepresentation( reservation.hBacking, { 12, 5, 1, 2, { 1, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
-			CHECK( registry.updateProviderCompletion( { 12, 5, 1, 2, { 1, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( registry.publishSharedDeviceBacking( reservation.hBacking, 503 ) == ResourceResultSuccess );
+			CHECK( registry.retireRepresentation( reservation.hBacking, { 12, 5, 1, 2, { 1, 0, 0, 0 } } ) == ResourceResultSuccess );
+			CHECK( registry.updateProviderCompletion( { 12, 5, 1, 2, { 1, 0, 0, 0 } } ) == ResourceResultSuccess );
 			CHECK( replacementDevice.nReleases == 2 && replacementDevice.nLastToken == 503 );
 		}
-		CHECK( pWriter->retire( hNew ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( pWriter->retire( hNew ) == ResourceResultSuccess );
 		( void )pWriter->collectRetired( 8 );
 	}
 	CHECK( allocator.nLive == 0 );

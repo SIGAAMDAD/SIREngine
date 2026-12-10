@@ -127,6 +127,13 @@ sir_configure_owned_target(SIRThreadingPrimitiveTests)
 
 include(${PROJECT_SOURCE_DIR}/Tests/Unit/SIRAllocatorMigration.cmake)
 include(${PROJECT_SOURCE_DIR}/Tests/Unit/EventTests.cmake)
+include(${PROJECT_SOURCE_DIR}/Tests/Unit/HashingTests.cmake)
+
+add_executable(SIRSIMDTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRSIMDTests.cpp)
+target_link_libraries(SIRSIMDTests PRIVATE SIR::Core)
+add_test(NAME core.simd.contracts COMMAND SIRSIMDTests)
+sir_configure_owned_target(SIRSIMDTests)
+
 add_executable(SIRContainerTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRContainerTests.cpp)
 target_link_libraries(SIRContainerTests PRIVATE SIR::Core)
 add_test(NAME core.containers.basic COMMAND SIRContainerTests)

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCRIPTOPTIMIZERWORKER_H__
-#define __SIR_SCRIPTOPTIMIZERWORKER_H__
+#ifndef __SIR_SCRIPT_OPTIMIZER_WORKER_H__
+#define __SIR_SCRIPT_OPTIMIZER_WORKER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,35 +29,36 @@ of merchantability, fitness for a particular purpose and noninfringement.
 static constexpr uint32_t SIR_SCRIPT_OPT_BACKEND_ABI_REVISION = 1;
 static constexpr char SIR_SCRIPT_OPT_BACKEND_ENTRYPOINT[] = "SIRScriptOptimizerBackendGetAPI";
 
-typedef struct sirScriptOptimizerWorkView_s
+struct SIRScriptOptimizerWorkView
 {
-	const sirScriptOptimizationRequest_t *pRequest;
+	const SIRScriptOptimizationRequest *pRequest;
 	const void *pRecipe;
 	uint64_t nRecipeBytes;
 	const void *pInput;
 	uint64_t nInputBytes;
-} sirScriptOptimizerWorkView_t;
+};
 
-typedef struct sirScriptOptimizerOutput_s
+struct SIRScriptOptimizerOutput
 {
 	void *pBytes;
 	uint64_t nBytes;
 	uint32_t nAlignment;
-} sirScriptOptimizerOutput_t;
+};
 
-typedef struct sirScriptOptimizerBackendAPI_s
+struct SIRScriptOptimizerBackendAPI
 {
 	uint32_t nABIRevision;
 	void *pUser;
-	SIRScriptResult ( *pCompile )( void *pUser, const sirScriptOptimizerWorkView_t *pView, sirScriptOptimizerOutput_t *pOutput ) noexcept;
-	void ( *pRelease )( void *pUser, sirScriptOptimizerOutput_t *pOutput ) noexcept;
-} sirScriptOptimizerBackendAPI_t;
+	SIRScriptResult ( *pCompile )( void *pUser, const SIRScriptOptimizerWorkView *pView, SIRScriptOptimizerOutput *pOutput ) noexcept;
+	void ( *pRelease )( void *pUser, SIRScriptOptimizerOutput *pOutput ) noexcept;
+};
 
 // Export this symbol from an optional compiler backend DLL/SO. The backend
 // owns its output buffers and MUST release them through pRelease. No backend
 // code is linked into the host engine or into the transport layer.
-extern "C" {
-typedef const sirScriptOptimizerBackendAPI_t *( *sirScriptOptimizerGetBackendAPI_t )( void );
+extern "C"
+{
+	typedef const SIRScriptOptimizerBackendAPI *( *sirScriptOptimizerGetBackendAPI_t )( void );
 }
 
 class SIRScriptOptimizerWorker
@@ -67,9 +68,13 @@ public:
 	SIRScriptOptimizerWorker( const SIRScriptOptimizerWorker& ) = delete;
 	SIRScriptOptimizerWorker& operator=( const SIRScriptOptimizerWorker& ) = delete;
 
-	SIRScriptResult configure( SIRScriptOptimizerInputStore *pInputs, SIRScriptArtifactCache *pCache,
-	                             const sirScriptOptimizerBackendAPI_t& backend, uint64_t nMaximumOutputBytes ) noexcept;
-	SIRScriptResult process( const sirScriptOptimizationRequest_t& request, sirScriptOptimizationReply_t *pReply ) noexcept;
+	SIRScriptResult configure(
+		SIRScriptOptimizerInputStore *pInputs,
+		SIRScriptArtifactCache *pCache,
+		const SIRScriptOptimizerBackendAPI& backend,
+		uint64_t nMaximumOutputBytes
+	) noexcept;
+	SIRScriptResult process( const SIRScriptOptimizationRequest& request, SIRScriptOptimizationReply *pReply ) noexcept;
 
 protected:
 	// Lives only in the external optimizer process; no host allocations.
@@ -77,9 +82,9 @@ protected:
 private:
 	SIRScriptOptimizerInputStore *m_pInputs;
 	SIRScriptArtifactCache *m_pCache;
-	sirScriptOptimizerBackendAPI_t m_Backend;
+	SIRScriptOptimizerBackendAPI m_Backend;
 	uint64_t m_nMaximumOutputBytes;
 	bool m_bProcessing;
 };
 
-#endif // __SIR_SCRIPTOPTIMIZERWORKER_H__
+#endif // __SIR_SCRIPT_OPTIMIZER_WORKER_H__

@@ -13,10 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
+#ifndef __SIR_TERRAIN_3D_VT_REFERENCE_ENCODER_H__
+#define __SIR_TERRAIN_3D_VT_REFERENCE_ENCODER_H__
 
-#ifndef TERRAIN3D_VT_REFERENCE_ENCODER_H
-#define TERRAIN3D_VT_REFERENCE_ENCODER_H
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
 
 #include "authoring/vt/build/terrain_3d_vt_cooker.h"
 
@@ -26,4 +34,4 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 void t3d_vt_reference_encoder_make_interface( t3dVTEncoderInterface_t& rEncoder );
 
-#endif // TERRAIN3D_VT_REFERENCE_ENCODER_H
+#endif // __SIR_TERRAIN_3D_VT_REFERENCE_ENCODER_H__

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_HIZCOMMANDS_H__
-#define __SIR_HIZCOMMANDS_H__
+#ifndef __SIR_HI_Z_COMMANDS_H__
+#define __SIR_HI_Z_COMMANDS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -33,9 +33,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // Command recording changes the source texture to SHADER_READ and all pyramid
 // mips to SHADER_READ. Resource lifetime and queue submission stay with the
 // native device and caller; this function allocates no GPU resources.
-typedef struct sirHiZCommandResources_s
+struct SIRHiZCommandResources
 {
-	const sirHiZDispatchPlan_t *pPlan;
+	const SIRHiZDispatchPlan *pPlan;
 	const sirGraphicsHandle_t *pPassSets;
 	uint32_t nPassSetCount;
 	sirGraphicsHandle_t hDepthTexture;
@@ -44,11 +44,10 @@ typedef struct sirHiZCommandResources_s
 	sirGraphicsHandle_t hReducePipeline;
 	SIRGraphicsState eDepthBefore;
 	SIRGraphicsState ePyramidBefore;
-} sirHiZCommandResources_t;
-
+};
 // All argument validation happens before recording. If a driver call fails,
 // the command list has partial commands and must be reset/discarded by caller.
 // A successful return means recorded commands, not GPU completion.
-SIRGraphicsResult sirHiZRecordPyramid( SIRGraphicsCommandList& commands, const sirHiZCommandResources_t& resources ) noexcept;
+SIRGraphicsResult sirHiZRecordPyramid( SIRGraphicsCommandList& commands, const SIRHiZCommandResources& resources ) noexcept;
 
-#endif // __SIR_HIZCOMMANDS_H__
+#endif // __SIR_HI_Z_COMMANDS_H__

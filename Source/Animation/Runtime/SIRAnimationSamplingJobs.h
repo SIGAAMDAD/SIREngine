@@ -13,10 +13,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ANIMATIONSAMPLINGJOBS_H__
-#define __SIR_ANIMATIONSAMPLINGJOBS_H__
+#ifndef __SIR_ANIMATION_SAMPLING_JOBS_H__
+#define __SIR_ANIMATION_SAMPLING_JOBS_H__
 
 #include <Core/SIRPCH.h>
+
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
@@ -29,35 +30,35 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 class SIRTaskScheduler;
 
-typedef struct sirAnimationSamplingJob_s
+struct SIRAnimationSamplingJob
 {
-	sirAnimationCookSpan_t clip;
-	sirAnimationSampleOptions_t options;
-	sirAnimationSampleScratch_t scratch;
-	sirAnimationMutablePose_t pose;
+	SIRAnimationCookSpan clip;
+	SIRAnimationSampleOptions options;
+	SIRAnimationSampleScratch scratch;
+	SIRAnimationMutablePose pose;
 	const std::atomic<uint32_t> *pCancellationGeneration;
 	uint32_t nExpectedGeneration;
 	SIRAnimationCookResult eResult;
-} sirAnimationSamplingJob_t;
+};
 
-typedef struct sirAnimationSamplingBatch_s
+struct SIRAnimationSamplingBatch
 {
-	sirAnimationSamplingJob_t *pJobs;
-	sirTaskBatchTask_t *pTasks;
-	sirTaskHandle_t *pHandles;
+	SIRAnimationSamplingJob *pJobs;
+	SIRTaskBatchTask *pTasks;
+	SIRTaskHandle *pHandles;
 	uint32_t nJobCount;
-} sirAnimationSamplingBatch_t;
+};
 
 class SIRAnimationSamplingJobs
 {
 public:
 	SIRAnimationSamplingJobs( void ) noexcept = delete;
 
-	static SIRTaskResult execute( void *pContext, sirTaskHandle_t task ) noexcept;
-	static bool submitBatch( SIRTaskScheduler& scheduler, const sirAnimationSamplingBatch_t& batch ) noexcept;
+	static SIRTaskResult execute( void *pContext, SIRTaskHandle task ) noexcept;
+	static bool submitBatch( SIRTaskScheduler& scheduler, const SIRAnimationSamplingBatch& batch ) noexcept;
 
 protected:
 private:
 };
 
-#endif // __SIR_ANIMATIONSAMPLINGJOBS_H__
+#endif // __SIR_ANIMATION_SAMPLING_JOBS_H__

@@ -26,16 +26,22 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <stdint.h>
 
-#include <Core/Platform/Shared/Storage/SIRPlatformNativeStorage.h>
+#if SIR_PLATFORM_WIN32
+#elif PlatformLinux
+#include <semaphore.h>
+#else
+#error "SIRSemaphore currently supports Windows and Linux only"
+#endif
 
-enum class sirSemaphoreResult : uint8_t {
-	SIR_SEMAPHORE_OK = 0,
-	SIR_SEMAPHORE_WOULD_BLOCK = 1,
-	SIR_SEMAPHORE_TIMED_OUT = 2,
-	SIR_SEMAPHORE_CLOSED = 3,
-	SIR_SEMAPHORE_LIMIT_REACHED = 4,
-	SIR_SEMAPHORE_INVALID_ARGUMENT = 5,
-	SIR_SEMAPHORE_OS_ERROR = 6
+enum class SIRSemaphoreResult : uint8_t
+{
+	SemaphoreOk = 0,
+	SemaphoreWouldBlock = 1,
+	SemaphoreTimedOut = 2,
+	SemaphoreClosed = 3,
+	SemaphoreLimitReached = 4,
+	SemaphoreInvalidArgument = 5,
+	SemaphoreOsError = 6
 };
 
 // Thread-shared, process-local counting semaphore.
@@ -54,21 +60,22 @@ public:
 	SIRSemaphore& operator=( const SIRSemaphore& ) = delete;
 	SIRSemaphore& operator=( SIRSemaphore&& ) = delete;
 
-
-	[[nodiscard]] sirSemaphoreResult create( uint32_t nInitialCount = 0 ) noexcept;
-	[[nodiscard]] sirSemaphoreResult post( void ) noexcept;
-	[[nodiscard]] sirSemaphoreResult wait( void ) noexcept;
-	[[nodiscard]] sirSemaphoreResult tryWait( void ) noexcept;
-	[[nodiscard]] sirSemaphoreResult waitFor( uint32_t nMilliseconds ) noexcept;
-	[[nodiscard]] sirSemaphoreResult close( void ) noexcept;
+	[[nodiscard]] SIRSemaphoreResult create( uint32_t nInitialCount = 0 ) noexcept;
+	[[nodiscard]] SIRSemaphoreResult post( void ) noexcept;
+	[[nodiscard]] SIRSemaphoreResult wait( void ) noexcept;
+	[[nodiscard]] SIRSemaphoreResult tryWait( void ) noexcept;
+	[[nodiscard]] SIRSemaphoreResult waitFor( uint32_t nMilliseconds ) noexcept;
+	[[nodiscard]] SIRSemaphoreResult close( void ) noexcept;
 	bool isOpen( void ) const noexcept;
 
 private:
-#if defined( _WIN32 )
-	void *m_pHandle;
-#else
-	sirPlatformNativeStorage_t m_Semaphore;
+#if SIR_PLATFORM_WIN32
+	HANDLE m_hSemaphore;
+#elif PlatformLinux
+	sem_t m_Semaphore;
 	bool m_bOpen;
+#else
+#error "SIRSemaphore currently supports Windows and Linux only"
 #endif
 };
 

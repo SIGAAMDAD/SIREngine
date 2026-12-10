@@ -30,21 +30,21 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( 0 )
 
-static sirTaskResult_t providerDeferred( void *pContext, sirTaskHandle_t ) noexcept
+static sirTaskResult_t providerDeferred( void *pContext, SIRTaskHandle ) noexcept
 {
 	( ( std::atomic<uint32_t> * )pContext )->fetch_add( 1 );
-	return SIR_TASK_RESULT_PENDING;
+	return TaskResultPending;
 }
 
-static sirTaskResult_t providerCount( void *pContext, sirTaskHandle_t ) noexcept
+static sirTaskResult_t providerCount( void *pContext, SIRTaskHandle ) noexcept
 {
 	( ( std::atomic<uint32_t> * )pContext )->fetch_add( 1 );
-	return SIR_TASK_RESULT_SUCCESS;
+	return TaskResultSuccess;
 }
 
 static void initProviderMemory( SIRMemoryManager& memory )
 {
-	const sirMemoryConfig_t config = { 64ULL * 1024 * 1024, 32ULL * 1024 * 1024, 8ULL * 1024 * 1024, 32 };
+	const SIRMemoryConfig config = { 64ULL * 1024 * 1024, 32ULL * 1024 * 1024, 8ULL * 1024 * 1024, 32 };
 	SIR_PROVIDER_CHECK( memory.init( config ) );
 }
 
@@ -61,43 +61,43 @@ static void testDeferredCompletionOnRegisteredThread( void )
 	std::atomic<bool> bPumped( false );
 	std::atomic<bool> bAcknowledge( false );
 	std::atomic<bool> bDone( false );
-	sirTaskHandle_t render = {};
-	SIR_PROVIDER_CHECK( scheduler.submit( { providerDeferred, &nLaunch, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_RENDER }, &render ) );
+	SIRTaskHandle render = {};
+	SIR_PROVIDER_CHECK( scheduler.submit( { providerDeferred, &nLaunch, TaskPriorityNormal, TaskExecRender }, &render ) );
 
 	std::thread provider( [&]() {
-		SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( SIR_TASK_EXEC_RENDER ) );
+		SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( TaskExecRender ) );
 		bBound.store( true );
 		while ( !bPump.load() ) {
 			std::this_thread::yield();
 		}
-		SIR_PROVIDER_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_RENDER, 10 ) == 1 );
+		SIR_PROVIDER_CHECK( scheduler.pumpProvider( TaskExecRender, 10 ) == 1 );
 		bPumped.store( true );
 		while ( !bAcknowledge.load() ) {
 			std::this_thread::yield();
 		}
-		SIR_PROVIDER_CHECK( scheduler.completeProvider( render, SIR_TASK_RESULT_SUCCESS ) );
-		SIR_PROVIDER_CHECK( !scheduler.completeProvider( render, SIR_TASK_RESULT_SUCCESS ) );
+		SIR_PROVIDER_CHECK( scheduler.completeProvider( render, TaskResultSuccess ) );
+		SIR_PROVIDER_CHECK( !scheduler.completeProvider( render, TaskResultSuccess ) );
 		bDone.store( true );
 	} );
 	while ( !bBound.load() ) {
 		std::this_thread::yield();
 	}
-	SIR_PROVIDER_CHECK( !scheduler.bindProviderOwner( SIR_TASK_EXEC_RENDER ) );
-	SIR_PROVIDER_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_RENDER, 1 ) == 0 );
-	SIR_PROVIDER_CHECK( scheduler.getState( render ) == SIR_TASK_QUEUED );
+	SIR_PROVIDER_CHECK( !scheduler.bindProviderOwner( TaskExecRender ) );
+	SIR_PROVIDER_CHECK( scheduler.pumpProvider( TaskExecRender, 1 ) == 0 );
+	SIR_PROVIDER_CHECK( scheduler.getState( render ) == TaskQueued );
 	bPump.store( true );
 	while ( !bPumped.load() ) {
 		std::this_thread::yield();
 	}
 	SIR_PROVIDER_CHECK( nLaunch.load() == 1 );
-	SIR_PROVIDER_CHECK( scheduler.getState( render ) == SIR_TASK_AWAITING_PROVIDER );
+	SIR_PROVIDER_CHECK( scheduler.getState( render ) == TaskAwaitingProvider );
 	SIR_PROVIDER_CHECK( scheduler.getStats().nAwaitingProvider == 1 );
-	sirTaskHandle_t dependent = {};
+	SIRTaskHandle dependent = {};
 	SIR_PROVIDER_CHECK(
-	    scheduler.submitAfter( { providerCount, &nCompleted, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU }, &render, 1, &dependent ) );
-	SIR_PROVIDER_CHECK( scheduler.getState( dependent ) == SIR_TASK_BLOCKED );
+	    scheduler.submitAfter( { providerCount, &nCompleted, TaskPriorityNormal, TaskExecCpu }, &render, 1, &dependent ) );
+	SIR_PROVIDER_CHECK( scheduler.getState( dependent ) == TaskBlocked );
 	SIR_PROVIDER_CHECK( scheduler.pumpCPU( 10 ) == 0 );
-	SIR_PROVIDER_CHECK( !scheduler.completeProvider( render, SIR_TASK_RESULT_SUCCESS ) );
+	SIR_PROVIDER_CHECK( !scheduler.completeProvider( render, TaskResultSuccess ) );
 	SIR_PROVIDER_CHECK( !scheduler.releaseTask( render ) );
 	SIR_PROVIDER_CHECK( !scheduler.shutdown() );
 	bAcknowledge.store( true );
@@ -105,14 +105,14 @@ static void testDeferredCompletionOnRegisteredThread( void )
 		std::this_thread::yield();
 	}
 	provider.join();
-	SIR_PROVIDER_CHECK( scheduler.getState( render ) == SIR_TASK_COMPLETED );
-	SIR_PROVIDER_CHECK( scheduler.getState( dependent ) == SIR_TASK_QUEUED );
+	SIR_PROVIDER_CHECK( scheduler.getState( render ) == TaskCompleted );
+	SIR_PROVIDER_CHECK( scheduler.getState( dependent ) == TaskQueued );
 	SIR_PROVIDER_CHECK( scheduler.getStats().nAwaitingProvider == 0 );
 	SIR_PROVIDER_CHECK( scheduler.pumpCPU( 10 ) == 1 );
 	SIR_PROVIDER_CHECK( nCompleted.load() == 1 );
 	SIR_PROVIDER_CHECK( scheduler.releaseTask( render ) );
 	SIR_PROVIDER_CHECK( scheduler.releaseTask( dependent ) );
-	SIR_PROVIDER_CHECK( scheduler.getState( render ) == SIR_TASK_INVALID );
+	SIR_PROVIDER_CHECK( scheduler.getState( render ) == TaskInvalid );
 	SIR_PROVIDER_CHECK( scheduler.shutdown() );
 	memory.shutdown();
 }
@@ -123,23 +123,23 @@ static void testCancellationRequiresProviderAcknowledgement( void )
 	initProviderMemory( memory );
 	SIRTaskScheduler scheduler;
 	SIR_PROVIDER_CHECK( scheduler.init( &memory, { 8, 0, 16 } ) );
-	SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( SIR_TASK_EXEC_PHYSICS ) );
+	SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( TaskExecPhysics ) );
 	std::atomic<uint32_t> nCalls( 0 );
-	sirTaskHandle_t physics = {};
-	SIR_PROVIDER_CHECK( scheduler.submit( { providerDeferred, &nCalls, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_PHYSICS }, &physics ) );
-	SIR_PROVIDER_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_PHYSICS, 1 ) == 1 );
-	sirTaskHandle_t child = {};
+	SIRTaskHandle physics = {};
+	SIR_PROVIDER_CHECK( scheduler.submit( { providerDeferred, &nCalls, TaskPriorityNormal, TaskExecPhysics }, &physics ) );
+	SIR_PROVIDER_CHECK( scheduler.pumpProvider( TaskExecPhysics, 1 ) == 1 );
+	SIRTaskHandle child = {};
 	SIR_PROVIDER_CHECK(
-	    scheduler.submitAfter( { providerCount, &nCalls, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU }, &physics, 1, &child ) );
+	    scheduler.submitAfter( { providerCount, &nCalls, TaskPriorityNormal, TaskExecCpu }, &physics, 1, &child ) );
 	SIR_PROVIDER_CHECK( scheduler.cancel( physics ) );
 	SIR_PROVIDER_CHECK( scheduler.isCancellationRequested( physics ) );
-	SIR_PROVIDER_CHECK( scheduler.getState( physics ) == SIR_TASK_AWAITING_PROVIDER );
-	SIR_PROVIDER_CHECK( scheduler.getState( child ) == SIR_TASK_BLOCKED );
+	SIR_PROVIDER_CHECK( scheduler.getState( physics ) == TaskAwaitingProvider );
+	SIR_PROVIDER_CHECK( scheduler.getState( child ) == TaskBlocked );
 	SIR_PROVIDER_CHECK( !scheduler.shutdown() );
-	SIR_PROVIDER_CHECK( scheduler.completeProvider( physics, SIR_TASK_RESULT_SUCCESS ) );
-	SIR_PROVIDER_CHECK( scheduler.getState( physics ) == SIR_TASK_CANCELLED );
-	SIR_PROVIDER_CHECK( scheduler.getState( child ) == SIR_TASK_CANCELLED );
-	SIR_PROVIDER_CHECK( !scheduler.completeProvider( physics, SIR_TASK_RESULT_SUCCESS ) );
+	SIR_PROVIDER_CHECK( scheduler.completeProvider( physics, TaskResultSuccess ) );
+	SIR_PROVIDER_CHECK( scheduler.getState( physics ) == TaskCancelled );
+	SIR_PROVIDER_CHECK( scheduler.getState( child ) == TaskCancelled );
+	SIR_PROVIDER_CHECK( !scheduler.completeProvider( physics, TaskResultSuccess ) );
 	SIR_PROVIDER_CHECK( scheduler.releaseTask( physics ) );
 	SIR_PROVIDER_CHECK( scheduler.releaseTask( child ) );
 	SIR_PROVIDER_CHECK( scheduler.shutdown() );
@@ -152,41 +152,41 @@ static void testProviderGraphAcrossSafePoints( void )
 	initProviderMemory( memory );
 	SIRTaskScheduler scheduler;
 	SIR_PROVIDER_CHECK( scheduler.init( &memory, { 12, 0, 24 } ) );
-	SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( SIR_TASK_EXEC_RENDER ) );
-	SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( SIR_TASK_EXEC_PHYSICS ) );
-	SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( SIR_TASK_EXEC_AUDIO ) );
+	SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( TaskExecRender ) );
+	SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( TaskExecPhysics ) );
+	SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( TaskExecAudio ) );
 	SIRTaskGraph graph;
 	SIR_PROVIDER_CHECK( graph.init( &memory, { 8, 8, 16 } ) );
 	std::atomic<uint32_t> nCount( 0 );
-	const sirTaskGraphResourceKey_t keyResource = { 0x63, 0x91 };
-	const sirTaskGraphAccess_t access = { keyResource, 0, 128, SIR_TASK_GRAPH_WRITE };
-	const sirTaskGraphPass_t passes[] = { { providerCount, &nCount, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU },
-	                                      { providerDeferred, &nCount, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_RENDER },
-	                                      { providerDeferred, &nCount, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_PHYSICS },
-	                                      { providerDeferred, &nCount, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_AUDIO },
-	                                      { providerCount, &nCount, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU } };
+	const SIRTaskGraphResourceKey keyResource = { 0x63, 0x91 };
+	const SIRTaskGraphAccess access = { keyResource, 0, 128, TaskGraphWrite };
+	const SIRTaskGraphPass passes[] = { { providerCount, &nCount, TaskPriorityNormal, TaskExecCpu },
+	                                      { providerDeferred, &nCount, TaskPriorityNormal, TaskExecRender },
+	                                      { providerDeferred, &nCount, TaskPriorityNormal, TaskExecPhysics },
+	                                      { providerDeferred, &nCount, TaskPriorityNormal, TaskExecAudio },
+	                                      { providerCount, &nCount, TaskPriorityNormal, TaskExecCpu } };
 	for ( uint32_t iPass = 0; iPass < 5; ++iPass ) {
 		uint32_t nIndex = UINT32_MAX;
 		SIR_PROVIDER_CHECK( graph.addPass( passes[iPass], &access, 1, &nIndex ) );
 		SIR_PROVIDER_CHECK( nIndex == iPass );
 	}
-	SIR_PROVIDER_CHECK( graph.compile() == SIR_TASK_GRAPH_OK );
+	SIR_PROVIDER_CHECK( graph.compile() == TaskGraphOk );
 	SIR_PROVIDER_CHECK( graph.submit( &scheduler ) );
-	sirTaskHandle_t handles[5] = {};
+	SIRTaskHandle handles[5] = {};
 	for ( uint32_t i = 0; i < 5; ++i ) {
 		SIR_PROVIDER_CHECK( graph.getSubmittedHandle( i, &handles[i] ) );
 	}
 	SIR_PROVIDER_CHECK( scheduler.pumpCPU( 10 ) == 1 );
-	SIR_PROVIDER_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_RENDER, 10 ) == 1 );
-	SIR_PROVIDER_CHECK( scheduler.getState( handles[1] ) == SIR_TASK_AWAITING_PROVIDER );
-	SIR_PROVIDER_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_PHYSICS, 10 ) == 0 );
-	SIR_PROVIDER_CHECK( scheduler.completeProvider( handles[1], SIR_TASK_RESULT_SUCCESS ) );
-	SIR_PROVIDER_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_PHYSICS, 10 ) == 1 );
-	SIR_PROVIDER_CHECK( scheduler.completeProvider( handles[2], SIR_TASK_RESULT_FAILURE ) );
-	SIR_PROVIDER_CHECK( scheduler.getState( handles[2] ) == SIR_TASK_FAILED );
-	SIR_PROVIDER_CHECK( scheduler.getState( handles[3] ) == SIR_TASK_CANCELLED );
-	SIR_PROVIDER_CHECK( scheduler.getState( handles[4] ) == SIR_TASK_CANCELLED );
-	SIR_PROVIDER_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_AUDIO, 10 ) == 0 );
+	SIR_PROVIDER_CHECK( scheduler.pumpProvider( TaskExecRender, 10 ) == 1 );
+	SIR_PROVIDER_CHECK( scheduler.getState( handles[1] ) == TaskAwaitingProvider );
+	SIR_PROVIDER_CHECK( scheduler.pumpProvider( TaskExecPhysics, 10 ) == 0 );
+	SIR_PROVIDER_CHECK( scheduler.completeProvider( handles[1], TaskResultSuccess ) );
+	SIR_PROVIDER_CHECK( scheduler.pumpProvider( TaskExecPhysics, 10 ) == 1 );
+	SIR_PROVIDER_CHECK( scheduler.completeProvider( handles[2], TaskResultFailure ) );
+	SIR_PROVIDER_CHECK( scheduler.getState( handles[2] ) == TaskFailed );
+	SIR_PROVIDER_CHECK( scheduler.getState( handles[3] ) == TaskCancelled );
+	SIR_PROVIDER_CHECK( scheduler.getState( handles[4] ) == TaskCancelled );
+	SIR_PROVIDER_CHECK( scheduler.pumpProvider( TaskExecAudio, 10 ) == 0 );
 	SIR_PROVIDER_CHECK( nCount.load() == 3 );
 	SIR_PROVIDER_CHECK( graph.releaseSubmitted() );
 	SIR_PROVIDER_CHECK( scheduler.getActiveCount() == 0 );
@@ -194,20 +194,19 @@ static void testProviderGraphAcrossSafePoints( void )
 	memory.shutdown();
 }
 
-typedef struct sirProviderBlockingContext_s
+struct SIRProviderBlockingContext
 {
 	std::atomic<bool> bRunning;
 	std::atomic<bool> bReturn;
-} sirProviderBlockingContext_t;
-
-static sirTaskResult_t providerBlockingCallback( void *pContext, sirTaskHandle_t ) noexcept
+};
+static sirTaskResult_t providerBlockingCallback( void *pContext, SIRTaskHandle ) noexcept
 {
-	sirProviderBlockingContext_t *pBlock = ( sirProviderBlockingContext_t * )pContext;
+	SIRProviderBlockingContext *pBlock = ( SIRProviderBlockingContext * )pContext;
 	pBlock->bRunning.store( true );
 	while ( !pBlock->bReturn.load() ) {
 		std::this_thread::yield();
 	}
-	return SIR_TASK_RESULT_SUCCESS;
+	return TaskResultSuccess;
 }
 
 static void testShutdownDuringProviderCallback( void )
@@ -216,22 +215,22 @@ static void testShutdownDuringProviderCallback( void )
 	initProviderMemory( memory );
 	SIRTaskScheduler scheduler;
 	SIR_PROVIDER_CHECK( scheduler.init( &memory, { 4, 0, 8 } ) );
-	sirProviderBlockingContext_t block = {};
-	sirTaskHandle_t task = {};
-	SIR_PROVIDER_CHECK( scheduler.submit( { providerBlockingCallback, &block, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_RENDER }, &task ) );
+	SIRProviderBlockingContext block = {};
+	SIRTaskHandle task = {};
+	SIR_PROVIDER_CHECK( scheduler.submit( { providerBlockingCallback, &block, TaskPriorityNormal, TaskExecRender }, &task ) );
 	std::thread render( [&]() {
-		SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( SIR_TASK_EXEC_RENDER ) );
-		SIR_PROVIDER_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_RENDER, 1 ) == 1 );
+		SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( TaskExecRender ) );
+		SIR_PROVIDER_CHECK( scheduler.pumpProvider( TaskExecRender, 1 ) == 1 );
 	} );
 	while ( !block.bRunning.load() ) {
 		std::this_thread::yield();
 	}
-	SIR_PROVIDER_CHECK( scheduler.getState( task ) == SIR_TASK_RUNNING );
+	SIR_PROVIDER_CHECK( scheduler.getState( task ) == TaskRunning );
 	SIR_PROVIDER_CHECK( !scheduler.shutdown() );
 	SIR_PROVIDER_CHECK( !scheduler.releaseTask( task ) );
 	block.bReturn.store( true );
 	render.join();
-	SIR_PROVIDER_CHECK( scheduler.getState( task ) == SIR_TASK_COMPLETED );
+	SIR_PROVIDER_CHECK( scheduler.getState( task ) == TaskCompleted );
 	SIR_PROVIDER_CHECK( scheduler.releaseTask( task ) );
 	SIR_PROVIDER_CHECK( scheduler.shutdown() );
 	memory.shutdown();
@@ -243,20 +242,20 @@ static void testWorkerProviderHandoff( void )
 	initProviderMemory( memory );
 	SIRTaskScheduler scheduler;
 	SIR_PROVIDER_CHECK( scheduler.init( &memory, { 24, 2, 24 } ) );
-	SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( SIR_TASK_EXEC_RENDER ) );
+	SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( TaskExecRender ) );
 	std::atomic<uint32_t> nCount( 0 );
-	sirTaskHandle_t root = {};
-	sirTaskHandle_t render = {};
-	sirTaskHandle_t child = {};
-	SIR_PROVIDER_CHECK( scheduler.submit( { providerCount, &nCount, SIR_TASK_PRIORITY_CRITICAL, SIR_TASK_EXEC_CPU }, &root ) );
+	SIRTaskHandle root = {};
+	SIRTaskHandle render = {};
+	SIRTaskHandle child = {};
+	SIR_PROVIDER_CHECK( scheduler.submit( { providerCount, &nCount, TaskPriorityCritical, TaskExecCpu }, &root ) );
 	SIR_PROVIDER_CHECK(
-	    scheduler.submitAfter( { providerDeferred, &nCount, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_RENDER }, &root, 1, &render ) );
+	    scheduler.submitAfter( { providerDeferred, &nCount, TaskPriorityNormal, TaskExecRender }, &root, 1, &render ) );
 	SIR_PROVIDER_CHECK(
-	    scheduler.submitAfter( { providerCount, &nCount, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU }, &render, 1, &child ) );
+	    scheduler.submitAfter( { providerCount, &nCount, TaskPriorityNormal, TaskExecCpu }, &render, 1, &child ) );
 	SIR_PROVIDER_CHECK( scheduler.waitTask( root ) );
-	SIR_PROVIDER_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_RENDER, 1 ) == 1 );
-	SIR_PROVIDER_CHECK( scheduler.getState( child ) == SIR_TASK_BLOCKED );
-	SIR_PROVIDER_CHECK( scheduler.completeProvider( render, SIR_TASK_RESULT_SUCCESS ) );
+	SIR_PROVIDER_CHECK( scheduler.pumpProvider( TaskExecRender, 1 ) == 1 );
+	SIR_PROVIDER_CHECK( scheduler.getState( child ) == TaskBlocked );
+	SIR_PROVIDER_CHECK( scheduler.completeProvider( render, TaskResultSuccess ) );
 	SIR_PROVIDER_CHECK( scheduler.waitTask( child ) );
 	SIR_PROVIDER_CHECK( nCount.load() == 3 );
 	SIR_PROVIDER_CHECK( scheduler.releaseTask( root ) );
@@ -273,10 +272,10 @@ static void testPendingCpuCallbackIsFailure( void )
 	SIRTaskScheduler scheduler;
 	SIR_PROVIDER_CHECK( scheduler.init( &memory, { 4, 0, 4 } ) );
 	std::atomic<uint32_t> nCount( 0 );
-	sirTaskHandle_t cpu = {};
-	SIR_PROVIDER_CHECK( scheduler.submit( { providerDeferred, &nCount, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU }, &cpu ) );
+	SIRTaskHandle cpu = {};
+	SIR_PROVIDER_CHECK( scheduler.submit( { providerDeferred, &nCount, TaskPriorityNormal, TaskExecCpu }, &cpu ) );
 	SIR_PROVIDER_CHECK( scheduler.pumpCPU( 1 ) == 1 );
-	SIR_PROVIDER_CHECK( scheduler.getState( cpu ) == SIR_TASK_FAILED );
+	SIR_PROVIDER_CHECK( scheduler.getState( cpu ) == TaskFailed );
 	SIR_PROVIDER_CHECK( scheduler.releaseTask( cpu ) );
 	SIR_PROVIDER_CHECK( scheduler.shutdown() );
 	memory.shutdown();
@@ -289,24 +288,24 @@ static void testBurstAndInvalidCompletions( void )
 	SIRTaskScheduler scheduler;
 	SIR_PROVIDER_CHECK( scheduler.init( &memory, { 64, 0, 64 } ) );
 	std::atomic<uint32_t> nCalls( 0 );
-	SIR_PROVIDER_CHECK( !scheduler.bindProviderOwner( SIR_TASK_EXEC_CPU ) );
-	SIR_PROVIDER_CHECK( !scheduler.bindProviderOwner( SIR_TASK_EXEC_MAIN ) );
-	SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( SIR_TASK_EXEC_AUDIO ) );
-	sirTaskHandle_t handles[32] = {};
+	SIR_PROVIDER_CHECK( !scheduler.bindProviderOwner( TaskExecCpu ) );
+	SIR_PROVIDER_CHECK( !scheduler.bindProviderOwner( TaskExecMain ) );
+	SIR_PROVIDER_CHECK( scheduler.bindProviderOwner( TaskExecAudio ) );
+	SIRTaskHandle handles[32] = {};
 	for ( uint32_t i = 0; i < 32; ++i ) {
 		SIR_PROVIDER_CHECK(
-		    scheduler.submit( { providerDeferred, &nCalls, SIR_TASK_PRIORITY_BACKGROUND, SIR_TASK_EXEC_AUDIO }, &handles[i] ) );
+		    scheduler.submit( { providerDeferred, &nCalls, TaskPriorityBackground, TaskExecAudio }, &handles[i] ) );
 	}
-	SIR_PROVIDER_CHECK( scheduler.pumpProvider( SIR_TASK_EXEC_AUDIO, 32 ) == 32 );
+	SIR_PROVIDER_CHECK( scheduler.pumpProvider( TaskExecAudio, 32 ) == 32 );
 	SIR_PROVIDER_CHECK( scheduler.getStats().nAwaitingProvider == 32 );
-	SIR_PROVIDER_CHECK( !scheduler.completeProvider( handles[0], SIR_TASK_RESULT_PENDING ) );
+	SIR_PROVIDER_CHECK( !scheduler.completeProvider( handles[0], TaskResultPending ) );
 	for ( uint32_t i = 32; i > 0; --i ) {
-		SIR_PROVIDER_CHECK( scheduler.completeProvider( handles[i - 1], SIR_TASK_RESULT_SUCCESS ) );
+		SIR_PROVIDER_CHECK( scheduler.completeProvider( handles[i - 1], TaskResultSuccess ) );
 		SIR_PROVIDER_CHECK( scheduler.releaseTask( handles[i - 1] ) );
 	}
 	SIR_PROVIDER_CHECK( nCalls.load() == 32 );
 	SIR_PROVIDER_CHECK( scheduler.getStats().nAwaitingProvider == 0 );
-	SIR_PROVIDER_CHECK( !scheduler.completeProvider( handles[0], SIR_TASK_RESULT_SUCCESS ) );
+	SIR_PROVIDER_CHECK( !scheduler.completeProvider( handles[0], TaskResultSuccess ) );
 	SIR_PROVIDER_CHECK( scheduler.shutdown() );
 	memory.shutdown();
 }

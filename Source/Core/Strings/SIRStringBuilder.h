@@ -13,17 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STRINGBUILDER_H__
-#define __SIR_STRINGBUILDER_H__
+#ifndef __SIR_STRING_BUILDER_H__
+#define __SIR_STRING_BUILDER_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Containers/SIRString.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
+
+#include <Core/Strings/SIRString.h>
 
 // Caller-owned scratch buffer. Single writer. No allocations or implicit truncation.
 class SIRStringBuilder final
@@ -36,12 +37,22 @@ public:
 	SIRStringBuilder& operator=( const SIRStringBuilder& ) = delete;
 	SIRStringBuilder& operator=( SIRStringBuilder&& ) = delete;
 
-	[[nodiscard]] sirStringView_t getView( void ) const noexcept;
+	[[nodiscard]] SIRStringView getView( void ) const noexcept;
 	[[nodiscard]] uint32_t getRemainingCapacity( void ) const noexcept;
-	[[nodiscard]] SIRContainerResult tryAppend( sirStringView_t view ) noexcept;
-	[[nodiscard]] SIRContainerResult tryAppendUnsigned( uint64_t nValue ) noexcept;
-	[[nodiscard]] SIRContainerResult tryAppendBatch( const sirStringView_t *pViews, uint32_t nCount ) noexcept;
-	[[nodiscard]] SIRContainerResult tryAppendGenerated( uint32_t nBytes, void ( *pfnWrite )( char *, uint32_t, void * ) noexcept, void *pContext ) noexcept;
+	[[nodiscard]] bool tryAppend( SIRStringView view ) noexcept;
+	[[nodiscard]] bool tryAppendUnsigned( uint64_t nValue ) noexcept;
+	[[nodiscard]] bool tryAppendBatch( const SIRStringView *pViews, uint32_t nCount ) noexcept;
+	[[nodiscard]] bool tryAppendGenerated( uint32_t nBytes, void ( *pfnWrite )( char *, uint32_t, void * ) noexcept, void *pContext ) noexcept;
+	void appendTruncated( SIRStringView text ) noexcept;
+	void appendRepeated( char nByte, uint32_t nCount ) noexcept;
+
+	uint32_t getCapacity() const noexcept
+	{
+		return m_nCapacity;
+	}
+
+	void appendFormatted( const char *pszFormat, va_list& args ) noexcept;
+	void appendNumber( uint64_t nValue, uint8_t nBase = 10 ) noexcept;
 	void clear( void ) noexcept;
 
 private:
@@ -50,4 +61,4 @@ private:
 	uint32_t m_nLength{};
 };
 
-#endif // __SIR_STRINGBUILDER_H__
+#endif // __SIR_STRING_BUILDER_H__

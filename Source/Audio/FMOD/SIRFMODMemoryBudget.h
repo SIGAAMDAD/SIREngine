@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FMODMEMORYBUDGET_H__
-#define __SIR_FMODMEMORYBUDGET_H__
+#ifndef __SIR_FMOD_MEMORY_BUDGET_H__
+#define __SIR_FMOD_MEMORY_BUDGET_H__
 
 #include <Core/SIRPCH.h>
 
@@ -30,26 +30,26 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // Memory charged to the audio domain includes alignment padding and headers.
 // The caller's NMD allocator remains the actual source of resident memory.
-typedef struct sirFMODMemoryBudgetStats_s
+struct SIRFMODMemoryBudgetStats
 {
 	uint64_t nBudgetBytes;
 	uint64_t nCurrentBytes;
 	uint64_t nPeakBytes;
 	uint64_t nAllocations;
 	uint64_t nFailedAllocations;
-} sirFMODMemoryBudgetStats_t;
+};
 
 class SIRFMODMemoryBudget
 {
 private:
-	typedef struct sirFMODMemoryHeader_s
+	struct SIRFMODMemoryHeader
 	{
 		void *pBase;
 		size_t nCharge;
-	} sirFMODMemoryHeader_t;
+	};
 
-	const sirContainerAllocator_t *m_pUpstream = nullptr;
-	sirContainerAllocator_t m_Allocator {};
+	const SIRContainerAllocator *m_pUpstream = nullptr;
+	SIRContainerAllocator m_Allocator{};
 	std::atomic<uint64_t> m_nCurrent = std::atomic<uint64_t>( 0 );
 	std::atomic<uint64_t> m_nPeak = std::atomic<uint64_t>( 0 );
 	std::atomic<uint64_t> m_nAllocations = std::atomic<uint64_t>( 0 );
@@ -65,9 +65,10 @@ public:
 	SIRFMODMemoryBudget( const SIRFMODMemoryBudget& ) = delete;
 	SIRFMODMemoryBudget& operator=( const SIRFMODMemoryBudget& ) = delete;
 
-	SIRAudioResult configure( const sirContainerAllocator_t *pUpstream, uint64_t nBudgetBytes ) noexcept;
+	SIRAudioResult configure( const SIRContainerAllocator *pUpstream, uint64_t nBudgetBytes ) noexcept;
 	SIRAudioResult shutdown( void ) noexcept;
-	const sirContainerAllocator_t *getAllocator( void ) const noexcept;
-	sirFMODMemoryBudgetStats_t getStats( void ) const noexcept;
+	const SIRContainerAllocator *getAllocator( void ) const noexcept;
+	SIRFMODMemoryBudgetStats getStats( void ) const noexcept;
 };
-#endif // __SIR_FMODMEMORYBUDGET_H__
+
+#endif // __SIR_FMOD_MEMORY_BUDGET_H__

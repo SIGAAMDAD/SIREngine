@@ -1,19 +1,34 @@
 {
   "chat.mcp.access": "all",
-
+  "[cpp]": {
+    "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
+    "editor.formatOnSave": true
+  },
+  "clangd.path": "C:\\Program Files\\LLVM\\bin\\clangd.exe",
   "cmake.useCMakePresets": "always",
   "cmake.configureOnOpen": false,
   "cmake.useVsDeveloperEnvironment": "auto",
   "cmake.ctest.testExplorerIntegrationEnabled": true,
   "clangd.arguments": [
-      "--background-index",
-      "--clang-tidy",
-      "--completion-style=detailed",
-      "--query-driver=/usr/bin/g++,/usr/bin/g++-*",
-      "--compile-commands-dir=${workspaceFolder}"
+    "--background-index",
+    "--clang-tidy",
+    "--completion-style=detailed",
+    "--query-driver=/usr/bin/g++,/usr/bin/g++-*",
+    "-j=8",
+    "--pch-storage=disk",
+    "--limit-results=50",
+    "--limit-references=200"
   ],
-  "clangd.fallbackFlags": ["-I${workspaceFolder}/Source", "-std=c++23"],
-
+  "clangd.fallbackFlags": [
+    "-I${workspaceFolder}",
+    "-I${workspaceFolder}/Source",
+    "-I${workspaceFolder}/ThirdParty/stb",
+    "-I${workspaceFolder}/ThirdParty/slang/include",
+    "-I${workspaceFolder}/ThirdParty/meshoptimizer/src",
+    "-I${workspaceFolder}/ThirdParty/fmt/include",
+    "-I${workspaceFolder}/ThirdParty/json/include",
+    "-std=c++23"
+  ],
   "C_Cpp.intelliSenseEngine": "disabled",
   "python-envs.defaultEnvManager": "ms-python.python:system"
 }

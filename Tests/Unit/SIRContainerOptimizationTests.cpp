@@ -13,15 +13,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Containers/SIRVector.h>
-#include <Core/Containers/SIRInlineVector.h>
-#include <Core/Containers/SIRFlatHashMap.h>
-#include <Core/Containers/SIRFlatHashSet.h>
+#include <Core/Containers/Sequences/SIRVector.h>
+#include <Core/Containers/Sequences/SIRInlineVector.h>
+#include <Core/Containers/Associative/Hashed/SIRFlatHashMap.h>
+#include <Core/Containers/Associative/Hashed/SIRFlatHashSet.h>
 #include <Core/Containers/SIRString.h>
-#include <Core/Containers/SIRBitVector.h>
-#include <Core/Containers/SIRFixedBitset.h>
-#include <Core/Containers/SIRRingBuffer.h>
-#include <Core/Containers/SIRPagedArray.h>
+#include <Core/Containers/Bitwise/SIRBitVector.h>
+#include <Core/Containers/Bitwise/SIRFixedBitset.h>
+#include <Core/Containers/Adaptors/SIRRingBuffer.h>
+#include <Core/Containers/Sequences/SIRPagedArray.h>
 #include <stdio.h>
 #include <initializer_list>
 #include <stdexcept>
@@ -40,16 +40,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( 0 )
 
-typedef struct sirOptimizationTestMemory_s
+struct SIROptimizationTestMemory
 {
 	size_t nLive;
 	uint32_t nAllocations;
 	uint32_t nFailAt;
-} sirOptimizationTestMemory_t;
-
+};
 static void *sirOptimizationAllocate( void *pContext, size_t nBytes, size_t nAlignment )
 {
-	sirOptimizationTestMemory_t *pMemory = ( sirOptimizationTestMemory_t * )pContext;
+	SIROptimizationTestMemory *pMemory = ( SIROptimizationTestMemory * )pContext;
 	++pMemory->nAllocations;
 	if ( pMemory->nFailAt != 0 && pMemory->nAllocations == pMemory->nFailAt ) {
 		return nullptr;
@@ -73,7 +72,7 @@ static void *sirOptimizationAllocate( void *pContext, size_t nBytes, size_t nAli
 
 static void sirOptimizationDeallocate( void *pContext, void *pMemory, size_t nBytes, size_t )
 {
-	sirOptimizationTestMemory_t *pState = ( sirOptimizationTestMemory_t * )pContext;
+	SIROptimizationTestMemory *pState = ( SIROptimizationTestMemory * )pContext;
 	SIR_CHECK( pState->nLive >= nBytes );
 	pState->nLive -= nBytes;
 #if defined( _MSC_VER )
@@ -113,11 +112,11 @@ public:
 uint32_t SIRTestCopyFailure::s_nLive = 0;
 bool SIRTestCopyFailure::s_bFail = false;
 
-static void sirTestExceptionRollback( const sirContainerAllocator_t *pAllocator )
+static void sirTestExceptionRollback( const SIRContainerAllocator *pAllocator )
 {
 	SIRVector<SIRTestCopyFailure> values( pAllocator );
 	for ( int iIndex = 0; iIndex < 8; ++iIndex ) {
-		SIR_CHECK( values.tryEmplaceBack( iIndex ) == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryEmplaceBack( iIndex ) == ContainerOk );
 	}
 	SIR_CHECK( values.getSize() == values.getCapacity() );
 	SIRTestCopyFailure::s_bFail = true;
@@ -133,83 +132,83 @@ static void sirTestExceptionRollback( const sirContainerAllocator_t *pAllocator 
 	SIR_CHECK( SIRTestCopyFailure::s_nLive == 8 );
 }
 
-static void sirTestAliasing( const sirContainerAllocator_t *pAllocator, sirOptimizationTestMemory_t *pState )
+static void sirTestAliasing( const SIRContainerAllocator *pAllocator, SIROptimizationTestMemory *pState )
 {
 	{
 		SIRVector<int> values( pAllocator );
 		for ( int iIndex = 0; iIndex < 8; ++iIndex ) {
-			SIR_CHECK( values.tryEmplaceBack( iIndex + 100 ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryEmplaceBack( iIndex + 100 ) == ContainerOk );
 		}
 		SIR_CHECK( values.getSize() == values.getCapacity() );
-		SIR_CHECK( values.tryEmplaceBack( values[0] ) == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryEmplaceBack( values[0] ) == ContainerOk );
 		SIR_CHECK( values[8] == 100 && values[0] == 100 );
 	}
 	{
 		SIRVector<std::pair<int, int>> values( pAllocator );
 		for ( int iIndex = 0; iIndex < 8; ++iIndex ) {
-			SIR_CHECK( values.tryEmplaceBack( iIndex, iIndex + 1 ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryEmplaceBack( iIndex, iIndex + 1 ) == ContainerOk );
 		}
-		SIR_CHECK( values.tryEmplaceBack( values[0].first, values[0].second ) == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryEmplaceBack( values[0].first, values[0].second ) == ContainerOk );
 		SIR_CHECK( values[8].first == 0 && values[8].second == 1 );
 	}
 	{
 		SIRInlineVector<int, 1> values( pAllocator );
 		for ( int iIndex = 0; iIndex < 8; ++iIndex ) {
-			SIR_CHECK( values.tryEmplaceBack( iIndex + 10 ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryEmplaceBack( iIndex + 10 ) == ContainerOk );
 		}
 		SIR_CHECK( values.getSize() == values.getCapacity() );
-		SIR_CHECK( values.tryEmplaceBack( values[0] ) == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryEmplaceBack( values[0] ) == ContainerOk );
 		SIR_CHECK( values[8] == 10 && values[0] == 10 );
 	}
 	{
 		SIRFlatHashMap<int, int> values( pAllocator );
 		for ( int iIndex = 0; iIndex < 7; ++iIndex ) {
-			SIR_CHECK( values.tryInsert( iIndex, 100 + iIndex ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryInsert( iIndex, 100 + iIndex ) == ContainerOk );
 		}
 		const int& nNewKey = *values.find( 0 );
-		SIR_CHECK( values.tryEmplace( nNewKey, 999 ) == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryEmplace( nNewKey, 999 ) == ContainerOk );
 		SIR_CHECK( values.find( 100 ) != nullptr && *values.find( 100 ) == 999 );
 		SIR_CHECK( values.find( 0 ) != nullptr && *values.find( 0 ) == 100 );
 	}
 	{
 		SIRFlatHashMap<int, int> values( pAllocator );
 		for ( int iIndex = 0; iIndex < 7; ++iIndex ) {
-			SIR_CHECK( values.tryInsert( iIndex, 100 + iIndex ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryInsert( iIndex, 100 + iIndex ) == ContainerOk );
 		}
 		const int& nNewValue = *values.find( 0 );
-		SIR_CHECK( values.tryEmplace( 999, nNewValue ) == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryEmplace( 999, nNewValue ) == ContainerOk );
 		SIR_CHECK( values.find( 999 ) != nullptr && *values.find( 999 ) == 100 );
 	}
 	{
 		SIRVector<int> values( pAllocator );
 		for ( int iIndex = 0; iIndex < 8; ++iIndex ) {
-			SIR_CHECK( values.tryEmplaceBack( iIndex + 100 ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryEmplaceBack( iIndex + 100 ) == ContainerOk );
 		}
 		pState->nFailAt = pState->nAllocations + 1;
-		SIR_CHECK( values.tryEmplaceBack( values[0] ) == SIR_CONTAINER_OUT_OF_MEMORY );
+		SIR_CHECK( values.tryEmplaceBack( values[0] ) == ContainerOutOfMemory );
 		pState->nFailAt = 0;
 		SIR_CHECK( values.getSize() == 8 && values[0] == 100 );
 	}
 	{
 		SIRFlatHashMap<int, int> values( pAllocator );
 		for ( int iIndex = 0; iIndex < 7; ++iIndex ) {
-			SIR_CHECK( values.tryInsert( iIndex, 100 + iIndex ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryInsert( iIndex, 100 + iIndex ) == ContainerOk );
 		}
 		const int& nKey = *values.find( 0 );
 		pState->nFailAt = pState->nAllocations + 1;
-		SIR_CHECK( values.tryEmplace( nKey, 999 ) == SIR_CONTAINER_OUT_OF_MEMORY );
+		SIR_CHECK( values.tryEmplace( nKey, 999 ) == ContainerOutOfMemory );
 		pState->nFailAt = 0;
 		SIR_CHECK( values.getSize() == 7 && values.find( 100 ) == nullptr );
 	}
 }
 
-static void sirTestGrowth( const sirContainerAllocator_t *pAllocator, sirOptimizationTestMemory_t *pState )
+static void sirTestGrowth( const SIRContainerAllocator *pAllocator, SIROptimizationTestMemory *pState )
 {
 	{
 		SIRVector<int> values( pAllocator );
 		uint32_t nInitial = pState->nAllocations;
 		for ( uint32_t iIndex = 0; iIndex < 8192; ++iIndex ) {
-			SIR_CHECK( values.tryResize( iIndex + 1 ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryResize( iIndex + 1 ) == ContainerOk );
 			values[iIndex] = ( int )iIndex;
 		}
 		SIR_CHECK( pState->nAllocations - nInitial < 30 );
@@ -219,7 +218,7 @@ static void sirTestGrowth( const sirContainerAllocator_t *pAllocator, sirOptimiz
 		SIRInlineVector<int, 4> values( pAllocator );
 		uint32_t nInitial = pState->nAllocations;
 		for ( uint32_t iIndex = 0; iIndex < 8192; ++iIndex ) {
-			SIR_CHECK( values.tryResize( iIndex + 1 ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryResize( iIndex + 1 ) == ContainerOk );
 			values[iIndex] = ( int )iIndex;
 		}
 		SIR_CHECK( pState->nAllocations - nInitial < 30 );
@@ -228,95 +227,95 @@ static void sirTestGrowth( const sirContainerAllocator_t *pAllocator, sirOptimiz
 		SIRString text( pAllocator );
 		uint32_t nInitial = pState->nAllocations;
 		for ( uint32_t iIndex = 0; iIndex < 8192; ++iIndex ) {
-			SIR_CHECK( text.tryAppendBytes( "abcdefghijklmnopqrstuvwxABCDEFGH", 32 ) == SIR_CONTAINER_OK );
+			SIR_CHECK( text.tryAppendBytes( "abcdefghijklmnopqrstuvwxABCDEFGH", 32 ) == ContainerOk );
 		}
 		SIR_CHECK( text.getByteLength() == 8192 * 32 );
 		SIR_CHECK( pState->nAllocations - nInitial < 40 );
-		SIR_CHECK( text.tryAppendBytes( text.cStr() + 3, 6 ) == SIR_CONTAINER_OK );
+		SIR_CHECK( text.tryAppendBytes( text.cStr() + 3, 6 ) == ContainerOk );
 		SIR_CHECK( text.getByteLength() == 8192 * 32 + 6 );
 		SIR_CHECK( memcmp( text.cStr() + 8192 * 32, "defghi", 6 ) == 0 );
-		SIR_CHECK( text.tryAssignBytes( text.cStr() + 10, 8 ) == SIR_CONTAINER_OK );
+		SIR_CHECK( text.tryAssignBytes( text.cStr() + 10, 8 ) == ContainerOk );
 		SIR_CHECK( memcmp( text.cStr(), "klmnopqr", 8 ) == 0 );
 	}
 	{
 		SIRBitVector bits( pAllocator );
 		uint32_t nInitial = pState->nAllocations;
 		for ( uint32_t iIndex = 1; iIndex <= 65536; ++iIndex ) {
-			SIR_CHECK( bits.tryResize( iIndex ) == SIR_CONTAINER_OK );
+			SIR_CHECK( bits.tryResize( iIndex ) == ContainerOk );
 		}
 		SIR_CHECK( pState->nAllocations - nInitial < 25 );
-		SIR_CHECK( bits.trySet( 65535, true ) == SIR_CONTAINER_OK );
+		SIR_CHECK( bits.trySet( 65535, true ) == ContainerOk );
 		SIR_CHECK( bits.findFirstSet() == 65535 );
-		SIR_CHECK( bits.tryResize( 10 ) == SIR_CONTAINER_OK );
-		SIR_CHECK( bits.tryResize( 65536 ) == SIR_CONTAINER_OK );
+		SIR_CHECK( bits.tryResize( 10 ) == ContainerOk );
+		SIR_CHECK( bits.tryResize( 65536 ) == ContainerOk );
 		SIR_CHECK( bits.findFirstSet() == UINT32_MAX );
 	}
 }
 
-static void sirTestReclamation( const sirContainerAllocator_t *pAllocator, sirOptimizationTestMemory_t *pState )
+static void sirTestReclamation( const SIRContainerAllocator *pAllocator, SIROptimizationTestMemory *pState )
 {
 	{
 		SIRVector<int> values( pAllocator );
-		SIR_CHECK( values.tryReserve( 4096 ) == SIR_CONTAINER_OK );
-		SIR_CHECK( values.tryResize( 64 ) == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryReserve( 4096 ) == ContainerOk );
+		SIR_CHECK( values.tryResize( 64 ) == ContainerOk );
 		values[0] = 123;
 		size_t nBefore = pState->nLive;
 		pState->nFailAt = pState->nAllocations + 1;
-		SIR_CHECK( values.tryShrinkToFit() == SIR_CONTAINER_OUT_OF_MEMORY );
+		SIR_CHECK( values.tryShrinkToFit() == ContainerOutOfMemory );
 		pState->nFailAt = 0;
 		SIR_CHECK( values.getCapacity() == 4096 && values[0] == 123 && pState->nLive == nBefore );
-		SIR_CHECK( values.tryShrinkToFit() == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryShrinkToFit() == ContainerOk );
 		SIR_CHECK( values.getCapacity() == 64 && values[0] == 123 && pState->nLive < nBefore );
 		values.clear();
-		SIR_CHECK( values.tryShrinkToFit() == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryShrinkToFit() == ContainerOk );
 		SIR_CHECK( values.getCapacity() == 0 && values.data() == nullptr );
 	}
 	SIR_CHECK( pState->nLive == 0 );
 	{
 		SIRInlineVector<int, 8> values( pAllocator );
 		for ( uint32_t iIndex = 0; iIndex < 128; ++iIndex ) {
-			SIR_CHECK( values.tryEmplaceBack( ( int )iIndex ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryEmplaceBack( ( int )iIndex ) == ContainerOk );
 		}
 		size_t nBefore = pState->nLive;
-		SIR_CHECK( values.tryResize( 96 ) == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryResize( 96 ) == ContainerOk );
 		pState->nFailAt = pState->nAllocations + 1;
-		SIR_CHECK( values.tryShrinkToFit() == SIR_CONTAINER_OUT_OF_MEMORY );
+		SIR_CHECK( values.tryShrinkToFit() == ContainerOutOfMemory );
 		pState->nFailAt = 0;
 		SIR_CHECK( values.getCapacity() >= 128 && values[0] == 0 && pState->nLive == nBefore );
-		SIR_CHECK( values.tryResize( 5 ) == SIR_CONTAINER_OK );
-		SIR_CHECK( values.tryShrinkToFit() == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryResize( 5 ) == ContainerOk );
+		SIR_CHECK( values.tryShrinkToFit() == ContainerOk );
 		SIR_CHECK( values.usesInlineStorage() && values.getCapacity() == 8 && values[4] == 4 );
 		SIR_CHECK( pState->nLive == 0 );
 	}
 	{
 		SIRPagedArray<int, 32> values( pAllocator );
 		for ( uint32_t iIndex = 0; iIndex < 513; ++iIndex ) {
-			SIR_CHECK( values.tryEmplaceBack( ( int )iIndex ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryEmplaceBack( ( int )iIndex ) == ContainerOk );
 		}
 		int *pFirst = values.tryGet( 0 );
 		const size_t nBefore = pState->nLive;
 		while ( values.getSize() > 13 ) {
-			SIR_CHECK( values.tryPopBack() == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryPopBack() == ContainerOk );
 		}
-		SIR_CHECK( values.tryShrinkToFit() == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryShrinkToFit() == ContainerOk );
 		SIR_CHECK( values.getPageCount() == 1 && values.tryGet( 0 ) == pFirst );
 		SIR_CHECK( *values.tryGet( 12 ) == 12 && pState->nLive < nBefore );
 		values.clear();
-		SIR_CHECK( values.tryShrinkToFit() == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryShrinkToFit() == ContainerOk );
 		SIR_CHECK( values.getPageCount() == 0 && pState->nLive == 0 );
 	}
 }
-static void sirTestDistribution( const sirContainerAllocator_t *pAllocator )
+static void sirTestDistribution( const SIRContainerAllocator *pAllocator )
 {
 	for ( uint32_t nStride : { 1u, 256u, 65536u } ) {
 		SIRFlatHashMap<uint32_t, uint32_t> values( pAllocator );
 		SIRFlatHashSet<uint32_t> keys( pAllocator );
-		SIR_CHECK( values.tryReserve( 8192 ) == SIR_CONTAINER_OK );
-		SIR_CHECK( keys.tryReserve( 8192 ) == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryReserve( 8192 ) == ContainerOk );
+		SIR_CHECK( keys.tryReserve( 8192 ) == ContainerOk );
 		for ( uint32_t iIndex = 0; iIndex < 8192; ++iIndex ) {
 			uint32_t nKey = iIndex * nStride + 37;
-			SIR_CHECK( values.tryInsert( nKey, iIndex ) == SIR_CONTAINER_OK );
-			SIR_CHECK( keys.tryInsert( nKey ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryInsert( nKey, iIndex ) == ContainerOk );
+			SIR_CHECK( keys.tryInsert( nKey ) == ContainerOk );
 		}
 		for ( uint32_t iIndex = 0; iIndex < 8192; ++iIndex ) {
 			uint32_t nKey = iIndex * nStride + 37;
@@ -326,17 +325,17 @@ static void sirTestDistribution( const sirContainerAllocator_t *pAllocator )
 	}
 }
 
-static void sirTestHighBitHashes( const sirContainerAllocator_t *pAllocator )
+static void sirTestHighBitHashes( const SIRContainerAllocator *pAllocator )
 {
 	for ( uint32_t nShift : { 0u, 16u, 32u, 48u } ) {
 		SIRFlatHashMap<uint64_t, uint32_t> values( pAllocator );
 		SIRFlatHashSet<uint64_t> keys( pAllocator );
-		SIR_CHECK( values.tryReserve( 8192 ) == SIR_CONTAINER_OK );
-		SIR_CHECK( keys.tryReserve( 8192 ) == SIR_CONTAINER_OK );
+		SIR_CHECK( values.tryReserve( 8192 ) == ContainerOk );
+		SIR_CHECK( keys.tryReserve( 8192 ) == ContainerOk );
 		for ( uint32_t iIndex = 0; iIndex < 8192; ++iIndex ) {
 			uint64_t nKey = ( ( uint64_t )iIndex << nShift ) + 3u;
-			SIR_CHECK( values.tryInsert( nKey, iIndex + 1 ) == SIR_CONTAINER_OK );
-			SIR_CHECK( keys.tryInsert( nKey ) == SIR_CONTAINER_OK );
+			SIR_CHECK( values.tryInsert( nKey, iIndex + 1 ) == ContainerOk );
+			SIR_CHECK( keys.tryInsert( nKey ) == ContainerOk );
 		}
 		for ( uint32_t iIndex = 0; iIndex < 8192; ++iIndex ) {
 			uint64_t nKey = ( ( uint64_t )iIndex << nShift ) + 3u;
@@ -350,20 +349,20 @@ static void sirTestHighBitHashes( const sirContainerAllocator_t *pAllocator )
 	}
 }
 
-static void sirTestRing( const sirContainerAllocator_t *pAllocator )
+static void sirTestRing( const SIRContainerAllocator *pAllocator )
 {
 	SIRRingBuffer<int> ring( pAllocator );
-	SIR_CHECK( ring.tryInitialize( 5 ) == SIR_CONTAINER_OK );
+	SIR_CHECK( ring.tryInitialize( 5 ) == ContainerOk );
 	for ( int iIndex = 0; iIndex < 5; ++iIndex ) {
-		SIR_CHECK( ring.tryPushBack( iIndex ) == SIR_CONTAINER_OK );
+		SIR_CHECK( ring.tryPushBack( iIndex ) == ContainerOk );
 	}
-	SIR_CHECK( ring.tryPushBack( 5 ) == SIR_CONTAINER_FULL );
+	SIR_CHECK( ring.tryPushBack( 5 ) == ContainerFull );
 	for ( int iIndex = 0; iIndex < 3; ++iIndex ) {
 		SIR_CHECK( ring.front() != nullptr && *ring.front() == iIndex );
-		SIR_CHECK( ring.tryPopFront() == SIR_CONTAINER_OK );
+		SIR_CHECK( ring.tryPopFront() == ContainerOk );
 	}
 	for ( int iIndex = 5; iIndex < 8; ++iIndex ) {
-		SIR_CHECK( ring.tryPushBack( iIndex ) == SIR_CONTAINER_OK );
+		SIR_CHECK( ring.tryPushBack( iIndex ) == ContainerOk );
 	}
 	SIR_CHECK( ring.front() != nullptr && *ring.front() == 3 );
 	SIR_CHECK( ring.back() != nullptr && *ring.back() == 7 );
@@ -371,8 +370,8 @@ static void sirTestRing( const sirContainerAllocator_t *pAllocator )
 
 int main( void )
 {
-	sirOptimizationTestMemory_t state = {};
-	sirContainerAllocator_t allocator = { &state, sirOptimizationAllocate, sirOptimizationDeallocate, 12, 34 };
+	SIROptimizationTestMemory state = {};
+	SIRContainerAllocator allocator = { &state, sirOptimizationAllocate, sirOptimizationDeallocate, 12, 34 };
 	sirTestAliasing( &allocator, &state );
 	sirTestExceptionRollback( &allocator );
 	SIR_CHECK( SIRTestCopyFailure::s_nLive == 0 );

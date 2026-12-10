@@ -17,7 +17,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define __SIR_INI_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Config/SIRConfigTypes.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -25,10 +24,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
+#include <Core/Config/SIRConfigTypes.h>
+
 constexpr uint32_t SIR_INI_MAX_KEY_BYTES = 96;
 constexpr uint32_t SIR_INI_MAX_SECTION_BYTES = 48;
 
-typedef struct sirIniEntry_s
+struct SIRIniEntry
 {
 	char szSection[SIR_INI_MAX_SECTION_BYTES + 1];
 	char szKey[SIR_INI_MAX_KEY_BYTES + 1];
@@ -36,22 +37,22 @@ typedef struct sirIniEntry_s
 	uint32_t nValueBytes;
 	uint32_t nLine;
 	bool bQuoted;
-} sirIniEntry_t;
+};
 
-typedef struct sirIniParseResult_s
+struct SIRIniParseResult
 {
 	uint32_t nCount;
-	sirConfigDiagnostic_t diagnostic;
-} sirIniParseResult_t;
+	SIRConfigDiagnostic diagnostic;
+};
 
-typedef struct sirIniStorage_s
+struct SIRIniStorage
 {
-	sirIniEntry_t *pEntries;
+	SIRIniEntry *pEntries;
 	uint32_t nEntryCapacity;
 	char *pszValues;
 	uint32_t nValueStride;
 	size_t nValueCapacity;
-} sirIniStorage_t;
+};
 
 // Canonical INI format codec owned by Core/Config, never by the console parser.
 // Every parsed value is copied into caller-owned storage. Parsing never executes an entry.
@@ -61,10 +62,13 @@ public:
 	SIRIniCodec( void ) = delete;
 	~SIRIniCodec( void ) = delete;
 
-	static SIRConfigResult parse( const sirConfigInput_t& input, const sirConfigLimits_t& limits, const sirIniStorage_t& storage,
-	                                sirIniParseResult_t *pResult ) noexcept;
-	static SIRConfigResult write( const sirIniEntry_t *pEntries, uint32_t nCount, const sirConfigSink_t& sink,
-	                                uint64_t nMaxBytes ) noexcept;
+	static SIRConfigResult parse(
+		const SIRConfigInput& input,
+		const SIRConfigLimits& limits,
+		const SIRIniStorage& storage,
+		SIRIniParseResult *pResult
+	) noexcept;
+	static SIRConfigResult write( const SIRIniEntry *pEntries, uint32_t nCount, const SIRConfigSink& sink, uint64_t nMaxBytes ) noexcept;
 
 protected:
 private:

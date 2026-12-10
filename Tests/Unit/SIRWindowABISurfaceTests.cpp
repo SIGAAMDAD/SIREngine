@@ -167,7 +167,7 @@ static bool sirTestGPUWindowLeaseLifetime( void ) noexcept
 {
 	SIRWindowABIStubDriver driver;
 	SIRWindowSystem windows( driver );
-	if ( windows.initialize() != SIR_SYSTEM_OK ) {
+	if ( windows.initialize() != SystemOk ) {
 		return false;
 	}
 	sirWindowHandle_t hWindow = {};
@@ -245,7 +245,7 @@ static bool sirTestGPUWindowLeaseLifetime( void ) noexcept
 	s_bBusyRetire = false;
 	if ( surface.retire( &completed ) != SIR_GRAPHICS_SUCCESS || surface.isActive() ||
 	     surface.retire( &completed ) != SIR_GRAPHICS_INVALID_HANDLE || windows.destroyWindow( hWindow ) != sirWindowResult::SIR_WINDOW_OK ||
-	     windows.shutdown() != SIR_SYSTEM_OK || s_nCreates != 1 || s_nRetires != 1 ) {
+	     windows.shutdown() != SystemOk || s_nCreates != 1 || s_nRetires != 1 ) {
 		return false;
 	}
 	return true;

@@ -19,7 +19,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 int main( int nArgs, const char *const *pszArgs )
 {
-	std::string sOutput;
+	std::string SIRSOutput;
 	std::string sInput;
 	std::string sProfile;
 	std::string sReflection;
@@ -36,7 +36,7 @@ int main( int nArgs, const char *const *pszArgs )
 	for ( int iArg = 1; iArg < nArgs; ++iArg ) {
 		const std::string sArg = pszArgs[iArg];
 		if ( ( sArg == "-Fo" || sArg == "/Fo" || sArg == "-o" ) && iArg + 1 < nArgs ) {
-			sOutput = pszArgs[++iArg];
+			SIRSOutput = pszArgs[++iArg];
 			bSlang |= sArg == "-o";
 		} else if ( ( sArg == "-T" || sArg == "/T" ) && iArg + 1 < nArgs ) {
 			sProfile = pszArgs[++iArg];
@@ -88,7 +88,7 @@ int main( int nArgs, const char *const *pszArgs )
 	const bool bFxcProfile = bLegacy || sProfile == "vs_5_0" || sProfile == "ps_5_0" || sProfile == "cs_5_0" || sProfile == "gs_5_0" ||
 	                         sProfile == "hs_5_0" || sProfile == "ds_5_0" || sProfile == "vs_4_0" || sProfile == "ps_4_0" ||
 	                         sProfile == "gs_4_0";
-	if ( sOutput.empty() || sInput.empty() || !bCompilerFlags ||
+	if ( SIRSOutput.empty() || sInput.empty() || !bCompilerFlags ||
 	     ( bSlang ? !bSpirv || sProfile != "sm_6_6" || sStage != "compute" || sReflection.empty()
 	              : bFxc ? !bFxcProfile || bSpirv : sProfile != "cs_6_6" ) ) {
 		return 2;
@@ -110,9 +110,9 @@ int main( int nArgs, const char *const *pszArgs )
 			return 5;
 		}
 	}
-	std::ofstream output( sOutput, std::ios::binary );
+	std::ofstream output( SIRSOutput, std::ios::binary );
 	const char szSpirvMagic[4] = { 3, 2, 0x23, 7 };
-	const char *pszMagic = bForceCorrupt ? "BAD!" : bSpirv ? szSpirvMagic : "DXBC";
+	const char *pszMagic = bForceCorrupt ? "BAD!" : bSpirv ? szSpirvMagic : "Dxbc";
 	if ( bLegacy && !bForceCorrupt ) {
 		// Shader model token: 0xfffeMMmm (vertex) or 0xffffMMmm (pixel).
 		unsigned char szToken[4] = { ( unsigned char )( sProfile.back() - '0' ), ( unsigned char )( sProfile[sProfile.size() - 3] - '0' ),

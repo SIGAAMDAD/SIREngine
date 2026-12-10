@@ -308,17 +308,17 @@ static void sirTestInjectedPositionalTransfers( void )
 	( void )SIRPlatformFileSystem::removeFile( pszPath );
 	SIRPlatformFile file;
 	s_nOpenFault.store( EACCES, std::memory_order_relaxed );
-	SIR_CHECK( file.open( pszPath, static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_READ ) ) == sirFileResult::SIR_FILE_ACCESS_DENIED && !file.isOpen() );
+	SIR_CHECK( file.open( pszPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ) ) == SIRFileResult::FileAccessDenied && !file.isOpen() );
 	s_nOpenFault.store( EOVERFLOW, std::memory_order_relaxed );
-	SIR_CHECK( file.open( pszPath, static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_READ ) ) == sirFileResult::SIR_FILE_OUT_OF_RANGE && !file.isOpen() );
+	SIR_CHECK( file.open( pszPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ) ) == SIRFileResult::FileOutOfRange && !file.isOpen() );
 	s_bSizeFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( file.open( pszPath, static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_CREATE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_TRUNCATE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_READ ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_WRITE ) ) ==
-	           sirFileResult::SIR_FILE_IO_ERROR );
+	SIR_CHECK( file.open( pszPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenCreate ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenTruncate ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenWrite ) ) ==
+	           SIRFileResult::FileIoError );
 	s_bNegativeFileSize.store( true, std::memory_order_relaxed );
-	SIR_CHECK( file.open( pszPath, static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_CREATE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_TRUNCATE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_READ ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_WRITE ) ) ==
-	           sirFileResult::SIR_FILE_IO_ERROR );
-	SIR_CHECK( file.open( pszPath, static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_CREATE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_TRUNCATE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_READ ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_WRITE ) ) ==
-	           sirFileResult::SIR_FILE_OK );
+	SIR_CHECK( file.open( pszPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenCreate ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenTruncate ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenWrite ) ) ==
+	           SIRFileResult::FileIoError );
+	SIR_CHECK( file.open( pszPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenCreate ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenTruncate ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenWrite ) ) ==
+	           SIRFileResult::FileOk );
 
 	uint8_t szExpected[4096];
 	uint8_t szActual[4096] = {};
@@ -327,126 +327,126 @@ static void sirTestInjectedPositionalTransfers( void )
 	}
 	uint64_t nTransferred = UINT64_MAX;
 	s_nWriteFault.store( 1, std::memory_order_relaxed );
-	SIR_CHECK( file.writeAt( 0, szExpected, sizeof( szExpected ), &nTransferred ) == sirFileResult::SIR_FILE_OK );
+	SIR_CHECK( file.writeAt( 0, szExpected, sizeof( szExpected ), &nTransferred ) == SIRFileResult::FileOk );
 	SIR_CHECK( nTransferred == sizeof( szExpected ) );
 	s_nReadFault.store( 1, std::memory_order_relaxed );
-	SIR_CHECK( file.readAt( 0, szActual, sizeof( szActual ), &nTransferred ) == sirFileResult::SIR_FILE_OK );
+	SIR_CHECK( file.readAt( 0, szActual, sizeof( szActual ), &nTransferred ) == SIRFileResult::FileOk );
 	SIR_CHECK( nTransferred == sizeof( szActual ) && memcmp( szActual, szExpected, sizeof( szActual ) ) == 0 );
 
 	s_nWriteFault.store( 2, std::memory_order_relaxed );
-	SIR_CHECK( file.writeAt( 17, szExpected, sizeof( szExpected ) - 17, &nTransferred ) == sirFileResult::SIR_FILE_OK );
+	SIR_CHECK( file.writeAt( 17, szExpected, sizeof( szExpected ) - 17, &nTransferred ) == SIRFileResult::FileOk );
 	SIR_CHECK( nTransferred == sizeof( szExpected ) - 17 );
 	s_nWriteFault.store( 0, std::memory_order_relaxed );
 	s_nReadFault.store( 2, std::memory_order_relaxed );
-	SIR_CHECK( file.readAt( 17, szActual, sizeof( szActual ) - 17, &nTransferred ) == sirFileResult::SIR_FILE_OK );
+	SIR_CHECK( file.readAt( 17, szActual, sizeof( szActual ) - 17, &nTransferred ) == SIRFileResult::FileOk );
 	SIR_CHECK( nTransferred == sizeof( szActual ) - 17 );
 	SIR_CHECK( memcmp( szActual, szExpected, sizeof( szActual ) - 17 ) == 0 );
 	s_nReadFault.store( 0, std::memory_order_relaxed );
 
 	s_nReadFault.store( 3, std::memory_order_relaxed );
 	nTransferred = UINT64_MAX;
-	SIR_CHECK( file.readAt( 0, szActual, 16, &nTransferred ) == sirFileResult::SIR_FILE_IO_ERROR && nTransferred == 0 );
+	SIR_CHECK( file.readAt( 0, szActual, 16, &nTransferred ) == SIRFileResult::FileIoError && nTransferred == 0 );
 	s_nReadFault.store( 4, std::memory_order_relaxed );
-	SIR_CHECK( file.readAt( 0, szActual, 16, &nTransferred ) == sirFileResult::SIR_FILE_END_OF_FILE && nTransferred == 0 );
+	SIR_CHECK( file.readAt( 0, szActual, 16, &nTransferred ) == SIRFileResult::FileEndOfFile && nTransferred == 0 );
 	s_nReadFault.store( 0, std::memory_order_relaxed );
 
 	s_nWriteFault.store( 3, std::memory_order_relaxed );
-	SIR_CHECK( file.writeAt( 0, szExpected, 16, &nTransferred ) == sirFileResult::SIR_FILE_NO_SPACE && nTransferred == 0 );
+	SIR_CHECK( file.writeAt( 0, szExpected, 16, &nTransferred ) == SIRFileResult::FileNoSpace && nTransferred == 0 );
 	s_nWriteFault.store( 4, std::memory_order_relaxed );
-	SIR_CHECK( file.writeAt( 0, szExpected, 16, &nTransferred ) == sirFileResult::SIR_FILE_IO_ERROR && nTransferred == 0 );
+	SIR_CHECK( file.writeAt( 0, szExpected, 16, &nTransferred ) == SIRFileResult::FileIoError && nTransferred == 0 );
 	s_nWriteFault.store( 5, std::memory_order_relaxed );
-	SIR_CHECK( file.writeAt( 0, szExpected, 16, &nTransferred ) == sirFileResult::SIR_FILE_IO_ERROR && nTransferred == 0 );
+	SIR_CHECK( file.writeAt( 0, szExpected, 16, &nTransferred ) == SIRFileResult::FileIoError && nTransferred == 0 );
 	s_nWriteFault.store( 0, std::memory_order_relaxed );
 
 	SIRPlatformFileMapping mapping;
 	s_bSizeFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( mapping.map( file, 1, 128, sirFileMapMode::SIR_FILE_MAP_READ_WRITE ) == sirFileResult::SIR_FILE_IO_ERROR && !mapping.isMapped() );
+	SIR_CHECK( mapping.map( file, 1, 128, SIRFileMapMode::FileMapReadWrite ) == SIRFileResult::FileIoError && !mapping.isMapped() );
 	s_bPageFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( mapping.map( file, 1, 128, sirFileMapMode::SIR_FILE_MAP_READ_WRITE ) == sirFileResult::SIR_FILE_IO_ERROR && !mapping.isMapped() );
+	SIR_CHECK( mapping.map( file, 1, 128, SIRFileMapMode::FileMapReadWrite ) == SIRFileResult::FileIoError && !mapping.isMapped() );
 	s_bMapAccessFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( mapping.map( file, 1, 128, sirFileMapMode::SIR_FILE_MAP_READ_WRITE ) == sirFileResult::SIR_FILE_ACCESS_DENIED && !mapping.isMapped() );
+	SIR_CHECK( mapping.map( file, 1, 128, SIRFileMapMode::FileMapReadWrite ) == SIRFileResult::FileAccessDenied && !mapping.isMapped() );
 	s_bMapPermissionFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( mapping.map( file, 1, 128, sirFileMapMode::SIR_FILE_MAP_READ_WRITE ) == sirFileResult::SIR_FILE_ACCESS_DENIED && !mapping.isMapped() );
+	SIR_CHECK( mapping.map( file, 1, 128, SIRFileMapMode::FileMapReadWrite ) == SIRFileResult::FileAccessDenied && !mapping.isMapped() );
 	s_bMapFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( mapping.map( file, 1, 128, sirFileMapMode::SIR_FILE_MAP_READ_WRITE ) == sirFileResult::SIR_FILE_IO_ERROR && !mapping.isMapped() );
-	SIR_CHECK( mapping.map( file, 1, 128, sirFileMapMode::SIR_FILE_MAP_READ_WRITE ) == sirFileResult::SIR_FILE_OK );
+	SIR_CHECK( mapping.map( file, 1, 128, SIRFileMapMode::FileMapReadWrite ) == SIRFileResult::FileIoError && !mapping.isMapped() );
+	SIR_CHECK( mapping.map( file, 1, 128, SIRFileMapMode::FileMapReadWrite ) == SIRFileResult::FileOk );
 	mapping.getWritableData()[0] = 0xA7;
 	s_bSyncFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( mapping.flush() == sirFileResult::SIR_FILE_IO_ERROR && mapping.isMapped() );
-	SIR_CHECK( mapping.flush() == sirFileResult::SIR_FILE_OK );
+	SIR_CHECK( mapping.flush() == SIRFileResult::FileIoError && mapping.isMapped() );
+	SIR_CHECK( mapping.flush() == SIRFileResult::FileOk );
 	s_bUnmapFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( mapping.unmap() == sirFileResult::SIR_FILE_IO_ERROR && mapping.isMapped() );
-	SIR_CHECK( mapping.unmap() == sirFileResult::SIR_FILE_OK );
-	SIR_CHECK( file.readAt( 1, szActual, 1, &nTransferred ) == sirFileResult::SIR_FILE_OK && szActual[0] == 0xA7 );
+	SIR_CHECK( mapping.unmap() == SIRFileResult::FileIoError && mapping.isMapped() );
+	SIR_CHECK( mapping.unmap() == SIRFileResult::FileOk );
+	SIR_CHECK( file.readAt( 1, szActual, 1, &nTransferred ) == SIRFileResult::FileOk && szActual[0] == 0xA7 );
 	s_bNegativeFileSize.store( true, std::memory_order_relaxed );
 	uint64_t nInvalidSize = 0;
-	SIR_CHECK( file.getSize( &nInvalidSize ) == sirFileResult::SIR_FILE_OUT_OF_RANGE );
+	SIR_CHECK( file.getSize( &nInvalidSize ) == SIRFileResult::FileOutOfRange );
 	s_bNegativeFileInfo.store( true, std::memory_order_relaxed );
-	sirFileInfo_t invalidInfo = {};
-	SIR_CHECK( SIRPlatformFileSystem::getFileInfo( pszPath, &invalidInfo ) == sirFileResult::SIR_FILE_OK );
+	SIRFileInfo invalidInfo = {};
+	SIR_CHECK( SIRPlatformFileSystem::getFileInfo( pszPath, &invalidInfo ) == SIRFileResult::FileOk );
 	SIR_CHECK( invalidInfo.nSizeBytes == 0 && invalidInfo.nModifiedUnixNanoseconds == 0 );
 	s_bHugeFileTime.store( true, std::memory_order_relaxed );
-	SIR_CHECK( SIRPlatformFileSystem::getFileInfo( pszPath, &invalidInfo ) == sirFileResult::SIR_FILE_OK && invalidInfo.nModifiedUnixNanoseconds == 0 );
-	SIR_CHECK( file.close() == sirFileResult::SIR_FILE_OK );
-	SIR_CHECK( file.open( pszPath, static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_WRITE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_APPEND ) ) == sirFileResult::SIR_FILE_OK );
+	SIR_CHECK( SIRPlatformFileSystem::getFileInfo( pszPath, &invalidInfo ) == SIRFileResult::FileOk && invalidInfo.nModifiedUnixNanoseconds == 0 );
+	SIR_CHECK( file.close() == SIRFileResult::FileOk );
+	SIR_CHECK( file.open( pszPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenWrite ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenAppend ) ) == SIRFileResult::FileOk );
 	uint8_t szAppend[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
-	SIR_CHECK( file.write( szAppend, 8, nullptr ) == sirFileResult::SIR_FILE_INVALID_ARGUMENT );
-	SIR_CHECK( file.write( nullptr, 8, &nTransferred ) == sirFileResult::SIR_FILE_INVALID_ARGUMENT );
-	SIR_CHECK( file.write( nullptr, 0, &nTransferred ) == sirFileResult::SIR_FILE_OK && nTransferred == 0 );
+	SIR_CHECK( file.write( szAppend, 8, nullptr ) == SIRFileResult::FileInvalidArgument );
+	SIR_CHECK( file.write( nullptr, 8, &nTransferred ) == SIRFileResult::FileInvalidArgument );
+	SIR_CHECK( file.write( nullptr, 0, &nTransferred ) == SIRFileResult::FileOk && nTransferred == 0 );
 	s_bSizeFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( file.seek( 0, sirFileSeekOrigin::SIR_FILE_SEEK_END, nullptr ) == sirFileResult::SIR_FILE_IO_ERROR );
-	SIR_CHECK( file.truncate( UINT64_C( 0x8000000000000000 ) ) == sirFileResult::SIR_FILE_OUT_OF_RANGE );
+	SIR_CHECK( file.seek( 0, SIRFileSeekOrigin::FileSeekEnd, nullptr ) == SIRFileResult::FileIoError );
+	SIR_CHECK( file.truncate( UINT64_C( 0x8000000000000000 ) ) == SIRFileResult::FileOutOfRange );
 	s_nAppendWriteFault.store( 1, std::memory_order_relaxed );
-	SIR_CHECK( file.write( szAppend, 8, &nTransferred ) == sirFileResult::SIR_FILE_OK && nTransferred == 8 );
+	SIR_CHECK( file.write( szAppend, 8, &nTransferred ) == SIRFileResult::FileOk && nTransferred == 8 );
 	s_nAppendWriteFault.store( 2, std::memory_order_relaxed );
-	SIR_CHECK( file.write( szAppend, 8, &nTransferred ) == sirFileResult::SIR_FILE_IO_ERROR && nTransferred == 0 );
+	SIR_CHECK( file.write( szAppend, 8, &nTransferred ) == SIRFileResult::FileIoError && nTransferred == 0 );
 	s_nAppendWriteFault.store( 3, std::memory_order_relaxed );
-	SIR_CHECK( file.write( szAppend, 8, &nTransferred ) == sirFileResult::SIR_FILE_IO_ERROR && nTransferred == 0 );
+	SIR_CHECK( file.write( szAppend, 8, &nTransferred ) == SIRFileResult::FileIoError && nTransferred == 0 );
 	s_nAppendWriteFault.store( 4, std::memory_order_relaxed );
-	SIR_CHECK( file.write( szAppend, 8, &nTransferred ) == sirFileResult::SIR_FILE_OK && nTransferred == 8 );
+	SIR_CHECK( file.write( szAppend, 8, &nTransferred ) == SIRFileResult::FileOk && nTransferred == 8 );
 	s_nAppendWriteFault.store( 0, std::memory_order_relaxed );
 	s_bSizeFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( file.write( szAppend, 8, &nTransferred ) == sirFileResult::SIR_FILE_OK && nTransferred == 8 );
+	SIR_CHECK( file.write( szAppend, 8, &nTransferred ) == SIRFileResult::FileOk && nTransferred == 8 );
 	s_bSyncFileFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( file.flush() == sirFileResult::SIR_FILE_IO_ERROR );
+	SIR_CHECK( file.flush() == SIRFileResult::FileIoError );
 	s_bTruncateFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( file.truncate( 8 ) == sirFileResult::SIR_FILE_INVALID_ARGUMENT );
+	SIR_CHECK( file.truncate( 8 ) == SIRFileResult::FileInvalidArgument );
 	s_bCloseFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( file.close() == sirFileResult::SIR_FILE_IO_ERROR && !file.isOpen() );
-	SIR_CHECK( SIRPlatformFileSystem::renameFileReplace( "SIRFileMissingRenameSource.bin", "SIRFileMissingRenameDest.bin" ) == sirFileResult::SIR_FILE_NOT_FOUND );
+	SIR_CHECK( file.close() == SIRFileResult::FileIoError && !file.isOpen() );
+	SIR_CHECK( SIRPlatformFileSystem::renameFileReplace( "SIRFileMissingRenameSource.bin", "SIRFileMissingRenameDest.bin" ) == SIRFileResult::FileNotFound );
 
-	SIR_CHECK( SIRPlatformFileSystem::removeFile( pszPath ) == sirFileResult::SIR_FILE_OK );
+	SIR_CHECK( SIRPlatformFileSystem::removeFile( pszPath ) == SIRFileResult::FileOk );
 }
 
 static void sirTestInjectedOSLifecycles( void )
 {
 	SIRPlatformPipe pipe;
 	s_bPipeFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( pipe.create() == sirPipeResult::SIR_PIPE_IO_ERROR );
+	SIR_CHECK( pipe.create() == SIRPipeResult::PipeIoError );
 	SIR_CHECK( !pipe.isReadOpen() && !pipe.isWriteOpen() );
-	SIR_CHECK( pipe.create() == sirPipeResult::SIR_PIPE_OK );
-	SIR_CHECK( pipe.close() == sirPipeResult::SIR_PIPE_OK );
+	SIR_CHECK( pipe.create() == SIRPipeResult::PipeOk );
+	SIR_CHECK( pipe.close() == SIRPipeResult::PipeOk );
 
 	SIRSemaphore semaphore;
-	SIR_CHECK( semaphore.create( 0 ) == sirSemaphoreResult::SIR_SEMAPHORE_OK );
-	SIR_CHECK( semaphore.post() == sirSemaphoreResult::SIR_SEMAPHORE_OK );
+	SIR_CHECK( semaphore.create( 0 ) == SIRSemaphoreResult::SemaphoreOk );
+	SIR_CHECK( semaphore.post() == SIRSemaphoreResult::SemaphoreOk );
 	s_bWaitFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( semaphore.wait() == sirSemaphoreResult::SIR_SEMAPHORE_OK );
-	SIR_CHECK( semaphore.post() == sirSemaphoreResult::SIR_SEMAPHORE_OK );
+	SIR_CHECK( semaphore.wait() == SIRSemaphoreResult::SemaphoreOk );
+	SIR_CHECK( semaphore.post() == SIRSemaphoreResult::SemaphoreOk );
 	s_bTimedWaitFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( semaphore.waitFor( 100 ) == sirSemaphoreResult::SIR_SEMAPHORE_OK );
-	SIR_CHECK( semaphore.tryWait() == sirSemaphoreResult::SIR_SEMAPHORE_WOULD_BLOCK );
-	SIR_CHECK( semaphore.close() == sirSemaphoreResult::SIR_SEMAPHORE_OK );
+	SIR_CHECK( semaphore.waitFor( 100 ) == SIRSemaphoreResult::SemaphoreOk );
+	SIR_CHECK( semaphore.tryWait() == SIRSemaphoreResult::SemaphoreWouldBlock );
+	SIR_CHECK( semaphore.close() == SIRSemaphoreResult::SemaphoreOk );
 
 	SIRChildProcess child;
-	const sirChildProcessLaunch_t launch = { "/bin/true", nullptr, 0, nullptr };
+	const SIRChildProcessLaunch launch = { "/bin/true", nullptr, 0, nullptr };
 	s_bSpawnFault.store( true, std::memory_order_relaxed );
-	SIR_CHECK( child.start( launch ) == sirChildProcessResult::SIR_CHILD_PROCESS_SPAWN_FAILED );
+	SIR_CHECK( child.start( launch ) == SIRChildProcessResult::ChildProcessSpawnFailed );
 	SIR_CHECK( !child.isOpen() && child.getProcessId() == 0 );
-	SIR_CHECK( child.start( launch ) == sirChildProcessResult::SIR_CHILD_PROCESS_OK );
+	SIR_CHECK( child.start( launch ) == SIRChildProcessResult::ChildProcessOk );
 	uint32_t nExitCode = UINT32_MAX;
-	SIR_CHECK( child.waitFor( 10000, &nExitCode ) == sirChildProcessResult::SIR_CHILD_PROCESS_OK && nExitCode == 0 );
-	SIR_CHECK( child.close() == sirChildProcessResult::SIR_CHILD_PROCESS_OK );
+	SIR_CHECK( child.waitFor( 10000, &nExitCode ) == SIRChildProcessResult::ChildProcessOk && nExitCode == 0 );
+	SIR_CHECK( child.close() == SIRChildProcessResult::ChildProcessOk );
 }
 
 int main( void )

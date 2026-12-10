@@ -12,15 +12,11 @@
 # ===========================================================================
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../Build/CMake/SIRBuildTreeGuard.cmake")
+include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRSourceDiscovery.cmake")
 # ShaderCooker is an offline host tool. No native renderer/device linkage.
-add_library(SIRShaderCookFrontend STATIC
-    Frontend/SIRShaderFrontend.cpp
-    Targets/SIRShaderTargets.cpp
-    MaterialIR/SIRMaterialIR.cpp
-    MaterialIR/SIRMaterialIREmitter.cpp
-    MaterialIR/Derivatives/SIRMaterialDerivatives.cpp
-    Archive/SIRShaderArchive.cpp
-    Recipes/SIRFixedRecipeCooker.cpp)
+sir_discover_cpp(_sir_shader_frontend_sources ROOT "${CMAKE_CURRENT_SOURCE_DIR}"
+    RECURSE EXCLUDE_REGEX "/(CLI|Tests)/")
+add_library(SIRShaderCookFrontend STATIC ${_sir_shader_frontend_sources})
 add_library(SIR::ShaderCookFrontend ALIAS SIRShaderCookFrontend)
 target_compile_features(SIRShaderCookFrontend PUBLIC cxx_std_17)
 target_include_directories(SIRShaderCookFrontend PUBLIC
@@ -82,7 +78,8 @@ if(SIR_BUILD_TESTS)
     sir_configure_owned_target(SIRMaterialDerivativesTests)
 endif()
 
-add_executable(SIRShaderCooker CLI/SIRShaderCookerMain.cpp)
+sir_discover_cpp(_sir_shader_cooker_cli_sources ROOT "${CMAKE_CURRENT_SOURCE_DIR}/CLI")
+add_executable(SIRShaderCooker ${_sir_shader_cooker_cli_sources})
 target_link_libraries(SIRShaderCooker PRIVATE SIR::ShaderCookFrontend)
 if(COMMAND sir_configure_owned_target)
     sir_configure_owned_target(SIRShaderCooker)

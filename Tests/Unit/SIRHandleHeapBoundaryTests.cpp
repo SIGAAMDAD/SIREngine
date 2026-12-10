@@ -40,7 +40,7 @@ int main( void )
 	REQUIRE( SIRHandleHeap::getRequiredMetadataBytes( 0 ) == 0 );
 	REQUIRE( SIRHandleHeap::getRequiredMetadataBytes( 128 ) > 0 );
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { nPage * 2048, nPage * 1024, nPage * 64, 8 };
+	const SIRMemoryConfig config = { nPage * 2048, nPage * 1024, nPage * 64, 8 };
 	REQUIRE( memory.init( config ) );
 	SIRMemorySegment *pSegment = memory.createSegment( "heap.extents", nPage * 512 );
 	REQUIRE( pSegment != nullptr );
@@ -50,7 +50,7 @@ int main( void )
 	REQUIRE( !heap.init( pSegment, UINT32_MAX ) );
 	REQUIRE( heap.init( pSegment, 128 ) );
 	REQUIRE( !heap.init( pSegment, 128 ) );
-	sirMemoryHandle_t invalid = { UINT32_MAX, 0 };
+	SIRMemoryHandle invalid = { UINT32_MAX, 0 };
 	REQUIRE( heap.resolve( invalid ) == nullptr );
 	REQUIRE( heap.pin( invalid ) == nullptr );
 	REQUIRE( !heap.free( invalid ) );
@@ -60,7 +60,7 @@ int main( void )
 	REQUIRE( heap.alloc( 32, 16, nullptr ) == nullptr );
 	REQUIRE( heap.alloc( UINT32_MAX, 16, &invalid ) == nullptr );
 
-	sirMemoryHandle_t handles[128] = {};
+	SIRMemoryHandle handles[128] = {};
 	uint32_t sizes[128] = {};
 	uint8_t pattern[128] = {};
 	bool alive[128] = {};

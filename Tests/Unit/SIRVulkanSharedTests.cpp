@@ -80,7 +80,7 @@ int main( void )
 	}
 	// Instance-only physical-device enumeration must leave the logical device inactive.
 	SIRVulkanDevice probe;
-	sirVulkanAdapterInfo_t nativeAdapter = {};
+	SIRVulkanAdapterInfo nativeAdapter = {};
 	uint32_t nProbed = 0;
 	if ( probe.probeAdapters( 0, &nProbed, &nativeAdapter ) != SIR_VULKAN_SUCCESS || probe.isReady() || probe.getAdapterCount() != 0 ||
 	     nProbed != nAdapterCount || nativeAdapter.nVendorId != adapter.nVendorId || nativeAdapter.nDeviceId != adapter.nDeviceId ) {

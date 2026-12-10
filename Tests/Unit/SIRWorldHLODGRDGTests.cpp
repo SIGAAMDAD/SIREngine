@@ -75,38 +75,38 @@ int main( void )
 	SIRResourceGraphWriter *pWriter = graph.getWriter();
 	SIR_HLOD_CHECK( pWriter != nullptr );
 
-	sirWorldHLODNode_t szNodes[] = { { { 1, 3, 0 }, 77, 1, 2 }, { { 2, 3, 0 }, 77, 0, 0 }, { { 3, 3, 0 }, 77, 0, 0 } };
-	sirWorldHLODProviderReady_t szProvider[] = { { 77, 1, 9, 12, true }, { 77, 1, 9, 12, true }, { 77, 1, 9, 12, true } };
-	sirWorldHLODResidency_t szResident[3] = {};
-	const sirWorldHLODGRDGOutput_t output = { szResident, 3 };
+	SIRWorldHLODNode szNodes[] = { { { 1, 3, 0 }, 77, 1, 2 }, { { 2, 3, 0 }, 77, 0, 0 }, { { 3, 3, 0 }, 77, 0, 0 } };
+	SIRWorldHLODProviderReady szProvider[] = { { 77, 1, 9, 12, true }, { 77, 1, 9, 12, true }, { 77, 1, 9, 12, true } };
+	SIRWorldHLODResidency szResident[3] = {};
+	const SIRWorldHLODGRDGOutput output = { szResident, 3 };
 	SIRResourceReadScope scope( graph );
 	SIR_HLOD_CHECK( scope.isActive() );
-	sirWorldHLODGRDGInput_t input = { &graph, &scope, szNodes, szProvider, 3, 9, 12 };
+	SIRWorldHLODGRDGInput input = { &graph, &scope, szNodes, szProvider, 3, 9, 12 };
 
 	// GRDG source residency must be present, and wrong kinds never qualify.
 	SIR_HLOD_CHECK( sirWorldHLODSnapshotGRDG( input, output ) == SIRWorldHLODResult::SIR_WORLD_HLOD_OK );
 	SIR_HLOD_CHECK( !szResident[0].bReady && !szResident[1].bReady && !szResident[2].bReady );
-	SIRResourcePublication root = { szNodes[0].keyGeometry, SIR_RESOURCE_KIND_GEOMETRY, 1, 1, nullptr, 0, nullptr, 0 };
-	SIRResourcePublication child = { szNodes[1].keyGeometry, SIR_RESOURCE_KIND_GEOMETRY, 1, 1, nullptr, 0, nullptr, 0 };
+	SIRResourcePublication root = { szNodes[0].keyGeometry, ResourceKindGeometry, 1, 1, nullptr, 0, nullptr, 0 };
+	SIRResourcePublication child = { szNodes[1].keyGeometry, ResourceKindGeometry, 1, 1, nullptr, 0, nullptr, 0 };
 	SIRResourceHandle hRoot = {};
 	SIRResourceHandle hChild = {};
-	SIR_HLOD_CHECK( pWriter->publish( root, &hRoot ) == SIR_RESOURCE_RESULT_SUCCESS );
-	SIR_HLOD_CHECK( pWriter->publish( child, &hChild ) == SIR_RESOURCE_RESULT_SUCCESS );
+	SIR_HLOD_CHECK( pWriter->publish( root, &hRoot ) == ResourceResultSuccess );
+	SIR_HLOD_CHECK( pWriter->publish( child, &hChild ) == ResourceResultSuccess );
 	SIR_HLOD_CHECK( sirWorldHLODSnapshotGRDG( input, output ) == SIRWorldHLODResult::SIR_WORLD_HLOD_OK );
 	SIR_HLOD_CHECK( szResident[0].bReady && szResident[1].bReady && !szResident[2].bReady );
 
 	float szErrors[] = { 100.0f, 0.0f, 0.0f };
-	sirWorldHLODInput_t selection = { szNodes, szResident, szErrors, 3, 9, 10.0f };
-	sirWorldHLODScratch_t szScratch[3] = {};
+	SIRWorldHLODInput selection = { szNodes, szResident, szErrors, 3, 9, 10.0f };
+	SIRWorldHLODScratch szScratch[3] = {};
 	uint32_t szSelected[3] = {};
-	sirWorldHLODDemand_t szDemands[3] = {};
+	SIRWorldHLODDemand szDemands[3] = {};
 	uint32_t nSelected = 0;
 	uint32_t nDemands = 0;
-	sirWorldHLODOutput_t cut = { szScratch, 3, szSelected, 3, &nSelected, szDemands, 3, &nDemands };
+	SIRWorldHLODOutput cut = { szScratch, 3, szSelected, 3, &nSelected, szDemands, 3, &nDemands };
 	SIR_HLOD_CHECK( sirWorldHLODPlan( selection, cut ) == SIRWorldHLODResult::SIR_WORLD_HLOD_OK );
 	SIR_HLOD_CHECK( nSelected == 1 && szSelected[0] == 0 && nDemands == 1 && szDemands[0].nNodeIndex == 2 );
 
-	SIR_HLOD_CHECK( pWriter->publish( root, &hRoot ) == SIR_RESOURCE_RESULT_SUCCESS );
+	SIR_HLOD_CHECK( pWriter->publish( root, &hRoot ) == ResourceResultSuccess );
 	SIR_HLOD_CHECK( sirWorldHLODSnapshotGRDG( input, output ) == SIRWorldHLODResult::SIR_WORLD_HLOD_OK );
 	SIR_HLOD_CHECK( !szResident[0].bReady && szResident[1].bReady );
 	szProvider[0].nResourceRevision = 2;
@@ -132,7 +132,7 @@ int main( void )
 
 	// Invalid buffers/source metadata never overwrite the caller's output.
 	output.pResidency[0] = { 123, 123, true };
-	const sirWorldHLODGRDGOutput_t undersized = { szResident, 2 };
+	const SIRWorldHLODGRDGOutput undersized = { szResident, 2 };
 	SIR_HLOD_CHECK( sirWorldHLODSnapshotGRDG( input, undersized ) == SIRWorldHLODResult::SIR_WORLD_HLOD_INVALID_ARGUMENT );
 	SIR_HLOD_CHECK( szResident[0].nSourceRevision == 123 );
 	szNodes[1].keyGeometry.m_nAssetId = 0;

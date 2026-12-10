@@ -12,30 +12,38 @@
 # ===========================================================================
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../Build/CMake/SIRBuildTreeGuard.cmake")
-add_library(SIRWorldHLOD STATIC HLOD/SIRWorldHLOD.cpp HLOD/SIRWorldHLODGRDG.cpp HLOD/SIRWorldHLODManifest.cpp HLOD/SIRWorldHLODPins.cpp HLOD/SIRWorldHLODDemand.cpp HLOD/SIRWorldHLODProjection.cpp)
-add_library(SIR::WorldHLOD ALIAS SIRWorldHLOD)
-target_include_directories(SIRWorldHLOD PUBLIC "${PROJECT_SOURCE_DIR}/Source" "${PROJECT_SOURCE_DIR}/Build/CMake")
-target_compile_features(SIRWorldHLOD PUBLIC cxx_std_17)
-target_link_libraries(SIRWorldHLOD PUBLIC SIR::Resources)
+include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRSourceDiscovery.cmake")
+sir_discover_cpp(_sir_world_hlod ROOT "${CMAKE_CURRENT_SOURCE_DIR}/HLOD" ALLOW_EMPTY)
+sir_discover_cpp(_sir_world_root ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
+sir_discover_cpp(_sir_world_partition ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Partition" ALLOW_EMPTY)
+sir_discover_cpp(_sir_world_queries ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Queries" ALLOW_EMPTY)
+set(_sir_world_sources ${_sir_world_root} ${_sir_world_partition})
+sir_add_discovered_library(SIRWorldHLOD SIR::WorldHLOD _sir_world_hlod)
+sir_target_usage_scope(_sir_world_hlod_scope SIRWorldHLOD)
+target_include_directories(SIRWorldHLOD ${_sir_world_hlod_scope} "${PROJECT_SOURCE_DIR}/Source" "${PROJECT_SOURCE_DIR}/Build/CMake")
+target_compile_features(SIRWorldHLOD ${_sir_world_hlod_scope} cxx_std_17)
+target_link_libraries(SIRWorldHLOD ${_sir_world_hlod_scope} SIR::Resources)
 sir_configure_owned_target(SIRWorldHLOD)
 
 # Spatial demand generation, independent of resource payload ownership.
-add_library(SIRWorld STATIC Partition/SIRWorldPartition.cpp)
-add_library(SIR::World ALIAS SIRWorld)
-target_include_directories(SIRWorld PUBLIC
+sir_add_discovered_library(SIRWorld SIR::World _sir_world_sources)
+sir_target_usage_scope(_sir_world_scope SIRWorld)
+target_include_directories(SIRWorld ${_sir_world_scope}
     "${PROJECT_SOURCE_DIR}/Source"
     "${PROJECT_SOURCE_DIR}/Build/CMake")
-target_compile_features(SIRWorld PUBLIC cxx_std_17)
-target_link_libraries(SIRWorld PUBLIC SIR::Streaming)
+target_compile_features(SIRWorld ${_sir_world_scope} cxx_std_17)
+target_link_libraries(SIRWorld ${_sir_world_scope} SIR::Streaming)
 sir_configure_owned_target(SIRWorld)
 
 # Independent world-space query consumer. Each instance owns one existing
 # collision-source lease; BVH nodes remain a derived CPU cache, not GRDG data.
-add_library(SIRWorldMeshQuery STATIC Queries/SIRWorldMeshQuery.cpp)
-add_library(SIR::WorldMeshQuery ALIAS SIRWorldMeshQuery)
-target_include_directories(SIRWorldMeshQuery PUBLIC
+sir_add_discovered_library(SIRWorldMeshQuery SIR::WorldMeshQuery _sir_world_queries)
+sir_target_usage_scope(_sir_world_queries_scope SIRWorldMeshQuery)
+target_include_directories(SIRWorldMeshQuery ${_sir_world_queries_scope}
     "${PROJECT_SOURCE_DIR}/Source"
     "${PROJECT_SOURCE_DIR}/Build/CMake")
-target_compile_features(SIRWorldMeshQuery PUBLIC cxx_std_17)
-target_link_libraries(SIRWorldMeshQuery PUBLIC SIR::MeshCollisionBVH)
+target_compile_features(SIRWorldMeshQuery ${_sir_world_queries_scope} cxx_std_17)
+target_link_libraries(SIRWorldMeshQuery ${_sir_world_queries_scope} SIR::MeshCollisionBVH)
 sir_configure_owned_target(SIRWorldMeshQuery)
+
+set_target_properties(SIRWorld SIRWorldHLOD SIRWorldMeshQuery PROPERTIES FOLDER "SIREngine/World")

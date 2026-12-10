@@ -108,12 +108,12 @@ static SIRResourceHandle publishText( SIRResourceGraphWriter& rWriter, SIRResour
 	SIRResourceStagingHandle staging = {};
 	SIRResourceMutableBytes bytes = {};
 	const uint64_t nBytes = strlen( szData ) + 1;
-	REQUIRE( rWriter.allocateStaging( nBytes, 8, 9, &staging, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+	REQUIRE( rWriter.allocateStaging( nBytes, 8, 9, &staging, &bytes ) == ResourceResultSuccess );
 	memcpy( bytes.m_pData, szData, ( size_t )nBytes );
 	SIRResourceChunkPublication chunk = { chunkId, content( nHash ), staging, false };
-	SIRResourcePublication pub = { resourceKey, SIR_RESOURCE_KIND_BLOB, 1, 4, &chunk, 1, nullptr, 0 };
+	SIRResourcePublication pub = { resourceKey, ResourceKindBlob, 1, 4, &chunk, 1, nullptr, 0 };
 	SIRResourceHandle result = {};
-	REQUIRE( rWriter.publish( pub, &result ) == SIR_RESOURCE_RESULT_SUCCESS );
+	REQUIRE( rWriter.publish( pub, &result ) == ResourceResultSuccess );
 	return result;
 }
 
@@ -134,12 +134,12 @@ static void testScopeLifetimeAndDeduplication( void )
 			SIRResourceReadScope scope( graph );
 			SIRResourceView v1;
 			SIRResourceView v2;
-			REQUIRE( graph.resolve( scope, first, &v1 ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( graph.resolve( scope, second, &v2 ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, first, &v1 ) == ResourceResultSuccess );
+			REQUIRE( graph.resolve( scope, second, &v2 ) == ResourceResultSuccess );
 			SIRResourceConstBytes bytes1 = {};
 			SIRResourceConstBytes bytes2 = {};
-			REQUIRE( v1.getChunk( { 0 }, &bytes1 ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( v2.getChunk( { 0 }, &bytes2 ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( v1.getChunk( { 0 }, &bytes1 ) == ResourceResultSuccess );
+			REQUIRE( v2.getChunk( { 0 }, &bytes2 ) == ResourceResultSuccess );
 			REQUIRE( bytes1.m_pData == bytes2.m_pData );
 			REQUIRE( strcmp( ( const char * )bytes1.m_pData, "one" ) == 0 );
 			const SIRResourceHandle updated = publishText( *pWriter, key( 10 ), "two", 10 );
@@ -148,20 +148,20 @@ static void testScopeLifetimeAndDeduplication( void )
 			REQUIRE( strcmp( ( const char * )bytes1.m_pData, "one" ) == 0 );
 			REQUIRE( pWriter->collectRetired( 10 ) == 0 );
 			SIRResourceView latest;
-			REQUIRE( graph.resolve( scope, first, &latest ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, first, &latest ) == ResourceResultSuccess );
 			REQUIRE( latest.getRevision() == 2 );
 			SIRResourceConstBytes newer = {};
-			REQUIRE( latest.getChunk( { 0 }, &newer ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( latest.getChunk( { 0 }, &newer ) == ResourceResultSuccess );
 			REQUIRE( strcmp( ( const char * )newer.m_pData, "two" ) == 0 );
 			REQUIRE( bytes1.m_pData != newer.m_pData );
 			REQUIRE( graph.getStats().m_nUniqueChunks == 2 );
 		}
 		REQUIRE( pWriter->collectRetired( 10 ) == 1 );
 		REQUIRE( graph.getStats().m_nCommittedBytes < nBefore + 2048 );
-		REQUIRE( pWriter->retire( second ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( second ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 10 ) == 1 );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 1 );
-		REQUIRE( pWriter->retire( first ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( first ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 10 ) == 1 );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 0 );
 	}
@@ -176,38 +176,38 @@ static void testGenerationAndStagingRollback( void )
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter );
 		SIRResourceHandle first = {};
-		REQUIRE( pWriter->request( key( 1 ), &first ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->request( key( 1 ), &first ) == ResourceResultSuccess );
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceHandle pending = {};
-			REQUIRE( graph.find( scope, key( 1 ), &pending ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.find( scope, key( 1 ), &pending ) == ResourceResultSuccess );
 			REQUIRE( pending.m_nGeneration == first.m_nGeneration );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, pending, &view ) == SIR_RESOURCE_RESULT_NOT_RESIDENT );
+			REQUIRE( graph.resolve( scope, pending, &view ) == ResourceResultNotResident );
 		}
-		REQUIRE( pWriter->markFailed( first, SIR_RESOURCE_RESULT_INVALID_FORMAT ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->markFailed( first, ResourceResultInvalidFormat ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 1 ) == 1 );
-		REQUIRE( pWriter->retire( first ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( first ) == ResourceResultSuccess );
 		SIRResourceHandle second = {};
-		REQUIRE( pWriter->request( key( 2 ), &second ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->request( key( 2 ), &second ) == ResourceResultSuccess );
 		REQUIRE( first.m_nSlot == second.m_nSlot && first.m_nGeneration != second.m_nGeneration );
 		SIRResourceReadScope scope( graph );
 		SIRResourceView view;
-		REQUIRE( graph.resolve( scope, first, &view ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		REQUIRE( graph.resolve( scope, first, &view ) == ResourceResultInvalidHandle );
 		// This scope entered after the first resource retired, so it cannot
 		// hold the old immutable record and collection is safe.
 		REQUIRE( pWriter->collectRetired( 1 ) == 1 );
 		SIRResourceStagingHandle staging = {};
 		SIRResourceMutableBytes bytes = {};
-		REQUIRE( pWriter->allocateStaging( 64, 8, 4, &staging, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->allocateStaging( 64, 8, 4, &staging, &bytes ) == ResourceResultSuccess );
 		SIRResourceChunkPublication a = { { 1 }, content( 1 ), staging, false };
 		SIRResourceChunkPublication b = { { 1 }, content( 2 ), staging, false };
 		SIRResourceChunkPublication pair[] = { a, b };
-		SIRResourcePublication invalid = { key( 2 ), SIR_RESOURCE_KIND_BLOB, 1, 4, pair, 2, nullptr, 0 };
+		SIRResourcePublication invalid = { key( 2 ), ResourceKindBlob, 1, 4, pair, 2, nullptr, 0 };
 		SIRResourceHandle unused = {};
-		REQUIRE( pWriter->publish( invalid, &unused ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->cancelStaging( staging ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->cancelStaging( staging ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		REQUIRE( pWriter->publish( invalid, &unused ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->cancelStaging( staging ) == ResourceResultSuccess );
+		REQUIRE( pWriter->cancelStaging( staging ) == ResourceResultInvalidHandle );
 	}
 	REQUIRE( alloc.m_nOutstanding.load() == 0 );
 }
@@ -220,31 +220,31 @@ static void testPinsEvictionAndDependencies( void )
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter );
 		SIRResourceHandle mesh = publishText( *pWriter, key( 10 ), "mesh", 10, { 7 } );
-		SIRResourceDependency edge = { key( 10 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
-		SIRResourcePublication scene = { key( 20 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, &edge, 1 };
+		SIRResourceDependency edge = { key( 10 ), ResourceEdgeKindRequired, {} };
+		SIRResourcePublication scene = { key( 20 ), ResourceKindComposition, 1, 1, nullptr, 0, &edge, 1 };
 		SIRResourceHandle hScene = {};
-		REQUIRE( pWriter->publish( scene, &hScene ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIRResourceDependency cycle = { key( 20 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
-		SIRResourcePublication bad = { key( 10 ), SIR_RESOURCE_KIND_BLOB, 1, 1, nullptr, 0, &cycle, 1 };
+		REQUIRE( pWriter->publish( scene, &hScene ) == ResourceResultSuccess );
+		SIRResourceDependency cycle = { key( 20 ), ResourceEdgeKindRequired, {} };
+		SIRResourcePublication bad = { key( 10 ), ResourceKindBlob, 1, 1, nullptr, 0, &cycle, 1 };
 		SIRResourceHandle ignored = {};
-		REQUIRE( pWriter->publish( bad, &ignored ) == SIR_RESOURCE_RESULT_DEPENDENCY_CYCLE );
+		REQUIRE( pWriter->publish( bad, &ignored ) == ResourceResultDependencyCycle );
 		SIRResourcePinHandle pin = {};
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, mesh, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( graph.pinForProvider( scope, view, 4, &pin ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, mesh, &view ) == ResourceResultSuccess );
+			REQUIRE( graph.pinForProvider( scope, view, 4, &pin ) == ResourceResultSuccess );
 			SIRResourceView sceneView;
 			SIRResourceView childView;
-			REQUIRE( graph.resolve( scope, hScene, &sceneView ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( graph.resolveDependency( scope, sceneView, 0, &childView ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, hScene, &sceneView ) == ResourceResultSuccess );
+			REQUIRE( graph.resolveDependency( scope, sceneView, 0, &childView ) == ResourceResultSuccess );
 			REQUIRE( childView.getHandle().m_nSlot == mesh.m_nSlot );
 		}
-		REQUIRE( pWriter->evictChunk( mesh, { 7 } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->evictChunk( mesh, { 7 } ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 9 ) == 0 );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 1 );
-		REQUIRE( graph.releaseProviderPin( pin ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( graph.releaseProviderPin( pin ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		REQUIRE( graph.releaseProviderPin( pin ) == ResourceResultSuccess );
+		REQUIRE( graph.releaseProviderPin( pin ) == ResourceResultInvalidHandle );
 		REQUIRE( pWriter->collectRetired( 9 ) == 1 );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 0 );
 	}
@@ -258,31 +258,31 @@ static void testBudgetFailureAndMissingDependencies( void )
 		SIRResourceGraph graph( testConfig( alloc ) );
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter );
-		SIRResourceDependency missing = { key( 999 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
-		SIRResourcePublication pub = { key( 12 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, &missing, 1 };
+		SIRResourceDependency missing = { key( 999 ), ResourceEdgeKindRequired, {} };
+		SIRResourcePublication pub = { key( 12 ), ResourceKindComposition, 1, 1, nullptr, 0, &missing, 1 };
 		SIRResourceHandle h = {};
-		REQUIRE( pWriter->publish( pub, &h ) == SIR_RESOURCE_RESULT_DEPENDENCY_MISSING );
+		REQUIRE( pWriter->publish( pub, &h ) == ResourceResultDependencyMissing );
 		REQUIRE( graph.getStats().m_nLiveResources == 0 );
 
 		SIRResourceStagingHandle staging = {};
 		SIRResourceMutableBytes bytes = {};
-		REQUIRE( pWriter->allocateStaging( 16, 8, 9, &staging, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->allocateStaging( 16, 8, 9, &staging, &bytes ) == ResourceResultSuccess );
 		memset( bytes.m_pData, 7, 16 );
 		SIRResourceChunkPublication chunk = { { 0 }, content( 700 ), staging, false };
-		SIRResourcePublication valid = { key( 12 ), SIR_RESOURCE_KIND_BLOB, 1, 1, &chunk, 1, nullptr, 0 };
+		SIRResourcePublication valid = { key( 12 ), ResourceKindBlob, 1, 1, &chunk, 1, nullptr, 0 };
 		const uint64_t nBefore = graph.getStats().m_nCommittedBytes;
 		alloc.m_bFailNext = true;
-		REQUIRE( pWriter->publish( valid, &h ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		REQUIRE( pWriter->publish( valid, &h ) == ResourceResultOutOfBudget );
 		REQUIRE( graph.getStats().m_nCommittedBytes == nBefore );
-		REQUIRE( pWriter->publish( valid, &h ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( valid, &h ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 1 );
 
 		SIRResourceChunkPublication reuse = { { 3 }, content( 700 ), {}, true };
-		SIRResourcePublication shared = { key( 15 ), SIR_RESOURCE_KIND_BLOB, 1, 1, &reuse, 1, nullptr, 0 };
+		SIRResourcePublication shared = { key( 15 ), ResourceKindBlob, 1, 1, &reuse, 1, nullptr, 0 };
 		SIRResourceHandle other = {};
-		REQUIRE( pWriter->publish( shared, &other ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( shared, &other ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 1 );
-		REQUIRE( pWriter->retire( h ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( h ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 1 ) == 1 );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 1 );
 	}
@@ -297,21 +297,21 @@ static void testDeepCycleWithoutRecursion( void )
 		REQUIRE( graph.isReady() );
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter );
-		SIRResourcePublication root = { key( 1 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication root = { key( 1 ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 		SIRResourceHandle h = {};
-		REQUIRE( pWriter->publish( root, &h ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( root, &h ) == ResourceResultSuccess );
 		for ( uint64_t nAsset = 2; nAsset <= 201; ++nAsset ) {
-			SIRResourceDependency edge = { key( nAsset - 1 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
-			SIRResourcePublication next = { key( nAsset ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, &edge, 1 };
-			REQUIRE( pWriter->publish( next, &h ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIRResourceDependency edge = { key( nAsset - 1 ), ResourceEdgeKindRequired, {} };
+			SIRResourcePublication next = { key( nAsset ), ResourceKindComposition, 1, 1, nullptr, 0, &edge, 1 };
+			REQUIRE( pWriter->publish( next, &h ) == ResourceResultSuccess );
 		}
-		SIRResourceDependency cycle = { key( 201 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
-		SIRResourcePublication invalid = { key( 1 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, &cycle, 1 };
-		REQUIRE( pWriter->publish( invalid, &h ) == SIR_RESOURCE_RESULT_DEPENDENCY_CYCLE );
+		SIRResourceDependency cycle = { key( 201 ), ResourceEdgeKindRequired, {} };
+		SIRResourcePublication invalid = { key( 1 ), ResourceKindComposition, 1, 1, nullptr, 0, &cycle, 1 };
+		REQUIRE( pWriter->publish( invalid, &h ) == ResourceResultDependencyCycle );
 		REQUIRE( graph.getStats().m_nLiveResources == 201 );
 		SIRResourceDependencyPlanEntry order[201] = {};
 		uint32_t nRequired = 0;
-		REQUIRE( pWriter->compileDependencyOrder( h, order, 201, &nRequired ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->compileDependencyOrder( h, order, 201, &nRequired ) == ResourceResultSuccess );
 		REQUIRE( nRequired == 201 );
 		for ( uint32_t iNode = 0; iNode < nRequired; ++iNode ) {
 			REQUIRE( order[iNode].hResource.m_nSlot == iNode );
@@ -343,12 +343,12 @@ static void testConcurrentReadersAndWriterBoundary( void )
 				for ( uint32_t iPass = 0; iPass < 5000; ++iPass ) {
 					SIRResourceReadScope scope( graph );
 					SIRResourceView view;
-					if ( graph.resolve( scope, h, &view ) != SIR_RESOURCE_RESULT_SUCCESS ) {
+					if ( graph.resolve( scope, h, &view ) != ResourceResultSuccess ) {
 						++nErrors;
 						continue;
 					}
 					SIRResourceConstBytes bytes = {};
-					if ( view.getChunk( { 0 }, &bytes ) != SIR_RESOURCE_RESULT_SUCCESS || memcmp( bytes.m_pData, "data-", 5 ) != 0 ) {
+					if ( view.getChunk( { 0 }, &bytes ) != ResourceResultSuccess || memcmp( bytes.m_pData, "data-", 5 ) != 0 ) {
 						++nErrors;
 					}
 				}
@@ -383,28 +383,28 @@ static void testIndexedKeyLookupAndGenerationReuse( void )
 		SIRResourceHandle handles[96] = {};
 		for ( uint32_t iKey = 0; iKey < 96; ++iKey ) {
 			keys[iKey] = { 100 + ( iKey % 16 ), 1 + ( iKey / 16 ) % 3, iKey / 48 };
-			REQUIRE( pWriter->request( keys[iKey], &handles[iKey] ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( pWriter->request( keys[iKey], &handles[iKey] ) == ResourceResultSuccess );
 		}
 		REQUIRE( graph.getStats().m_nLiveResources == 96 );
 		{
 			SIRResourceReadScope scope( graph );
 			for ( uint32_t iKey = 0; iKey < 96; ++iKey ) {
 				SIRResourceHandle found = {};
-				REQUIRE( graph.find( scope, keys[iKey], &found ) == SIR_RESOURCE_RESULT_SUCCESS );
+				REQUIRE( graph.find( scope, keys[iKey], &found ) == ResourceResultSuccess );
 				REQUIRE( found.m_nSlot == handles[iKey].m_nSlot );
 			}
 		}
 		for ( uint32_t iKey = 0; iKey < 96; iKey += 2 ) {
-			REQUIRE( pWriter->retire( handles[iKey] ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( pWriter->retire( handles[iKey] ) == ResourceResultSuccess );
 		}
 		REQUIRE( graph.getStats().m_nLiveResources == 48 );
 		REQUIRE( pWriter->collectRetired( 96 ) == 48 );
 		for ( uint32_t iKey = 0; iKey < 48; ++iKey ) {
 			SIRResourceHandle replacement = {};
-			REQUIRE( pWriter->request( key( 10000 + iKey ), &replacement ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( pWriter->request( key( 10000 + iKey ), &replacement ) == ResourceResultSuccess );
 			SIRResourceReadScope scope( graph );
 			SIRResourceView stale;
-			REQUIRE( graph.resolve( scope, handles[iKey * 2], &stale ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			REQUIRE( graph.resolve( scope, handles[iKey * 2], &stale ) == ResourceResultInvalidHandle );
 		}
 		REQUIRE( graph.getStats().m_nLiveResources == 96 );
 	}
@@ -419,42 +419,42 @@ static void testExpectedRevisionPublication( void )
 		REQUIRE( graph.isReady() );
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter != nullptr );
-		SIRResourcePublication publication = { key( 500 ), SIR_RESOURCE_KIND_BLOB, 1, 4, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication publication = { key( 500 ), ResourceKindBlob, 1, 4, nullptr, 0, nullptr, 0 };
 		SIRResourceHandle handle = {};
-		REQUIRE( pWriter->publishExpected( publication, 0, &handle ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publishExpected( publication, 0, &handle ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nLiveResources == 1 );
 		SIRResourceStagingHandle staging = {};
 		SIRResourceMutableBytes stagedBytes = {};
-		REQUIRE( pWriter->allocateStaging( 8, 8, 9, &staging, &stagedBytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->allocateStaging( 8, 8, 9, &staging, &stagedBytes ) == ResourceResultSuccess );
 		memset( stagedBytes.m_pData, 0x31, 8 );
 		SIRResourceChunkPublication chunk = { { 0 }, content( 500 ), staging, false };
 		publication.m_pChunks = &chunk;
 		publication.m_nChunkCount = 1;
 		SIRResourceHandle unused = { UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX };
 		const uint64_t nBudgetBefore = graph.getStats().m_nCommittedBytes;
-		REQUIRE( pWriter->publishExpected( publication, 0, &unused ) == SIR_RESOURCE_RESULT_STALE_REVISION );
+		REQUIRE( pWriter->publishExpected( publication, 0, &unused ) == ResourceResultStaleRevision );
 		REQUIRE( unused.m_nSlot == UINT32_MAX );
 		REQUIRE( graph.getStats().m_nCommittedBytes == nBudgetBefore );
-		REQUIRE( pWriter->cancelStaging( staging ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->cancelStaging( staging ) == ResourceResultSuccess );
 		publication.m_pChunks = nullptr;
 		publication.m_nChunkCount = 0;
-		REQUIRE( pWriter->publishExpected( publication, 1, &handle ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publishExpected( publication, 1, &handle ) == ResourceResultSuccess );
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, handle, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, handle, &view ) == ResourceResultSuccess );
 			REQUIRE( view.getRevision() == 2 );
 		}
-		REQUIRE( pWriter->retire( handle ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->publishExpected( publication, 2, &unused ) == SIR_RESOURCE_RESULT_STALE_REVISION );
-		REQUIRE( pWriter->publishExpected( publication, 0, &handle ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( handle ) == ResourceResultSuccess );
+		REQUIRE( pWriter->publishExpected( publication, 2, &unused ) == ResourceResultStaleRevision );
+		REQUIRE( pWriter->publishExpected( publication, 0, &handle ) == ResourceResultSuccess );
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, handle, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, handle, &view ) == ResourceResultSuccess );
 			REQUIRE( view.getRevision() == 1 );
 		}
-		REQUIRE( pWriter->retire( handle ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( handle ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 8 ) == 3 );
 	}
 	REQUIRE( alloc.m_nOutstanding.load() == 0 );
@@ -468,75 +468,75 @@ static void testReverseDependenciesAndTransitiveInvalidation( void )
 		REQUIRE( graph.isReady() );
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter != nullptr );
-		SIRResourcePublication base = { key( 1 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication base = { key( 1 ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 		SIRResourceHandle hA = {};
 		SIRResourceHandle hD = {};
 		SIRResourceHandle hB = {};
 		SIRResourceHandle hC = {};
 		SIRResourceHandle hE = {};
 		SIRResourceHandle hMissing = {};
-		REQUIRE( pWriter->publish( base, &hA ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( base, &hA ) == ResourceResultSuccess );
 		base.m_Key = key( 4 );
-		REQUIRE( pWriter->publish( base, &hD ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIRResourceDependency onA[2] = { { key( 1 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} },
-		                                 { key( 1 ), SIR_RESOURCE_EDGE_KIND_OPTIONAL, {} } };
+		REQUIRE( pWriter->publish( base, &hD ) == ResourceResultSuccess );
+		SIRResourceDependency onA[2] = { { key( 1 ), ResourceEdgeKindRequired, {} },
+		                                 { key( 1 ), ResourceEdgeKindOptional, {} } };
 		base.m_Key = key( 2 );
 		base.m_pDependencies = onA;
 		base.m_nDependencyCount = 2;
-		REQUIRE( pWriter->publish( base, &hB ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIRResourceDependency onB = { key( 2 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
+		REQUIRE( pWriter->publish( base, &hB ) == ResourceResultSuccess );
+		SIRResourceDependency onB = { key( 2 ), ResourceEdgeKindRequired, {} };
 		base.m_Key = key( 3 );
 		base.m_pDependencies = &onB;
 		base.m_nDependencyCount = 1;
-		REQUIRE( pWriter->publish( base, &hC ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIRResourceDependency onMissing = { key( 999 ), SIR_RESOURCE_EDGE_KIND_OPTIONAL, {} };
+		REQUIRE( pWriter->publish( base, &hC ) == ResourceResultSuccess );
+		SIRResourceDependency onMissing = { key( 999 ), ResourceEdgeKindOptional, {} };
 		base.m_Key = key( 5 );
 		base.m_pDependencies = &onMissing;
-		REQUIRE( pWriter->publish( base, &hE ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( base, &hE ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nIndexedDependencyEdges == 4 );
 
 		uint32_t nRequired = 0;
-		REQUIRE( pWriter->collectDependents( key( 1 ), nullptr, 0, &nRequired ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		REQUIRE( pWriter->collectDependents( key( 1 ), nullptr, 0, &nRequired ) == ResourceResultOutOfBudget );
 		REQUIRE( nRequired == 1 ); // Duplicate edges must not duplicate handles.
 		SIRResourceHandle found[2] = {};
-		REQUIRE( pWriter->collectDependents( key( 1 ), found, 2, &nRequired ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->collectDependents( key( 1 ), found, 2, &nRequired ) == ResourceResultSuccess );
 		REQUIRE( nRequired == 1 && found[0].m_nSlot == hB.m_nSlot );
-		REQUIRE( pWriter->collectDependents( key( 2 ), found, 2, &nRequired ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->collectDependents( key( 2 ), found, 2, &nRequired ) == ResourceResultSuccess );
 		REQUIRE( nRequired == 1 && found[0].m_nSlot == hC.m_nSlot );
 
 		uint64_t nB = UINT64_MAX;
 		uint64_t nC = UINT64_MAX;
 		uint64_t nD = UINT64_MAX;
 		uint64_t nE = UINT64_MAX;
-		REQUIRE( pWriter->getInvalidationSequence( hB, &nB ) == SIR_RESOURCE_RESULT_SUCCESS && nB == 0 );
-		REQUIRE( pWriter->getInvalidationSequence( hC, &nC ) == SIR_RESOURCE_RESULT_SUCCESS && nC == 0 );
-		base = { key( 1 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
-		REQUIRE( pWriter->publishExpected( base, 1, &hA ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->getInvalidationSequence( hB, &nB ) == SIR_RESOURCE_RESULT_SUCCESS && nB > 0 );
-		REQUIRE( pWriter->getInvalidationSequence( hC, &nC ) == SIR_RESOURCE_RESULT_SUCCESS && nC == nB );
-		REQUIRE( pWriter->getInvalidationSequence( hD, &nD ) == SIR_RESOURCE_RESULT_SUCCESS && nD == 0 );
-		REQUIRE( pWriter->getInvalidationSequence( hE, &nE ) == SIR_RESOURCE_RESULT_SUCCESS && nE == 0 );
+		REQUIRE( pWriter->getInvalidationSequence( hB, &nB ) == ResourceResultSuccess && nB == 0 );
+		REQUIRE( pWriter->getInvalidationSequence( hC, &nC ) == ResourceResultSuccess && nC == 0 );
+		base = { key( 1 ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
+		REQUIRE( pWriter->publishExpected( base, 1, &hA ) == ResourceResultSuccess );
+		REQUIRE( pWriter->getInvalidationSequence( hB, &nB ) == ResourceResultSuccess && nB > 0 );
+		REQUIRE( pWriter->getInvalidationSequence( hC, &nC ) == ResourceResultSuccess && nC == nB );
+		REQUIRE( pWriter->getInvalidationSequence( hD, &nD ) == ResourceResultSuccess && nD == 0 );
+		REQUIRE( pWriter->getInvalidationSequence( hE, &nE ) == ResourceResultSuccess && nE == 0 );
 
-		SIRResourceDependency onD = { key( 4 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
+		SIRResourceDependency onD = { key( 4 ), ResourceEdgeKindRequired, {} };
 		base.m_Key = key( 2 );
 		base.m_pDependencies = &onD;
 		base.m_nDependencyCount = 1;
-		REQUIRE( pWriter->publishExpected( base, 1, &hB ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publishExpected( base, 1, &hB ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nIndexedDependencyEdges == 3 );
-		REQUIRE( pWriter->getInvalidationSequence( hB, &nB ) == SIR_RESOURCE_RESULT_SUCCESS && nB == 0 );
-		REQUIRE( pWriter->collectDependents( key( 1 ), found, 2, &nRequired ) == SIR_RESOURCE_RESULT_SUCCESS && nRequired == 0 );
-		REQUIRE( pWriter->collectDependents( key( 4 ), found, 2, &nRequired ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->getInvalidationSequence( hB, &nB ) == ResourceResultSuccess && nB == 0 );
+		REQUIRE( pWriter->collectDependents( key( 1 ), found, 2, &nRequired ) == ResourceResultSuccess && nRequired == 0 );
+		REQUIRE( pWriter->collectDependents( key( 4 ), found, 2, &nRequired ) == ResourceResultSuccess );
 		REQUIRE( nRequired == 1 && found[0].m_nSlot == hB.m_nSlot );
 
-		REQUIRE( pWriter->retire( hD ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->getInvalidationSequence( hB, &nB ) == SIR_RESOURCE_RESULT_SUCCESS && nB > 0 );
-		REQUIRE( pWriter->getInvalidationSequence( hC, &nC ) == SIR_RESOURCE_RESULT_SUCCESS && nC == nB );
-		base = { key( 999 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
-		REQUIRE( pWriter->publish( base, &hMissing ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->getInvalidationSequence( hE, &nE ) == SIR_RESOURCE_RESULT_SUCCESS && nE > 0 );
-		REQUIRE( pWriter->retire( hB ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->getInvalidationSequence( hB, &nB ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( pWriter->collectDependents( key( 4 ), found, 2, &nRequired ) == SIR_RESOURCE_RESULT_SUCCESS && nRequired == 0 );
+		REQUIRE( pWriter->retire( hD ) == ResourceResultSuccess );
+		REQUIRE( pWriter->getInvalidationSequence( hB, &nB ) == ResourceResultSuccess && nB > 0 );
+		REQUIRE( pWriter->getInvalidationSequence( hC, &nC ) == ResourceResultSuccess && nC == nB );
+		base = { key( 999 ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
+		REQUIRE( pWriter->publish( base, &hMissing ) == ResourceResultSuccess );
+		REQUIRE( pWriter->getInvalidationSequence( hE, &nE ) == ResourceResultSuccess && nE > 0 );
+		REQUIRE( pWriter->retire( hB ) == ResourceResultSuccess );
+		REQUIRE( pWriter->getInvalidationSequence( hB, &nB ) == ResourceResultInvalidHandle );
+		REQUIRE( pWriter->collectDependents( key( 4 ), found, 2, &nRequired ) == ResourceResultSuccess && nRequired == 0 );
 		REQUIRE( graph.getStats().m_nIndexedDependencyEdges == 2 );
 
 		std::atomic<uint32_t> eOther{ 0 };
@@ -545,7 +545,7 @@ static void testReverseDependenciesAndTransitiveInvalidation( void )
 			eOther.store( pWriter->collectDependents( key( 999 ), nullptr, 0, &nTotal ) );
 		} );
 		other.join();
-		REQUIRE( eOther.load() == SIR_RESOURCE_RESULT_WRITER_VIOLATION );
+		REQUIRE( eOther.load() == ResourceResultWriterViolation );
 	}
 	REQUIRE( alloc.m_nOutstanding.load() == 0 );
 }
@@ -560,30 +560,30 @@ static void testReverseDependencyCapacityRollback( void )
 		REQUIRE( graph.isReady() );
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter != nullptr );
-		SIRResourcePublication pub = { key( 40 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication pub = { key( 40 ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 		SIRResourceHandle hA = {};
 		SIRResourceHandle hB = {};
 		SIRResourceHandle hC = {};
 		SIRResourceHandle hD = {};
-		REQUIRE( pWriter->publish( pub, &hA ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( pub, &hA ) == ResourceResultSuccess );
 		pub.m_Key = key( 41 );
-		REQUIRE( pWriter->publish( pub, &hB ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIRResourceDependency onA = { key( 40 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
+		REQUIRE( pWriter->publish( pub, &hB ) == ResourceResultSuccess );
+		SIRResourceDependency onA = { key( 40 ), ResourceEdgeKindRequired, {} };
 		pub.m_Key = key( 42 );
 		pub.m_pDependencies = &onA;
 		pub.m_nDependencyCount = 1;
-		REQUIRE( pWriter->publish( pub, &hC ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIRResourceDependency onB = { key( 41 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
+		REQUIRE( pWriter->publish( pub, &hC ) == ResourceResultSuccess );
+		SIRResourceDependency onB = { key( 41 ), ResourceEdgeKindRequired, {} };
 		pub.m_Key = key( 43 );
 		pub.m_pDependencies = &onB;
-		REQUIRE( pWriter->publish( pub, &hD ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		REQUIRE( pWriter->publish( pub, &hD ) == ResourceResultOutOfBudget );
 		REQUIRE( graph.getStats().m_nIndexedDependencyEdges == 1 );
 		REQUIRE( graph.getStats().m_nLiveResources == 3 );
-		REQUIRE( pWriter->retire( hC ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( hC ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nIndexedDependencyEdges == 0 );
-		REQUIRE( pWriter->publish( pub, &hD ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( pub, &hD ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nIndexedDependencyEdges == 1 );
-		REQUIRE( pWriter->retire( hD ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( hD ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nIndexedDependencyEdges == 0 );
 	}
 	REQUIRE( alloc.m_nOutstanding.load() == 0 );
@@ -602,49 +602,49 @@ static void testInvalidationJournalOverflowAndResume( void )
 		SIRResourceHandle hA = {};
 		SIRResourceHandle hB = {};
 		SIRResourceHandle hC = {};
-		SIRResourcePublication publication = { key( 500 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
-		REQUIRE( pWriter->publish( publication, &hA ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIRResourceDependency onA = { key( 500 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
+		SIRResourcePublication publication = { key( 500 ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
+		REQUIRE( pWriter->publish( publication, &hA ) == ResourceResultSuccess );
+		SIRResourceDependency onA = { key( 500 ), ResourceEdgeKindRequired, {} };
 		publication.m_Key = key( 501 );
 		publication.m_pDependencies = &onA;
 		publication.m_nDependencyCount = 1;
-		REQUIRE( pWriter->publish( publication, &hB ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIRResourceDependency onB = { key( 501 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
+		REQUIRE( pWriter->publish( publication, &hB ) == ResourceResultSuccess );
+		SIRResourceDependency onB = { key( 501 ), ResourceEdgeKindRequired, {} };
 		publication.m_Key = key( 502 );
 		publication.m_pDependencies = &onB;
-		REQUIRE( pWriter->publish( publication, &hC ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( publication, &hC ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nTotalInvalidationEvents == 0 );
 
-		publication = { key( 500 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
-		REQUIRE( pWriter->publishExpected( publication, 1, &hA ) == SIR_RESOURCE_RESULT_SUCCESS );
+		publication = { key( 500 ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
+		REQUIRE( pWriter->publishExpected( publication, 1, &hA ) == ResourceResultSuccess );
 		SIRResourceGraphStats stats = graph.getStats();
 		REQUIRE( stats.m_nTotalInvalidationEvents == 2 && stats.m_nBufferedInvalidationEvents == 2 );
 		SIRResourceInvalidationEvent events[2] = {};
 		uint32_t nWritten = 0;
 		uint64_t nCursor = UINT64_MAX;
-		REQUIRE( pWriter->pollInvalidations( 0, nullptr, 0, &nWritten, &nCursor ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		REQUIRE( pWriter->pollInvalidations( 0, nullptr, 0, &nWritten, &nCursor ) == ResourceResultOutOfBudget );
 		REQUIRE( nWritten == 0 && nCursor == 0 );
-		REQUIRE( pWriter->pollInvalidations( 0, events, 1, &nWritten, &nCursor ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->pollInvalidations( 0, events, 1, &nWritten, &nCursor ) == ResourceResultSuccess );
 		REQUIRE( nWritten == 1 && nCursor == 1 && events[0].m_nJournalSequence == 1 );
 		REQUIRE( events[0].m_Dependent.m_nSlot == hB.m_nSlot && events[0].m_Cause.m_nAssetId == 500 );
-		REQUIRE( pWriter->pollInvalidations( 1, events, 1, &nWritten, &nCursor ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->pollInvalidations( 1, events, 1, &nWritten, &nCursor ) == ResourceResultSuccess );
 		REQUIRE( nWritten == 1 && nCursor == 2 && events[0].m_nJournalSequence == 2 );
 		REQUIRE( events[0].m_Dependent.m_nSlot == hC.m_nSlot );
-		REQUIRE( pWriter->pollInvalidations( 2, events, 2, &nWritten, &nCursor ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->pollInvalidations( 2, events, 2, &nWritten, &nCursor ) == ResourceResultSuccess );
 		REQUIRE( nWritten == 0 && nCursor == 2 );
-		REQUIRE( pWriter->publishExpected( publication, 2, &hA ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publishExpected( publication, 2, &hA ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nTotalInvalidationEvents == 4 );
-		REQUIRE( pWriter->pollInvalidations( 1, events, 2, &nWritten, &nCursor ) == SIR_RESOURCE_RESULT_JOURNAL_OVERFLOW );
+		REQUIRE( pWriter->pollInvalidations( 1, events, 2, &nWritten, &nCursor ) == ResourceResultJournalOverflow );
 		REQUIRE( nWritten == 0 && nCursor == 4 );
-		REQUIRE( pWriter->pollInvalidations( 2, events, 2, &nWritten, &nCursor ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->pollInvalidations( 2, events, 2, &nWritten, &nCursor ) == ResourceResultSuccess );
 		REQUIRE( nWritten == 2 && nCursor == 4 );
 		REQUIRE( events[0].m_nJournalSequence == 3 && events[1].m_nJournalSequence == 4 );
-		REQUIRE( pWriter->pollInvalidations( 4, nullptr, 1, &nWritten, &nCursor ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->pollInvalidations( 5, events, 2, &nWritten, &nCursor ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		REQUIRE( pWriter->pollInvalidations( 4, nullptr, 1, &nWritten, &nCursor ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->pollInvalidations( 5, events, 2, &nWritten, &nCursor ) == ResourceResultInvalidArgument );
 
-		publication = { key( 501 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, &onA, 1 };
-		REQUIRE( pWriter->publishExpected( publication, 1, &hB ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->pollInvalidations( 4, events, 2, &nWritten, &nCursor ) == SIR_RESOURCE_RESULT_SUCCESS );
+		publication = { key( 501 ), ResourceKindComposition, 1, 1, nullptr, 0, &onA, 1 };
+		REQUIRE( pWriter->publishExpected( publication, 1, &hB ) == ResourceResultSuccess );
+		REQUIRE( pWriter->pollInvalidations( 4, events, 2, &nWritten, &nCursor ) == ResourceResultSuccess );
 		REQUIRE( nWritten == 1 && nCursor == 5 );
 		REQUIRE( events[0].m_Dependent.m_nSlot == hC.m_nSlot && events[0].m_Cause.m_nAssetId == 501 );
 		REQUIRE( events[0].m_nChangeSequence == graph.getStats().m_nChangeSequence );
@@ -673,25 +673,25 @@ static void testAtomicReadIndexCollisionsAndChurn( void )
 		}
 		REQUIRE( nKeys == 8 );
 		for ( uint32_t i = 0; i < nKeys; ++i ) {
-			SIRResourcePublication publication = { keys[i], SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
-			REQUIRE( pWriter->publish( publication, &handles[i] ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIRResourcePublication publication = { keys[i], ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
+			REQUIRE( pWriter->publish( publication, &handles[i] ) == ResourceResultSuccess );
 		}
 		{
 			SIRResourceReadScope scope( graph );
 			for ( uint32_t i = 0; i < nKeys; ++i ) {
 				SIRResourceHandle hFound = {};
-				REQUIRE( graph.find( scope, keys[i], &hFound ) == SIR_RESOURCE_RESULT_SUCCESS );
+				REQUIRE( graph.find( scope, keys[i], &hFound ) == ResourceResultSuccess );
 				REQUIRE( hFound.m_nSlot == handles[i].m_nSlot && hFound.m_nGeneration == handles[i].m_nGeneration );
 			}
 		}
 		for ( uint32_t i = 0; i < nKeys; i += 2 ) {
-			REQUIRE( pWriter->retire( handles[i] ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( pWriter->retire( handles[i] ) == ResourceResultSuccess );
 		}
 		{
 			SIRResourceReadScope scope( graph );
 			for ( uint32_t i = 0; i < nKeys; ++i ) {
 				SIRResourceHandle hFound = {};
-				const SIRResourceResult eExpected = i % 2 == 0 ? SIR_RESOURCE_RESULT_INVALID_HANDLE : SIR_RESOURCE_RESULT_SUCCESS;
+				const SIRResourceResult eExpected = i % 2 == 0 ? ResourceResultInvalidHandle : ResourceResultSuccess;
 				REQUIRE( graph.find( scope, keys[i], &hFound ) == eExpected );
 			}
 		}
@@ -702,8 +702,8 @@ static void testAtomicReadIndexCollisionsAndChurn( void )
 			SIRResourceKey candidate = key( nAsset );
 			if ( SIRResourceKeyHash{}( candidate ) % nBucketCount == nCollisionBucket ) {
 				replacements[nReplacement] = candidate;
-				SIRResourcePublication publication = { candidate, SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
-				REQUIRE( pWriter->publish( publication, &replacementHandles[nReplacement] ) == SIR_RESOURCE_RESULT_SUCCESS );
+				SIRResourcePublication publication = { candidate, ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
+				REQUIRE( pWriter->publish( publication, &replacementHandles[nReplacement] ) == ResourceResultSuccess );
 				++nReplacement;
 			}
 		}
@@ -712,12 +712,12 @@ static void testAtomicReadIndexCollisionsAndChurn( void )
 			SIRResourceReadScope scope( graph );
 			for ( uint32_t i = 0; i < nReplacement; ++i ) {
 				SIRResourceHandle hFound = {};
-				REQUIRE( graph.find( scope, replacements[i], &hFound ) == SIR_RESOURCE_RESULT_SUCCESS );
+				REQUIRE( graph.find( scope, replacements[i], &hFound ) == ResourceResultSuccess );
 				REQUIRE( hFound.m_nGeneration == replacementHandles[i].m_nGeneration );
 			}
 			for ( uint32_t i = 1; i < nKeys; i += 2 ) {
 				SIRResourceHandle hFound = {};
-				REQUIRE( graph.find( scope, keys[i], &hFound ) == SIR_RESOURCE_RESULT_SUCCESS );
+				REQUIRE( graph.find( scope, keys[i], &hFound ) == ResourceResultSuccess );
 			}
 		}
 
@@ -729,22 +729,22 @@ static void testAtomicReadIndexCollisionsAndChurn( void )
 				while ( bRunning.load( std::memory_order_acquire ) ) {
 					SIRResourceReadScope scope( graph );
 					SIRResourceHandle hFound = {};
-					if ( graph.find( scope, keys[1], &hFound ) != SIR_RESOURCE_RESULT_SUCCESS || hFound.m_nSlot != handles[1].m_nSlot ) {
+					if ( graph.find( scope, keys[1], &hFound ) != ResourceResultSuccess || hFound.m_nSlot != handles[1].m_nSlot ) {
 						nFailures.fetch_add( 1, std::memory_order_relaxed );
 					}
 					SIRResourceView view;
-					if ( graph.resolve( scope, handles[1], &view ) != SIR_RESOURCE_RESULT_SUCCESS ) {
+					if ( graph.resolve( scope, handles[1], &view ) != ResourceResultSuccess ) {
 						nFailures.fetch_add( 1, std::memory_order_relaxed );
 					}
 				}
 			} );
 		}
 		for ( uint32_t i = 0; i < 100; ++i ) {
-			SIRResourcePublication publication = { keys[1], SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
-			REQUIRE( pWriter->publishExpected( publication, i + 1, &handles[1] ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( pWriter->retire( replacementHandles[0] ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( pWriter->publish( { replacements[0], SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 },
-			                           &replacementHandles[0] ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIRResourcePublication publication = { keys[1], ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
+			REQUIRE( pWriter->publishExpected( publication, i + 1, &handles[1] ) == ResourceResultSuccess );
+			REQUIRE( pWriter->retire( replacementHandles[0] ) == ResourceResultSuccess );
+			REQUIRE( pWriter->publish( { replacements[0], ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 },
+			                           &replacementHandles[0] ) == ResourceResultSuccess );
 			( void )pWriter->collectRetired( 10 );
 		}
 		bRunning.store( false, std::memory_order_release );
@@ -773,9 +773,9 @@ static void testEpochReclamationWithOverlappingScopes( void )
 		SIRResourceReadScope *pOldScope = new ( szOldScope ) SIRResourceReadScope( graph );
 		REQUIRE( pOldScope->isActive() );
 		SIRResourceView oldView;
-		REQUIRE( graph.resolve( *pOldScope, hResource, &oldView ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( graph.resolve( *pOldScope, hResource, &oldView ) == ResourceResultSuccess );
 		SIRResourceConstBytes oldBytes = {};
-		REQUIRE( oldView.getChunk( { 0 }, &oldBytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( oldView.getChunk( { 0 }, &oldBytes ) == ResourceResultSuccess );
 
 		publishText( *pWriter, key( 700 ), "version-two", 1701 );
 		SIRResourcePinHandle hProviderPin = {};
@@ -783,12 +783,12 @@ static void testEpochReclamationWithOverlappingScopes( void )
 			SIRResourceReadScope newerScope( graph );
 			REQUIRE( newerScope.isActive() );
 			SIRResourceView newerView;
-			REQUIRE( graph.resolve( newerScope, hResource, &newerView ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( newerScope, hResource, &newerView ) == ResourceResultSuccess );
 			REQUIRE( newerView.getRevision() == 2 );
 			SIRResourceConstBytes newerBytes = {};
-			REQUIRE( newerView.getChunk( { 0 }, &newerBytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( newerView.getChunk( { 0 }, &newerBytes ) == ResourceResultSuccess );
 			REQUIRE( strcmp( ( const char * )newerBytes.m_pData, "version-two" ) == 0 );
-			REQUIRE( graph.pinForProvider( newerScope, newerView, 9, &hProviderPin ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.pinForProvider( newerScope, newerView, 9, &hProviderPin ) == ResourceResultSuccess );
 
 			publishText( *pWriter, key( 700 ), "version-three", 1702 );
 			REQUIRE( graph.getStats().nPublicationEpoch >= 4 );
@@ -806,10 +806,10 @@ static void testEpochReclamationWithOverlappingScopes( void )
 		REQUIRE( graph.getStats().m_nActiveReaders == 0 );
 		REQUIRE( pWriter->collectRetired( 8 ) == 0 );
 		REQUIRE( graph.getStats().m_nRetiredRecords == 1 );
-		REQUIRE( graph.releaseProviderPin( hProviderPin ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( graph.releaseProviderPin( hProviderPin ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 8 ) == 1 );
 		REQUIRE( graph.getStats().m_nRetiredRecords == 0 );
-		REQUIRE( pWriter->retire( hResource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( hResource ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 8 ) == 1 );
 	}
 	REQUIRE( alloc.m_nOutstanding.load() == 0 );
@@ -832,7 +832,7 @@ static void testReaderEpochSlotExhaustion( void )
 			REQUIRE( !exhausted.isActive() );
 			REQUIRE( graph.getStats().m_nActiveReaders == 2 );
 			SIRResourceHandle hMissing = {};
-			REQUIRE( graph.find( exhausted, key( 123 ), &hMissing ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( graph.find( exhausted, key( 123 ), &hMissing ) == ResourceResultInvalidArgument );
 		}
 		REQUIRE( graph.getStats().m_nActiveReaders == 0 );
 		SIRResourceReadScope recovered( graph );
@@ -851,54 +851,54 @@ static void testDeterministicDependencyOrderCompilation( void )
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter != nullptr );
 		SIRResourceHandle handles[6] = {};
-		SIRResourcePublication pub = { key( 1 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
-		REQUIRE( pWriter->publish( pub, &handles[0] ) == SIR_RESOURCE_RESULT_SUCCESS );
+		SIRResourcePublication pub = { key( 1 ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
+		REQUIRE( pWriter->publish( pub, &handles[0] ) == ResourceResultSuccess );
 		pub.m_Key = key( 2 );
-		REQUIRE( pWriter->publish( pub, &handles[1] ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( pub, &handles[1] ) == ResourceResultSuccess );
 
-		SIRResourceDependency edgesC[2] = { { key( 1 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} },
-		                                    { key( 2 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} } };
+		SIRResourceDependency edgesC[2] = { { key( 1 ), ResourceEdgeKindRequired, {} },
+		                                    { key( 2 ), ResourceEdgeKindRequired, {} } };
 		pub.m_Key = key( 3 );
 		pub.m_pDependencies = edgesC;
 		pub.m_nDependencyCount = 2;
-		REQUIRE( pWriter->publish( pub, &handles[2] ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIRResourceDependency edgesD[2] = { { key( 3 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} },
-		                                    { key( 2 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} } };
+		REQUIRE( pWriter->publish( pub, &handles[2] ) == ResourceResultSuccess );
+		SIRResourceDependency edgesD[2] = { { key( 3 ), ResourceEdgeKindRequired, {} },
+		                                    { key( 2 ), ResourceEdgeKindRequired, {} } };
 		pub.m_Key = key( 4 );
 		pub.m_pDependencies = edgesD;
-		REQUIRE( pWriter->publish( pub, &handles[3] ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( pub, &handles[3] ) == ResourceResultSuccess );
 
-		SIRResourceDependency edgeE = { key( 999 ), SIR_RESOURCE_EDGE_KIND_OPTIONAL, {} };
+		SIRResourceDependency edgeE = { key( 999 ), ResourceEdgeKindOptional, {} };
 		pub.m_Key = key( 5 );
 		pub.m_pDependencies = &edgeE;
 		pub.m_nDependencyCount = 1;
-		REQUIRE( pWriter->publish( pub, &handles[4] ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIRResourceDependency edgesF[2] = { { key( 4 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} },
-		                                    { key( 5 ), SIR_RESOURCE_EDGE_KIND_STREAMED, {} } };
+		REQUIRE( pWriter->publish( pub, &handles[4] ) == ResourceResultSuccess );
+		SIRResourceDependency edgesF[2] = { { key( 4 ), ResourceEdgeKindRequired, {} },
+		                                    { key( 5 ), ResourceEdgeKindStreamed, {} } };
 		pub.m_Key = key( 6 );
 		pub.m_pDependencies = edgesF;
 		pub.m_nDependencyCount = 2;
-		REQUIRE( pWriter->publish( pub, &handles[5] ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( pub, &handles[5] ) == ResourceResultSuccess );
 
 		uint32_t nRequired = UINT32_MAX;
-		REQUIRE( pWriter->compileDependencyOrder( handles[5], nullptr, 0, &nRequired ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		REQUIRE( pWriter->compileDependencyOrder( handles[5], nullptr, 0, &nRequired ) == ResourceResultOutOfBudget );
 		REQUIRE( nRequired == 6 );
 		SIRResourceDependencyPlanEntry tooSmall[2] = {};
 		tooSmall[0].hResource.m_nSlot = UINT32_MAX;
-		REQUIRE( pWriter->compileDependencyOrder( handles[5], tooSmall, 2, &nRequired ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		REQUIRE( pWriter->compileDependencyOrder( handles[5], tooSmall, 2, &nRequired ) == ResourceResultOutOfBudget );
 		REQUIRE( nRequired == 6 && tooSmall[0].hResource.m_nSlot == UINT32_MAX );
 
 		SIRResourceDependencyPlanEntry order[6] = {};
-		REQUIRE( pWriter->compileDependencyOrder( handles[5], order, 6, &nRequired ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->compileDependencyOrder( handles[5], order, 6, &nRequired ) == ResourceResultSuccess );
 		REQUIRE( nRequired == 6 );
 		for ( uint32_t iNode = 0; iNode < 6; ++iNode ) {
 			REQUIRE( order[iNode].hResource.m_nSlot == handles[iNode].m_nSlot );
-			REQUIRE( order[iNode].nRevision == 1 && order[iNode].eState == SIR_RESOURCE_STATE_RESIDENT );
+			REQUIRE( order[iNode].nRevision == 1 && order[iNode].eState == ResourceStateResident );
 		}
 
-		pub = { key( 3 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, edgesC, 2 };
-		REQUIRE( pWriter->publishExpected( pub, 1, &handles[2] ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->compileDependencyOrder( handles[5], order, 6, &nRequired ) == SIR_RESOURCE_RESULT_SUCCESS );
+		pub = { key( 3 ), ResourceKindComposition, 1, 1, nullptr, 0, edgesC, 2 };
+		REQUIRE( pWriter->publishExpected( pub, 1, &handles[2] ) == ResourceResultSuccess );
+		REQUIRE( pWriter->compileDependencyOrder( handles[5], order, 6, &nRequired ) == ResourceResultSuccess );
 		REQUIRE( order[2].nRevision == 2 );
 
 		std::atomic<uint32_t> nOtherResult{ 0 };
@@ -907,78 +907,75 @@ static void testDeterministicDependencyOrderCompilation( void )
 			nOtherResult.store( pWriter->compileDependencyOrder( handles[5], nullptr, 0, &nCount ) );
 		} );
 		other.join();
-		REQUIRE( nOtherResult.load() == SIR_RESOURCE_RESULT_WRITER_VIOLATION );
+		REQUIRE( nOtherResult.load() == ResourceResultWriterViolation );
 
-		REQUIRE( pWriter->retire( handles[1] ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->compileDependencyOrder( handles[5], order, 6, &nRequired ) == SIR_RESOURCE_RESULT_DEPENDENCY_MISSING );
+		REQUIRE( pWriter->retire( handles[1] ) == ResourceResultSuccess );
+		REQUIRE( pWriter->compileDependencyOrder( handles[5], order, 6, &nRequired ) == ResourceResultDependencyMissing );
 		REQUIRE( nRequired == 0 );
-		REQUIRE( pWriter->retire( handles[5] ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->compileDependencyOrder( handles[5], order, 6, &nRequired ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		REQUIRE( pWriter->retire( handles[5] ) == ResourceResultSuccess );
+		REQUIRE( pWriter->compileDependencyOrder( handles[5], order, 6, &nRequired ) == ResourceResultInvalidHandle );
 	}
 	REQUIRE( alloc.m_nOutstanding.load() == 0 );
 }
 
-typedef struct sirResourceScheduledTestNode_s
+struct SIRResourceScheduledTestNode
 {
 	SIRResourceHandle hResource;
 	std::atomic<uint32_t> nRuns;
 	const std::atomic<uint32_t> *pPreA;
 	const std::atomic<uint32_t> *pPreB;
 	bool bFail;
-} sirResourceScheduledTestNode_t;
-
-typedef struct sirResourceScheduledTestSet_s
+};
+struct SIRResourceScheduledTestSet
 {
-	sirResourceScheduledTestNode_t nodes[8];
+	SIRResourceScheduledTestNode nodes[8];
 	uint32_t nNodes;
 	bool bRejectFactory;
-} sirResourceScheduledTestSet_t;
-
-static sirTaskResult_t executeResourceTest( void *pContext, sirTaskHandle_t ) noexcept
+};
+static sirTaskResult_t executeResourceTest( void *pContext, SIRTaskHandle ) noexcept
 {
-	sirResourceScheduledTestNode_t *pNode = ( sirResourceScheduledTestNode_t * )pContext;
+	SIRResourceScheduledTestNode *pNode = ( SIRResourceScheduledTestNode * )pContext;
 	if ( ( pNode->pPreA != nullptr && pNode->pPreA->load( std::memory_order_acquire ) == 0 ) ||
 	     ( pNode->pPreB != nullptr && pNode->pPreB->load( std::memory_order_acquire ) == 0 ) ) {
-		return SIR_TASK_RESULT_FAILURE;
+		return TaskResultFailure;
 	}
 	pNode->nRuns.fetch_add( 1, std::memory_order_release );
-	return pNode->bFail ? SIR_TASK_RESULT_FAILURE : SIR_TASK_RESULT_SUCCESS;
+	return pNode->bFail ? TaskResultFailure : TaskResultSuccess;
 }
 
-static bool describeResourceTest( void *pContext, const SIRResourceDependencyPlanEntry& rEntry, sirTaskGraphPass_t *pPass ) noexcept
+static bool describeResourceTest( void *pContext, const SIRResourceDependencyPlanEntry& rEntry, SIRTaskGraphPass *pPass ) noexcept
 {
-	sirResourceScheduledTestSet_t *pSet = ( sirResourceScheduledTestSet_t * )pContext;
+	SIRResourceScheduledTestSet *pSet = ( SIRResourceScheduledTestSet * )pContext;
 	if ( pSet->bRejectFactory || rEntry.nRevision == 0 || pPass == nullptr ) {
 		return false;
 	}
 	for ( uint32_t i = 0; i < pSet->nNodes; ++i ) {
-		sirResourceScheduledTestNode_t& rNode = pSet->nodes[i];
+		SIRResourceScheduledTestNode& rNode = pSet->nodes[i];
 		if ( rNode.hResource.m_nSlot == rEntry.hResource.m_nSlot && rNode.hResource.m_nGeneration == rEntry.hResource.m_nGeneration ) {
-			*pPass = { executeResourceTest, &rNode, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU };
+			*pPass = { executeResourceTest, &rNode, TaskPriorityNormal, TaskExecCpu };
 			return true;
 		}
 	}
 	return false;
 }
 
-typedef struct sirResourceMutationFactory_s
+struct SIRResourceMutationFactory
 {
-	sirResourceScheduledTestSet_t *pSet;
+	SIRResourceScheduledTestSet *pSet;
 	SIRResourceGraphWriter *pWriter;
 	uint64_t nAsset;
 	bool bMutated;
-} sirResourceMutationFactory_t;
-
-static bool describeResourceWithMutation( void *pContext, const SIRResourceDependencyPlanEntry& rEntry, sirTaskGraphPass_t *pPass ) noexcept
+};
+static bool describeResourceWithMutation( void *pContext, const SIRResourceDependencyPlanEntry& rEntry, SIRTaskGraphPass *pPass ) noexcept
 {
-	sirResourceMutationFactory_t *pMutation = ( sirResourceMutationFactory_t * )pContext;
+	SIRResourceMutationFactory *pMutation = ( SIRResourceMutationFactory * )pContext;
 	if ( !describeResourceTest( pMutation->pSet, rEntry, pPass ) ) {
 		return false;
 	}
 	if ( !pMutation->bMutated ) {
-		SIRResourcePublication changed = { key( pMutation->nAsset ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication changed = { key( pMutation->nAsset ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 		SIRResourceHandle updated = {};
-		if ( pMutation->pWriter->publish( changed, &updated ) != SIR_RESOURCE_RESULT_SUCCESS ) {
+		if ( pMutation->pWriter->publish( changed, &updated ) != ResourceResultSuccess ) {
 			return false;
 		}
 		pMutation->bMutated = true;
@@ -986,23 +983,22 @@ static bool describeResourceWithMutation( void *pContext, const SIRResourceDepen
 	return true;
 }
 
-typedef struct sirResourceRetireFactory_s
+struct SIRResourceRetireFactory
 {
-	sirResourceScheduledTestSet_t *pSet;
+	SIRResourceScheduledTestSet *pSet;
 	SIRResourceGraphWriter *pWriter;
 	SIRResourceHandle hDependency;
 	bool bRetired;
-} sirResourceRetireFactory_t;
-
+};
 static bool describeResourceWithRetirement( void *pContext, const SIRResourceDependencyPlanEntry& rEntry,
-                                            sirTaskGraphPass_t *pPass ) noexcept
+                                            SIRTaskGraphPass *pPass ) noexcept
 {
-	sirResourceRetireFactory_t *pMutation = ( sirResourceRetireFactory_t * )pContext;
+	SIRResourceRetireFactory *pMutation = ( SIRResourceRetireFactory * )pContext;
 	if ( !describeResourceTest( pMutation->pSet, rEntry, pPass ) ) {
 		return false;
 	}
 	if ( !pMutation->bRetired ) {
-		if ( pMutation->pWriter->retire( pMutation->hDependency ) != SIR_RESOURCE_RESULT_SUCCESS ) {
+		if ( pMutation->pWriter->retire( pMutation->hDependency ) != ResourceResultSuccess ) {
 			return false;
 		}
 		pMutation->bRetired = true;
@@ -1010,31 +1006,30 @@ static bool describeResourceWithRetirement( void *pContext, const SIRResourceDep
 	return true;
 }
 
-typedef struct sirResourceRebindFactory_s
+struct SIRResourceRebindFactory
 {
-	sirResourceScheduledTestSet_t *pSet;
+	SIRResourceScheduledTestSet *pSet;
 	SIRResourceGraphWriter *pWriter;
 	SIRResourceHandle hDependency;
 	SIRResourceKey originalKey;
 	SIRResourceKey replacementKey;
 	bool bRebound;
-} sirResourceRebindFactory_t;
-
-static bool describeResourceWithRebind( void *pContext, const SIRResourceDependencyPlanEntry& rEntry, sirTaskGraphPass_t *pPass ) noexcept
+};
+static bool describeResourceWithRebind( void *pContext, const SIRResourceDependencyPlanEntry& rEntry, SIRTaskGraphPass *pPass ) noexcept
 {
-	sirResourceRebindFactory_t *pMutation = ( sirResourceRebindFactory_t * )pContext;
+	SIRResourceRebindFactory *pMutation = ( SIRResourceRebindFactory * )pContext;
 	if ( !describeResourceTest( pMutation->pSet, rEntry, pPass ) ) {
 		return false;
 	}
 	if ( !pMutation->bRebound ) {
-		if ( pMutation->pWriter->retire( pMutation->hDependency ) != SIR_RESOURCE_RESULT_SUCCESS ) {
+		if ( pMutation->pWriter->retire( pMutation->hDependency ) != ResourceResultSuccess ) {
 			return false;
 		}
-		SIRResourcePublication replacement = { pMutation->replacementKey, SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
-		SIRResourcePublication revived = { pMutation->originalKey, SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication replacement = { pMutation->replacementKey, ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication revived = { pMutation->originalKey, ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 		SIRResourceHandle ignored = {};
-		if ( pMutation->pWriter->publish( replacement, &ignored ) != SIR_RESOURCE_RESULT_SUCCESS ||
-		     pMutation->pWriter->publish( revived, &ignored ) != SIR_RESOURCE_RESULT_SUCCESS ) {
+		if ( pMutation->pWriter->publish( replacement, &ignored ) != ResourceResultSuccess ||
+		     pMutation->pWriter->publish( revived, &ignored ) != ResourceResultSuccess ) {
 			return false;
 		}
 		pMutation->bRebound = true;
@@ -1045,16 +1040,16 @@ static bool describeResourceWithRebind( void *pContext, const SIRResourceDepende
 static SIRResourceHandle publishTaskNode( SIRResourceGraphWriter& rWriter, uint64_t nAsset,
                                           const SIRResourceDependency *pDependencies = nullptr, uint32_t nDependencies = 0 ) noexcept
 {
-	SIRResourcePublication pub = { key( nAsset ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, pDependencies, nDependencies };
+	SIRResourcePublication pub = { key( nAsset ), ResourceKindComposition, 1, 1, nullptr, 0, pDependencies, nDependencies };
 	SIRResourceHandle hResult = {};
-	REQUIRE( rWriter.publish( pub, &hResult ) == SIR_RESOURCE_RESULT_SUCCESS );
+	REQUIRE( rWriter.publish( pub, &hResult ) == ResourceResultSuccess );
 	return hResult;
 }
 
 static bool resourceTaskHasEdge( const SIRTaskGraph& rTasks, uint32_t nBefore, uint32_t nAfter ) noexcept
 {
 	for ( uint32_t i = 0; i < rTasks.getEdgeCount(); ++i ) {
-		sirTaskGraphEdge_t edge = {};
+		SIRTaskGraphEdge edge = {};
 		REQUIRE( rTasks.getEdge( i, &edge ) );
 		if ( edge.nBefore == nBefore && edge.nAfter == nAfter ) {
 			return true;
@@ -1065,7 +1060,7 @@ static bool resourceTaskHasEdge( const SIRTaskGraph& rTasks, uint32_t nBefore, u
 
 static void initResourceTaskMemory( SIRMemoryManager& rMemory )
 {
-	const sirMemoryConfig_t config = { 64ULL * 1024 * 1024, 32ULL * 1024 * 1024, 8ULL * 1024 * 1024, 32 };
+	const SIRMemoryConfig config = { 64ULL * 1024 * 1024, 32ULL * 1024 * 1024, 8ULL * 1024 * 1024, 32 };
 	REQUIRE( rMemory.init( config ) );
 }
 
@@ -1078,14 +1073,14 @@ static void testCoreTaskGraphResourceDependencies( void )
 		SIRResourceGraph resources( testConfig( alloc, 16 ) );
 		SIRResourceGraphWriter *pWriter = resources.getWriter();
 		REQUIRE( pWriter != nullptr );
-		sirResourceScheduledTestSet_t work = {};
+		SIRResourceScheduledTestSet work = {};
 		work.nNodes = 4;
 		work.nodes[0].hResource = publishTaskNode( *pWriter, 801 );
 		work.nodes[1].hResource = publishTaskNode( *pWriter, 802 );
-		SIRResourceDependency edgesC[2] = { { key( 801 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} },
-		                                    { key( 802 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} } };
+		SIRResourceDependency edgesC[2] = { { key( 801 ), ResourceEdgeKindRequired, {} },
+		                                    { key( 802 ), ResourceEdgeKindRequired, {} } };
 		work.nodes[2].hResource = publishTaskNode( *pWriter, 803, edgesC, 2 );
-		SIRResourceDependency edgeD = { key( 803 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
+		SIRResourceDependency edgeD = { key( 803 ), ResourceEdgeKindRequired, {} };
 		work.nodes[3].hResource = publishTaskNode( *pWriter, 804, &edgeD, 1 );
 		work.nodes[2].pPreA = &work.nodes[0].nRuns;
 		work.nodes[2].pPreB = &work.nodes[1].nRuns;
@@ -1098,20 +1093,20 @@ static void testCoreTaskGraphResourceDependencies( void )
 		SIRResourceDependencyPlanEntry plan[8] = {};
 		uint32_t nCount = 0;
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[3].hResource, tasks, plan, 8, describeResourceTest, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_SUCCESS );
+		         ResourceResultSuccess );
 		REQUIRE( nCount == 4 && tasks.getPassCount() == 4 && tasks.getEdgeCount() == 3 );
 		REQUIRE( resourceTaskHasEdge( tasks, 0, 2 ) && resourceTaskHasEdge( tasks, 1, 2 ) && resourceTaskHasEdge( tasks, 2, 3 ) );
 		REQUIRE( !resourceTaskHasEdge( tasks, 0, 1 ) );
-		REQUIRE( pWriter->validateTaskPlan( plan, nCount ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->validateTaskPlan( plan, nCount ) == ResourceResultSuccess );
 		REQUIRE( tasks.submit( &scheduler ) );
 		REQUIRE( scheduler.pumpCPU( 8 ) == 4 );
-		sirTaskGraphExecutionSummary_t summary = {};
+		SIRTaskGraphExecutionSummary summary = {};
 		REQUIRE( tasks.queryExecution( &summary ) );
-		REQUIRE( summary.eState == SIR_TASK_GRAPH_EXEC_SUCCEEDED && summary.nSucceeded == 4 && summary.nPending == 0 );
+		REQUIRE( summary.eState == TaskGraphExecSucceeded && summary.nSucceeded == 4 && summary.nPending == 0 );
 		for ( uint32_t i = 0; i < 4; ++i ) {
 			REQUIRE( work.nodes[i].nRuns.load() == 1 );
 		}
-		REQUIRE( pWriter->validateTaskPlan( plan, nCount ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->validateTaskPlan( plan, nCount ) == ResourceResultSuccess );
 		REQUIRE( tasks.releaseSubmitted() && tasks.reset() );
 		REQUIRE( scheduler.shutdown() );
 	}
@@ -1128,12 +1123,12 @@ static void testCoreTaskGraphFailureAndCancellation( void )
 		SIRResourceGraph resources( testConfig( alloc, 8 ) );
 		SIRResourceGraphWriter *pWriter = resources.getWriter();
 		REQUIRE( pWriter != nullptr );
-		sirResourceScheduledTestSet_t work = {};
+		SIRResourceScheduledTestSet work = {};
 		work.nNodes = 3;
 		work.nodes[0].hResource = publishTaskNode( *pWriter, 901 );
 		work.nodes[1].hResource = publishTaskNode( *pWriter, 902 );
-		SIRResourceDependency dependencies[2] = { { key( 901 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} },
-		                                          { key( 902 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} } };
+		SIRResourceDependency dependencies[2] = { { key( 901 ), ResourceEdgeKindRequired, {} },
+		                                          { key( 902 ), ResourceEdgeKindRequired, {} } };
 		work.nodes[2].hResource = publishTaskNode( *pWriter, 903, dependencies, 2 );
 		work.nodes[2].pPreA = &work.nodes[0].nRuns;
 		work.nodes[2].pPreB = &work.nodes[1].nRuns;
@@ -1145,20 +1140,20 @@ static void testCoreTaskGraphFailureAndCancellation( void )
 		SIRResourceDependencyPlanEntry plan[8] = {};
 		uint32_t nCount = 0;
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[2].hResource, tasks, plan, 8, describeResourceTest, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_SUCCESS );
+		         ResourceResultSuccess );
 		REQUIRE( tasks.submit( &scheduler ) );
 		REQUIRE( scheduler.pumpCPU( 8 ) == 2 );
-		sirTaskGraphExecutionSummary_t summary = {};
+		SIRTaskGraphExecutionSummary summary = {};
 		REQUIRE( tasks.queryExecution( &summary ) );
-		REQUIRE( summary.eState == SIR_TASK_GRAPH_EXEC_FAILED && summary.nFailed == 1 && summary.nCancelled == 1 );
+		REQUIRE( summary.eState == TaskGraphExecFailed && summary.nFailed == 1 && summary.nCancelled == 1 );
 		REQUIRE( work.nodes[2].nRuns.load() == 0 );
 		REQUIRE( tasks.releaseSubmitted() && tasks.reset() );
 		work.nodes[0].bFail = false;
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[2].hResource, tasks, plan, 8, describeResourceTest, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_SUCCESS );
+		         ResourceResultSuccess );
 		REQUIRE( tasks.submit( &scheduler ) );
 		REQUIRE( tasks.cancelExecution() );
-		REQUIRE( tasks.queryExecution( &summary ) && summary.eState == SIR_TASK_GRAPH_EXEC_CANCELLED );
+		REQUIRE( tasks.queryExecution( &summary ) && summary.eState == TaskGraphExecCancelled );
 		REQUIRE( tasks.releaseSubmitted() );
 		REQUIRE( scheduler.shutdown() );
 	}
@@ -1175,12 +1170,12 @@ static void testCoreTaskGraphStaleRevisionsAndBudget( void )
 		SIRResourceGraph resources( testConfig( alloc, 8 ) );
 		SIRResourceGraphWriter *pWriter = resources.getWriter();
 		REQUIRE( pWriter != nullptr );
-		sirResourceScheduledTestSet_t work = {};
+		SIRResourceScheduledTestSet work = {};
 		work.nNodes = 3;
 		work.nodes[0].hResource = publishTaskNode( *pWriter, 951 );
 		work.nodes[1].hResource = publishTaskNode( *pWriter, 952 );
-		SIRResourceDependency dependencies[2] = { { key( 951 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} },
-		                                          { key( 952 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} } };
+		SIRResourceDependency dependencies[2] = { { key( 951 ), ResourceEdgeKindRequired, {} },
+		                                          { key( 952 ), ResourceEdgeKindRequired, {} } };
 		work.nodes[2].hResource = publishTaskNode( *pWriter, 953, dependencies, 2 );
 
 		SIRTaskGraph underBudget;
@@ -1188,12 +1183,12 @@ static void testCoreTaskGraphStaleRevisionsAndBudget( void )
 		SIRResourceDependencyPlanEntry plan[8] = {};
 		uint32_t nCount = 0;
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[2].hResource, underBudget, plan, 8, describeResourceTest, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		         ResourceResultOutOfBudget );
 		REQUIRE( underBudget.getPassCount() == 0 );
 		SIRTaskGraph insufficientPasses;
 		REQUIRE( insufficientPasses.init( &memory, { 2, 1, 16 } ) );
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[2].hResource, insufficientPasses, plan, 8, describeResourceTest, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		         ResourceResultOutOfBudget );
 		REQUIRE( insufficientPasses.getPassCount() == 0 );
 		SIRTaskGraph tasks;
 		REQUIRE( tasks.init( &memory, { 8, 1, 16 } ) );
@@ -1203,26 +1198,26 @@ static void testCoreTaskGraphStaleRevisionsAndBudget( void )
 			eOther.store( pWriter->compileTaskGraph( work.nodes[2].hResource, tasks, plan, 8, describeResourceTest, &work, &nOtherCount ) );
 		} );
 		other.join();
-		REQUIRE( eOther.load() == SIR_RESOURCE_RESULT_WRITER_VIOLATION );
+		REQUIRE( eOther.load() == ResourceResultWriterViolation );
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[2].hResource, tasks, plan, 8, describeResourceTest, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_SUCCESS );
+		         ResourceResultSuccess );
 		REQUIRE( nCount == 3 );
 		const SIRResourceDependencyPlanEntry rootPlan = plan[2];
 		REQUIRE( rootPlan.nInvalidationSequence == 0 );
 		publishTaskNode( *pWriter, 951 );
-		REQUIRE( pWriter->validateTaskPlan( &rootPlan, 1 ) == SIR_RESOURCE_RESULT_STALE_REVISION );
-		REQUIRE( pWriter->validateTaskPlan( plan, nCount ) == SIR_RESOURCE_RESULT_STALE_REVISION );
+		REQUIRE( pWriter->validateTaskPlan( &rootPlan, 1 ) == ResourceResultStaleRevision );
+		REQUIRE( pWriter->validateTaskPlan( plan, nCount ) == ResourceResultStaleRevision );
 		REQUIRE( tasks.reset() );
 		work.bRejectFactory = true;
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[2].hResource, tasks, plan, 8, describeResourceTest, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_FAILED );
+		         ResourceResultFailed );
 		REQUIRE( tasks.getPassCount() == 0 );
 		work.bRejectFactory = false;
 		SIRTaskGraph stale;
 		REQUIRE( stale.init( &memory, { 8, 1, 16 } ) );
-		sirResourceMutationFactory_t mutation = { &work, pWriter, 953, false };
+		SIRResourceMutationFactory mutation = { &work, pWriter, 953, false };
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[2].hResource, stale, plan, 8, describeResourceWithMutation, &mutation, &nCount ) ==
-		         SIR_RESOURCE_RESULT_STALE_REVISION );
+		         ResourceResultStaleRevision );
 		REQUIRE( mutation.bMutated && stale.getPassCount() == 0 );
 	}
 	memory.shutdown();
@@ -1284,10 +1279,10 @@ static void testPublicValidationAndReadViewBoundaries( void )
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter != nullptr );
 		const SIRResourceHandle source = publishText( *pWriter, key( 801 ), "validation", 801 );
-		SIRResourceDependency edge = { key( 99999 ), SIR_RESOURCE_EDGE_KIND_OPTIONAL, {} };
-		SIRResourcePublication scene = { key( 802 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, &edge, 1 };
+		SIRResourceDependency edge = { key( 99999 ), ResourceEdgeKindOptional, {} };
+		SIRResourcePublication scene = { key( 802 ), ResourceKindComposition, 1, 1, nullptr, 0, &edge, 1 };
 		SIRResourceHandle sceneHandle = {};
-		REQUIRE( pWriter->publish( scene, &sceneHandle ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( scene, &sceneHandle ) == ResourceResultSuccess );
 		SIRResourceHandle lookup = {};
 		SIRResourceView sourceView;
 		SIRResourceView sceneView;
@@ -1297,12 +1292,12 @@ static void testPublicValidationAndReadViewBoundaries( void )
 		SIRResourceChunkInfo chunkInfo = {};
 		SIRResourceDependency dependency = {};
 		SIRResourcePinHandle pin = {};
-		REQUIRE( !missingView.isValid() && missingView.getKind() == SIR_RESOURCE_KIND_BLOB && missingView.getRevision() == 0 &&
+		REQUIRE( !missingView.isValid() && missingView.getKind() == ResourceKindBlob && missingView.getRevision() == 0 &&
 		         missingView.getHandle().m_nGeneration == 0 );
-		REQUIRE( missingView.getInfo( &info ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( missingView.getChunk( { 0 }, &bytes ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( missingView.getChunkInfo( 0, &chunkInfo ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( missingView.getDependency( 0, &dependency ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		REQUIRE( missingView.getInfo( &info ) == ResourceResultInvalidArgument );
+		REQUIRE( missingView.getChunk( { 0 }, &bytes ) == ResourceResultInvalidArgument );
+		REQUIRE( missingView.getChunkInfo( 0, &chunkInfo ) == ResourceResultInvalidArgument );
+		REQUIRE( missingView.getDependency( 0, &dependency ) == ResourceResultInvalidArgument );
 		std::atomic<bool> bWriterRejected{ false };
 		std::thread other( [&]() { bWriterRejected.store( graph.getWriter() == nullptr && graph.getStats().m_nLiveResources == 0 ); } );
 		other.join();
@@ -1312,9 +1307,9 @@ static void testPublicValidationAndReadViewBoundaries( void )
 			REQUIRE( different.isReady() );
 			SIRResourceReadScope differentScope( different );
 			SIRResourceView otherView;
-			REQUIRE( graph.find( differentScope, key( 801 ), &lookup ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.resolve( differentScope, source, &otherView ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.pinForProvider( differentScope, otherView, 1, &pin ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( graph.find( differentScope, key( 801 ), &lookup ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.resolve( differentScope, source, &otherView ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.pinForProvider( differentScope, otherView, 1, &pin ) == ResourceResultInvalidArgument );
 		}
 		{
 			SIRResourceReadScope scope( graph );
@@ -1323,59 +1318,59 @@ static void testPublicValidationAndReadViewBoundaries( void )
 			REQUIRE( second.isActive() );
 			SIRResourceReadScope exhausted( graph );
 			REQUIRE( !exhausted.isActive() );
-			REQUIRE( graph.find( exhausted, key( 801 ), &lookup ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.find( scope, key( 801 ), nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.find( scope, key( 801, 0 ), &lookup ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.find( scope, key( 9999 ), &lookup ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-			REQUIRE( graph.find( scope, key( 801 ), &lookup ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.find( exhausted, key( 801 ), &lookup ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.find( scope, key( 801 ), nullptr ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.find( scope, key( 801, 0 ), &lookup ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.find( scope, key( 9999 ), &lookup ) == ResourceResultInvalidHandle );
+			REQUIRE( graph.find( scope, key( 801 ), &lookup ) == ResourceResultSuccess );
 			REQUIRE( lookup.m_nSlot == source.m_nSlot );
-			REQUIRE( graph.resolve( scope, source, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.resolve( exhausted, source, &sourceView ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.resolve( scope, { UINT32_MAX, 0, 0, 0 }, &sourceView ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( graph.resolve( scope, source, nullptr ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.resolve( exhausted, source, &sourceView ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.resolve( scope, { UINT32_MAX, 0, 0, 0 }, &sourceView ) == ResourceResultInvalidArgument );
 			REQUIRE( graph.resolve( scope, { source.m_nSlot, 0, source.m_nTypeId, 0 }, &sourceView ) ==
-			         SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			         ResourceResultInvalidHandle );
 			SIRResourceHandle wrongType = source;
 			++wrongType.m_nTypeId;
-			REQUIRE( graph.resolve( scope, wrongType, &sourceView ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-			REQUIRE( graph.resolve( scope, source, &sourceView ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( graph.resolve( scope, sceneHandle, &sceneView ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( sourceView.getInfo( nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( sourceView.getInfo( &info ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( sourceView.getKind() == SIR_RESOURCE_KIND_BLOB && sourceView.getRevision() == 1 );
-			REQUIRE( sourceView.getChunk( { 0 }, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( sourceView.getChunk( { 999 }, &bytes ) == SIR_RESOURCE_RESULT_MISSING_CHUNK );
-			REQUIRE( sourceView.getChunkInfo( 0, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( sourceView.getChunkInfo( 99, &chunkInfo ) == SIR_RESOURCE_RESULT_MISSING_CHUNK );
-			REQUIRE( sourceView.getChunkInfo( 0, &chunkInfo ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( sourceView.getDependency( 0, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( sourceView.getDependency( 0, &dependency ) == SIR_RESOURCE_RESULT_DEPENDENCY_MISSING );
-			REQUIRE( sceneView.getDependency( 0, &dependency ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( graph.resolveDependency( scope, sceneView, 0, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.resolveDependency( scope, missingView, 0, &missingView ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.resolveDependency( scope, sceneView, 1, &missingView ) == SIR_RESOURCE_RESULT_DEPENDENCY_MISSING );
-			REQUIRE( graph.resolveDependency( scope, sceneView, 0, &missingView ) == SIR_RESOURCE_RESULT_DEPENDENCY_MISSING );
+			REQUIRE( graph.resolve( scope, wrongType, &sourceView ) == ResourceResultInvalidHandle );
+			REQUIRE( graph.resolve( scope, source, &sourceView ) == ResourceResultSuccess );
+			REQUIRE( graph.resolve( scope, sceneHandle, &sceneView ) == ResourceResultSuccess );
+			REQUIRE( sourceView.getInfo( nullptr ) == ResourceResultInvalidArgument );
+			REQUIRE( sourceView.getInfo( &info ) == ResourceResultSuccess );
+			REQUIRE( sourceView.getKind() == ResourceKindBlob && sourceView.getRevision() == 1 );
+			REQUIRE( sourceView.getChunk( { 0 }, nullptr ) == ResourceResultInvalidArgument );
+			REQUIRE( sourceView.getChunk( { 999 }, &bytes ) == ResourceResultMissingChunk );
+			REQUIRE( sourceView.getChunkInfo( 0, nullptr ) == ResourceResultInvalidArgument );
+			REQUIRE( sourceView.getChunkInfo( 99, &chunkInfo ) == ResourceResultMissingChunk );
+			REQUIRE( sourceView.getChunkInfo( 0, &chunkInfo ) == ResourceResultSuccess );
+			REQUIRE( sourceView.getDependency( 0, nullptr ) == ResourceResultInvalidArgument );
+			REQUIRE( sourceView.getDependency( 0, &dependency ) == ResourceResultDependencyMissing );
+			REQUIRE( sceneView.getDependency( 0, &dependency ) == ResourceResultSuccess );
+			REQUIRE( graph.resolveDependency( scope, sceneView, 0, nullptr ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.resolveDependency( scope, missingView, 0, &missingView ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.resolveDependency( scope, sceneView, 1, &missingView ) == ResourceResultDependencyMissing );
+			REQUIRE( graph.resolveDependency( scope, sceneView, 0, &missingView ) == ResourceResultDependencyMissing );
 			SIRBlobResourceView blob( sourceView );
-			REQUIRE( blob.getBytes( { 0 }, { 0, 2 }, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( blob.getBytes( { 0 }, { UINT64_MAX, 1 }, &bytes ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( blob.getBytes( { 0 }, { 0, UINT64_MAX }, &bytes ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( blob.getBytes( { 0 }, { 0, 2 }, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( blob.getBytes( { 0 }, { 0, 2 }, nullptr ) == ResourceResultInvalidArgument );
+			REQUIRE( blob.getBytes( { 0 }, { UINT64_MAX, 1 }, &bytes ) == ResourceResultInvalidArgument );
+			REQUIRE( blob.getBytes( { 0 }, { 0, UINT64_MAX }, &bytes ) == ResourceResultInvalidArgument );
+			REQUIRE( blob.getBytes( { 0 }, { 0, 2 }, &bytes ) == ResourceResultSuccess );
 			REQUIRE( bytes.m_nSize == 2 );
-			REQUIRE( blob.getBytes( { 999 }, { 0, 2 }, &bytes ) == SIR_RESOURCE_RESULT_MISSING_CHUNK );
-			REQUIRE( graph.pinForProvider( scope, sourceView, 0, &pin ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.pinForProvider( scope, sourceView, 1, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.pinForProvider( scope, missingView, 1, &pin ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.pinForProvider( exhausted, sourceView, 1, &pin ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( graph.pinForProvider( scope, sourceView, 1, &pin ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( blob.getBytes( { 999 }, { 0, 2 }, &bytes ) == ResourceResultMissingChunk );
+			REQUIRE( graph.pinForProvider( scope, sourceView, 0, &pin ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.pinForProvider( scope, sourceView, 1, nullptr ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.pinForProvider( scope, missingView, 1, &pin ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.pinForProvider( exhausted, sourceView, 1, &pin ) == ResourceResultInvalidArgument );
+			REQUIRE( graph.pinForProvider( scope, sourceView, 1, &pin ) == ResourceResultSuccess );
 			SIRResourcePinHandle ignored = {};
-			REQUIRE( graph.pinForProvider( scope, sourceView, 1, &ignored ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
-			REQUIRE( graph.releaseProviderPin( { pin.m_nSlot, pin.m_nGeneration + 1 } ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-			REQUIRE( graph.releaseProviderPin( pin ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( graph.releaseProviderPin( pin ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-			REQUIRE( graph.releaseProviderPin( { UINT32_MAX, 0 } ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			REQUIRE( graph.pinForProvider( scope, sourceView, 1, &ignored ) == ResourceResultOutOfBudget );
+			REQUIRE( graph.releaseProviderPin( { pin.m_nSlot, pin.m_nGeneration + 1 } ) == ResourceResultInvalidHandle );
+			REQUIRE( graph.releaseProviderPin( pin ) == ResourceResultSuccess );
+			REQUIRE( graph.releaseProviderPin( pin ) == ResourceResultInvalidHandle );
+			REQUIRE( graph.releaseProviderPin( { UINT32_MAX, 0 } ) == ResourceResultInvalidHandle );
 		}
-		REQUIRE( pWriter->evictChunk( source, { 999 } ) == SIR_RESOURCE_RESULT_MISSING_CHUNK );
-		REQUIRE( pWriter->markFailed( source, SIR_RESOURCE_RESULT_FAILED ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->retire( source ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->evictChunk( source, { 999 } ) == ResourceResultMissingChunk );
+		REQUIRE( pWriter->markFailed( source, ResourceResultFailed ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->retire( source ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 0 ) == 0 );
 		REQUIRE( pWriter->collectRetired( 10 ) >= 1 );
 	}
@@ -1401,101 +1396,101 @@ static void testWriterInputValidationAndStagingLifecycle( void )
 		uint32_t nCount = 0;
 		uint64_t nCursor = 0;
 		uint64_t nSequence = 0;
-		REQUIRE( pWriter->request( key( 1, 0 ), &ignored ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->request( key( 1 ), nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->request( key( 1 ), &hFirst ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->request( key( 1 ), &ignored ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->request( key( 1, 0 ), &ignored ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->request( key( 1 ), nullptr ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->request( key( 1 ), &hFirst ) == ResourceResultSuccess );
+		REQUIRE( pWriter->request( key( 1 ), &ignored ) == ResourceResultSuccess );
 		REQUIRE( hFirst.m_nSlot == ignored.m_nSlot );
-		REQUIRE( pWriter->request( key( 2 ), &hSecond ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->request( key( 3 ), &ignored ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->request( key( 4 ), &ignored ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
-		REQUIRE( pWriter->allocateStaging( 0, 8, 9, &staging, &bytes ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->allocateStaging( 16, 0, 9, &staging, &bytes ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->allocateStaging( 16, 3, 9, &staging, &bytes ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->allocateStaging( 16, 8, 9, nullptr, &bytes ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->allocateStaging( 16, 8, 9, &staging, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->allocateStaging( UINT64_MAX, 8, 9, &staging, &bytes ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
-		REQUIRE( pWriter->allocateStaging( 16, 8, 9, &staging, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->allocateStaging( 16, 8, 9, &staging, &bytes ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
-		REQUIRE( pWriter->cancelStaging( { UINT32_MAX, 0 } ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( pWriter->cancelStaging( { staging.m_nSlot, staging.m_nGeneration + 1 } ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( pWriter->cancelStaging( staging ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->cancelStaging( staging ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( pWriter->collectDependents( key( 1, 0 ), nullptr, 0, &nCount ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->collectDependents( key( 1 ), nullptr, 0, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->collectDependents( key( 1 ), nullptr, 1, &nCount ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->collectDependents( key( 1 ), nullptr, 0, &nCount ) == SIR_RESOURCE_RESULT_SUCCESS && nCount == 0 );
-		REQUIRE( pWriter->pollInvalidations( 0, nullptr, 0, nullptr, &nCursor ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->pollInvalidations( 0, nullptr, 0, &nCount, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->pollInvalidations( 0, nullptr, 1, &nCount, &nCursor ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->pollInvalidations( 1, &event, 1, &nCount, &nCursor ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->pollInvalidations( 0, &event, 1, &nCount, &nCursor ) == SIR_RESOURCE_RESULT_SUCCESS && nCount == 0 );
-		REQUIRE( pWriter->getInvalidationSequence( hFirst, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->getInvalidationSequence( { UINT32_MAX, 0, 0, 0 }, &nSequence ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( pWriter->getInvalidationSequence( hFirst, &nSequence ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->compileDependencyOrder( hFirst, nullptr, 0, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->compileDependencyOrder( hFirst, nullptr, 1, &nCount ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->compileDependencyOrder( { UINT32_MAX, 0, 0, 0 }, nullptr, 0, &nCount ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		REQUIRE( pWriter->request( key( 2 ), &hSecond ) == ResourceResultSuccess );
+		REQUIRE( pWriter->request( key( 3 ), &ignored ) == ResourceResultSuccess );
+		REQUIRE( pWriter->request( key( 4 ), &ignored ) == ResourceResultOutOfBudget );
+		REQUIRE( pWriter->allocateStaging( 0, 8, 9, &staging, &bytes ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->allocateStaging( 16, 0, 9, &staging, &bytes ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->allocateStaging( 16, 3, 9, &staging, &bytes ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->allocateStaging( 16, 8, 9, nullptr, &bytes ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->allocateStaging( 16, 8, 9, &staging, nullptr ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->allocateStaging( UINT64_MAX, 8, 9, &staging, &bytes ) == ResourceResultOutOfBudget );
+		REQUIRE( pWriter->allocateStaging( 16, 8, 9, &staging, &bytes ) == ResourceResultSuccess );
+		REQUIRE( pWriter->allocateStaging( 16, 8, 9, &staging, &bytes ) == ResourceResultOutOfBudget );
+		REQUIRE( pWriter->cancelStaging( { UINT32_MAX, 0 } ) == ResourceResultInvalidHandle );
+		REQUIRE( pWriter->cancelStaging( { staging.m_nSlot, staging.m_nGeneration + 1 } ) == ResourceResultInvalidHandle );
+		REQUIRE( pWriter->cancelStaging( staging ) == ResourceResultSuccess );
+		REQUIRE( pWriter->cancelStaging( staging ) == ResourceResultInvalidHandle );
+		REQUIRE( pWriter->collectDependents( key( 1, 0 ), nullptr, 0, &nCount ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->collectDependents( key( 1 ), nullptr, 0, nullptr ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->collectDependents( key( 1 ), nullptr, 1, &nCount ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->collectDependents( key( 1 ), nullptr, 0, &nCount ) == ResourceResultSuccess && nCount == 0 );
+		REQUIRE( pWriter->pollInvalidations( 0, nullptr, 0, nullptr, &nCursor ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->pollInvalidations( 0, nullptr, 0, &nCount, nullptr ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->pollInvalidations( 0, nullptr, 1, &nCount, &nCursor ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->pollInvalidations( 1, &event, 1, &nCount, &nCursor ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->pollInvalidations( 0, &event, 1, &nCount, &nCursor ) == ResourceResultSuccess && nCount == 0 );
+		REQUIRE( pWriter->getInvalidationSequence( hFirst, nullptr ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->getInvalidationSequence( { UINT32_MAX, 0, 0, 0 }, &nSequence ) == ResourceResultInvalidHandle );
+		REQUIRE( pWriter->getInvalidationSequence( hFirst, &nSequence ) == ResourceResultSuccess );
+		REQUIRE( pWriter->compileDependencyOrder( hFirst, nullptr, 0, nullptr ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->compileDependencyOrder( hFirst, nullptr, 1, &nCount ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->compileDependencyOrder( { UINT32_MAX, 0, 0, 0 }, nullptr, 0, &nCount ) == ResourceResultInvalidHandle );
 		SIRResourceDependencyPlanEntry plan[3] = {};
-		REQUIRE( pWriter->compileDependencyOrder( hFirst, nullptr, 0, &nCount ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET && nCount == 1 );
-		REQUIRE( pWriter->compileDependencyOrder( hFirst, plan, 3, &nCount ) == SIR_RESOURCE_RESULT_SUCCESS && nCount == 1 );
-		REQUIRE( pWriter->validateTaskPlan( nullptr, 1 ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->validateTaskPlan( plan, 0 ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->validateTaskPlan( plan, 4 ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->validateTaskPlan( plan, 1 ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->compileDependencyOrder( hFirst, nullptr, 0, &nCount ) == ResourceResultOutOfBudget && nCount == 1 );
+		REQUIRE( pWriter->compileDependencyOrder( hFirst, plan, 3, &nCount ) == ResourceResultSuccess && nCount == 1 );
+		REQUIRE( pWriter->validateTaskPlan( nullptr, 1 ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->validateTaskPlan( plan, 0 ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->validateTaskPlan( plan, 4 ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->validateTaskPlan( plan, 1 ) == ResourceResultSuccess );
 		const SIRResourceDependencyPlanEntry original = plan[0];
-		plan[0].eState = SIR_RESOURCE_STATE_FAILED;
-		REQUIRE( pWriter->validateTaskPlan( plan, 1 ) == SIR_RESOURCE_RESULT_STALE_REVISION );
+		plan[0].eState = ResourceStateFailed;
+		REQUIRE( pWriter->validateTaskPlan( plan, 1 ) == ResourceResultStaleRevision );
 		plan[0] = original;
-		SIRResourcePublication publication = { key( 1 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
-		REQUIRE( pWriter->publish( publication, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		SIRResourcePublication publication = { key( 1 ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
+		REQUIRE( pWriter->publish( publication, nullptr ) == ResourceResultInvalidArgument );
 		publication.m_Key = key( 1, 0 );
-		REQUIRE( pWriter->publish( publication, &ignored ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		REQUIRE( pWriter->publish( publication, &ignored ) == ResourceResultInvalidArgument );
 		publication.m_Key = key( 1 );
 		publication.m_nSchemaVersion = 0;
-		REQUIRE( pWriter->publish( publication, &ignored ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		REQUIRE( pWriter->publish( publication, &ignored ) == ResourceResultInvalidArgument );
 		publication.m_nSchemaVersion = 1;
 		publication.m_eKind = ( SIRResourceKind )255;
-		REQUIRE( pWriter->publish( publication, &ignored ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		publication.m_eKind = SIR_RESOURCE_KIND_COMPOSITION;
+		REQUIRE( pWriter->publish( publication, &ignored ) == ResourceResultInvalidArgument );
+		publication.m_eKind = ResourceKindComposition;
 		publication.m_nChunkCount = 1;
-		REQUIRE( pWriter->publish( publication, &ignored ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		REQUIRE( pWriter->publish( publication, &ignored ) == ResourceResultInvalidArgument );
 		publication.m_nChunkCount = 0;
 		publication.m_nDependencyCount = 1;
-		REQUIRE( pWriter->publish( publication, &ignored ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		REQUIRE( pWriter->publish( publication, &ignored ) == ResourceResultInvalidArgument );
 		publication.m_nDependencyCount = 0;
-		REQUIRE( pWriter->publishExpected( publication, 0, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->publishExpected( publication, 9, &ignored ) == SIR_RESOURCE_RESULT_STALE_REVISION );
-		SIRResourceDependency badEdge = { key( 99, 0 ), SIR_RESOURCE_EDGE_KIND_OPTIONAL, {} };
+		REQUIRE( pWriter->publishExpected( publication, 0, nullptr ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->publishExpected( publication, 9, &ignored ) == ResourceResultStaleRevision );
+		SIRResourceDependency badEdge = { key( 99, 0 ), ResourceEdgeKindOptional, {} };
 		publication.m_pDependencies = &badEdge;
 		publication.m_nDependencyCount = 1;
-		REQUIRE( pWriter->publish( publication, &ignored ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		REQUIRE( pWriter->publish( publication, &ignored ) == ResourceResultInvalidArgument );
 		badEdge.m_Target = key( 99 );
 		badEdge.m_eKind = ( SIRResourceEdgeKind )255;
-		REQUIRE( pWriter->publish( publication, &ignored ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		badEdge.m_eKind = SIR_RESOURCE_EDGE_KIND_REQUIRED;
-		REQUIRE( pWriter->publish( publication, &ignored ) == SIR_RESOURCE_RESULT_DEPENDENCY_MISSING );
+		REQUIRE( pWriter->publish( publication, &ignored ) == ResourceResultInvalidArgument );
+		badEdge.m_eKind = ResourceEdgeKindRequired;
+		REQUIRE( pWriter->publish( publication, &ignored ) == ResourceResultDependencyMissing );
 		badEdge.m_Target = key( 1 );
-		REQUIRE( pWriter->publish( publication, &ignored ) == SIR_RESOURCE_RESULT_DEPENDENCY_CYCLE );
+		REQUIRE( pWriter->publish( publication, &ignored ) == ResourceResultDependencyCycle );
 		publication.m_nDependencyCount = 0;
 		publication.m_pDependencies = nullptr;
 		SIRResourceChunkPublication invalidChunk = { { 0 }, content( 123 ), { UINT32_MAX, 0 }, false };
 		publication.m_nChunkCount = 1;
 		publication.m_pChunks = &invalidChunk;
-		REQUIRE( pWriter->publish( publication, &ignored ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		REQUIRE( pWriter->publish( publication, &ignored ) == ResourceResultInvalidHandle );
 		invalidChunk.m_bReuseExisting = true;
-		REQUIRE( pWriter->publish( publication, &ignored ) == SIR_RESOURCE_RESULT_MISSING_CHUNK );
+		REQUIRE( pWriter->publish( publication, &ignored ) == ResourceResultMissingChunk );
 		publication.m_nChunkCount = 0;
 		publication.m_pChunks = nullptr;
-		REQUIRE( pWriter->publish( publication, &hFirst ) == SIR_RESOURCE_RESULT_SUCCESS );
-		publication.m_eKind = SIR_RESOURCE_KIND_BLOB;
-		REQUIRE( pWriter->publish( publication, &ignored ) == SIR_RESOURCE_RESULT_TYPE_MISMATCH );
-		REQUIRE( pWriter->markFailed( hFirst, SIR_RESOURCE_RESULT_SUCCESS ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->markFailed( hFirst, SIR_RESOURCE_RESULT_FAILED ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		REQUIRE( pWriter->publish( publication, &hFirst ) == ResourceResultSuccess );
+		publication.m_eKind = ResourceKindBlob;
+		REQUIRE( pWriter->publish( publication, &ignored ) == ResourceResultTypeMismatch );
+		REQUIRE( pWriter->markFailed( hFirst, ResourceResultSuccess ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->markFailed( hFirst, ResourceResultFailed ) == ResourceResultInvalidArgument );
 		const SIRResourceHandle invalidHandle = { UINT32_MAX, 0, 0, 0 };
-		REQUIRE( pWriter->markFailed( invalidHandle, SIR_RESOURCE_RESULT_FAILED ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( pWriter->evictChunk( invalidHandle, { 0 } ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( pWriter->retire( invalidHandle ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		REQUIRE( pWriter->markFailed( invalidHandle, ResourceResultFailed ) == ResourceResultInvalidHandle );
+		REQUIRE( pWriter->evictChunk( invalidHandle, { 0 } ) == ResourceResultInvalidHandle );
+		REQUIRE( pWriter->retire( invalidHandle ) == ResourceResultInvalidHandle );
 		std::atomic<bool> bWrongWriter{ false };
 		std::thread other( [&]() {
 			uint32_t count = 0;
@@ -1503,20 +1498,20 @@ static void testWriterInputValidationAndStagingLifecycle( void )
 			SIRResourceHandle out = {};
 			SIRResourceStagingHandle stage = {};
 			SIRResourceMutableBytes data = {};
-			bWrongWriter.store( pWriter->request( key( 100 ), &out ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION &&
-			                    pWriter->publish( publication, &out ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION &&
-			                    pWriter->publishExpected( publication, 1, &out ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION &&
-			                    pWriter->allocateStaging( 8, 8, 9, &stage, &data ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION &&
-			                    pWriter->cancelStaging( staging ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION &&
-			                    pWriter->retire( hFirst ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION &&
-			                    pWriter->markFailed( hFirst, SIR_RESOURCE_RESULT_FAILED ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION &&
-			                    pWriter->evictChunk( hFirst, { 0 } ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION &&
+			bWrongWriter.store( pWriter->request( key( 100 ), &out ) == ResourceResultWriterViolation &&
+			                    pWriter->publish( publication, &out ) == ResourceResultWriterViolation &&
+			                    pWriter->publishExpected( publication, 1, &out ) == ResourceResultWriterViolation &&
+			                    pWriter->allocateStaging( 8, 8, 9, &stage, &data ) == ResourceResultWriterViolation &&
+			                    pWriter->cancelStaging( staging ) == ResourceResultWriterViolation &&
+			                    pWriter->retire( hFirst ) == ResourceResultWriterViolation &&
+			                    pWriter->markFailed( hFirst, ResourceResultFailed ) == ResourceResultWriterViolation &&
+			                    pWriter->evictChunk( hFirst, { 0 } ) == ResourceResultWriterViolation &&
 			                    pWriter->collectRetired( 10 ) == 0 &&
-			                    pWriter->compileDependencyOrder( hFirst, plan, 3, &count ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION &&
-			                    pWriter->validateTaskPlan( plan, 1 ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION &&
-			                    pWriter->collectDependents( key( 1 ), &out, 1, &count ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION &&
-			                    pWriter->pollInvalidations( 0, &event, 1, &count, &cursor ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION &&
-			                    pWriter->getInvalidationSequence( hFirst, &cursor ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION );
+			                    pWriter->compileDependencyOrder( hFirst, plan, 3, &count ) == ResourceResultWriterViolation &&
+			                    pWriter->validateTaskPlan( plan, 1 ) == ResourceResultWriterViolation &&
+			                    pWriter->collectDependents( key( 1 ), &out, 1, &count ) == ResourceResultWriterViolation &&
+			                    pWriter->pollInvalidations( 0, &event, 1, &count, &cursor ) == ResourceResultWriterViolation &&
+			                    pWriter->getInvalidationSequence( hFirst, &cursor ) == ResourceResultWriterViolation );
 		} );
 		other.join();
 		REQUIRE( bWrongWriter.load() );
@@ -1601,33 +1596,33 @@ static void testContentKeyCollisionDoesNotAliasData( void )
 		for ( uint32_t i = 0; i < 2; ++i ) {
 			SIRResourceStagingHandle staging = {};
 			SIRResourceMutableBytes bytes = {};
-			REQUIRE( pWriter->allocateStaging( 8, 8, 9, &staging, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( pWriter->allocateStaging( 8, 8, 9, &staging, &bytes ) == ResourceResultSuccess );
 			memset( bytes.m_pData, i == 0 ? 0x11 : 0x22, 8 );
 			SIRResourceChunkPublication chunk = { { 0 }, sharedKey, staging, false };
-			SIRResourcePublication publication = { key( 1100 + i ), SIR_RESOURCE_KIND_BLOB, 1, 1, &chunk, 1, nullptr, 0 };
-			REQUIRE( pWriter->publish( publication, &handles[i] ) == SIR_RESOURCE_RESULT_SUCCESS );
+			SIRResourcePublication publication = { key( 1100 + i ), ResourceKindBlob, 1, 1, &chunk, 1, nullptr, 0 };
+			REQUIRE( pWriter->publish( publication, &handles[i] ) == ResourceResultSuccess );
 		}
 		REQUIRE( graph.getStats().m_nUniqueChunks == 2 && graph.getStats().m_nPayloadBytes == 16 );
 		SIRResourceChunkPublication reuse = { { 0 }, sharedKey, {}, true };
-		SIRResourcePublication ambiguous = { key( 1102 ), SIR_RESOURCE_KIND_BLOB, 1, 1, &reuse, 1, nullptr, 0 };
+		SIRResourcePublication ambiguous = { key( 1102 ), ResourceKindBlob, 1, 1, &reuse, 1, nullptr, 0 };
 		SIRResourceHandle rejected = {};
-		REQUIRE( pWriter->publish( ambiguous, &rejected ) == SIR_RESOURCE_RESULT_MISSING_CHUNK );
+		REQUIRE( pWriter->publish( ambiguous, &rejected ) == ResourceResultMissingChunk );
 		REQUIRE( graph.getStats().m_nLiveResources == 2 );
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView first;
 			SIRResourceView second;
-			REQUIRE( graph.resolve( scope, handles[0], &first ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( graph.resolve( scope, handles[1], &second ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, handles[0], &first ) == ResourceResultSuccess );
+			REQUIRE( graph.resolve( scope, handles[1], &second ) == ResourceResultSuccess );
 			SIRResourceConstBytes a = {};
 			SIRResourceConstBytes b = {};
-			REQUIRE( first.getChunk( { 0 }, &a ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( second.getChunk( { 0 }, &b ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( first.getChunk( { 0 }, &a ) == ResourceResultSuccess );
+			REQUIRE( second.getChunk( { 0 }, &b ) == ResourceResultSuccess );
 			REQUIRE( a.m_pData != b.m_pData && a.m_nSize == 8 && b.m_nSize == 8 );
 			REQUIRE( a.m_pData[0] == 0x11 && b.m_pData[0] == 0x22 );
 		}
-		REQUIRE( pWriter->retire( handles[0] ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->retire( handles[1] ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( handles[0] ) == ResourceResultSuccess );
+		REQUIRE( pWriter->retire( handles[1] ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 8 ) == 2 );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 0 );
 	}
@@ -1646,46 +1641,46 @@ static void testMultiChunkEvictionAndFailedReplacement( void )
 		SIRResourceMutableBytes bytes[2] = {};
 		SIRResourceChunkPublication chunks[2] = {};
 		for ( uint32_t i = 0; i < 2; ++i ) {
-			REQUIRE( pWriter->allocateStaging( 16, 8, 9, &staging[i], &bytes[i] ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( pWriter->allocateStaging( 16, 8, 9, &staging[i], &bytes[i] ) == ResourceResultSuccess );
 			memset( bytes[i].m_pData, ( int )( 0x31 + i ), 16 );
 			chunks[i] = { { i + 1 }, content( 901 + i ), staging[i], false };
 		}
-		SIRResourcePublication prerequisite = { key( 901 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication prerequisite = { key( 901 ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 		SIRResourceHandle prerequisiteHandle = {};
-		REQUIRE( pWriter->publish( prerequisite, &prerequisiteHandle ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIRResourceDependency dependency = { key( 901 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
-		SIRResourcePublication pub = { key( 902 ), SIR_RESOURCE_KIND_BLOB, 1, 1, chunks, 2, &dependency, 1 };
+		REQUIRE( pWriter->publish( prerequisite, &prerequisiteHandle ) == ResourceResultSuccess );
+		SIRResourceDependency dependency = { key( 901 ), ResourceEdgeKindRequired, {} };
+		SIRResourcePublication pub = { key( 902 ), ResourceKindBlob, 1, 1, chunks, 2, &dependency, 1 };
 		SIRResourceHandle resource = {};
-		REQUIRE( pWriter->publish( pub, &resource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( pub, &resource ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nUniqueChunks == 2 );
 		allocator.m_bFailNext.store( true );
-		REQUIRE( pWriter->evictChunk( resource, { 1 } ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		REQUIRE( pWriter->evictChunk( resource, { 1 } ) == ResourceResultOutOfBudget );
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView original;
-			REQUIRE( graph.resolve( scope, resource, &original ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, resource, &original ) == ResourceResultSuccess );
 			SIRResourceInfo info = {};
-			REQUIRE( original.getInfo( &info ) == SIR_RESOURCE_RESULT_SUCCESS && info.m_nChunkCount == 2 );
+			REQUIRE( original.getInfo( &info ) == ResourceResultSuccess && info.m_nChunkCount == 2 );
 		}
-		REQUIRE( pWriter->evictChunk( resource, { 1 } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->evictChunk( resource, { 1 } ) == ResourceResultSuccess );
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView replacement;
-			REQUIRE( graph.resolve( scope, resource, &replacement ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, resource, &replacement ) == ResourceResultSuccess );
 			SIRResourceConstBytes remaining = {};
-			REQUIRE( replacement.getChunk( { 1 }, &remaining ) == SIR_RESOURCE_RESULT_MISSING_CHUNK );
-			REQUIRE( replacement.getChunk( { 2 }, &remaining ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( replacement.getChunk( { 1 }, &remaining ) == ResourceResultMissingChunk );
+			REQUIRE( replacement.getChunk( { 2 }, &remaining ) == ResourceResultSuccess );
 			REQUIRE( remaining.m_nSize == 16 && remaining.m_pData[0] == 0x32 );
 		}
-		REQUIRE( pWriter->evictChunk( resource, { 2 } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->evictChunk( resource, { 2 } ) == ResourceResultSuccess );
 		allocator.m_bFailNext.store( true );
-		REQUIRE( pWriter->markFailed( resource, SIR_RESOURCE_RESULT_FAILED ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
-		REQUIRE( pWriter->markFailed( resource, SIR_RESOURCE_RESULT_SUCCESS ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( pWriter->markFailed( resource, SIR_RESOURCE_RESULT_FAILED ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->markFailed( resource, ResourceResultFailed ) == ResourceResultOutOfBudget );
+		REQUIRE( pWriter->markFailed( resource, ResourceResultSuccess ) == ResourceResultInvalidArgument );
+		REQUIRE( pWriter->markFailed( resource, ResourceResultFailed ) == ResourceResultSuccess );
 		SIRResourceReadScope scope( graph );
 		SIRResourceView invalid;
-		REQUIRE( graph.resolve( scope, resource, &invalid ) == SIR_RESOURCE_RESULT_NOT_RESIDENT );
-		REQUIRE( pWriter->retire( resource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( graph.resolve( scope, resource, &invalid ) == ResourceResultNotResident );
+		REQUIRE( pWriter->retire( resource ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 8 ) >= 1 );
 	}
 	REQUIRE( allocator.m_nOutstanding.load() == 0 );
@@ -1701,41 +1696,41 @@ static void testCompileTaskGraphInputRejection( void )
 		REQUIRE( resources.isReady() );
 		SIRResourceGraphWriter *pWriter = resources.getWriter();
 		REQUIRE( pWriter != nullptr );
-		sirResourceScheduledTestSet_t work = {};
+		SIRResourceScheduledTestSet work = {};
 		work.nNodes = 1;
 		work.nodes[0].hResource = publishTaskNode( *pWriter, 4411 );
 		SIRResourceDependencyPlanEntry plan[8] = {};
 		uint32_t nCount = 0;
 		SIRTaskGraph tasks;
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[0].hResource, tasks, plan, 8, describeResourceTest, &work, nullptr ) ==
-		         SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		         ResourceResultInvalidArgument );
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[0].hResource, tasks, nullptr, 8, describeResourceTest, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		         ResourceResultInvalidArgument );
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[0].hResource, tasks, plan, 0, describeResourceTest, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		         ResourceResultInvalidArgument );
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[0].hResource, tasks, plan, 8, nullptr, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		         ResourceResultInvalidArgument );
 		REQUIRE( pWriter->compileTaskGraph( { UINT32_MAX, 0, 0, 0 }, tasks, plan, 8, describeResourceTest, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		         ResourceResultInvalidHandle );
 		REQUIRE( tasks.init( &memory, { 4, 1, 4 } ) );
-		const sirTaskGraphPass_t pass = { executeResourceTest, &work.nodes[0], SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU };
+		const SIRTaskGraphPass pass = { executeResourceTest, &work.nodes[0], TaskPriorityNormal, TaskExecCpu };
 		uint32_t nPass = 0;
 		REQUIRE( tasks.addPass( pass, nullptr, 0, &nPass ) );
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[0].hResource, tasks, plan, 8, describeResourceTest, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		         ResourceResultInvalidArgument );
 		REQUIRE( tasks.reset() );
 		std::atomic<uint32_t> nWrongThread{ 0 };
 		std::thread wrong( [&]() {
 			uint32_t nOther = 0;
 			if ( pWriter->compileTaskGraph( work.nodes[0].hResource, tasks, plan, 8, describeResourceTest, &work, &nOther ) ==
-			     SIR_RESOURCE_RESULT_WRITER_VIOLATION ) {
+			     ResourceResultWriterViolation ) {
 				nWrongThread.store( 1 );
 			}
 		} );
 		wrong.join();
 		REQUIRE( nWrongThread.load() == 1 );
 		REQUIRE( pWriter->compileTaskGraph( work.nodes[0].hResource, tasks, plan, 8, describeResourceTest, &work, &nCount ) ==
-		         SIR_RESOURCE_RESULT_SUCCESS );
+		         ResourceResultSuccess );
 		REQUIRE( nCount == 1 && tasks.getPassCount() == 1 );
 		REQUIRE( tasks.reset() );
 	}
@@ -1753,11 +1748,11 @@ static void testRequestedRecordAllocationRollback( void )
 		REQUIRE( pWriter != nullptr );
 		SIRResourceHandle resource = {};
 		allocator.m_bFailNext.store( true );
-		REQUIRE( pWriter->request( key( 17430 ), &resource ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		REQUIRE( pWriter->request( key( 17430 ), &resource ) == ResourceResultOutOfBudget );
 		REQUIRE( graph.getStats().m_nLiveResources == 0 );
-		REQUIRE( pWriter->request( key( 17430 ), &resource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->request( key( 17430 ), &resource ) == ResourceResultSuccess );
 		REQUIRE( graph.getStats().m_nLiveResources == 1 );
-		REQUIRE( pWriter->retire( resource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( resource ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 8 ) == 1 );
 	}
 	REQUIRE( allocator.m_nOutstanding.load() == 0 );
@@ -1773,24 +1768,24 @@ static void testDuplicateStagingRejection( void )
 		REQUIRE( pWriter != nullptr );
 		SIRResourceStagingHandle staging = {};
 		SIRResourceMutableBytes bytes = {};
-		REQUIRE( pWriter->allocateStaging( 16, 8, 9, &staging, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->allocateStaging( 16, 8, 9, &staging, &bytes ) == ResourceResultSuccess );
 		memset( bytes.m_pData, 0x55, 16 );
 		const SIRResourceChunkPublication chunkA = { { 0 }, content( 6001 ), staging, false };
 		const SIRResourceChunkPublication chunkB = { { 1 }, content( 6002 ), staging, false };
 		const SIRResourceChunkPublication duplicates[2] = { chunkA, chunkB };
-		SIRResourcePublication pub = { key( 6031 ), SIR_RESOURCE_KIND_BLOB, 1, 4, duplicates, 2, nullptr, 0 };
+		SIRResourcePublication pub = { key( 6031 ), ResourceKindBlob, 1, 4, duplicates, 2, nullptr, 0 };
 		SIRResourceHandle handle = {};
-		REQUIRE( pWriter->publish( pub, &handle ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		REQUIRE( pWriter->publish( pub, &handle ) == ResourceResultInvalidArgument );
 		REQUIRE( graph.getStats().m_nLiveResources == 0 );
 		SIRResourceChunkPublication stale = chunkA;
 		++stale.m_Staging.m_nGeneration;
 		pub.m_pChunks = &stale;
 		pub.m_nChunkCount = 1;
-		REQUIRE( pWriter->publish( pub, &handle ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		REQUIRE( pWriter->publish( pub, &handle ) == ResourceResultInvalidHandle );
 		pub.m_pChunks = &chunkA;
-		REQUIRE( pWriter->publish( pub, &handle ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->cancelStaging( staging ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( pWriter->retire( handle ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( pub, &handle ) == ResourceResultSuccess );
+		REQUIRE( pWriter->cancelStaging( staging ) == ResourceResultInvalidHandle );
+		REQUIRE( pWriter->retire( handle ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 8 ) == 1 );
 	}
 	REQUIRE( allocator.m_nOutstanding.load() == 0 );
@@ -1805,13 +1800,13 @@ static void testPublicationCapacityAfterFullAdmission( void )
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter != nullptr );
 		for ( uint64_t i = 0; i < 3; ++i ) {
-			SIRResourcePublication publication = { key( 30500 + i ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+			SIRResourcePublication publication = { key( 30500 + i ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 			SIRResourceHandle accepted = {};
-			REQUIRE( pWriter->publish( publication, &accepted ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( pWriter->publish( publication, &accepted ) == ResourceResultSuccess );
 		}
-		SIRResourcePublication overflow = { key( 30503 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication overflow = { key( 30503 ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 		SIRResourceHandle rejected = {};
-		REQUIRE( pWriter->publish( overflow, &rejected ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		REQUIRE( pWriter->publish( overflow, &rejected ) == ResourceResultOutOfBudget );
 		REQUIRE( graph.getStats().m_nLiveResources == 3 );
 	}
 	REQUIRE( allocator.m_nOutstanding.load() == 0 );
@@ -1831,32 +1826,32 @@ static void testReverseDependencyBucketCollisions( void )
 			++keyB.m_nAssetId;
 		}
 		REQUIRE( keyB.m_nAssetId != keyA.m_nAssetId );
-		SIRResourcePublication sourceA = { keyA, SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
-		SIRResourcePublication sourceB = { keyB, SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication sourceA = { keyA, ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication sourceB = { keyB, ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 		SIRResourceHandle handleA = {};
 		SIRResourceHandle handleB = {};
-		REQUIRE( pWriter->publish( sourceA, &handleA ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->publish( sourceB, &handleB ) == SIR_RESOURCE_RESULT_SUCCESS );
-		SIRResourceDependency dependsOnA = { keyA, SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
-		SIRResourceDependency dependsOnB = { keyB, SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
-		SIRResourcePublication childA = { key( 90000 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, &dependsOnA, 1 };
-		SIRResourcePublication childB = { key( 90001 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, &dependsOnB, 1 };
+		REQUIRE( pWriter->publish( sourceA, &handleA ) == ResourceResultSuccess );
+		REQUIRE( pWriter->publish( sourceB, &handleB ) == ResourceResultSuccess );
+		SIRResourceDependency dependsOnA = { keyA, ResourceEdgeKindRequired, {} };
+		SIRResourceDependency dependsOnB = { keyB, ResourceEdgeKindRequired, {} };
+		SIRResourcePublication childA = { key( 90000 ), ResourceKindComposition, 1, 1, nullptr, 0, &dependsOnA, 1 };
+		SIRResourcePublication childB = { key( 90001 ), ResourceKindComposition, 1, 1, nullptr, 0, &dependsOnB, 1 };
 		SIRResourceHandle handleChildA = {};
 		SIRResourceHandle handleChildB = {};
-		REQUIRE( pWriter->publish( childA, &handleChildA ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->publish( childB, &handleChildB ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( childA, &handleChildA ) == ResourceResultSuccess );
+		REQUIRE( pWriter->publish( childB, &handleChildB ) == ResourceResultSuccess );
 		SIRResourceHandle dependents[4] = {};
 		uint32_t nFound = 0;
-		REQUIRE( pWriter->collectDependents( keyA, dependents, 4, &nFound ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->collectDependents( keyA, dependents, 4, &nFound ) == ResourceResultSuccess );
 		REQUIRE( nFound == 1 && dependents[0].m_nSlot == handleChildA.m_nSlot );
-		REQUIRE( pWriter->collectDependents( keyB, dependents, 4, &nFound ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->collectDependents( keyB, dependents, 4, &nFound ) == ResourceResultSuccess );
 		REQUIRE( nFound == 1 && dependents[0].m_nSlot == handleChildB.m_nSlot );
 		SIRResourceHandle next = {};
-		REQUIRE( pWriter->publish( sourceA, &next ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( sourceA, &next ) == ResourceResultSuccess );
 		uint64_t nChanged = 0;
 		uint64_t nUnchanged = 0;
-		REQUIRE( pWriter->getInvalidationSequence( handleChildA, &nChanged ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->getInvalidationSequence( handleChildB, &nUnchanged ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->getInvalidationSequence( handleChildA, &nChanged ) == ResourceResultSuccess );
+		REQUIRE( pWriter->getInvalidationSequence( handleChildB, &nUnchanged ) == ResourceResultSuccess );
 		REQUIRE( nChanged != 0 && nUnchanged == 0 );
 	}
 	REQUIRE( allocator.m_nOutstanding.load() == 0 );
@@ -1872,21 +1867,21 @@ static void testDependencyRetiredDuringTaskCompilation( void )
 		REQUIRE( graph.isReady() );
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter != nullptr );
-		sirResourceScheduledTestSet_t work = {};
+		SIRResourceScheduledTestSet work = {};
 		work.nNodes = 2;
 		work.nodes[0].hResource = publishTaskNode( *pWriter, 34000 + i * 10 );
 		SIRResourceDependency edge = {
-		    key( 34000 + i * 10 ), i == 0 ? SIR_RESOURCE_EDGE_KIND_REQUIRED : SIR_RESOURCE_EDGE_KIND_OPTIONAL, {} };
+		    key( 34000 + i * 10 ), i == 0 ? ResourceEdgeKindRequired : ResourceEdgeKindOptional, {} };
 		work.nodes[1].hResource = publishTaskNode( *pWriter, 34001 + i * 10, &edge, 1 );
 		SIRTaskGraph tasks;
 		REQUIRE( tasks.init( &memory, { 4, 1, 4 } ) );
 		SIRResourceDependencyPlanEntry plan[4] = {};
 		uint32_t nRequired = 0;
-		sirResourceRetireFactory_t mutation = { &work, pWriter, work.nodes[0].hResource, false };
+		SIRResourceRetireFactory mutation = { &work, pWriter, work.nodes[0].hResource, false };
 		const SIRResourceResult result =
 		    pWriter->compileTaskGraph( work.nodes[1].hResource, tasks, plan, 4, describeResourceWithRetirement, &mutation, &nRequired );
 		REQUIRE( mutation.bRetired );
-		REQUIRE( result == ( i == 0 ? SIR_RESOURCE_RESULT_DEPENDENCY_MISSING : SIR_RESOURCE_RESULT_STALE_REVISION ) );
+		REQUIRE( result == ( i == 0 ? ResourceResultDependencyMissing : ResourceResultStaleRevision ) );
 		REQUIRE( tasks.getPassCount() == 0 );
 		REQUIRE( pWriter->collectRetired( 8 ) >= 1 );
 	}
@@ -1904,20 +1899,20 @@ static void testStaleDependencyRebindingDuringTaskCompilation( void )
 		REQUIRE( graph.isReady() );
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter != nullptr );
-		sirResourceScheduledTestSet_t work = {};
+		SIRResourceScheduledTestSet work = {};
 		work.nNodes = 2;
 		work.nodes[0].hResource = publishTaskNode( *pWriter, 44000 );
-		SIRResourceDependency edge = { key( 44000 ), SIR_RESOURCE_EDGE_KIND_REQUIRED, {} };
+		SIRResourceDependency edge = { key( 44000 ), ResourceEdgeKindRequired, {} };
 		work.nodes[1].hResource = publishTaskNode( *pWriter, 44001, &edge, 1 );
 		SIRTaskGraph tasks;
 		REQUIRE( tasks.init( &memory, { 4, 1, 4 } ) );
 		SIRResourceDependencyPlanEntry plan[4] = {};
 		uint32_t nRequired = 0;
-		sirResourceRebindFactory_t mutation = { &work, pWriter, work.nodes[0].hResource, key( 44000 ), key( 44002 ), false };
+		SIRResourceRebindFactory mutation = { &work, pWriter, work.nodes[0].hResource, key( 44000 ), key( 44002 ), false };
 		const SIRResourceResult result =
 		    pWriter->compileTaskGraph( work.nodes[1].hResource, tasks, plan, 4, describeResourceWithRebind, &mutation, &nRequired );
 		REQUIRE( mutation.bRebound );
-		REQUIRE( result == SIR_RESOURCE_RESULT_STALE_REVISION );
+		REQUIRE( result == ResourceResultStaleRevision );
 		REQUIRE( tasks.getPassCount() == 0 );
 		REQUIRE( pWriter->collectRetired( 8 ) >= 1 );
 	}
@@ -1938,20 +1933,20 @@ static void testSharedChunkAllocationRollback( void )
 			SIRResourceMutableBytes bytes[2] = {};
 			SIRResourceChunkPublication chunks[2] = {};
 			for ( uint32_t i = 0; i < 2; ++i ) {
-				REQUIRE( pWriter->allocateStaging( 16, 8, 9, &stage[i], &bytes[i] ) == SIR_RESOURCE_RESULT_SUCCESS );
+				REQUIRE( pWriter->allocateStaging( 16, 8, 9, &stage[i], &bytes[i] ) == ResourceResultSuccess );
 				memset( bytes[i].m_pData, ( int )( 0x77 + i ), 16 );
 				chunks[i] = { { i + 1 }, content( 7000 + i ), stage[i], false };
 			}
 			allocator.m_nAllocationCalls.store( 0, std::memory_order_relaxed );
 			allocator.m_nFailOnAllocation.store( nFailOrdinal, std::memory_order_relaxed );
-			SIRResourcePublication publication = { key( 7100 + nFailOrdinal ), SIR_RESOURCE_KIND_BLOB, 1, 1, chunks, 2, nullptr, 0 };
+			SIRResourcePublication publication = { key( 7100 + nFailOrdinal ), ResourceKindBlob, 1, 1, chunks, 2, nullptr, 0 };
 			SIRResourceHandle handle = {};
-			REQUIRE( pWriter->publish( publication, &handle ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+			REQUIRE( pWriter->publish( publication, &handle ) == ResourceResultOutOfBudget );
 			REQUIRE( allocator.m_nAllocationCalls.load( std::memory_order_relaxed ) == nFailOrdinal );
 			REQUIRE( graph.getStats().m_nLiveResources == 0 );
 			allocator.m_nFailOnAllocation.store( 0, std::memory_order_relaxed );
-			REQUIRE( pWriter->cancelStaging( stage[0] ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( pWriter->cancelStaging( stage[1] ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( pWriter->cancelStaging( stage[0] ) == ResourceResultSuccess );
+			REQUIRE( pWriter->cancelStaging( stage[1] ) == ResourceResultSuccess );
 		}
 		REQUIRE( allocator.m_nOutstanding.load() == 0 );
 	}
@@ -1969,14 +1964,14 @@ static void testResourceKeyAndContentFieldSeparation( void )
 		variants[2].m_nVariantId = 1;
 		SIRResourceHandle handles[3] = {};
 		for ( uint32_t i = 0; i < 3; ++i ) {
-			const SIRResourcePublication p = { variants[i], SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
-			REQUIRE( pWriter->publish( p, &handles[i] ) == SIR_RESOURCE_RESULT_SUCCESS );
+			const SIRResourcePublication p = { variants[i], ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
+			REQUIRE( pWriter->publish( p, &handles[i] ) == ResourceResultSuccess );
 		}
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceHandle found = {};
 			for ( uint32_t i = 0; i < 3; ++i ) {
-				REQUIRE( graph.find( scope, variants[i], &found ) == SIR_RESOURCE_RESULT_SUCCESS );
+				REQUIRE( graph.find( scope, variants[i], &found ) == ResourceResultSuccess );
 				REQUIRE( found.m_nSlot == handles[i].m_nSlot );
 			}
 		}
@@ -1987,12 +1982,12 @@ static void testResourceKeyAndContentFieldSeparation( void )
 		for ( uint32_t i = 0; i < 4; ++i ) {
 			SIRResourceStagingHandle staging = {};
 			SIRResourceMutableBytes bytes = {};
-			REQUIRE( pWriter->allocateStaging( 8, 8, 9, &staging, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( pWriter->allocateStaging( 8, 8, 9, &staging, &bytes ) == ResourceResultSuccess );
 			memset( bytes.m_pData, 0xAC, 8 );
 			const SIRResourceChunkPublication chunk = { { 0 }, fields[i], staging, false };
-			const SIRResourcePublication pub = { key( 52000 + i ), SIR_RESOURCE_KIND_BLOB, 1, 1, &chunk, 1, nullptr, 0 };
+			const SIRResourcePublication pub = { key( 52000 + i ), ResourceKindBlob, 1, 1, &chunk, 1, nullptr, 0 };
 			SIRResourceHandle result = {};
-			REQUIRE( pWriter->publish( pub, &result ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( pWriter->publish( pub, &result ) == ResourceResultSuccess );
 		}
 		REQUIRE( graph.getStats().m_nUniqueChunks == 4 );
 	}
@@ -2015,28 +2010,28 @@ static void testExhaustedReadIndexTombstones( void )
 			while ( SIRResourceKeyHash{}( candidate ) % 5 != iBucket ) {
 				candidate = key( nAsset++ );
 			}
-			SIRResourcePublication publication = { candidate, SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+			SIRResourcePublication publication = { candidate, ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 			SIRResourceHandle handle = {};
-			REQUIRE( pWriter->publish( publication, &handle ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( pWriter->retire( handle ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( pWriter->publish( publication, &handle ) == ResourceResultSuccess );
+			REQUIRE( pWriter->retire( handle ) == ResourceResultSuccess );
 			REQUIRE( pWriter->collectRetired( 8 ) == 1 );
 		}
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceHandle missing = {};
 			REQUIRE( scope.isActive() );
-			REQUIRE( graph.find( scope, key( 9999 ), &missing ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			REQUIRE( graph.find( scope, key( 9999 ), &missing ) == ResourceResultInvalidHandle );
 		}
-		SIRResourcePublication next = { key( 300000 ), SIR_RESOURCE_KIND_COMPOSITION, 1, 1, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication next = { key( 300000 ), ResourceKindComposition, 1, 1, nullptr, 0, nullptr, 0 };
 		SIRResourceHandle replacement = {};
-		REQUIRE( pWriter->publish( next, &replacement ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->publish( next, &replacement ) == ResourceResultSuccess );
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceHandle found = {};
-			REQUIRE( graph.find( scope, next.m_Key, &found ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.find( scope, next.m_Key, &found ) == ResourceResultSuccess );
 			REQUIRE( found.m_nSlot == replacement.m_nSlot && found.m_nGeneration == replacement.m_nGeneration );
 		}
-		REQUIRE( pWriter->retire( replacement ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( replacement ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 8 ) == 1 );
 	}
 	REQUIRE( allocator.m_nOutstanding.load() == 0 );

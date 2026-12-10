@@ -55,8 +55,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "${{ matrix.compiler }}" == clang ]]; then export CC=clang-23 CXX=clang++-23; fi
-          cmake --preset dev -DSIR_WITH_GOOGLETEST=ON -DSIR_STRICT_WARNINGS=ON
-          cmake --build --preset dev
+          cmake --preset test -DSIR_WITH_GOOGLETEST=ON -DSIR_STRICT_WARNINGS=ON
+          cmake --build --preset test
           ctest --preset pr-smoke --no-tests=error --output-on-failure
   standards:
     name: sir/standards

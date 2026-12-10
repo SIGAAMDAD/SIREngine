@@ -13,32 +13,32 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D12/SIRD3D12Device.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Device.h>
 
 #include <stdio.h>
 
 int main( void )
 {
 	Microsoft::WRL::ComPtr<IDXGIFactory6> pFactory;
-	if ( FAILED( CreateDXGIFactory2( 0, IID_PPV_ARGS( pFactory.GetAddressOf() ) ) ) ) {
+	if ( Failed( CreateDXGIFactory2( 0, IID_PPV_ARGS( pFactory.GetAddressOf() ) ) ) ) {
 		return 1;
 	}
 	uint32_t nAdapters = 0;
-	if ( FAILED( sirD3D12EnumerateAdapters( pFactory.Get(), UINT32_MAX, nullptr, &nAdapters ) ) || nAdapters == 0 ) {
+	if ( Failed( sirD3D12EnumerateAdapters( pFactory.Get(), UINT32_MAX, nullptr, &nAdapters ) ) || nAdapters == 0 ) {
 		return 1;
 	}
 
 	SIRD3D12Device device;
-	sirD3D12TransferPoolConfig_t config = {};
+	SIRD3D12TransferPoolConfig config = {};
 	config.nSlotBytes = 4096;
 	config.bPreferDirectMapped = true;
 	if ( !device.initialize( nAdapters - 1, config ) ) {
-		fprintf( stderr, "D3D12 WARP initialization failed: 0x%08lx\n", ( unsigned long )device.getLastError() );
+		fprintf( stderr, "D3d12 WARP initialization failed: 0x%08lx\n", ( unsigned long )device.getLastError() );
 		return 1;
 	}
 	SIRD3D12Transfers& transfers = device.getTransfers();
 	const uint32_t nPayload = 0x1234abcdU;
-	sirD3D12TransferTicket_t ticket = { 123, 2 };
+	SIRD3D12TransferTicket ticket = { 123, 2 };
 	if ( transfers.submit( nullptr, sizeof( nPayload ), &ticket ) || ticket.nSerial != 0 || ticket.iSlot != 0 ||
 	     transfers.getLastError() != E_INVALIDARG ) {
 		return 1;

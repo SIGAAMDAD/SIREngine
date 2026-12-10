@@ -24,13 +24,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/SIRFlatHashMap.h>
-#include <Core/Strings/SIRStringPool.h>
+#include <Core/Containers/Associative/Hashed/SIRFlatHashMap.h>
+#include <Core/Containers/Sequences/SIRVector.h>
+#include <Core/Strings/Interning/SIRStringPool.h>
 
 enum class SIRInputBindType : uint8_t
 {
 	Button,
-	Axis
+	SIRAxis
 };
 
 struct SIRInputBinding
@@ -43,6 +44,7 @@ class SIRInputBindingMap final
 {
 public:
 	explicit SIRInputBindingMap( void ) noexcept;
+	bool initialize( const SIRContainerAllocator& rAllocator, uint32_t nCapacity ) noexcept;
 	~SIRInputBindingMap() noexcept;
 
 	bool addBind( const SIRInputBinding& binding ) noexcept;
@@ -52,6 +54,8 @@ public:
 
 private:
 	SIRFlatHashMap<uint32_t, SIRInputBinding> m_Binds;
+	SIRVector<SIRInputBinding> m_RebuildScratch;
+	uint32_t m_nCapacity{};
 };
 
 #endif // __SIR_INPUT_BINDING_MAP_H__

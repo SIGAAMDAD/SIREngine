@@ -52,24 +52,24 @@ static SIRResourceGraphConfig sirTestAudioSourceConfig( void ) noexcept
 	return config;
 }
 
-struct sirTestAudioManifestSource_t
+struct SIRTestAudioManifestSource
 {
 	SIRResourceGraph graph;
-	sirTestAudioManifestSource_t( void ) noexcept : graph( sirTestAudioSourceConfig() )
+	SIRTestAudioManifestSource( void ) noexcept : graph( sirTestAudioSourceConfig() )
 	{
 	}
 
 	sirAudioManifestResult_t load( SIRAudioResourceStore& rStore, const void *pData, size_t nBytes,
-	                               const sirContainerAllocator_t *pAllocator ) noexcept
+	                               const SIRContainerAllocator *pAllocator ) noexcept
 	{
 		if ( !graph.isReady() || !pData || !nBytes || nBytes > UINT32_MAX ) {
-			return SIR_AUDIO_MANIFEST_INVALID_ARGUMENT;
+			return AudioManifestInvalidArgument;
 		}
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		SIRResourceStagingHandle hStaging = {};
 		SIRResourceMutableBytes staging = {};
-		if ( !pWriter || pWriter->allocateStaging( nBytes, 16, 1, &hStaging, &staging ) != SIR_RESOURCE_RESULT_SUCCESS ) {
-			return SIR_AUDIO_MANIFEST_OUT_OF_MEMORY;
+		if ( !pWriter || pWriter->allocateStaging( nBytes, 16, 1, &hStaging, &staging ) != ResourceResultSuccess ) {
+			return AudioManifestOutOfMemory;
 		}
 		memcpy( staging.m_pData, pData, nBytes );
 		const uint8_t *pSource = ( const uint8_t * )pData;
@@ -78,12 +78,12 @@ struct sirTestAudioManifestSource_t
 			nHash = ( nHash ^ pSource[i] ) * UINT64_C( 0x100000001b3 );
 		}
 		const SIRResourceChunkPublication chunk = { { 1 }, { nHash, nHash ^ UINT64_C( 0x42cbb718 ), 1, 0 }, hStaging, false };
-		const SIRResourcePublication publication = { { 790, 11, 0 }, SIR_RESOURCE_KIND_BLOB, 1, 1, &chunk, 1, nullptr, 0 };
+		const SIRResourcePublication publication = { { 790, 11, 0 }, ResourceKindBlob, 1, 1, &chunk, 1, nullptr, 0 };
 		SIRResourceHandle hManifest = {};
-		if ( pWriter->publish( publication, &hManifest ) != SIR_RESOURCE_RESULT_SUCCESS ) {
-			return SIR_AUDIO_MANIFEST_INVALID_ARGUMENT;
+		if ( pWriter->publish( publication, &hManifest ) != ResourceResultSuccess ) {
+			return AudioManifestInvalidArgument;
 		}
-		const sirAudioManifestLoadOptions_t options = { pAllocator, 0, SIR_AUDIO_PROVIDER_FMOD, 0x41554449 };
+		const SIRAudioManifestLoadOptions options = { pAllocator, 0, AudioProviderFmod, 0x41554449 };
 		return rStore.load( graph, hManifest, { 1 }, options );
 	}
 };

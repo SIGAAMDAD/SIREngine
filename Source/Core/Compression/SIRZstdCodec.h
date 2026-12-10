@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ZSTDCODEC_H__
-#define __SIR_ZSTDCODEC_H__
+#ifndef __SIR_ZSTD_CODEC_H__
+#define __SIR_ZSTD_CODEC_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,6 +29,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRZstdCodec final : public SIRCompressionCodec
 {
 public:
+	using SIRCompressionCodec::decode;
+	using SIRCompressionCodec::encode;
 	explicit SIRZstdCodec( void ) noexcept = default;
 	explicit SIRZstdCodec( const SIRZstdCodec& ) noexcept = default;
 	explicit SIRZstdCodec( SIRZstdCodec&& ) noexcept = default;
@@ -39,11 +41,9 @@ public:
 
 	SIRCompressionType getType( void ) const noexcept override;
 	uint64_t getMaximumEncodedSize( uint64_t nDecodedBytes ) const noexcept override;
-	uint64_t getScratchSize( void ) const noexcept override;
+
 	SIRCompressionResult encode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, size_t& nBytesWritten ) noexcept override;
 	SIRCompressionResult decode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, size_t& nBytesWritten ) noexcept override;
-	SIRCompressionResult encode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, SIRSpan<uint8_t>& rScratch, size_t& nBytesWritten ) noexcept override;
-	SIRCompressionResult decode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, SIRSpan<uint8_t>& rScratch, size_t& nBytesWritten ) noexcept override;
 };
 
-#endif // __SIR_ZSTDCODEC_H__
+#endif // __SIR_ZSTD_CODEC_H__

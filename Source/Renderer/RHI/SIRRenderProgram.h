@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. If a copy of the MPL was not distributed with this
+License, v2. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -19,45 +19,25 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/SIRPCH.h>
 
 // clang-format off
-#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+#ifndef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
 
-#include <Resources/SIRResourcePtr.h>
-#include <Core/Containers/SIRArray.h>
-#include <Core/Containers/SIRString.h>
-#include "SIRRenderTypes.h"
 #include "SIRRenderResource.h"
-#include "SIRRenderShader.h"
 
 class SIRRenderProgram : public SIRRenderResource
 {
 public:
-	SIRRenderProgram( const SIRRenderProgram& ) = delete;
-	SIRRenderProgram( SIRRenderProgram&& ) = delete;
-	SIRRenderProgram& operator=( const SIRRenderProgram& ) = delete;
-	SIRRenderProgram& operator=( SIRRenderProgram&& ) = delete;
-	virtual ~SIRRenderProgram() noexcept = default;
+	SIRRenderProgram( const SIRRenderProgram& ) noexcept;
+	SIRRenderProgram( SIRRenderProgram&& ) noexcept;
+	virtual ~SIRRenderProgram() noexcept;
 
-	uint32_t getStageMask( void ) const noexcept
-	{
-		return m_nStageMask;
-	}
-
-	const SIRArray<SIRResourcePtr<SIRRenderShader>, static_cast<size_t>( SIRRenderShaderStage::SIR_RENDER_STAGE_COUNT )>& getShaders( void ) const noexcept
-	{
-		return m_Shaders;
-	}
+	SIRRenderProgram& operator=( const SIRRenderProgram& ) noexcept;
+	SIRRenderProgram& operator=( SIRRenderProgram&& ) noexcept;
 
 protected:
-	explicit SIRRenderProgram( const SIRSharedPtr<SIRRenderDevice>& device, const SIRString& shaderFile ) noexcept
-	    : SIRRenderResource( device )
-	{
-	}
-
-	uint32_t m_nStageMask{};
-	SIRArray<SIRResourcePtr<SIRRenderShader>, static_cast<size_t>( SIRRenderShaderStage::SIR_RENDER_STAGE_COUNT )> m_Shaders;
+	explicit SIRRenderProgram( const SIRSharedPtr<SIRRenderDevice>& pDevice ) noexcept;
 };
 
 #endif // __SIR_RENDER_PROGRAM_H__

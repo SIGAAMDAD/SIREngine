@@ -29,9 +29,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( 0 )
 
-static sirScriptOptimizerProcessConfig_t restartConfig( const char *pszWorker, const char *pszMode ) noexcept
+static SIRScriptOptimizerProcessConfig restartConfig( const char *pszWorker, const char *pszMode ) noexcept
 {
-	sirScriptOptimizerProcessConfig_t config = {};
+	SIRScriptOptimizerProcessConfig config = {};
 	( void )snprintf( config.szExecutable, sizeof( config.szExecutable ), "%s", pszWorker );
 	( void )snprintf( config.szArguments[0], sizeof( config.szArguments[0] ), "%s", pszMode );
 	config.nArgumentCount = 1;
@@ -39,79 +39,79 @@ static sirScriptOptimizerProcessConfig_t restartConfig( const char *pszWorker, c
 	return config;
 }
 
-static sirScriptOptimizationRequest_t restartRequest( uint32_t nRevision ) noexcept
+static SIRScriptOptimizationRequest restartRequest( uint32_t nRevision ) noexcept
 {
-	sirScriptOptimizationRequest_t request = {};
+	SIRScriptOptimizationRequest request = {};
 	request.artifact = { 1, 2, nRevision, 4, 5, 6, 7 };
 	memset( request.key.szDigest, ( int )nRevision, sizeof( request.key.szDigest ) );
 	request.nInputBytes = 128;
-	request.eTier = SIR_SCRIPT_OPT_BASELINE;
+	request.eTier = ScriptOptBaseline;
 	return request;
 }
 
 static bool testCrashAndRestart( const char *pszWorker ) noexcept
 {
-	SIR_TEST_CHECK( pszWorker != nullptr && strlen( pszWorker ) < sizeof( sirScriptOptimizerProcessConfig_t::szExecutable ) );
+	SIR_TEST_CHECK( pszWorker != nullptr && strlen( pszWorker ) < sizeof( SIRScriptOptimizerProcessConfig::szExecutable ) );
 	SIRScriptOptimizerProcessTransport transport;
-	SIR_TEST_CHECK( transport.configure( restartConfig( pszWorker, "truncate" ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( transport.configure( restartConfig( pszWorker, "truncate" ) ) == ScriptOk );
 	SIRScriptCachedProgramSource source;
 	SIRScriptBindingRegistry registry;
 	SIRScriptCodeManager manager( &registry );
 	SIRScriptOptimizationCoordinator coordinator;
-	SIR_TEST_CHECK( coordinator.configure( transport.getAPI(), &source, &manager ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( coordinator.start() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( coordinator.configure( transport.getAPI(), &source, &manager ) == ScriptOk );
+	SIR_TEST_CHECK( coordinator.start() == ScriptOk );
 
-	sirScriptOptimizationJobHandle_t hDispatched = {};
-	sirScriptOptimizationJobHandle_t hPending = {};
-	SIR_TEST_CHECK( coordinator.submit( restartRequest( 11 ), false, &hDispatched ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( coordinator.submit( restartRequest( 12 ), false, &hPending ) == SIR_SCRIPT_OK );
-	sirScriptOptimizationPumpStats_t stats = {};
-	SIR_TEST_CHECK( coordinator.pump( 1, 0, &stats ) == SIR_SCRIPT_OK && stats.nSent == 1 );
+	SIRScriptOptimizationJobHandle hDispatched = {};
+	SIRScriptOptimizationJobHandle hPending = {};
+	SIR_TEST_CHECK( coordinator.submit( restartRequest( 11 ), false, &hDispatched ) == ScriptOk );
+	SIR_TEST_CHECK( coordinator.submit( restartRequest( 12 ), false, &hPending ) == ScriptOk );
+	SIRScriptOptimizationPumpStats stats = {};
+	SIR_TEST_CHECK( coordinator.pump( 1, 0, &stats ) == ScriptOk && stats.nSent == 1 );
 	const auto nDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 4 );
 	bool bFailed = false;
 	while ( std::chrono::steady_clock::now() < nDeadline ) {
 		const sirScriptResult_t ePump = coordinator.pump( 0, 1, &stats );
-		if ( ePump == SIR_SCRIPT_BACKEND_FAILURE ) {
+		if ( ePump == ScriptBackendFailure ) {
 			bFailed = true;
 			break;
 		}
-		SIR_TEST_CHECK( ePump == SIR_SCRIPT_OK );
+		SIR_TEST_CHECK( ePump == ScriptOk );
 		std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
 	}
 	SIR_TEST_CHECK( bFailed && transport.hasFailed() );
-	sirScriptOptimizationJobInfo_t info = {};
-	SIR_TEST_CHECK( coordinator.query( hDispatched, &info ) == SIR_SCRIPT_OK && info.eState == SIR_SCRIPT_JOB_FAILED &&
-	                info.eResult == SIR_SCRIPT_BACKEND_FAILURE && !info.bAwaitingReply );
+	SIRScriptOptimizationJobInfo info = {};
+	SIR_TEST_CHECK( coordinator.query( hDispatched, &info ) == ScriptOk && info.eState == ScriptJobFailed &&
+	                info.eResult == ScriptBackendFailure && !info.bAwaitingReply );
 	const uint64_t nOriginalId = info.nJobId;
-	SIR_TEST_CHECK( coordinator.query( hPending, &info ) == SIR_SCRIPT_OK && info.eState == SIR_SCRIPT_JOB_QUEUED &&
+	SIR_TEST_CHECK( coordinator.query( hPending, &info ) == ScriptOk && info.eState == ScriptJobQueued &&
 	                info.nJobId == nOriginalId + 1 );
 
-	SIR_TEST_CHECK( coordinator.retryFailed( hDispatched ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( coordinator.query( hDispatched, &info ) == SIR_SCRIPT_OK && info.eState == SIR_SCRIPT_JOB_QUEUED &&
+	SIR_TEST_CHECK( coordinator.retryFailed( hDispatched ) == ScriptOk );
+	SIR_TEST_CHECK( coordinator.query( hDispatched, &info ) == ScriptOk && info.eState == ScriptJobQueued &&
 	                info.nJobId > nOriginalId );
-	SIR_TEST_CHECK( transport.configure( restartConfig( pszWorker, "normal" ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( coordinator.start() == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( coordinator.pump( 2, 0, &stats ) == SIR_SCRIPT_OK && stats.nSent == 2 );
+	SIR_TEST_CHECK( transport.configure( restartConfig( pszWorker, "normal" ) ) == ScriptOk );
+	SIR_TEST_CHECK( coordinator.start() == ScriptOk );
+	SIR_TEST_CHECK( coordinator.pump( 2, 0, &stats ) == ScriptOk && stats.nSent == 2 );
 
 	const auto nReplyDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 4 );
 	bool bBothCompleted = false;
 	while ( std::chrono::steady_clock::now() < nReplyDeadline ) {
-		SIR_TEST_CHECK( coordinator.pump( 0, 2, &stats ) == SIR_SCRIPT_OK );
-		sirScriptOptimizationJobInfo_t dispatched = {};
-		sirScriptOptimizationJobInfo_t pending = {};
-		SIR_TEST_CHECK( coordinator.query( hDispatched, &dispatched ) == SIR_SCRIPT_OK );
-		SIR_TEST_CHECK( coordinator.query( hPending, &pending ) == SIR_SCRIPT_OK );
-		if ( dispatched.eState == SIR_SCRIPT_JOB_FAILED && pending.eState == SIR_SCRIPT_JOB_FAILED ) {
-			SIR_TEST_CHECK( dispatched.eResult == SIR_SCRIPT_BACKEND_FAILURE && pending.eResult == SIR_SCRIPT_BACKEND_FAILURE );
+		SIR_TEST_CHECK( coordinator.pump( 0, 2, &stats ) == ScriptOk );
+		SIRScriptOptimizationJobInfo dispatched = {};
+		SIRScriptOptimizationJobInfo pending = {};
+		SIR_TEST_CHECK( coordinator.query( hDispatched, &dispatched ) == ScriptOk );
+		SIR_TEST_CHECK( coordinator.query( hPending, &pending ) == ScriptOk );
+		if ( dispatched.eState == ScriptJobFailed && pending.eState == ScriptJobFailed ) {
+			SIR_TEST_CHECK( dispatched.eResult == ScriptBackendFailure && pending.eResult == ScriptBackendFailure );
 			bBothCompleted = true;
 			break;
 		}
 		std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
 	}
 	SIR_TEST_CHECK( bBothCompleted && !transport.hasFailed() );
-	SIR_TEST_CHECK( coordinator.release( hDispatched ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( coordinator.release( hPending ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( coordinator.shutdown() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( coordinator.release( hDispatched ) == ScriptOk );
+	SIR_TEST_CHECK( coordinator.release( hPending ) == ScriptOk );
+	SIR_TEST_CHECK( coordinator.shutdown() == ScriptOk );
 	return true;
 }
 

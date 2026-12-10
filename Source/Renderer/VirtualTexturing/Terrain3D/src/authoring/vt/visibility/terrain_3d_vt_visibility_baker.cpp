@@ -39,14 +39,15 @@ using namespace godot;
 namespace
 {
 
-struct t3dVTProbeGpuVertex_t
+struct SIRVTProbeGpuVertex
 {
 	float m_position[4];
 	float m_uvMaterial[4];
 };
-static_assert( sizeof( t3dVTProbeGpuVertex_t ) == 32u, "T02 vertex std430 ABI" );
 
-struct t3dVTProbePush_t
+static_assert( sizeof( SIRVTProbeGpuVertex ) == 32u, "T02 vertex std430 ABI" );
+
+struct SIRVTProbePush
 {
 	float m_eye[4];
 	float m_right[4];
@@ -54,13 +55,15 @@ struct t3dVTProbePush_t
 	float m_forward[4];
 	uint32_t m_parameters[4];
 };
-static_assert( sizeof( t3dVTProbePush_t ) == 80u, "T02 push constant ABI" );
+
+static_assert( sizeof( SIRVTProbePush ) == 80u, "T02 push constant ABI" );
 
 class t3dVTLocalBakeDevice_t
 {
 public:
 	RenderingDevice *m_rd = nullptr;
 	std::vector<RID> m_live;
+
 	~t3dVTLocalBakeDevice_t()
 	{
 		if ( m_rd ) {
@@ -71,12 +74,14 @@ public:
 			memdelete( m_rd );
 		}
 	}
+
 	RID hold( const RID& id )
 	{
 		if ( id.is_valid() )
 			m_live.push_back( id );
 		return id;
 	}
+
 	void releaseAfter( const size_t first )
 	{
 		while ( m_live.size() > first ) {
@@ -87,14 +92,13 @@ public:
 	}
 };
 
-bool t3dVTProbeValid( const t3dVTVisibilityStaticSceneView_t& scene, const t3dVTDemandVisibilityCookConfig_t& config )
+bool t3dVTProbeValid( const SIRVTVisibilityStaticSceneView& scene, const SIRVTDemandVisibilityCookConfig& config )
 {
 	if ( !scene.m_pProbes || !scene.m_pTriangles || !scene.m_pVertices || !scene.m_pMaterialKeys || scene.m_nSourceSignature == 0u ||
-	     config.m_nSourceSignature != scene.m_nSourceSignature || config.m_nPackageSignature == 0u || scene.m_nMaterialCount == 0u ||
-	     scene.m_nMaterialCount > T3D_VT_VISIBILITY_MAX_MATERIALS || scene.m_nProbeCount == 0u ||
-	     scene.m_nProbeCount > T3D_VT_VISIBILITY_MAX_PROBES || scene.m_nVertexCount < 3u || scene.m_nVertexCount > 1048576u ||
-	     scene.m_nTriangleCount == 0u || scene.m_nTriangleCount > 1048576u || config.m_nNominalTextureSize < 16u ||
-	     config.m_nNominalTextureSize > 16384u )
+		 config.m_nSourceSignature != scene.m_nSourceSignature || config.m_nPackageSignature == 0u || scene.m_nMaterialCount == 0u ||
+		 scene.m_nMaterialCount > T3D_VT_VISIBILITY_MAX_MATERIALS || scene.m_nProbeCount == 0u || scene.m_nProbeCount > T3D_VT_VISIBILITY_MAX_PROBES ||
+		 scene.m_nVertexCount < 3u || scene.m_nVertexCount > 1048576u || scene.m_nTriangleCount == 0u || scene.m_nTriangleCount > 1048576u ||
+		 config.m_nNominalTextureSize < 16u || config.m_nNominalTextureSize > 16384u )
 		return false;
 	for ( uint32_t i = 0u; i < scene.m_nMaterialCount; ++i ) {
 		if ( scene.m_pMaterialKeys[i] == 0u || ( i > 0u && scene.m_pMaterialKeys[i] <= scene.m_pMaterialKeys[i - 1u] ) )
@@ -103,9 +107,9 @@ bool t3dVTProbeValid( const t3dVTVisibilityStaticSceneView_t& scene, const t3dVT
 	for ( uint32_t i = 0u; i < scene.m_nProbeCount; ++i ) {
 		const auto& p = scene.m_pProbes[i];
 		if ( p.m_nSourceRevision == 0u || p.m_nNominalRenderSize < 64u || p.m_nNominalRenderSize > 512u || !isfinite( p.m_fWorldX ) ||
-		     !isfinite( p.m_fWorldY ) || !isfinite( p.m_fWorldZ ) || !isfinite( p.m_fFovDegrees ) || p.m_fFovDegrees < 30.0f ||
-		     p.m_fFovDegrees > 120.0f || p.m_nTriangleCount == 0u || p.m_nTriangleCount > T3D_VT_VISIBILITY_MAX_TRIANGLES_PER_PROBE ||
-		     p.m_nFirstTriangle > scene.m_nTriangleCount || p.m_nTriangleCount > scene.m_nTriangleCount - p.m_nFirstTriangle )
+			 !isfinite( p.m_fWorldY ) || !isfinite( p.m_fWorldZ ) || !isfinite( p.m_fFovDegrees ) || p.m_fFovDegrees < 30.0f || p.m_fFovDegrees > 120.0f ||
+			 p.m_nTriangleCount == 0u || p.m_nTriangleCount > T3D_VT_VISIBILITY_MAX_TRIANGLES_PER_PROBE || p.m_nFirstTriangle > scene.m_nTriangleCount ||
+			 p.m_nTriangleCount > scene.m_nTriangleCount - p.m_nFirstTriangle )
 			return false;
 	}
 	for ( uint32_t i = 0u; i < scene.m_nTriangleCount; ++i ) {
@@ -119,8 +123,7 @@ bool t3dVTProbeValid( const t3dVTVisibilityStaticSceneView_t& scene, const t3dVT
 	}
 	for ( uint32_t i = 0u; i < scene.m_nVertexCount; ++i ) {
 		const auto& v = scene.m_pVertices[i];
-		if ( !isfinite( v.m_fWorldX ) || !isfinite( v.m_fWorldY ) || !isfinite( v.m_fWorldZ ) || !isfinite( v.m_fU ) ||
-		     !isfinite( v.m_fV ) )
+		if ( !isfinite( v.m_fWorldX ) || !isfinite( v.m_fWorldY ) || !isfinite( v.m_fWorldZ ) || !isfinite( v.m_fU ) || !isfinite( v.m_fV ) )
 			return false;
 	}
 	return true;
@@ -144,8 +147,7 @@ bool t3dVTProbeShaderSource( Ref<RDShaderSource>& out )
 	return true;
 }
 
-RID t3dVTProbeTexture( t3dVTLocalBakeDevice_t& dev, RenderingDevice::DataFormat format, uint32_t size,
-                       RenderingDevice::TextureUsageBits usage )
+RID t3dVTProbeTexture( t3dVTLocalBakeDevice_t& dev, RenderingDevice::DataFormat format, uint32_t size, RenderingDevice::TextureUsageBits usage )
 {
 	Ref<RDTextureFormat> tf;
 	tf.instantiate();
@@ -162,8 +164,7 @@ RID t3dVTProbeTexture( t3dVTLocalBakeDevice_t& dev, RenderingDevice::DataFormat 
 	return dev.hold( dev.m_rd->texture_create( tf, tv ) );
 }
 
-void t3dVTProbeView( t3dVTProbePush_t& pc, const t3dVTVisibilityProbeInput_t& probe, uint32_t face, uint32_t textureSize,
-                     uint32_t materialCount )
+void t3dVTProbeView( SIRVTProbePush& pc, const SIRVTVisibilityProbeInput& probe, uint32_t face, uint32_t textureSize, uint32_t materialCount )
 {
 	memset( &pc, 0, sizeof( pc ) );
 	pc.m_eye[0] = probe.m_fWorldX;
@@ -174,9 +175,9 @@ void t3dVTProbeView( t3dVTProbePush_t& pc, const t3dVTVisibilityProbeInput_t& pr
 	pc.m_eye[3] = 1.0f / tanf( probe.m_fFovDegrees * 0.008726646259971648f );
 	float dx, dy, dz;
 	if ( face < 8u ) {
-		dx = cosf( static_cast<float>(face) * 0.7853981633974483f );
+		dx = cosf( static_cast<float>( face ) * 0.7853981633974483f );
 		dy = 0.0f;
-		dz = sinf( static_cast<float>(face) * 0.7853981633974483f );
+		dz = sinf( static_cast<float>( face ) * 0.7853981633974483f );
 		pc.m_right[0] = -dz;
 		pc.m_right[2] = dx;
 		pc.m_up[1] = 1.0f;
@@ -197,7 +198,7 @@ void t3dVTProbeView( t3dVTProbePush_t& pc, const t3dVTVisibilityProbeInput_t& pr
 PackedByteArray t3dVTProbeBytes( const void *p, const size_t count )
 {
 	PackedByteArray b;
-	b.resizestatic_cast<int64_t>(count);
+	b.resizestatic_cast<int64_t>( count );
 	if ( count != 0u )
 		memcpy( b.ptrw(), p, count );
 	return b;
@@ -205,26 +206,32 @@ PackedByteArray t3dVTProbeBytes( const void *p, const size_t count )
 
 } // namespace
 
-bool Terrain3DVTVisibilityBaker::selectCellProbes( const t3dVTVisibilityStaticVertex_t *vertices, const uint32_t nVertices,
-                                                   const t3dVTVisibilityStaticTriangle_t *triangles, const uint32_t firstTriangle,
-                                                   const uint32_t nTriangles, const int32_t cellX, const int32_t cellZ,
-                                                   const uint32_t revision, const uint32_t renderSize,
-                                                   std::vector<t3dVTVisibilityProbeInput_t>& probes )
+bool Terrain3DVTVisibilityBaker::selectCellProbes(
+	const SIRVTVisibilityStaticVertex *vertices,
+	const uint32_t nVertices,
+	const SIRVTVisibilityStaticTriangle *triangles,
+	const uint32_t firstTriangle,
+	const uint32_t nTriangles,
+	const int32_t cellX,
+	const int32_t cellZ,
+	const uint32_t revision,
+	const uint32_t renderSize,
+	std::vector<SIRVTVisibilityProbeInput>& probes
+)
 {
 	probes.clear();
-	if ( !vertices || !triangles || nVertices < 3u || nVertices > 1048576u || nTriangles == 0u ||
-	     nTriangles > T3D_VT_VISIBILITY_MAX_TRIANGLES_PER_PROBE || firstTriangle > 1048576u || nTriangles > 1048576u - firstTriangle ||
-	     revision == 0u || renderSize < 64u || renderSize > 512u )
+	if ( !vertices || !triangles || nVertices < 3u || nVertices > 1048576u || nTriangles == 0u || nTriangles > T3D_VT_VISIBILITY_MAX_TRIANGLES_PER_PROBE ||
+		 firstTriangle > 1048576u || nTriangles > 1048576u - firstTriangle || revision == 0u || renderSize < 64u || renderSize > 512u )
 		return false;
 	// Fixed ordering makes probe selection independent of allocation or
 	// triangle traversal order. Every accepted camera is 1.7m above a known
 	// opaque walkable surface; unknown cells remain reactive, never guessed.
 	static const float positions[5][2] = { { 0.5f, 0.5f }, { 0.25f, 0.25f }, { 0.75f, 0.25f }, { 0.25f, 0.75f }, { 0.75f, 0.75f } };
-	std::vector<t3dVTVisibilityProbeInput_t> selected;
+	std::vector<SIRVTVisibilityProbeInput> selected;
 	selected.reserve( 5u );
 	for ( uint32_t i = 0u; i < 5u; ++i ) {
-		const float x = ( static_cast<float>(cellX) + positions[i][0] ) * 128.0f;
-		const float z = ( static_cast<float>(cellZ) + positions[i][1] ) * 128.0f;
+		const float x = ( static_cast<float>( cellX ) + positions[i][0] ) * 128.0f;
+		const float z = ( static_cast<float>( cellZ ) + positions[i][1] ) * 128.0f;
 		float highest = -INFINITY;
 		for ( uint32_t j = 0u; j < nTriangles; ++j ) {
 			const auto& t = triangles[firstTriangle + j];
@@ -233,9 +240,8 @@ bool Terrain3DVTVisibilityBaker::selectCellProbes( const t3dVTVisibilityStaticVe
 			const auto& a = vertices[t.m_nIndices[0]];
 			const auto& b = vertices[t.m_nIndices[1]];
 			const auto& c = vertices[t.m_nIndices[2]];
-			if ( !isfinite( a.m_fWorldX ) || !isfinite( a.m_fWorldY ) || !isfinite( a.m_fWorldZ ) || !isfinite( b.m_fWorldX ) ||
-			     !isfinite( b.m_fWorldY ) || !isfinite( b.m_fWorldZ ) || !isfinite( c.m_fWorldX ) || !isfinite( c.m_fWorldY ) ||
-			     !isfinite( c.m_fWorldZ ) )
+			if ( !isfinite( a.m_fWorldX ) || !isfinite( a.m_fWorldY ) || !isfinite( a.m_fWorldZ ) || !isfinite( b.m_fWorldX ) || !isfinite( b.m_fWorldY ) ||
+				 !isfinite( b.m_fWorldZ ) || !isfinite( c.m_fWorldX ) || !isfinite( c.m_fWorldY ) || !isfinite( c.m_fWorldZ ) )
 				continue;
 			const float ux = b.m_fWorldX - a.m_fWorldX;
 			const float uy = b.m_fWorldY - a.m_fWorldY;
@@ -250,14 +256,12 @@ bool Terrain3DVTVisibilityBaker::selectCellProbes( const t3dVTVisibilityStaticVe
 			if ( !isfinite( normalSq ) || normalSq < 0.000001f || ny * ny < 0.3025f * normalSq )
 				continue;
 			// Barycentric intersection on XZ; accept either triangle winding.
-			const float denominator = ( b.m_fWorldZ - c.m_fWorldZ ) * ( a.m_fWorldX - c.m_fWorldX ) +
-			                          ( c.m_fWorldX - b.m_fWorldX ) * ( a.m_fWorldZ - c.m_fWorldZ );
+			const float denominator =
+				( b.m_fWorldZ - c.m_fWorldZ ) * ( a.m_fWorldX - c.m_fWorldX ) + ( c.m_fWorldX - b.m_fWorldX ) * ( a.m_fWorldZ - c.m_fWorldZ );
 			if ( fabsf( denominator ) < 0.00001f )
 				continue;
-			const float u =
-			    ( ( b.m_fWorldZ - c.m_fWorldZ ) * ( x - c.m_fWorldX ) + ( c.m_fWorldX - b.m_fWorldX ) * ( z - c.m_fWorldZ ) ) / denominator;
-			const float v =
-			    ( ( c.m_fWorldZ - a.m_fWorldZ ) * ( x - c.m_fWorldX ) + ( a.m_fWorldX - c.m_fWorldX ) * ( z - c.m_fWorldZ ) ) / denominator;
+			const float u = ( ( b.m_fWorldZ - c.m_fWorldZ ) * ( x - c.m_fWorldX ) + ( c.m_fWorldX - b.m_fWorldX ) * ( z - c.m_fWorldZ ) ) / denominator;
+			const float v = ( ( c.m_fWorldZ - a.m_fWorldZ ) * ( x - c.m_fWorldX ) + ( a.m_fWorldX - c.m_fWorldX ) * ( z - c.m_fWorldZ ) ) / denominator;
 			const float w = 1.0f - u - v;
 			if ( u < -0.00001f || v < -0.00001f || w < -0.00001f )
 				continue;
@@ -267,7 +271,7 @@ bool Terrain3DVTVisibilityBaker::selectCellProbes( const t3dVTVisibilityStaticVe
 		}
 		if ( !isfinite( highest ) )
 			continue;
-		t3dVTVisibilityProbeInput_t probe;
+		SIRVTVisibilityProbeInput probe;
 		probe.m_nCellX = cellX;
 		probe.m_nCellZ = cellZ;
 		probe.m_fWorldX = x;
@@ -285,11 +289,15 @@ bool Terrain3DVTVisibilityBaker::selectCellProbes( const t3dVTVisibilityStaticVe
 	return true;
 }
 
-bool Terrain3DVTVisibilityBaker::bake( const t3dVTVisibilityStaticSceneView_t& scene, const t3dVTDemandVisibilityCookConfig_t& config,
-                                       std::vector<t3dVTVisibilityProbeResult_t>& results, t3dVTVisibilityBakeStats_t& stats ) const
+bool Terrain3DVTVisibilityBaker::bake(
+	const SIRVTVisibilityStaticSceneView& scene,
+	const SIRVTDemandVisibilityCookConfig& config,
+	std::vector<SIRVTVisibilityProbeResult>& results,
+	SIRVTVisibilityBakeStats& stats
+) const
 {
 	results.clear();
-	stats = t3dVTVisibilityBakeStats_t{};
+	stats = SIRVTVisibilityBakeStats{};
 	if ( !t3dVTProbeValid( scene, config ) )
 		return false;
 	t3dVTLocalBakeDevice_t dev;
@@ -335,12 +343,12 @@ bool Terrain3DVTVisibilityBaker::bake( const t3dVTVisibilityStaticSceneView_t& s
 	if ( !histogram.is_valid() )
 		return false;
 
-	std::vector<t3dVTVisibilityProbeResult_t> output;
+	std::vector<SIRVTVisibilityProbeResult> output;
 	output.reserve( scene.m_nProbeCount );
 	for ( uint32_t probeIndex = 0u; probeIndex < scene.m_nProbeCount; ++probeIndex ) {
 		const auto& probe = scene.m_pProbes[probeIndex];
-		std::vector<t3dVTProbeGpuVertex_t> vertices;
-		vertices.reserve( static_cast<size_t>(probe.m_nTriangleCount) * 3u );
+		std::vector<SIRVTProbeGpuVertex> vertices;
+		vertices.reserve( static_cast<size_t>( probe.m_nTriangleCount ) * 3u );
 		uint32_t unsupported = 0u;
 		for ( uint32_t ti = 0u; ti < probe.m_nTriangleCount; ++ti ) {
 			const auto& tri = scene.m_pTriangles[probe.m_nFirstTriangle + ti];
@@ -350,25 +358,25 @@ bool Terrain3DVTVisibilityBaker::bake( const t3dVTVisibilityStaticSceneView_t& s
 			}
 			for ( uint32_t v = 0u; v < 3u; ++v ) {
 				const auto& in = scene.m_pVertices[tri.m_nIndices[v]];
-				t3dVTProbeGpuVertex_t expanded{};
+				SIRVTProbeGpuVertex expanded{};
 				expanded.m_position[0] = in.m_fWorldX;
 				expanded.m_position[1] = in.m_fWorldY;
 				expanded.m_position[2] = in.m_fWorldZ;
 				expanded.m_position[3] = 1.0f;
 				expanded.m_uvMaterial[0] = in.m_fU;
 				expanded.m_uvMaterial[1] = in.m_fV;
-				expanded.m_uvMaterial[2] = static_cast<float>(tri.m_nMaterialKeyIndex);
+				expanded.m_uvMaterial[2] = static_cast<float>( tri.m_nMaterialKeyIndex );
 				vertices.push_back( expanded );
 			}
 		}
-		t3dVTVisibilityProbeResult_t r;
+		SIRVTVisibilityProbeResult r;
 		r.m_nCellX = probe.m_nCellX;
 		r.m_nCellZ = probe.m_nCellZ;
 		r.m_nSourceRevision = probe.m_nSourceRevision;
 		r.m_nMaterialCount = scene.m_nMaterialCount;
 		r.m_nNominalRenderSize = probe.m_nNominalRenderSize;
 		r.m_nNominalTextureSize = config.m_nNominalTextureSize;
-		r.m_nOpaqueTriangles = static_cast<uint32_t>(  vertices.size() / 3u  );
+		r.m_nOpaqueTriangles = static_cast<uint32_t>( vertices.size() / 3u );
 		r.m_nUncapturedTriangles = unsupported;
 		r.m_bPartial = unsupported != 0u;
 		r.m_counts.resize( nCounters, 0u );
@@ -377,16 +385,16 @@ bool Terrain3DVTVisibilityBaker::bake( const t3dVTVisibilityStaticSceneView_t& s
 			const size_t firstProbeRid = dev.m_live.size();
 			// All attached resources belong to this local RD and are released
 			// before its lifetime ends. Cold probe work may allocate.
-			const RID geometry =
-			    dev.hold( dev.m_rd->storage_buffer_create( static_cast<uint32_t>(  vertices.size() * sizeof( vertices[0] )  ),
-				                                           t3dVTProbeBytes( vertices.data(), vertices.size() * sizeof( vertices[0] ) ) ) );
+			const RID geometry = dev.hold( dev.m_rd->storage_buffer_create(
+				static_cast<uint32_t>( vertices.size() * sizeof( vertices[0] ) ), t3dVTProbeBytes( vertices.data(), vertices.size() * sizeof( vertices[0] ) )
+			) );
 			if ( !geometry.is_valid() )
 				return false;
 			TypedArray<Ref<RDUniform>> uniforms;
 			for ( uint32_t binding = 0u; binding < 2u; ++binding ) {
 				Ref<RDUniform> uniform;
 				uniform.instantiate();
-				uniform->set_bindingstatic_cast<int32_t>(binding);
+				uniform->set_bindingstatic_cast<int32_t>( binding );
 				uniform->set_uniform_type( RenderingDevice::UNIFORM_TYPE_STORAGE_BUFFER );
 				uniform->add_id( binding == 0u ? geometry : histogram );
 				uniforms.push_back( uniform );
@@ -394,10 +402,12 @@ bool Terrain3DVTVisibilityBaker::bake( const t3dVTVisibilityStaticSceneView_t& s
 			const RID uniformSet = dev.hold( dev.m_rd->uniform_set_create( uniforms, shader, 0u ) );
 			if ( !uniformSet.is_valid() )
 				return false;
-			const RID color = t3dVTProbeTexture( dev, RenderingDevice::DATA_FORMAT_R8G8B8A8_UNORM, probe.m_nNominalRenderSize,
-			                                     RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT );
-			const RID depth = t3dVTProbeTexture( dev, RenderingDevice::DATA_FORMAT_D32_SFLOAT, probe.m_nNominalRenderSize,
-			                                     RenderingDevice::TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT );
+			const RID color = t3dVTProbeTexture(
+				dev, RenderingDevice::DATA_FORMAT_R8G8B8A8_UNORM, probe.m_nNominalRenderSize, RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT
+			);
+			const RID depth = t3dVTProbeTexture(
+				dev, RenderingDevice::DATA_FORMAT_D32_SFLOAT, probe.m_nNominalRenderSize, RenderingDevice::TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
+			);
 			if ( !color.is_valid() || !depth.is_valid() )
 				return false;
 			TypedArray<RID> textures;
@@ -407,11 +417,25 @@ bool Terrain3DVTVisibilityBaker::bake( const t3dVTVisibilityStaticSceneView_t& s
 			if ( !framebuffer.is_valid() )
 				return false;
 			const RID depthPipeline = dev.hold( dev.m_rd->render_pipeline_create(
-			    shader, dev.m_rd->framebuffer_get_format( framebuffer ), RenderingDevice::INVALID_FORMAT_ID,
-			    RenderingDevice::RENDER_PRIMITIVE_TRIANGLES, raster, multisample, depthState, blend ) );
+				shader,
+				dev.m_rd->framebuffer_get_format( framebuffer ),
+				RenderingDevice::INVALID_FORMAT_ID,
+				RenderingDevice::RENDER_PRIMITIVE_TRIANGLES,
+				raster,
+				multisample,
+				depthState,
+				blend
+			) );
 			const RID histogramPipeline = dev.hold( dev.m_rd->render_pipeline_create(
-			    shader, dev.m_rd->framebuffer_get_format( framebuffer ), RenderingDevice::INVALID_FORMAT_ID,
-			    RenderingDevice::RENDER_PRIMITIVE_TRIANGLES, raster, multisample, histogramDepth, blend ) );
+				shader,
+				dev.m_rd->framebuffer_get_format( framebuffer ),
+				RenderingDevice::INVALID_FORMAT_ID,
+				RenderingDevice::RENDER_PRIMITIVE_TRIANGLES,
+				raster,
+				multisample,
+				histogramDepth,
+				blend
+			) );
 			if ( !depthPipeline.is_valid() || !histogramPipeline.is_valid() )
 				return false;
 			if ( dev.m_rd->buffer_clear( histogram, 0u, nCounterBytes ) != godot::OK )
@@ -419,7 +443,7 @@ bool Terrain3DVTVisibilityBaker::bake( const t3dVTVisibilityStaticSceneView_t& s
 			PackedColorArray clears;
 			clears.push_back( Color( 0, 0, 0, 0 ) );
 			for ( uint32_t face = 0u; face < 10u; ++face ) {
-				t3dVTProbePush_t pc{};
+				SIRVTProbePush pc{};
 				t3dVTProbeView( pc, probe, face, config.m_nNominalTextureSize, scene.m_nMaterialCount );
 				const int64_t draw = dev.m_rd->draw_list_begin( framebuffer, RenderingDevice::DRAW_DEFAULT_ALL, clears, 1.0f );
 				dev.m_rd->draw_list_bind_uniform_set( draw, uniformSet, 0u );
@@ -428,21 +452,21 @@ bool Terrain3DVTVisibilityBaker::bake( const t3dVTVisibilityStaticSceneView_t& s
 				const PackedByteArray depthPush = t3dVTProbeBytes( &pc, sizeof( pc ) );
 				dev.m_rd->draw_list_bind_render_pipeline( draw, depthPipeline );
 				dev.m_rd->draw_list_set_push_constant( draw, depthPush, sizeof( pc ) );
-				dev.m_rd->draw_list_draw( draw, false, 1u, static_cast<uint32_t>(vertices.size() ));
+				dev.m_rd->draw_list_draw( draw, false, 1u, static_cast<uint32_t>( vertices.size() ) );
 				// Pass 2: depth-equal, no depth writes. Only final visible
 				// fragments contribute to the histogram.
 				pc.m_parameters[3] = 0u;
 				const PackedByteArray histogramPush = t3dVTProbeBytes( &pc, sizeof( pc ) );
 				dev.m_rd->draw_list_bind_render_pipeline( draw, histogramPipeline );
 				dev.m_rd->draw_list_set_push_constant( draw, histogramPush, sizeof( pc ) );
-				dev.m_rd->draw_list_draw( draw, false, 1u, static_cast<uint32_t>(vertices.size() ));
+				dev.m_rd->draw_list_draw( draw, false, 1u, static_cast<uint32_t>( vertices.size() ) );
 				dev.m_rd->draw_list_end();
 				stats.m_nGpuPasses += 2u;
 			}
 			dev.m_rd->submit();
 			dev.m_rd->sync(); // local RD only, cold bake completion
 			const PackedByteArray bytes = dev.m_rd->buffer_get_data( histogram, 0u, nCounterBytes );
-			if ( static_cast<uint32_t>(bytes.size() != nCounterBytes ))
+			if ( static_cast<uint32_t>( bytes.size() != nCounterBytes ) )
 				return false;
 			memcpy( r.m_counts.data(), bytes.ptr(), nCounterBytes );
 			stats.m_nReadbackBytes += nCounterBytes;

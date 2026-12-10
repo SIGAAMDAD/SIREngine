@@ -122,12 +122,12 @@ static SIRResourceHandle publishText( SIRResourceGraphWriter& rWriter, SIRResour
 	SIRResourceStagingHandle staging = {};
 	SIRResourceMutableBytes bytes = {};
 	const uint64_t nBytes = strlen( szData ) + 1;
-	REQUIRE( rWriter.allocateStaging( nBytes, 8, 9, &staging, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+	REQUIRE( rWriter.allocateStaging( nBytes, 8, 9, &staging, &bytes ) == ResourceResultSuccess );
 	memcpy( bytes.m_pData, szData, ( size_t )nBytes );
 	SIRResourceChunkPublication chunk = { chunkId, content( nHash ), staging, false };
-	SIRResourcePublication pub = { resourceKey, SIR_RESOURCE_KIND_BLOB, 1, 4, &chunk, 1, nullptr, 0 };
+	SIRResourcePublication pub = { resourceKey, ResourceKindBlob, 1, 4, &chunk, 1, nullptr, 0 };
 	SIRResourceHandle result = {};
-	REQUIRE( rWriter.publish( pub, &result ) == SIR_RESOURCE_RESULT_SUCCESS );
+	REQUIRE( rWriter.publish( pub, &result ) == ResourceResultSuccess );
 	return result;
 }
 
@@ -142,15 +142,15 @@ static void testGRDGReferences( void )
 		const SIRResourceKey resourceKey = key( 801 );
 		const SIRResourceHandle hResource = publishText( *pWriter, resourceKey, "abc", 801 );
 		SIRResourcePtr<SIRBlobResourceView> strong;
-		REQUIRE( SIRResourcePtr<SIRBlobResourceView>::acquire( graph, hResource, &strong ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( graph.acquireReference( hResource, SIR_RESOURCE_KIND_IMAGE ) == SIR_RESOURCE_RESULT_TYPE_MISMATCH );
-		REQUIRE( pWriter->retire( hResource ) == SIR_RESOURCE_RESULT_BUSY );
+		REQUIRE( SIRResourcePtr<SIRBlobResourceView>::acquire( graph, hResource, &strong ) == ResourceResultSuccess );
+		REQUIRE( graph.acquireReference( hResource, ResourceKindImage ) == ResourceResultTypeMismatch );
+		REQUIRE( pWriter->retire( hResource ) == ResourceResultBusy );
 		SIRResourcePtr<SIRBlobResourceView> copy( strong );
 		SIRWeakResourcePtr<SIRBlobResourceView> weak( strong );
 		REQUIRE( !weak.isExpired() );
 		strong.reset();
-		REQUIRE( pWriter->retire( hResource ) == SIR_RESOURCE_RESULT_BUSY );
-		REQUIRE( weak.lock( &strong ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( hResource ) == ResourceResultBusy );
+		REQUIRE( weak.lock( &strong ) == ResourceResultSuccess );
 		copy.reset();
 		strong.reset();
 
@@ -160,30 +160,30 @@ static void testGRDGReferences( void )
 			SIRResourceReadScope scope( graph );
 			REQUIRE( scope.isActive() );
 			SIRResourceHandle hFound = {};
-			REQUIRE( soft.find( graph, scope, &hFound ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( soft.find( graph, scope, &hFound ) == ResourceResultSuccess );
 			REQUIRE( hFound.m_nGeneration == hResource.m_nGeneration );
 			SIRResourceReadPtr<SIRBlobResourceView> read;
-			REQUIRE( soft.read( graph, scope, &read ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( soft.read( graph, scope, &read ) == ResourceResultSuccess );
 			REQUIRE( read.getRevision() == 1 );
 			SIRResourceView baseBefore;
-			REQUIRE( graph.resolve( scope, hResource, &baseBefore ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, hResource, &baseBefore ) == ResourceResultSuccess );
 			SIRBlobResourceView typed( baseBefore );
-			REQUIRE( read.get( &typed ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( read.get( &typed ) == ResourceResultSuccess );
 			REQUIRE( typed.getRevision() == 1 );
 			SIRResourceView base;
-			REQUIRE( graph.resolve( scope, hResource, &base ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( revision.pin( graph, scope, base, 91 ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, hResource, &base ) == ResourceResultSuccess );
+			REQUIRE( revision.pin( graph, scope, base, 91 ) == ResourceResultSuccess );
 			REQUIRE( revision.getRevision() == 1 );
-			REQUIRE( soft.lock( graph, scope, &strong ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( soft.lock( graph, scope, &strong ) == ResourceResultSuccess );
 		}
 		REQUIRE( publishText( *pWriter, resourceKey, "def", 802 ).m_nGeneration == hResource.m_nGeneration );
 		REQUIRE( revision.getRevision() == 1 );
-		REQUIRE( revision.reset() == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( revision.reset() == ResourceResultSuccess );
 		strong.reset();
-		REQUIRE( pWriter->retire( hResource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( hResource ) == ResourceResultSuccess );
 		REQUIRE( weak.isExpired() );
-		REQUIRE( weak.lock( &strong ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( graph.acquireReference( hResource, SIR_RESOURCE_KIND_BLOB ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		REQUIRE( weak.lock( &strong ) == ResourceResultInvalidHandle );
+		REQUIRE( graph.acquireReference( hResource, ResourceKindBlob ) == ResourceResultInvalidHandle );
 		REQUIRE( pWriter->collectRetired( 128 ) > 0 );
 	}
 	REQUIRE( allocator.m_nOutstanding.load() == 0 );
@@ -192,7 +192,7 @@ static void testGRDGReferences( void )
 static void testDeferredRetirement( void )
 {
 	uint32_t nDestroyed = 0;
-	sirDeferredRetirementEntry_t slots[2] = {};
+	SIRDeferredRetirementEntry slots[2] = {};
 	SIRDeferredRetirementQueue queue( slots, 2 );
 	{
 		SIRDeferredPtr<int> deferred( new int( 14 ), queue, &nDestroyed, []( void *pContext, void *pObject ) noexcept {
@@ -210,11 +210,11 @@ static void testDeferredRetirement( void )
 static void testFenceRetirement( void )
 {
 	uint32_t nDestroyed = 0;
-	sirFenceRetiredEntry_t entries[2] = {};
+	SIRFenceRetiredEntry entries[2] = {};
 	SIRFenceRetirementQueue queue( entries, 2 );
-	const sirProviderCompletionSet_t required = { 4, 2, 1, 1, { 9, 0, 0, 0 } };
+	const SIRProviderCompletionSet required = { 4, 2, 1, 1, { 9, 0, 0, 0 } };
 	{
-		sirFenceRetirementPolicy_t policy = { &nDestroyed,
+		SIRFenceRetirementPolicy policy = { &nDestroyed,
 		                                      []( void *pContext, void *pObject ) noexcept {
 			                                      ++*( uint32_t * )pContext;
 			                                      delete ( int * )pObject;
@@ -222,9 +222,9 @@ static void testFenceRetirement( void )
 		                                      required };
 		SIRFenceRetiredPtr<int> owned( new int( 42 ), queue, policy );
 	}
-	const sirProviderCompletionSet_t wrongGeneration = { 4, 1, 1, 1, { 99, 0, 0, 0 } };
-	const sirProviderCompletionSet_t incomplete = { 4, 2, 1, 1, { 8, 0, 0, 0 } };
-	const sirProviderCompletionSet_t completed = { 4, 2, 1, 1, { 10, 0, 0, 0 } };
+	const SIRProviderCompletionSet wrongGeneration = { 4, 1, 1, 1, { 99, 0, 0, 0 } };
+	const SIRProviderCompletionSet incomplete = { 4, 2, 1, 1, { 8, 0, 0, 0 } };
+	const SIRProviderCompletionSet completed = { 4, 2, 1, 1, { 10, 0, 0, 0 } };
 	REQUIRE( queue.collect( wrongGeneration, 2 ) == 0 );
 	REQUIRE( queue.collect( incomplete, 2 ) == 0 );
 	REQUIRE( nDestroyed == 0 );
@@ -239,13 +239,13 @@ static void testHazardRetirement( void )
 	int *pInitial = new int( 12 );
 	std::atomic<int *> source( pInitial );
 	uint32_t nDestroyed = 0;
-	sirHazardRetiredEntry_t entries[2] = {};
+	SIRHazardRetiredEntry entries[2] = {};
 	SIRHazardRetireList retired( domain, entries, 2 );
 	SIRHazardPtr<int> reader;
 	REQUIRE( reader.protect( domain, source ) );
 	REQUIRE( reader.get() == pInitial );
 	REQUIRE( source.exchange( nullptr ) == pInitial );
-	const sirHazardRetiredEntry_t entry = { pInitial, &nDestroyed, []( void *pContext, void *pObject ) noexcept {
+	const SIRHazardRetiredEntry entry = { pInitial, &nDestroyed, []( void *pContext, void *pObject ) noexcept {
 		                                       ++*( uint32_t * )pContext;
 		                                       delete ( int * )pObject;
 	                                       } };
@@ -266,11 +266,11 @@ static void testRCUEpoch( void )
 	SIRRCUPtr<int> reader;
 	REQUIRE( reader.read( domain, source ) );
 	REQUIRE( *reader.get() == 11 );
-	const sirRCURetiredEntry_t previous = domain.publish( source, pNew );
+	const SIRRCURetiredEntry previous = domain.publish( source, pNew );
 	REQUIRE( previous.pObject == pOld );
 	REQUIRE( !domain.canReclaim( previous.nEpoch ) );
 	uint32_t nDestroyed = 0;
-	sirRCURetirementEntry_t entries[1] = {};
+	SIRRCURetirementEntry entries[1] = {};
 	SIRRCURetireList list( domain, entries, 1 );
 	REQUIRE( list.retire( { previous, &nDestroyed, []( void *pContext, void *pObject ) noexcept {
 		                       ++*( uint32_t * )pContext;
@@ -288,7 +288,7 @@ static void testRCUEpoch( void )
 
 static void testUniqueAndIntrusive( void )
 {
-	struct sirCustomDeleter_s
+	struct SIRCustomDeleter
 	{
 		uint32_t *pCount;
 		void operator()( int *pObject ) const noexcept
@@ -299,21 +299,20 @@ static void testUniqueAndIntrusive( void )
 	};
 	uint32_t nDestroyed = 0;
 	{
-		SIRUniquePtr<int, sirCustomDeleter_s> owner( new int( 50 ), { &nDestroyed } );
+		SIRUniquePtr<int, SIRCustomDeleter> owner( new int( 50 ), { &nDestroyed } );
 		REQUIRE( *owner == 50 );
 	}
 	REQUIRE( nDestroyed == 1 );
 }
 
-typedef struct sirPointerTestProvider_s
+struct SIRPointerTestProvider
 {
 	uint32_t nReleased;
 	uint64_t nToken;
-} sirPointerTestProvider_t;
-
+};
 static bool releasePointerTestNative( void *pContext, uint64_t nToken ) noexcept
 {
-	sirPointerTestProvider_t *pProvider = ( sirPointerTestProvider_t * )pContext;
+	SIRPointerTestProvider *pProvider = ( SIRPointerTestProvider * )pContext;
 	++pProvider->nReleased;
 	pProvider->nToken = nToken;
 	return true;
@@ -334,52 +333,51 @@ static void testDerivedRetirement( void )
 		config.nMaxTrackedBytes = 2048;
 		SIRResourceDerivedRegistry registry( graph, config );
 		REQUIRE( registry.isReady() );
-		sirPointerTestProvider_t provider = {};
-		REQUIRE( registry.registerProvider( 7, { &provider, releasePointerTestNative } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		SIRPointerTestProvider provider = {};
+		REQUIRE( registry.registerProvider( 7, { &provider, releasePointerTestNative } ) == ResourceResultSuccess );
 		SIRDerivedResourceHandle hDerived = {};
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, hSource, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, hSource, &view ) == ResourceResultSuccess );
 			SIRDerivedResourceRegistration registration = {};
 			registration.m_Key = { hSource, 1, 7, 1, 0, 0 };
 			registration.m_Accounting = { SIR_MEMORY_SPACE_EXTERNAL, 5, 64, 64, 1 };
 			registration.m_nNativeToken = 33;
-			REQUIRE( registry.registerRepresentation( scope, view, registration, &hDerived ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( registry.registerRepresentation( scope, view, registration, &hDerived ) == ResourceResultSuccess );
 		}
-		const sirProviderCompletionSet_t required = { 7, 1, 1, 1, { 18, 0, 0, 0 } };
+		const SIRProviderCompletionSet required = { 7, 1, 1, 1, { 18, 0, 0, 0 } };
 		{
 			SIRDerivedResourcePtr derived;
-			REQUIRE( derived.adopt( registry, hDerived, required ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( derived.adopt( registry, hDerived, required ) == ResourceResultSuccess );
 			REQUIRE( derived.isValid() );
 		}
 		REQUIRE( provider.nReleased == 0 );
-		REQUIRE( registry.updateProviderCompletion( { 7, 1, 1, 1, { 17, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.updateProviderCompletion( { 7, 1, 1, 1, { 17, 0, 0, 0 } } ) == ResourceResultSuccess );
 		REQUIRE( provider.nReleased == 0 );
-		REQUIRE( registry.updateProviderCompletion( required ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.updateProviderCompletion( required ) == ResourceResultSuccess );
 		REQUIRE( provider.nReleased == 1 );
 		REQUIRE( provider.nToken == 33 );
-		REQUIRE( graph.getWriter()->retire( hSource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( graph.getWriter()->retire( hSource ) == ResourceResultSuccess );
 		( void )graph.getWriter()->collectRetired( 128 );
 	}
 	REQUIRE( allocator.m_nOutstanding.load() == 0 );
 }
 
-typedef struct sirPointerWeakRace_s
+struct SIRPointerWeakRace
 {
 	SIRWeakResourcePtr<SIRBlobResourceView> *pWeak;
 	std::atomic<uint32_t> nInvalid;
-} sirPointerWeakRace_t;
-
+};
 static void weakRaceWorker( void *pContext )
 {
-	sirPointerWeakRace_t *pState = ( sirPointerWeakRace_t * )pContext;
+	SIRPointerWeakRace *pState = ( SIRPointerWeakRace * )pContext;
 	for ( uint32_t iRound = 0; iRound < 15000; ++iRound ) {
 		SIRResourcePtr<SIRBlobResourceView> acquired;
 		const SIRResourceResult eResult = pState->pWeak->lock( &acquired );
-		if ( eResult == SIR_RESOURCE_RESULT_SUCCESS ) {
+		if ( eResult == ResourceResultSuccess ) {
 			acquired.reset();
-		} else if ( eResult != SIR_RESOURCE_RESULT_INVALID_HANDLE ) {
+		} else if ( eResult != ResourceResultInvalidHandle ) {
 			pState->nInvalid.fetch_add( 1 );
 		}
 	}
@@ -393,25 +391,25 @@ static void testConcurrentResourceLockAndRetire( void )
 		REQUIRE( graph.isReady() );
 		const SIRResourceHandle hResource = publishText( *graph.getWriter(), key( 990 ), "entry", 990 );
 		SIRResourcePtr<SIRBlobResourceView> strong;
-		REQUIRE( SIRResourcePtr<SIRBlobResourceView>::acquire( graph, hResource, &strong ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( SIRResourcePtr<SIRBlobResourceView>::acquire( graph, hResource, &strong ) == ResourceResultSuccess );
 		SIRWeakResourcePtr<SIRBlobResourceView> weak( strong );
-		sirPointerWeakRace_t state = { &weak, std::atomic<uint32_t>( 0 ) };
+		SIRPointerWeakRace state = { &weak, std::atomic<uint32_t>( 0 ) };
 		SIRThread worker;
 		REQUIRE( worker.start( weakRaceWorker, &state ) );
 		strong.reset();
 		bool bRetired = false;
 		for ( uint32_t iTry = 0; iTry < 15000; ++iTry ) {
 			const SIRResourceResult eResult = graph.getWriter()->retire( hResource );
-			if ( eResult == SIR_RESOURCE_RESULT_SUCCESS ) {
+			if ( eResult == ResourceResultSuccess ) {
 				bRetired = true;
 				break;
 			}
-			REQUIRE( eResult == SIR_RESOURCE_RESULT_BUSY );
+			REQUIRE( eResult == ResourceResultBusy );
 		}
 		REQUIRE( worker.join() );
 		REQUIRE( state.nInvalid.load() == 0 );
 		if ( !bRetired ) {
-			REQUIRE( graph.getWriter()->retire( hResource ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.getWriter()->retire( hResource ) == ResourceResultSuccess );
 		}
 		REQUIRE( weak.isExpired() );
 		( void )graph.getWriter()->collectRetired( 128 );
@@ -419,16 +417,15 @@ static void testConcurrentResourceLockAndRetire( void )
 	REQUIRE( allocator.m_nOutstanding.load() == 0 );
 }
 
-typedef struct sirPointerHazardRace_s
+struct SIRPointerHazardRace
 {
 	SIRHazardDomain *pDomain;
 	std::atomic<int *> *pSource;
 	std::atomic<uint32_t> nInvalid;
-} sirPointerHazardRace_t;
-
+};
 static void hazardRaceWorker( void *pContext )
 {
-	sirPointerHazardRace_t *pState = ( sirPointerHazardRace_t * )pContext;
+	SIRPointerHazardRace *pState = ( SIRPointerHazardRace * )pContext;
 	SIRHazardPtr<int> guard;
 	for ( uint32_t iRound = 0; iRound < 20000; ++iRound ) {
 		if ( guard.protect( *pState->pDomain, *pState->pSource ) ) {
@@ -449,9 +446,9 @@ static void testConcurrentHazardAccess( void )
 	int *pReplacement = new int( 22 );
 	std::atomic<int *> source( pInitial );
 	uint32_t nDestroyed = 0;
-	sirHazardRetiredEntry_t entries[2] = {};
+	SIRHazardRetiredEntry entries[2] = {};
 	SIRHazardRetireList retired( domain, entries, 2 );
-	sirPointerHazardRace_t state = { &domain, &source, std::atomic<uint32_t>( 0 ) };
+	SIRPointerHazardRace state = { &domain, &source, std::atomic<uint32_t>( 0 ) };
 	SIRThread worker;
 	REQUIRE( worker.start( hazardRaceWorker, &state ) );
 	int *pPrior = source.exchange( pReplacement );
@@ -467,16 +464,15 @@ static void testConcurrentHazardAccess( void )
 	delete source.exchange( nullptr );
 }
 
-typedef struct sirPointerRCURace_s
+struct SIRPointerRCURace
 {
 	SIRRCUDomain *pDomain;
 	std::atomic<int *> *pSource;
 	std::atomic<uint32_t> nInvalid;
-} sirPointerRCURace_t;
-
+};
 static void rcuRaceWorker( void *pContext )
 {
-	sirPointerRCURace_t *pState = ( sirPointerRCURace_t * )pContext;
+	SIRPointerRCURace *pState = ( SIRPointerRCURace * )pContext;
 	SIRRCUPtr<int> guard;
 	for ( uint32_t iRound = 0; iRound < 20000; ++iRound ) {
 		if ( guard.read( *pState->pDomain, *pState->pSource ) ) {
@@ -498,10 +494,10 @@ static void testConcurrentRCU( void )
 		nValues[iIndex] = iIndex;
 	}
 	std::atomic<int *> source( &nValues[0] );
-	sirPointerRCURace_t state = { &domain, &source, std::atomic<uint32_t>( 0 ) };
+	SIRPointerRCURace state = { &domain, &source, std::atomic<uint32_t>( 0 ) };
 	SIRThread worker;
 	REQUIRE( worker.start( rcuRaceWorker, &state ) );
-	sirRCURetiredEntry_t last = {};
+	SIRRCURetiredEntry last = {};
 	for ( uint32_t iIndex = 1; iIndex <= 300; ++iIndex ) {
 		last = domain.publish( source, &nValues[iIndex] );
 	}
@@ -511,18 +507,17 @@ static void testConcurrentRCU( void )
 	REQUIRE( source.load() == &nValues[300] );
 }
 
-typedef struct sirPointerIntrusiveFixture_s
+struct SIRPointerIntrusiveFixture
 {
 	uint32_t nReferences;
 	uint32_t *pDestroyCount;
-} sirPointerIntrusiveFixture_t;
-
-void SIRIntrusiveAddRef( sirPointerIntrusiveFixture_t *pObject ) noexcept
+};
+void SIRIntrusiveAddRef( SIRPointerIntrusiveFixture *pObject ) noexcept
 {
 	++pObject->nReferences;
 }
 
-void SIRIntrusiveRelease( sirPointerIntrusiveFixture_t *pObject ) noexcept
+void SIRIntrusiveRelease( SIRPointerIntrusiveFixture *pObject ) noexcept
 {
 	REQUIRE( pObject->nReferences > 0 );
 	--pObject->nReferences;
@@ -536,20 +531,20 @@ static void testImportedPointerWrappers( void )
 {
 	uint32_t nDestroyed = 0;
 	{
-		SIRIntrusivePtr<sirPointerIntrusiveFixture_t> first( new sirPointerIntrusiveFixture_t{ 0, &nDestroyed } );
+		SIRIntrusivePtr<SIRPointerIntrusiveFixture> first( new SIRPointerIntrusiveFixture{ 0, &nDestroyed } );
 		REQUIRE( first.isValid() );
 		REQUIRE( first->nReferences == 1 );
-		SIRIntrusivePtr<sirPointerIntrusiveFixture_t> second( first );
+		SIRIntrusivePtr<SIRPointerIntrusiveFixture> second( first );
 		REQUIRE( second->nReferences == 2 );
 	}
 	REQUIRE( nDestroyed == 1 );
 
-	typedef struct sirOffsetFixture_s
-	{
+	struct SIROffsetFixture
+{
 		uint32_t nPadding;
 		uint32_t nData;
-	} sirOffsetFixture_t;
-	const sirOffsetFixture_t blob = { 9, 33 };
+	};
+	const SIROffsetFixture blob = { 9, 33 };
 	SIROffsetPtr<uint32_t> offset( sizeof( uint32_t ) );
 	REQUIRE( offset.resolve( &blob, sizeof( blob ) ) == &blob.nData );
 	REQUIRE( offset.resolve( &blob, sizeof( uint32_t ) ) == nullptr );

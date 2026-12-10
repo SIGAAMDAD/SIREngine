@@ -12,7 +12,7 @@ express or implied, including but not limited to the warranties
 of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
-#include <Renderer/Drivers/D3D9/SIRD3D9Native.h>
+#include <Renderer/Drivers/D3d9/SIRD3D9Native.h>
 #ifdef _WIN32
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,7 +23,7 @@ static LRESULT CALLBACK sirD3D9TestWindowProc( HWND hWindow, UINT nMessage, WPAR
 	return DefWindowProcW( hWindow, nMessage, nWParam, nLParam );
 }
 
-static sirGraphicsResult_t sirD3D9TestCookedShaders( sirD3D9Native_t *pNative, const char *pszVertexFile, const char *pszPixelFile )
+static sirGraphicsResult_t sirD3D9TestCookedShaders( SIRD3D9Native *pNative, const char *pszVertexFile, const char *pszPixelFile )
 {
 	if ( pNative == nullptr || pszVertexFile == nullptr || pszPixelFile == nullptr ) {
 		return SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -66,27 +66,27 @@ static sirGraphicsResult_t sirD3D9TestCookedShaders( sirD3D9Native_t *pNative, c
 	if ( eResult == SIR_GRAPHICS_SUCCESS ) {
 		const D3DVERTEXELEMENT9 elements[] = { { 0, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
 		                                       D3DDECL_END() };
-		if ( FAILED( pNative->pDevice->CreateVertexDeclaration( elements, &pDeclaration ) ) ) {
+		if ( Failed( pNative->pDevice->CreateVertexDeclaration( elements, &pDeclaration ) ) ) {
 			eResult = SIR_GRAPHICS_DRIVER_ERROR;
 		}
 	}
 	if ( eResult == SIR_GRAPHICS_SUCCESS ) {
 		const float aPosition[] = { -0.75f, -0.75f, 0.5f, 1.0f, 0.75f, -0.75f, 0.5f, 1.0f, 0.0f, 0.75f, 0.5f, 1.0f };
 		const float aConstant[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
-		sirD3D9ShaderConstants_t constants = {};
+		SIRD3D9ShaderConstants constants = {};
 		constants.nStage = SIR_GRAPHICS_STAGE_VERTEX;
 		constants.nRegisterCount = 1;
 		constants.pFloat4 = aConstant;
 		eResult = sirD3D9NativeSetShaderConstants( pNative, &constants );
-		if ( eResult == SIR_GRAPHICS_SUCCESS && ( FAILED( pNative->pDevice->SetVertexDeclaration( pDeclaration ) ) ||
-		                                          FAILED( pNative->pDevice->SetVertexShader( ( IDirect3DVertexShader9 * )aShaders[0] ) ) ||
-		                                          FAILED( pNative->pDevice->SetPixelShader( ( IDirect3DPixelShader9 * )aShaders[1] ) ) ||
-		                                          FAILED( pNative->pDevice->BeginScene() ) ) ) {
+		if ( eResult == SIR_GRAPHICS_SUCCESS && ( Failed( pNative->pDevice->SetVertexDeclaration( pDeclaration ) ) ||
+		                                          Failed( pNative->pDevice->SetVertexShader( ( IDirect3DVertexShader9 * )aShaders[0] ) ) ||
+		                                          Failed( pNative->pDevice->SetPixelShader( ( IDirect3DPixelShader9 * )aShaders[1] ) ) ||
+		                                          Failed( pNative->pDevice->BeginScene() ) ) ) {
 			eResult = SIR_GRAPHICS_DRIVER_ERROR;
 		} else if ( eResult == SIR_GRAPHICS_SUCCESS ) {
 			const HRESULT hDraw = pNative->pDevice->DrawPrimitiveUP( D3DPT_TRIANGLELIST, 1, aPosition, 4 * sizeof( float ) );
 			const HRESULT hEnd = pNative->pDevice->EndScene();
-			if ( FAILED( hDraw ) || FAILED( hEnd ) ) {
+			if ( Failed( hDraw ) || Failed( hEnd ) ) {
 				eResult = SIR_GRAPHICS_DRIVER_ERROR;
 			}
 		}
@@ -125,7 +125,7 @@ int main( int argc, char **argv )
 		return 2;
 	}
 	ShowWindow( hWindow, SW_SHOW );
-	sirD3D9Native_t native = {};
+	SIRD3D9Native native = {};
 	const bool bRequireEx = argc > 1 && strcmp( argv[1], "--ex" ) == 0;
 	sirGraphicsResult_t eResult = sirD3D9NativeInitialize( &native, hWindow, 0, bRequireEx );
 	if ( eResult == SIR_GRAPHICS_SUCCESS && bRequireEx && !native.bEx ) {
@@ -159,7 +159,7 @@ int main( int argc, char **argv )
 		if ( pPixels == nullptr ) {
 			eResult = SIR_GRAPHICS_OUT_OF_MEMORY;
 		} else {
-			sirD3D9Readback_t readback = {};
+			SIRD3D9Readback readback = {};
 			readback.pPixels = pPixels;
 			readback.nCapacityBytes = 320 * 240 * 4;
 			readback.nRowStride = 320 * 4;
@@ -234,7 +234,7 @@ int main( int argc, char **argv )
 			for ( uint32_t& color : szPixels ) {
 				color = 0xff306090U;
 			}
-			sirD3D9TextureUpload_t upload = {};
+			SIRD3D9TextureUpload upload = {};
 			upload.pTexture = ( IDirect3DTexture9 * )pResource;
 			upload.pData = szPixels;
 			upload.nBytes = sizeof( szPixels );
@@ -262,7 +262,7 @@ int main( int argc, char **argv )
 	DestroyWindow( hWindow );
 	UnregisterClassW( cls.lpszClassName, hInstance );
 	if ( eResult != SIR_GRAPHICS_SUCCESS ) {
-		fprintf( stderr, "D3D9 hardware smoke failed with result %u\n", ( unsigned )eResult );
+		fprintf( stderr, "D3d9 hardware smoke failed with result %u\n", ( unsigned )eResult );
 		return 3;
 	}
 	return 0;

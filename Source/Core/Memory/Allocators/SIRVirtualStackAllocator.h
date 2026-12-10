@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VIRTUALSTACKALLOCATOR_H__
-#define __SIR_VIRTUALSTACKALLOCATOR_H__
+#ifndef __SIR_VIRTUAL_STACK_ALLOCATOR_H__
+#define __SIR_VIRTUAL_STACK_ALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -27,10 +27,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Memory/Allocators/SIRLinearAllocator.h>
 
 // Retain all commitment, release all on empty, or release idle excess on empty.
-enum class SIRStackDecommitMode : uint8_t {
-	SIR_STACK_DECOMMIT_ON_SHUTDOWN = 0,
-	SIR_STACK_DECOMMIT_ON_EMPTY,
-	SIR_STACK_DECOMMIT_EXCESS_ON_EMPTY
+enum class SIRStackDecommitMode : uint8_t
+{
+	StackDecommitOnShutdown = 0,
+	StackDecommitOnEmpty,
+	StackDecommitExcessOnEmpty
 };
 
 class SIRVirtualStackAllocator;
@@ -70,7 +71,31 @@ public:
 
 	bool init( SIRMemorySegment *pSegment, SIRStackDecommitMode eMode, uint64_t nCommitIncrementBytes = 0 );
 
-	void *alloc( uint64_t nBytes, uint64_t nAlignment = 16 );
+	void *alloc( uint64_t nBytes, uint64_t nAlignment = 16 )
+	{
+		void *pMemory = m_Linear.alloc( nBytes, nAlignment );
+		if ( pMemory != nullptr && nBytes != 0 ) {
+			const uint64_t nCurrentUsed = m_Linear.getUsedBytes();
+			if ( nCurrentUsed > m_nRecentHighWaterMark ) {
+				m_nRecentHighWaterMark = nCurrentUsed;
+			}
+		}
+		return pMemory;
+	}
+
+	template <size_t N, size_t A = 16>
+	void *allocCommittedFixed( void ) noexcept
+	{
+		void *pMemory = m_Linear.allocCommittedFixed<N, A>();
+		if ( m_eMode == SIRStackDecommitMode::StackDecommitExcessOnEmpty && pMemory != nullptr ) {
+			const uintptr_t nUsed = static_cast<uintptr_t>( m_Linear.getUsedBytes() );
+			if ( nUsed > m_nRecentHighWaterMark ) {
+				m_nRecentHighWaterMark = nUsed;
+			}
+		}
+		return pMemory;
+	}
+
 	bool precommit( uint64_t nBytes );
 	SIRStackBookmark createScopedBookmark( void );
 	bool reset( void );
@@ -92,4 +117,4 @@ private:
 	SIRStackDecommitMode m_eMode;
 };
 
-#endif // __SIR_VIRTUALSTACKALLOCATOR_H__
+#endif // __SIR_VIRTUAL_STACK_ALLOCATOR_H__

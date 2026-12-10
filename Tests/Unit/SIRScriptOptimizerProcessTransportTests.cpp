@@ -29,9 +29,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( 0 )
 
-static sirScriptOptimizerProcessConfig_t fixtureConfig( const char *pszExecutable, const char *pszMode, uint32_t nWatchdog ) noexcept
+static SIRScriptOptimizerProcessConfig fixtureConfig( const char *pszExecutable, const char *pszMode, uint32_t nWatchdog ) noexcept
 {
-	sirScriptOptimizerProcessConfig_t config = {};
+	SIRScriptOptimizerProcessConfig config = {};
 	( void )snprintf( config.szExecutable, sizeof( config.szExecutable ), "%s", pszExecutable );
 	( void )snprintf( config.szArguments[0], sizeof( config.szArguments[0] ), "%s", pszMode );
 	config.nArgumentCount = 1;
@@ -39,14 +39,14 @@ static sirScriptOptimizerProcessConfig_t fixtureConfig( const char *pszExecutabl
 	return config;
 }
 
-static sirScriptOptimizationRequest_t fixtureRequest( uint64_t nJobId ) noexcept
+static SIRScriptOptimizationRequest fixtureRequest( uint64_t nJobId ) noexcept
 {
-	sirScriptOptimizationRequest_t request = {};
+	SIRScriptOptimizationRequest request = {};
 	request.nJobId = nJobId;
 	request.artifact = { 1, 2, 3, 4, 5, 6, 7 };
 	memset( request.key.szDigest, 77, sizeof( request.key.szDigest ) );
 	request.nInputBytes = 128;
-	request.eTier = SIR_SCRIPT_OPT_BASELINE;
+	request.eTier = ScriptOptBaseline;
 	return request;
 }
 
@@ -57,15 +57,15 @@ static bool waitReply( SIRScriptOptimizerProcessTransport *pTransport, uint64_t 
 	for ( ; std::chrono::steady_clock::now() < until; ) {
 		uint32_t nReceived = 0;
 		const sirScriptResult_t eResult = pTransport->receive( szReply, sizeof( szReply ), &nReceived );
-		if ( eResult == SIR_SCRIPT_OK ) {
+		if ( eResult == ScriptOk ) {
 			if ( nReceived != sizeof( szReply ) ) {
 				return false;
 			}
-			sirScriptOptimizationReply_t reply = {};
-			return SIRScriptOptimizationProtocol::decodeReply( szReply, nReceived, &reply ) == SIR_SCRIPT_OK && reply.nJobId == nJobId &&
-			       reply.eResult == SIR_SCRIPT_BACKEND_FAILURE;
+			SIRScriptOptimizationReply reply = {};
+			return SIRScriptOptimizationProtocol::decodeReply( szReply, nReceived, &reply ) == ScriptOk && reply.nJobId == nJobId &&
+			       reply.eResult == ScriptBackendFailure;
 		}
-		if ( eResult != SIR_SCRIPT_BUSY ) {
+		if ( eResult != ScriptBusy ) {
 			return false;
 		}
 		std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
@@ -76,51 +76,51 @@ static bool waitReply( SIRScriptOptimizerProcessTransport *pTransport, uint64_t 
 static bool testConfiguration( const char *pszExecutable ) noexcept
 {
 	SIRScriptOptimizerProcessTransport transport;
-	SIR_TEST_CHECK( transport.start() == SIR_SCRIPT_WRONG_STATE );
-	sirScriptOptimizerProcessConfig_t config = fixtureConfig( pszExecutable, "normal", 0 );
+	SIR_TEST_CHECK( transport.start() == ScriptWrongState );
+	SIRScriptOptimizerProcessConfig config = fixtureConfig( pszExecutable, "normal", 0 );
 	config.nArgumentCount = SIR_SCRIPT_OPT_MAX_ARGUMENTS + 1;
-	SIR_TEST_CHECK( transport.configure( config ) == SIR_SCRIPT_INVALID_ARGUMENT );
+	SIR_TEST_CHECK( transport.configure( config ) == ScriptInvalidArgument );
 	memset( config.szExecutable, 'x', sizeof( config.szExecutable ) );
 	config.nArgumentCount = 0;
-	SIR_TEST_CHECK( transport.configure( config ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( transport.configure( fixtureConfig( "/a/path/that/is/not/a/real/worker", "normal", 0 ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( transport.start() == SIR_SCRIPT_BACKEND_FAILURE );
-	SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "normal", 0 ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( transport.configure( config ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( transport.configure( fixtureConfig( "/a/path/that/is/not/a/real/worker", "normal", 0 ) ) == ScriptOk );
+	SIR_TEST_CHECK( transport.start() == ScriptBackendFailure );
+	SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "normal", 0 ) ) == ScriptOk );
 	return true;
 }
 
 static bool testFramedTransport( const char *pszExecutable ) noexcept
 {
 	SIRScriptOptimizerProcessTransport transport;
-	SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "split", 2000 ) ) == SIR_SCRIPT_OK );
-	const sirScriptOptimizationTransportAPI_t api = transport.getAPI();
+	SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "split", 2000 ) ) == ScriptOk );
+	const SIRScriptOptimizationTransportAPI api = transport.getAPI();
 	SIR_TEST_CHECK( api.nABIRevision == SIR_SCRIPT_OPT_TRANSPORT_ABI_REVISION );
-	SIR_TEST_CHECK( api.pStart( api.pUser ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( api.pStart( api.pUser ) == SIR_SCRIPT_WRONG_STATE );
+	SIR_TEST_CHECK( api.pStart( api.pUser ) == ScriptOk );
+	SIR_TEST_CHECK( api.pStart( api.pUser ) == ScriptWrongState );
 	uint8_t szWire[SIRScriptOptimizationProtocol::REQUEST_BYTES] = {};
-	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 11 ), szWire ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( api.pSend( api.pUser, szWire, sizeof( szWire ) - 1 ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( api.pSend( api.pUser, szWire, sizeof( szWire ) ) == SIR_SCRIPT_OK );
-	sirScriptResult_t eCrossThread = SIR_SCRIPT_OK;
+	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 11 ), szWire ) == ScriptOk );
+	SIR_TEST_CHECK( api.pSend( api.pUser, szWire, sizeof( szWire ) - 1 ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( api.pSend( api.pUser, szWire, sizeof( szWire ) ) == ScriptOk );
+	sirScriptResult_t eCrossThread = ScriptOk;
 	std::thread thread( [&] { eCrossThread = transport.send( szWire, sizeof( szWire ) ); } );
 	thread.join();
-	SIR_TEST_CHECK( eCrossThread == SIR_SCRIPT_BUSY );
+	SIR_TEST_CHECK( eCrossThread == ScriptBusy );
 	SIR_TEST_CHECK( waitReply( &transport, 11 ) );
-	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 12 ), szWire ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 12 ), szWire ) == ScriptOk );
+	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == ScriptOk );
 	SIR_TEST_CHECK( waitReply( &transport, 12 ) );
 	api.pStop( api.pUser );
 	SIR_TEST_CHECK( !transport.isRunning() );
-	SIR_TEST_CHECK( transport.start() == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 13 ), szWire ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( transport.start() == ScriptOk );
+	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 13 ), szWire ) == ScriptOk );
+	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == ScriptOk );
 	SIR_TEST_CHECK( waitReply( &transport, 13 ) );
 
 	// Force CR, LF and Ctrl-Z in both request and reply IDs. Windows CRT
 	// text-mode pipes otherwise rewrite or truncate these wire messages.
 	constexpr uint64_t BINARY_CONTROL_JOB_ID = UINT64_C( 0x1A0A0D0A );
-	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( BINARY_CONTROL_JOB_ID ), szWire ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( BINARY_CONTROL_JOB_ID ), szWire ) == ScriptOk );
+	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == ScriptOk );
 	SIR_TEST_CHECK( waitReply( &transport, BINARY_CONTROL_JOB_ID ) );
 	transport.stop();
 	return true;
@@ -129,15 +129,15 @@ static bool testFramedTransport( const char *pszExecutable ) noexcept
 static bool testProcessFailures( const char *pszExecutable ) noexcept
 {
 	SIRScriptOptimizerProcessTransport transport;
-	sirScriptOptimizerProcessConfig_t config = fixtureConfig( pszExecutable, "exit", 500 );
-	SIR_TEST_CHECK( transport.configure( config ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( transport.start() == SIR_SCRIPT_OK );
+	SIRScriptOptimizerProcessConfig config = fixtureConfig( pszExecutable, "exit", 500 );
+	SIR_TEST_CHECK( transport.configure( config ) == ScriptOk );
+	SIR_TEST_CHECK( transport.start() == ScriptOk );
 	const auto until = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
 	bool bFailed = false;
 	for ( ; std::chrono::steady_clock::now() < until; ) {
 		uint8_t szBuffer[SIRScriptOptimizationProtocol::REPLY_BYTES] = {};
 		uint32_t nReceived = 0;
-		if ( transport.receive( szBuffer, sizeof( szBuffer ), &nReceived ) == SIR_SCRIPT_BACKEND_FAILURE ) {
+		if ( transport.receive( szBuffer, sizeof( szBuffer ), &nReceived ) == ScriptBackendFailure ) {
 			bFailed = true;
 			break;
 		}
@@ -145,17 +145,17 @@ static bool testProcessFailures( const char *pszExecutable ) noexcept
 	}
 	SIR_TEST_CHECK( bFailed );
 	transport.stop();
-	SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "truncate", 500 ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( transport.start() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "truncate", 500 ) ) == ScriptOk );
+	SIR_TEST_CHECK( transport.start() == ScriptOk );
 	uint8_t szWire[SIRScriptOptimizationProtocol::REQUEST_BYTES] = {};
-	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 21 ), szWire ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 21 ), szWire ) == ScriptOk );
+	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == ScriptOk );
 	bFailed = false;
 	const auto nSecondDeadline = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
 	for ( auto now = std::chrono::steady_clock::now(); now < nSecondDeadline; now = std::chrono::steady_clock::now() ) {
 		uint8_t szReply[SIRScriptOptimizationProtocol::REPLY_BYTES] = {};
 		uint32_t nBytes = 0;
-		if ( transport.receive( szReply, sizeof( szReply ), &nBytes ) == SIR_SCRIPT_BACKEND_FAILURE ) {
+		if ( transport.receive( szReply, sizeof( szReply ), &nBytes ) == ScriptBackendFailure ) {
 			bFailed = true;
 			break;
 		}
@@ -169,17 +169,17 @@ static bool testProcessFailures( const char *pszExecutable ) noexcept
 static bool testWatchdog( const char *pszExecutable ) noexcept
 {
 	SIRScriptOptimizerProcessTransport transport;
-	SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "stall", 120 ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( transport.start() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "stall", 120 ) ) == ScriptOk );
+	SIR_TEST_CHECK( transport.start() == ScriptOk );
 	uint8_t szWire[SIRScriptOptimizationProtocol::REQUEST_BYTES] = {};
-	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 31 ), szWire ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 31 ), szWire ) == ScriptOk );
+	SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == ScriptOk );
 	const auto until = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
 	bool bTimedOut = false;
 	for ( ; std::chrono::steady_clock::now() < until; ) {
 		uint8_t szReply[SIRScriptOptimizationProtocol::REPLY_BYTES] = {};
 		uint32_t nReceived = 0;
-		if ( transport.receive( szReply, sizeof( szReply ), &nReceived ) == SIR_SCRIPT_BACKEND_FAILURE ) {
+		if ( transport.receive( szReply, sizeof( szReply ), &nReceived ) == ScriptBackendFailure ) {
 			bTimedOut = true;
 			break;
 		}
@@ -194,37 +194,37 @@ static bool testWatchdog( const char *pszExecutable ) noexcept
 static bool testCoordinator( const char *pszExecutable ) noexcept
 {
 	SIRScriptOptimizerProcessTransport transport;
-	SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "normal", 2000 ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "normal", 2000 ) ) == ScriptOk );
 	SIRScriptCachedProgramSource source;
 	SIRScriptBindingRegistry registry;
 	SIRScriptCodeManager manager( &registry );
 	SIRScriptOptimizationCoordinator coordinator;
-	SIR_TEST_CHECK( coordinator.configure( transport.getAPI(), &source, &manager ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( coordinator.start() == SIR_SCRIPT_OK );
-	sirScriptOptimizationJobHandle_t job = {};
-	SIR_TEST_CHECK( coordinator.submit( fixtureRequest( 0 ), false, &job ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( coordinator.configure( transport.getAPI(), &source, &manager ) == ScriptOk );
+	SIR_TEST_CHECK( coordinator.start() == ScriptOk );
+	SIRScriptOptimizationJobHandle job = {};
+	SIR_TEST_CHECK( coordinator.submit( fixtureRequest( 0 ), false, &job ) == ScriptOk );
 	const auto until = std::chrono::steady_clock::now() + std::chrono::seconds( 3 );
 	bool bComplete = false;
 	for ( ; std::chrono::steady_clock::now() < until; ) {
-		sirScriptOptimizationPumpStats_t stats = {};
+		SIRScriptOptimizationPumpStats stats = {};
 		const sirScriptResult_t ePump = coordinator.pump( 1, 1, &stats );
-		if ( ePump != SIR_SCRIPT_OK ) {
+		if ( ePump != ScriptOk ) {
 			fprintf( stderr, "optimizer coordinator pump: %u, transport failed: %u, sent: %u, received: %u, failures: %u\n",
 			         ( unsigned )ePump, ( unsigned )transport.hasFailed(), stats.nSent, stats.nReceived, stats.nFailed );
 		}
-		SIR_TEST_CHECK( ePump == SIR_SCRIPT_OK );
-		sirScriptOptimizationJobInfo_t info = {};
-		SIR_TEST_CHECK( coordinator.query( job, &info ) == SIR_SCRIPT_OK );
-		if ( info.eState == SIR_SCRIPT_JOB_FAILED ) {
-			SIR_TEST_CHECK( info.eResult == SIR_SCRIPT_BACKEND_FAILURE );
+		SIR_TEST_CHECK( ePump == ScriptOk );
+		SIRScriptOptimizationJobInfo info = {};
+		SIR_TEST_CHECK( coordinator.query( job, &info ) == ScriptOk );
+		if ( info.eState == ScriptJobFailed ) {
+			SIR_TEST_CHECK( info.eResult == ScriptBackendFailure );
 			bComplete = true;
 			break;
 		}
 		std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
 	}
 	SIR_TEST_CHECK( bComplete );
-	SIR_TEST_CHECK( coordinator.release( job ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( coordinator.shutdown() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( coordinator.release( job ) == ScriptOk );
+	SIR_TEST_CHECK( coordinator.shutdown() == ScriptOk );
 	return true;
 }
 
@@ -232,11 +232,11 @@ static bool testStopCancelsBlockedIO( const char *pszExecutable ) noexcept
 {
 	SIRScriptOptimizerProcessTransport transport;
 	for ( uint32_t nAttempt = 0; nAttempt < 3; ++nAttempt ) {
-		SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "stall", 0 ) ) == SIR_SCRIPT_OK );
-		SIR_TEST_CHECK( transport.start() == SIR_SCRIPT_OK );
+		SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "stall", 0 ) ) == ScriptOk );
+		SIR_TEST_CHECK( transport.start() == ScriptOk );
 		uint8_t szWire[SIRScriptOptimizationProtocol::REQUEST_BYTES] = {};
-		SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 41 + nAttempt ), szWire ) == SIR_SCRIPT_OK );
-		SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == SIR_SCRIPT_OK );
+		SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 41 + nAttempt ), szWire ) == ScriptOk );
+		SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == ScriptOk );
 		std::this_thread::sleep_for( std::chrono::milliseconds( 30 ) );
 		const auto started = std::chrono::steady_clock::now();
 		transport.stop();
@@ -249,11 +249,11 @@ static bool testImmediateStop( const char *pszExecutable ) noexcept
 {
 	SIRScriptOptimizerProcessTransport transport;
 	for ( uint32_t nAttempt = 0; nAttempt < 12; ++nAttempt ) {
-		SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "stall", 0 ) ) == SIR_SCRIPT_OK );
-		SIR_TEST_CHECK( transport.start() == SIR_SCRIPT_OK );
+		SIR_TEST_CHECK( transport.configure( fixtureConfig( pszExecutable, "stall", 0 ) ) == ScriptOk );
+		SIR_TEST_CHECK( transport.start() == ScriptOk );
 		uint8_t szWire[SIRScriptOptimizationProtocol::REQUEST_BYTES] = {};
-		SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 100 + nAttempt ), szWire ) == SIR_SCRIPT_OK );
-		SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == SIR_SCRIPT_OK );
+		SIR_TEST_CHECK( SIRScriptOptimizationProtocol::encodeRequest( fixtureRequest( 100 + nAttempt ), szWire ) == ScriptOk );
+		SIR_TEST_CHECK( transport.send( szWire, sizeof( szWire ) ) == ScriptOk );
 		const auto started = std::chrono::steady_clock::now();
 		transport.stop();
 		SIR_TEST_CHECK( std::chrono::steady_clock::now() - started < std::chrono::seconds( 5 ) );

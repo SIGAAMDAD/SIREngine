@@ -18,28 +18,28 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static SIRCompressionType sirPackToCoreCodec( sirPackCodec_t codec ) noexcept
 {
-	return codec == SIR_PACK_CODEC_ZSTD ? SIRCompressionType::SIR_COMPRESSION_TYPE_ZSTD : SIRCompressionType::SIR_COMPRESSION_TYPE_LZ4;
+	return codec == SIR_PACK_CODEC_ZSTD ? SIRCompressionType::CompressionTypeZstd : SIRCompressionType::CompressionTypeLz4;
 }
 
 SIRCompressionRegistry::SIRCompressionRegistry( void ) noexcept
-    : m_pCodecs{},
-      m_nCount( 0 ),
-      m_bFrozen( false )
+	: m_pCodecs{},
+	  m_nCount( 0 ),
+	  m_bFrozen( false )
 {
 }
 
 SIRPackResult SIRCompressionRegistry::registerCodec( SIRCompressionCodec& codec ) noexcept
 {
 	if ( m_bFrozen )
-		return SIRPackResult::SIR_PACK_BUSY;
+		return SIRPackResult::PackBusy;
 	if ( m_nCount >= SIR_PACK_MAX_CODECS )
-		return SIRPackResult::SIR_PACK_OUT_OF_CAPACITY;
-	if ( codec.getType() != SIRCompressionType::SIR_COMPRESSION_TYPE_ZSTD && codec.getType() != SIRCompressionType::SIR_COMPRESSION_TYPE_LZ4 )
-		return SIRPackResult::SIR_PACK_UNSUPPORTED_CODEC;
-	if ( find( codec.getType() == SIRCompressionType::SIR_COMPRESSION_TYPE_ZSTD ? SIR_PACK_CODEC_ZSTD : SIR_PACK_CODEC_LZ4 ) != nullptr )
-		return SIRPackResult::SIR_PACK_BUSY;
+		return SIRPackResult::PackOutOfCapacity;
+	if ( codec.getType() != SIRCompressionType::CompressionTypeZstd && codec.getType() != SIRCompressionType::CompressionTypeLz4 )
+		return SIRPackResult::PackUnsupportedCodec;
+	if ( find( codec.getType() == SIRCompressionType::CompressionTypeZstd ? SIR_PACK_CODEC_ZSTD : SIR_PACK_CODEC_LZ4 ) != nullptr )
+		return SIRPackResult::PackBusy;
 	m_pCodecs[m_nCount++] = &codec;
-	return SIRPackResult::SIR_PACK_OK;
+	return SIRPackResult::PackOk;
 }
 
 const SIRCompressionCodec *SIRCompressionRegistry::find( sirPackCodec_t codec ) const noexcept
@@ -51,27 +51,27 @@ const SIRCompressionCodec *SIRCompressionRegistry::find( sirPackCodec_t codec ) 
 	return nullptr;
 }
 
-SIRPackResult SIRCompressionRegistry::decompress( sirPackCodec_t codec, const sirCompressionDesc_t& desc ) const noexcept
+SIRPackResult SIRCompressionRegistry::decompress( sirPackCodec_t codec, const SIRCompressionDesc& desc ) const noexcept
 {
 	if ( desc.nCodecVersion != 1 || desc.nDictionaryId != 0 || desc.source.m_pData == nullptr || desc.destination.m_pData == nullptr )
-		return SIRPackResult::SIR_PACK_INVALID_ARGUMENT;
+		return SIRPackResult::PackInvalidArgument;
 	if ( codec == SIR_PACK_CODEC_NONE ) {
 		if ( desc.source.m_nSize != desc.destination.m_nSize )
-			return SIRPackResult::SIR_PACK_INVALID_FORMAT;
+			return SIRPackResult::PackInvalidFormat;
 		memcpy( desc.destination.m_pData, desc.source.m_pData, static_cast<size_t>( desc.source.m_nSize ) );
-		return SIRPackResult::SIR_PACK_OK;
+		return SIRPackResult::PackOk;
 	}
 	const SIRCompressionCodec *pCodec = find( codec );
 	if ( pCodec == nullptr )
-		return SIRPackResult::SIR_PACK_UNSUPPORTED_CODEC;
+		return SIRPackResult::PackUnsupportedCodec;
 	SIRSpan<uint8_t> input( const_cast<uint8_t *>( desc.source.m_pData ), static_cast<size_t>( desc.source.m_nSize ) );
 	SIRSpan<uint8_t> output( desc.destination.m_pData, static_cast<size_t>( desc.destination.m_nSize ) );
 	SIRSpan<uint8_t> scratch( desc.scratch.m_pData, static_cast<size_t>( desc.scratch.m_nSize ) );
 	size_t nDecoded = 0;
 	const SIRCompressionResult result = const_cast<SIRCompressionCodec *>( pCodec )->decode( input, output, scratch, nDecoded );
-	if ( result != SIRCompressionResult::SIR_COMPRESSION_SUCCESS )
-		return SIRPackResult::SIR_PACK_INVALID_FORMAT;
-	return nDecoded == desc.destination.m_nSize ? SIRPackResult::SIR_PACK_OK : SIRPackResult::SIR_PACK_INVALID_FORMAT;
+	if ( result != SIRCompressionResult::CompressionSuccess )
+		return SIRPackResult::PackInvalidFormat;
+	return nDecoded == desc.destination.m_nSize ? SIRPackResult::PackOk : SIRPackResult::PackInvalidFormat;
 }
 
 void SIRCompressionRegistry::freeze( void ) noexcept

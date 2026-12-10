@@ -13,7 +13,17 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PACKSOURCELEASE_H__
-#define __SIR_PACKSOURCELEASE_H__
-#include <Streaming/Pack/SIRPackMountService.h>
+#ifndef __SIR_PACK_SOURCE_LEASE_H__
+#define __SIR_PACK_SOURCE_LEASE_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
 #endif
+// clang-format on
+
+#include <Streaming/Pack/SIRPackMountService.h>
+
+#endif // __SIR_PACK_SOURCE_LEASE_H__

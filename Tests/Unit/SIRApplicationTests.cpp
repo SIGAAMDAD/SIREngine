@@ -4,12 +4,12 @@ int main( void )
 {
 	SIRApplication application;
 
-	if ( application.getState() != SIR_APP_UNINITIALIZED || application.getTickCount() != 0 || application.getFrameDeltaSeconds() != 0.0f ||
+	if ( application.getState() != AppUninitialized || application.getTickCount() != 0 || application.getFrameDeltaSeconds() != 0.0f ||
 	     application.getElapsedSeconds() != 0.0 || application.tick() ) {
 		return 1;
 	}
 
-	if ( !application.initialize() || application.getState() != SIR_APP_READY ) {
+	if ( !application.initialize() || application.getState() != AppReady ) {
 		return 2;
 	}
 
@@ -34,7 +34,7 @@ int main( void )
 	}
 
 	application.shutdown();
-	if ( application.getState() != SIR_APP_STOPPED || application.tick() ) {
+	if ( application.getState() != AppStopped || application.tick() ) {
 		return 5;
 	}
 

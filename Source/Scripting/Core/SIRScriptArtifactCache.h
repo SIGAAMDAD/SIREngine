@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCRIPTARTIFACTCACHE_H__
-#define __SIR_SCRIPTARTIFACTCACHE_H__
+#ifndef __SIR_SCRIPT_ARTIFACT_CACHE_H__
+#define __SIR_SCRIPT_ARTIFACT_CACHE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,24 +25,24 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Scripting/Core/SIRScriptCodeManager.h>
-#include <Core/Platform/Shared/Threading/SIRThread.h>
+#include <Core/Platform/Shared/SIRThread.h>
 
 // SHA-256 of a canonical, versioned build recipe: source/dependencies, schema,
 // frontend/compiler version, platform ABI, target CPU and optimizer switches.
 // The caller owns canonical recipe serialization; no raw pointer values.
-typedef struct sirScriptCacheKey_s
+struct SIRScriptCacheKey
 {
 	uint8_t szDigest[32];
-} sirScriptCacheKey_t;
+};
 
-typedef struct sirScriptCachedArtifact_s
+struct SIRScriptCachedArtifact
 {
-	sirScriptCodeArtifact_t artifact;
-	sirScriptCacheKey_t key;
+	SIRScriptCodeArtifact artifact;
+	SIRScriptCacheKey key;
 	uint8_t szPayloadDigest[32];
 	uint64_t nBytes;
 	uint32_t nAlignment;
-} sirScriptCachedArtifact_t;
+};
 
 // Single-owner persistent blob store. The directory must be provisioned by
 // the host. Writes commit through a uniquely named temporary file and rename;
@@ -57,27 +57,35 @@ public:
 
 	// Bound the size of each accepted cache entry (caller-selected budget).
 	SIRScriptResult configure( const char *szRoot, uint64_t nMaximumArtifactBytes ) noexcept;
-	static SIRScriptResult makeKey( const void *pCanonicalRecipe, uint64_t nRecipeBytes, sirScriptCacheKey_t *pKey ) noexcept;
-	SIRScriptResult store( const sirScriptCodeArtifact_t& artifact, sirScriptCacheKey_t key, const void *pBytes, uint64_t nBytes,
-	                         uint32_t nAlignment, sirScriptCachedArtifact_t *pDescriptor ) noexcept;
-	SIRScriptResult fetch( const sirScriptCachedArtifact_t& descriptor, void *pOutput, uint64_t nCapacity ) const noexcept;
-	SIRScriptResult erase( sirScriptCacheKey_t key ) noexcept;
+	static SIRScriptResult makeKey( const void *pCanonicalRecipe, uint64_t nRecipeBytes, SIRScriptCacheKey *pKey ) noexcept;
+	SIRScriptResult store(
+		const SIRScriptCodeArtifact& artifact,
+		SIRScriptCacheKey key,
+		const void *pBytes,
+		uint64_t nBytes,
+		uint32_t nAlignment,
+		SIRScriptCachedArtifact *pDescriptor
+	) noexcept;
+	SIRScriptResult fetch( const SIRScriptCachedArtifact& descriptor, void *pOutput, uint64_t nCapacity ) const noexcept;
+	SIRScriptResult erase( SIRScriptCacheKey key ) noexcept;
 
 private:
 	static constexpr uint32_t MAX_PATH_BYTES = 1024;
 	static constexpr uint32_t HEADER_BYTES = 152;
 
 	bool isOwnerThread( void ) const noexcept;
-	bool validKey( const sirScriptCacheKey_t& key ) const noexcept;
-	bool formatPath( const sirScriptCacheKey_t& key, char szPath[MAX_PATH_BYTES] ) const noexcept;
-	bool validDescriptor( const sirScriptCachedArtifact_t& descriptor ) const noexcept;
-	static void encodeHeader( const sirScriptCachedArtifact_t& descriptor, uint8_t szHeader[HEADER_BYTES] ) noexcept;
-	static bool decodeHeader( const uint8_t szHeader[HEADER_BYTES], sirScriptCachedArtifact_t *pDescriptor ) noexcept;
-	static bool sameDescriptor( const sirScriptCachedArtifact_t& a, const sirScriptCachedArtifact_t& b ) noexcept;
+	bool validKey( const SIRScriptCacheKey& key ) const noexcept;
+	bool formatPath( const SIRScriptCacheKey& key, char szPath[MAX_PATH_BYTES] ) const noexcept;
+	bool formatVfsPath( const SIRScriptCacheKey& key, char szPath[MAX_PATH_BYTES] ) const noexcept;
+	bool validDescriptor( const SIRScriptCachedArtifact& descriptor ) const noexcept;
+	static void encodeHeader( const SIRScriptCachedArtifact& descriptor, uint8_t szHeader[HEADER_BYTES] ) noexcept;
+	static bool decodeHeader( const uint8_t szHeader[HEADER_BYTES], SIRScriptCachedArtifact *pDescriptor ) noexcept;
+	static bool sameDescriptor( const SIRScriptCachedArtifact& a, const SIRScriptCachedArtifact& b ) noexcept;
 
 	char m_szRoot[MAX_PATH_BYTES];
+	char m_szVfsRoot[MAX_PATH_BYTES];
 	uint64_t m_nMaximumArtifactBytes;
-	const sirThreadId_t m_OwnerThread;
+	const SIRThreadId m_OwnerThread;
 };
 
-#endif // __SIR_SCRIPTARTIFACTCACHE_H__
+#endif // __SIR_SCRIPT_ARTIFACT_CACHE_H__

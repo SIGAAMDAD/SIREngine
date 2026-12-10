@@ -16,7 +16,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Input/SIRInputHaptics.h>
 #include <stdio.h>
 
-typedef struct sirInputHapticTestSink_s
+struct SIRInputHapticTestSink
 {
 	uint32_t nCalls;
 	uint32_t nStops;
@@ -26,11 +26,10 @@ typedef struct sirInputHapticTestSink_s
 	uint16_t nRight;
 	bool bRejectStops;
 	bool bRejectStarts;
-} sirInputHapticTestSink_t;
-
-static bool sirHapticTestSink( void *pContext, sirInputDeviceId_t hDevice, uint16_t nLeft, uint16_t nRight ) noexcept
+};
+static bool sirHapticTestSink( void *pContext, SIRInputDeviceId hDevice, uint16_t nLeft, uint16_t nRight ) noexcept
 {
-	sirInputHapticTestSink_t *pSink = ( sirInputHapticTestSink_t * )pContext;
+	SIRInputHapticTestSink *pSink = ( SIRInputHapticTestSink * )pContext;
 	++pSink->nCalls;
 	if ( nLeft == 0 && nRight == 0 ) {
 		++pSink->nStops;
@@ -99,8 +98,8 @@ static bool sirHapticInvalidScheduleAndCapacity( void ) noexcept
 static bool sirHapticSinkErrorsAndTransitions( void ) noexcept
 {
 	SIRInputHaptics haptics;
-	sirInputHapticTestSink_t sink = {};
-	const sirInputDeviceId_t hDevice = { 2, 5 };
+	SIRInputHapticTestSink sink = {};
+	const SIRInputDeviceId hDevice = { 2, 5 };
 	const sirInputHapticRequest_t request = { hDevice, 40000, 15000, 0, 100, 0, 1 };
 	sirInputHapticHandle_t hLow = {};
 	if ( haptics.advance( 0, false, nullptr, &sink ) || !haptics.schedule( request, 1000000000ULL, &hLow ) ) {
@@ -139,9 +138,9 @@ static bool sirHapticSinkErrorsAndTransitions( void ) noexcept
 static bool sirHapticDeviceForgetAndLayering( void ) noexcept
 {
 	SIRInputHaptics haptics;
-	sirInputHapticTestSink_t sink = {};
-	const sirInputDeviceId_t hDevice = { 5, 7 };
-	const sirInputDeviceId_t hOldDevice = { 5, 6 };
+	SIRInputHapticTestSink sink = {};
+	const SIRInputDeviceId hDevice = { 5, 7 };
+	const SIRInputDeviceId hOldDevice = { 5, 6 };
 	const sirInputHapticRequest_t request = { hDevice, 30000, 20000, 10, 10, 10, 2 };
 	sirInputHapticHandle_t hFirst = {};
 	if ( !haptics.schedule( request, 1000000000ULL, &hFirst ) || !haptics.advance( 1005000000ULL, false, sirHapticTestSink, &sink ) ||
@@ -176,8 +175,8 @@ static bool sirHapticDeviceForgetAndLayering( void ) noexcept
 static bool sirHapticPriorityMix( void ) noexcept
 {
 	SIRInputHaptics haptics;
-	sirInputHapticTestSink_t sink = {};
-	const sirInputDeviceId_t hDevice = { 4, 3 };
+	SIRInputHapticTestSink sink = {};
+	const SIRInputDeviceId hDevice = { 4, 3 };
 	const sirInputHapticRequest_t first = { hDevice, 5000, 30000, 0, 1000, 0, 5 };
 	const sirInputHapticRequest_t lower = { hDevice, 60000, 60000, 0, 1000, 0, 3 };
 	const sirInputHapticRequest_t equalLeft = { hDevice, 30000, 5000, 0, 1000, 0, 5 };
@@ -201,19 +200,19 @@ static bool sirHapticPriorityMix( void ) noexcept
 int main( void )
 {
 	if ( !sirHapticInvalidScheduleAndCapacity() ) {
-		fputs( "input haptics: invalid capacity FAILED\n", stderr );
+		fputs( "input haptics: invalid capacity Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirHapticSinkErrorsAndTransitions() ) {
-		fputs( "input haptics: sink transition FAILED\n", stderr );
+		fputs( "input haptics: sink transition Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirHapticDeviceForgetAndLayering() ) {
-		fputs( "input haptics: device forget FAILED\n", stderr );
+		fputs( "input haptics: device forget Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirHapticPriorityMix() ) {
-		fputs( "input haptics: priority mix FAILED\n", stderr );
+		fputs( "input haptics: priority mix Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRInputHapticNegativeTests PASS" );

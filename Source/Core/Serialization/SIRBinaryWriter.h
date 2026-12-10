@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/SIRSpan.h>
+#include <Core/Containers/Views/SIRSpan.h>
 
 class SIRBinaryWriter
 {
@@ -57,13 +57,13 @@ public:
 	SIRBinaryWriter getSlice( size_t nOffset, size_t nCount ) const noexcept;
 
 private:
-	SIRSpan<uint8_t> m_BufferRange;
-	size_t m_nOffset;
+	SIRSpan<uint8_t> m_BufferRange{};
+	size_t m_nOffset{};
 };
 
 SIR_FORCEINLINE SIRBinaryWriter::SIRBinaryWriter( const SIRSpan<uint8_t>& memory ) noexcept
-    : m_BufferRange( memory ),
-      m_nOffset( 0 )
+	: m_BufferRange( memory ),
+	  m_nOffset( 0 )
 {
 }
 
@@ -157,12 +157,12 @@ SIR_FORCEINLINE bool SIRBinaryWriter::writeI64( int64_t value ) noexcept
 
 SIR_FORCEINLINE bool SIRBinaryWriter::writeBytes( const SIRSpan<uint8_t>& bytes ) noexcept
 {
-	if ( getRemainingBytes() < bytes.getSize() ) {
+	if ( getRemainingBytes() < bytes.size() ) {
 		return false;
 	}
 
-	memcpy( m_BufferRange.getData() + m_nOffset, bytes.getData(), bytes.getSize() );
-	m_nOffset += bytes.getSize();
+	memcpy( m_BufferRange.data() + m_nOffset, bytes.data(), bytes.size() );
+	m_nOffset += bytes.size();
 	return true;
 }
 
@@ -173,7 +173,7 @@ SIR_FORCEINLINE const SIRSpan<uint8_t>& SIRBinaryWriter::getSpan( void ) const n
 
 SIR_FORCEINLINE size_t SIRBinaryWriter::getSize( void ) const noexcept
 {
-	return m_BufferRange.getSize();
+	return m_BufferRange.size();
 }
 
 SIR_FORCEINLINE size_t SIRBinaryWriter::getOffset( void ) const noexcept
@@ -183,12 +183,12 @@ SIR_FORCEINLINE size_t SIRBinaryWriter::getOffset( void ) const noexcept
 
 SIR_FORCEINLINE size_t SIRBinaryWriter::getRemainingBytes( void ) const noexcept
 {
-	return m_BufferRange.getSize() - m_nOffset;
+	return m_BufferRange.size() - m_nOffset;
 }
 
 SIR_FORCEINLINE SIRBinaryWriter SIRBinaryWriter::getSlice( size_t nOffset, size_t nCount ) const noexcept
 {
-	return SIRBinaryWriter( m_BufferRange.subSpan( nOffset, nCount ) );
+	return SIRBinaryWriter( m_BufferRange.subspan( nOffset, nCount ) );
 }
 
-#endif // _SIR_BINARY_WRITER_H__
+#endif // __SIR_BINARY_WRITER_H__

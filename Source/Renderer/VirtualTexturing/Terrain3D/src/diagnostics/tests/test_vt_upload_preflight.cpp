@@ -18,7 +18,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <assert.h>
 #include <stdint.h>
 
-struct Request
+struct SIRRequest
 {
 	uint32_t nVirtualPage;
 	uint32_t nPhysicalSlot;
@@ -28,14 +28,14 @@ struct Request
 int main()
 {
 	const uint32_t invalid = 0xffffffffu;
-	const Request first = { 100u, 1u, invalid };
-	assert( !t3dVtUploadReservationsConflict( first, Request{ 101u, 2u, invalid }, invalid ) );
-	assert( t3dVtUploadReservationsConflict( first, Request{ 100u, 2u, invalid }, invalid ) );
-	assert( t3dVtUploadReservationsConflict( first, Request{ 101u, 1u, invalid }, invalid ) );
-	const Request evicting = { 102u, 3u, 75u };
-	assert( t3dVtUploadReservationsConflict( evicting, Request{ 103u, 4u, 75u }, invalid ) );
-	assert( !t3dVtUploadReservationsConflict( evicting, Request{ 103u, 4u, invalid }, invalid ) );
-	assert( !t3dVtUploadReservationsConflict( evicting, Request{ 103u, 4u, 76u }, invalid ) );
+	const SIRRequest first = { 100u, 1u, invalid };
+	assert( !t3dVtUploadReservationsConflict( first, SIRRequest{ 101u, 2u, invalid }, invalid ) );
+	assert( t3dVtUploadReservationsConflict( first, SIRRequest{ 100u, 2u, invalid }, invalid ) );
+	assert( t3dVtUploadReservationsConflict( first, SIRRequest{ 101u, 1u, invalid }, invalid ) );
+	const SIRRequest evicting = { 102u, 3u, 75u };
+	assert( t3dVtUploadReservationsConflict( evicting, SIRRequest{ 103u, 4u, 75u }, invalid ) );
+	assert( !t3dVtUploadReservationsConflict( evicting, SIRRequest{ 103u, 4u, invalid }, invalid ) );
+	assert( !t3dVtUploadReservationsConflict( evicting, SIRRequest{ 103u, 4u, 76u }, invalid ) );
 	const uint8_t valid_data[4] = { 1u, 2u, 3u, 4u };
 	assert( t3dVtUploadChannelViewValid( 0u, 4u, valid_data, 4u, 4u, 4 ) );
 	assert( !t3dVtUploadChannelViewValid( 4u, 4u, valid_data, 4u, 4u, 4 ) );

@@ -13,10 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
+#ifndef __SIR_TERRAIN_3D_TERRAIN_MEGAVT_H__
+#define __SIR_TERRAIN_3D_TERRAIN_MEGAVT_H__
 
-#ifndef TERRAIN3D_TERRAIN_MEGAVT_H
-#define TERRAIN3D_TERRAIN_MEGAVT_H
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
 
 #include "Terrain3DTypes.h"
 
@@ -34,13 +42,13 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define T3D_TERRAIN_MEGAVT_MAX_MIP0_PAGE_COUNT ( 16u )
 #define T3D_TERRAIN_MEGAVT_ALL_MIP0_PAGES_MASK ( 0xffffu )
 
-// Fixed CPU-side identity record. Allocation IDs are stable for a logical
+// Fixed CPU-side identity record. SIRAllocation IDs are stable for a logical
 // 32x32 world slot and survive region residency/unload transitions.
 
 // P25 -> common P19 page-builder contract. P25 defines what terrain needs;
 // the common cooker owns tiling, gutters, compression and package emission.
 
-// 32-byte region draw record mirrored in terrain clipmap GLSL. This replaces
+// 32-byte region draw record mirrored in terrain clipmap Glsl. This replaces
 // the old scalar region-map entry while retaining its physical/shadow flags.
 
 class Terrain3DTerrainMegaVT
@@ -58,8 +66,7 @@ public:
 	bool markEditorDirtyBoundsHot( const t3dTerrainMegaVTEditBounds_t& rBounds );
 	bool importPersistentEditorStateHot( uint32_t nRegionMapIndex, uint32_t nSourceGeneration, uint32_t nDirtyMip0Mask );
 	bool getPersistentEditorState( uint32_t nRegionMapIndex, uint32_t& rSourceGeneration, uint32_t& rDirtyMip0Mask ) const;
-	bool claimIncrementalCookHot( uint32_t nRegionMapIndex, t3dTerrainMegaVTIncrementalCookRequest_t& rRequest,
-	                              t3dTerrainMegaVTCookTicket_t& rTicket );
+	bool claimIncrementalCookHot( uint32_t nRegionMapIndex, t3dTerrainMegaVTIncrementalCookRequest_t& rRequest, t3dTerrainMegaVTCookTicket_t& rTicket );
 	bool validateIncrementalCookCompletionHot( const t3dTerrainMegaVTCookTicket_t& rTicket );
 	bool acceptIncrementalCookCompletionHot( const t3dTerrainMegaVTCookTicket_t& rTicket );
 	// Owner-thread completion, failure and cancellation all retire the exact claim.
@@ -75,19 +82,20 @@ public:
 	uint32_t getTexelsPerMeter() const;
 	bool isReady() const;
 
-	static bool computeFootprint( uint32_t nTexelsPerMeter, uint16_t& rMip0WidthPages, uint16_t& rMip0HeightPages, uint16_t& rMipCount,
-	                              uint32_t& rPageCount );
+	static bool computeFootprint( uint32_t nTexelsPerMeter, uint16_t& rMip0WidthPages, uint16_t& rMip0HeightPages, uint16_t& rMipCount, uint32_t& rPageCount );
 	static void regionIndexToLocation( uint32_t nRegionMapIndex, int32_t& rX, int32_t& rZ );
 	static bool locationToRegionIndex( int32_t nRegionX, int32_t nRegionZ, uint32_t& rRegionMapIndex );
-	static uint32_t computeDirtyPageClosure( uint16_t nMip0WidthPages, uint16_t nMip0HeightPages, uint16_t nMipCount,
-	                                         uint32_t nDirtyMip0Mask );
+	static uint32_t computeDirtyPageClosure( uint16_t nMip0WidthPages, uint16_t nMip0HeightPages, uint16_t nMipCount, uint32_t nDirtyMip0Mask );
 
 private:
 	static uint32_t makeContentId( int32_t nRegionX, int32_t nRegionZ, uint32_t nTexelsPerMeter );
-	void initializeRegionIdentity( uint32_t nRegionMapIndex, t3dTerrainMegaVTRegion_t& rRegion,
-	                               uint32_t nAllocationId = T3D_VT_INVALID_ALLOCATION );
-	uint32_t computeRegionDirtyMip0Mask( const t3dTerrainMegaVTRegion_t& rRegion, int32_t nRegionX, int32_t nRegionZ,
-	                                     const t3dTerrainMegaVTEditBounds_t& rBounds ) const;
+	void initializeRegionIdentity( uint32_t nRegionMapIndex, t3dTerrainMegaVTRegion_t& rRegion, uint32_t nAllocationId = T3D_VT_INVALID_ALLOCATION );
+	uint32_t computeRegionDirtyMip0Mask(
+		const t3dTerrainMegaVTRegion_t& rRegion,
+		int32_t nRegionX,
+		int32_t nRegionZ,
+		const t3dTerrainMegaVTEditBounds_t& rBounds
+	) const;
 	bool isIncrementalCookCompletionCurrent( const t3dTerrainMegaVTCookTicket_t& rTicket ) const;
 	void advancePublicationGeneration();
 
@@ -115,4 +123,4 @@ static_assert( sizeof( t3dTerrainMegaVTEditorState_t ) == 16u, "Terrain MegaVT e
 static_assert( sizeof( t3dTerrainMegaVTCookTicket_t ) == 32u, "Terrain MegaVT cook ticket ABI changed" );
 static_assert( sizeof( t3dRdTerrainRegionGpu_t ) == 64u, "Terrain MegaVT draw-region ABI changed" );
 
-#endif // TERRAIN3D_TERRAIN_MEGAVT_H
+#endif // __SIR_TERRAIN_3D_TERRAIN_MEGAVT_H__

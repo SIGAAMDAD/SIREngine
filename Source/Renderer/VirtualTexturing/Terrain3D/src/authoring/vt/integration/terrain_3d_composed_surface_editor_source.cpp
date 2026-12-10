@@ -43,7 +43,7 @@ using namespace godot;
 #define T3D_COMP_SURF_EDITOR_SNAPSHOT_SIDE ( T3D_COMP_SURF_PHYSICAL_TILE + 4u )
 #define T3D_COMP_SURF_EDITOR_SNAPSHOT_COUNT ( T3D_COMP_SURF_EDITOR_SNAPSHOT_SIDE * T3D_COMP_SURF_EDITOR_SNAPSHOT_SIDE )
 
-struct t3dCompSurfEditorControlTile_t
+struct SIRCompSurfEditorControlTile
 {
 	uint32_t m_nRegionIndex = 0u;
 	uint32_t m_nPageX = 0u;
@@ -63,15 +63,15 @@ struct t3dCompSurfEditorControlTile_t
 	uint64_t m_nControlsRevision = 0u;
 };
 
-struct t3dCompSurfEditorSourceContext_t
+struct SIRCompSurfEditorSourceContext
 {
 	Terrain3DData *m_pData = nullptr;
 	const Terrain3DTerrainMegaVT *m_pMegaVT = nullptr;
 	const Terrain3DComposedSurfaceEditJournal *m_pEdits = nullptr;
 	const Terrain3DAssets *m_pAssets = nullptr;
 	const Terrain3DMaterial *m_pMaterial = nullptr;
-	std::vector<t3dCompSurfEditorControlTile_t> m_tiles;
-	const t3dCompSurfEditorControlTile_t *m_pActive = nullptr;
+	std::vector<SIRCompSurfEditorControlTile> m_tiles;
+	const SIRCompSurfEditorControlTile *m_pActive = nullptr;
 	uint64_t m_nTerrainRevision = 0u;
 	uint64_t m_nMaterialRevision = 0u;
 	uint64_t m_nTopologyRevision = 0u;
@@ -94,18 +94,18 @@ static uint64_t t3d_comp_surf_editor_material_revision( const Terrain3DAssets& r
 	// including LOD/filtering changes that do not touch texture assets.
 	const bool unified = Terrain3DRdShaderLibrary::isUnifiedCookedPreviewEnabledCold();
 	const uint32_t flags[] = { uint32_t( unified ? rMaterial.getTerrainSamplingMode() : rMaterial.getMiddleTerrainSamplingMode() ),
-	                           uint32_t( unified ? rMaterial.getCookedTextureFiltering() : rMaterial.getMiddleTextureFiltering() ),
-	                           uint32_t( unified ? rMaterial.getDetilingMode() : rMaterial.getMiddleDetilingMode() ),
-	                           uint32_t( rMaterial.getMiddleAutoShaderEnabled() ),
-	                           uint32_t( rMaterial.getDualScalingEnabled() ),
-	                           uint32_t( rMaterial.getProjectionEnabled() ) };
+		uint32_t( unified ? rMaterial.getCookedTextureFiltering() : rMaterial.getMiddleTextureFiltering() ),
+		uint32_t( unified ? rMaterial.getDetilingMode() : rMaterial.getMiddleDetilingMode() ),
+		uint32_t( rMaterial.getMiddleAutoShaderEnabled() ),
+		uint32_t( rMaterial.getDualScalingEnabled() ),
+		uint32_t( rMaterial.getProjectionEnabled() ) };
 	for ( uint32_t flag : flags ) {
 		revision ^= uint64_t( flag ) + 0x9e3779b97f4a7c15ull + ( revision << 6u ) + ( revision >> 2u );
 	}
 	// An auto-control blend changes when these authored values change,
 	// even when the terrain VT source pack is byte-identical.
-	const StringName autoKeys[] = { StringName( "auto_slope" ), StringName( "auto_height_reduction" ), StringName( "auto_base_texture" ),
-	                                StringName( "auto_overlay_texture" ) };
+	const StringName autoKeys[] = {
+		StringName( "auto_slope" ), StringName( "auto_height_reduction" ), StringName( "auto_base_texture" ), StringName( "auto_overlay_texture" ) };
 	for ( const StringName& key : autoKeys ) {
 		const Variant value = rMaterial.getShaderParam( key );
 		const float number = ( value.get_type() == Variant::FLOAT || value.get_type() == Variant::INT ) ? float( value ) : 0.0f;
@@ -125,7 +125,7 @@ static uint64_t t3d_comp_surf_editor_material_revision( const Terrain3DAssets& r
 		}
 	}
 	// The asset generation is a fast invalidation signal, but the canonical
-	// material also reads individual authored layer uniforms. Hash those
+	// material also reads individual authored layer uniforms. SIRHash those
 	// values directly so a setter which misses the asset generation counter
 	// cannot silently validate an obsolete long-running editor cook.
 	const uint32_t layerCount = uint32_t( rAssets.getTextureCount() );
@@ -138,15 +138,15 @@ static uint64_t t3d_comp_surf_editor_material_revision( const Terrain3DAssets& r
 		}
 		const Color tint = asset->getAlbedoColor();
 		const float values[] = { float( tint.r ),
-		                         float( tint.g ),
-		                         float( tint.b ),
-		                         float( tint.a ),
-		                         float( asset->getUvScale() ),
-		                         float( asset->getNormalDepth() ),
-		                         float( asset->getRoughness() ),
-		                         float( asset->getMetallic() ),
-		                         float( asset->getAoStrength() ),
-		                         float( asset->getAoLightAffect() ) };
+			float( tint.g ),
+			float( tint.b ),
+			float( tint.a ),
+			float( asset->getUvScale() ),
+			float( asset->getNormalDepth() ),
+			float( asset->getRoughness() ),
+			float( asset->getMetallic() ),
+			float( asset->getAoStrength() ),
+			float( asset->getAoLightAffect() ) };
 		for ( float value : values ) {
 			uint32_t bits = 0u;
 			memcpy( &bits, &value, sizeof( bits ) );
@@ -169,24 +169,21 @@ static uint64_t t3d_comp_surf_editor_terrain_revision( const Terrain3DComposedSu
 
 static bool t3d_comp_surf_editor_current( void *pUser, const uint64_t nTerrain, const uint64_t nMaterial, const uint64_t nTopology )
 {
-	const auto& c = *static_cast<const t3dCompSurfEditorSourceContext_t *>( pUser );
-	return c.m_pData && c.m_pMegaVT && c.m_pEdits && c.m_pAssets && c.m_pMaterial && nTerrain == c.m_nTerrainRevision &&
-	       nMaterial == c.m_nMaterialRevision && nTopology == c.m_nTopologyRevision &&
-	       t3d_comp_surf_editor_terrain_revision( *c.m_pEdits ) == nTerrain &&
-	       t3d_comp_surf_editor_material_revision( *c.m_pAssets, *c.m_pMaterial ) == nMaterial &&
-	       c.m_pMegaVT->getTopologyGeneration() == nTopology;
+	const auto& c = *static_cast<const SIRCompSurfEditorSourceContext *>( pUser );
+	return c.m_pData && c.m_pMegaVT && c.m_pEdits && c.m_pAssets && c.m_pMaterial && nTerrain == c.m_nTerrainRevision && nMaterial == c.m_nMaterialRevision &&
+		   nTopology == c.m_nTopologyRevision && t3d_comp_surf_editor_terrain_revision( *c.m_pEdits ) == nTerrain &&
+		   t3d_comp_surf_editor_material_revision( *c.m_pAssets, *c.m_pMaterial ) == nMaterial && c.m_pMegaVT->getTopologyGeneration() == nTopology;
 }
 
 static bool t3d_comp_surf_editor_page( void *pUser, const t3dComposedSurfaceCookPage_t& rPage, t3dComposedStaticFootprint_t& rFootprint )
 {
-	auto& c = *static_cast<t3dCompSurfEditorSourceContext_t *>( pUser );
+	auto& c = *static_cast<SIRCompSurfEditorSourceContext *>( pUser );
 	c.m_pActive = nullptr;
 	if ( rPage.m_nRegionKey == 0u || rPage.m_nRegionKey > T3D_COMP_SURF_EDITOR_REGION_COUNT )
 		return false;
 	const uint32_t nIndex = uint32_t( rPage.m_nRegionKey - 1u );
 	for ( const auto& tile : c.m_tiles ) {
-		if ( tile.m_nRegionIndex != nIndex || tile.m_nPageX != rPage.m_nPageX || tile.m_nPageY != rPage.m_nPageY ||
-		     tile.m_nMip != rPage.m_nMip )
+		if ( tile.m_nRegionIndex != nIndex || tile.m_nPageX != rPage.m_nPageX || tile.m_nPageY != rPage.m_nPageY || tile.m_nMip != rPage.m_nMip )
 			continue;
 		c.m_pActive = &tile;
 		rFootprint = {};
@@ -205,7 +202,7 @@ static bool t3d_comp_surf_editor_page( void *pUser, const t3dComposedSurfaceCook
 
 static bool t3d_comp_surf_editor_control( void *pUser, const int32_t nX, const int32_t nZ, uint32_t& rControl )
 {
-	const auto& c = *static_cast<const t3dCompSurfEditorSourceContext_t *>( pUser );
+	const auto& c = *static_cast<const SIRCompSurfEditorSourceContext *>( pUser );
 	const auto *pTile = c.m_pActive;
 	if ( !pTile )
 		return false;
@@ -223,7 +220,7 @@ static bool t3d_comp_surf_editor_control( void *pUser, const int32_t nX, const i
 
 static bool t3d_comp_surf_editor_surface( void *pUser, uint32_t x, uint32_t y, float& height, float& normal_y )
 {
-	const auto& c = *static_cast<const t3dCompSurfEditorSourceContext_t *>( pUser );
+	const auto& c = *static_cast<const SIRCompSurfEditorSourceContext *>( pUser );
 	const auto *pTile = c.m_pActive;
 	if ( !pTile || x >= T3D_COMP_SURF_PHYSICAL_TILE || y >= T3D_COMP_SURF_PHYSICAL_TILE )
 		return false;
@@ -235,10 +232,16 @@ static bool t3d_comp_surf_editor_surface( void *pUser, uint32_t x, uint32_t y, f
 	return std::isfinite( height ) && std::isfinite( normal_y );
 }
 
-bool t3d_comp_surf_cook_editor_candidate_cold( const PackedByteArray& rPack, Terrain3DData& rData, const Ref<Terrain3DAssets>& rAssets,
-                                               const Ref<Terrain3DMaterial>& rMaterial, const Terrain3DTerrainMegaVT& rMegaVT,
-                                               const Terrain3DComposedSurfaceEditJournal& rEdits, const String& rDirectory,
-                                               t3dCompSurfEditorCandidateResult_t& rResult )
+bool t3d_comp_surf_cook_editor_candidate_cold(
+	const PackedByteArray& rPack,
+	Terrain3DData& rData,
+	const Ref<Terrain3DAssets>& rAssets,
+	const Ref<Terrain3DMaterial>& rMaterial,
+	const Terrain3DTerrainMegaVT& rMegaVT,
+	const Terrain3DComposedSurfaceEditJournal& rEdits,
+	const String& rDirectory,
+	SIRCompSurfEditorCandidateResult& rResult
+)
 {
 	rResult = {};
 	rResult.m_error = "invalid_source";
@@ -249,8 +252,8 @@ bool t3d_comp_surf_cook_editor_candidate_cold( const PackedByteArray& rPack, Ter
 	const t3dTextureFiltering_t filter = unified ? rMaterial->getCookedTextureFiltering() : rMaterial->getMiddleTextureFiltering();
 	const t3dDetilingMode_t detilingMode = unified ? rMaterial->getDetilingMode() : rMaterial->getMiddleDetilingMode();
 	if ( ( nMode != 1u && nMode != 2u && nMode != 5u ) || ( filter != LINEAR && filter != NEAREST ) ||
-	     ( detilingMode != DETILING_DISABLED && detilingMode != DETILING_DISCRETE_8 ) || rMaterial->getDualScalingEnabled() ||
-	     rMaterial->getProjectionEnabled() || rData.getVertexSpacingInternal() != 1.0 ) {
+		 ( detilingMode != DETILING_DISABLED && detilingMode != DETILING_DISCRETE_8 ) || rMaterial->getDualScalingEnabled() ||
+		 rMaterial->getProjectionEnabled() || rData.getVertexSpacingInternal() != 1.0 ) {
 		rResult.m_error = "unsupported_static_material_mode";
 		return false;
 	}
@@ -284,7 +287,7 @@ bool t3d_comp_surf_cook_editor_candidate_cold( const PackedByteArray& rPack, Ter
 		layers[i].m_fPbr1[2] = float( detile.x );
 		layers[i].m_fPbr1[3] = float( detile.y );
 	}
-	t3dCompSurfEditorSourceContext_t context{};
+	SIRCompSurfEditorSourceContext context{};
 	context.m_pData = &rData;
 	context.m_pMegaVT = &rMegaVT;
 	context.m_pEdits = &rEdits;
@@ -303,7 +306,7 @@ bool t3d_comp_surf_cook_editor_candidate_cold( const PackedByteArray& rPack, Ter
 	context.m_tiles.reserve( 128u );
 	uint64_t controlsHash = 14695981039346656037ull;
 	for ( uint32_t region = 0u; region < T3D_COMP_SURF_EDITOR_REGION_COUNT; ++region ) {
-		t3dComposedSurfaceEditRegion_t info{};
+		SIRComposedSurfaceEditRegion info{};
 		if ( !t3d_comp_surf_editor_region( rMegaVT, region, info ) || !rData.getRegionPtr( Vector2i( info.m_nRegionX, info.m_nRegionZ ) ) )
 			continue;
 		// The existing MegaVT supports 2 or 4 texels per meter. Compose the
@@ -328,16 +331,14 @@ bool t3d_comp_surf_cook_editor_candidate_cold( const PackedByteArray& rPack, Ter
 			const uint32_t texelsPerCell = 1u << mip;
 			for ( uint32_t pageY = 0u; pageY < pagesWide; ++pageY ) {
 				for ( uint32_t pageX = 0u; pageX < pagesWide; ++pageX ) {
-					t3dCompSurfEditorControlTile_t tile{};
+					SIRCompSurfEditorControlTile tile{};
 					tile.m_nRegionIndex = region;
 					tile.m_nPageX = pageX;
 					tile.m_nPageY = pageY;
 					tile.m_nMip = mip;
 					tile.m_fWorldStep = float( texelsPerCell ) / float( tpm );
-					tile.m_fWorldOriginX =
-					    float( info.m_nRegionX * 128 ) + float( pageX * T3D_COMP_SURF_PAGE_INTERIOR ) * tile.m_fWorldStep;
-					tile.m_fWorldOriginZ =
-					    float( info.m_nRegionZ * 128 ) + float( pageY * T3D_COMP_SURF_PAGE_INTERIOR ) * tile.m_fWorldStep;
+					tile.m_fWorldOriginX = float( info.m_nRegionX * 128 ) + float( pageX * T3D_COMP_SURF_PAGE_INTERIOR ) * tile.m_fWorldStep;
+					tile.m_fWorldOriginZ = float( info.m_nRegionZ * 128 ) + float( pageY * T3D_COMP_SURF_PAGE_INTERIOR ) * tile.m_fWorldStep;
 					const uint32_t gutterCells = ( T3D_COMP_SURF_PAGE_GUTTER * texelsPerCell + tpm - 1u ) / tpm;
 					const uint32_t interiorCells = ( T3D_COMP_SURF_PAGE_INTERIOR * texelsPerCell ) / tpm;
 					tile.m_nOriginX = int32_t( floorf( tile.m_fWorldOriginX ) ) - int32_t( gutterCells );
@@ -351,8 +352,8 @@ bool t3d_comp_surf_cook_editor_candidate_cold( const PackedByteArray& rPack, Ter
 					Vector3 *pPositions = positions.ptrw();
 					for ( uint32_t z = 0u; z < tile.m_nSnapshotSide; ++z ) {
 						for ( uint32_t x = 0u; x < tile.m_nSnapshotSide; ++x ) {
-							pPositions[z * tile.m_nSnapshotSide + x] = Vector3( float( tile.m_nOriginX + int32_t( x ) ) + 0.5f, 0.0f,
-							                                                    float( tile.m_nOriginZ + int32_t( z ) ) + 0.5f );
+							pPositions[z * tile.m_nSnapshotSide + x] =
+								Vector3( float( tile.m_nOriginX + int32_t( x ) ) + 0.5f, 0.0f, float( tile.m_nOriginZ + int32_t( z ) ) + 0.5f );
 						}
 					}
 					tile.m_controls = rData.getControls( positions );
@@ -415,8 +416,8 @@ bool t3d_comp_surf_cook_editor_candidate_cold( const PackedByteArray& rPack, Ter
 							for ( uint32_t px = 0u; px < T3D_COMP_SURF_PHYSICAL_TILE; ++px ) {
 								const float sx = float( int32_t( px ) - int32_t( T3D_COMP_SURF_PAGE_GUTTER ) ) + 0.5f;
 								const float sy = float( int32_t( py ) - int32_t( T3D_COMP_SURF_PAGE_GUTTER ) ) + 0.5f;
-								pSurfacePositions[py * T3D_COMP_SURF_PHYSICAL_TILE + px] = Vector3(
-								    tile.m_fWorldOriginX + sx * tile.m_fWorldStep, 0.0f, tile.m_fWorldOriginZ + sy * tile.m_fWorldStep );
+								pSurfacePositions[py * T3D_COMP_SURF_PHYSICAL_TILE + px] =
+									Vector3( tile.m_fWorldOriginX + sx * tile.m_fWorldStep, 0.0f, tile.m_fWorldOriginZ + sy * tile.m_fWorldStep );
 							}
 						}
 						tile.m_heights = rData.getHeights( surfacePositions );
@@ -504,7 +505,7 @@ bool t3d_comp_surf_cook_editor_candidate_cold( const PackedByteArray& rPack, Ter
 	request.m_source.m_fStaticMipBias = float( unified ? rMaterial->getCookedMaterialLodBias() : rMaterial->getMiddleMaterialLodBias() );
 	const Variant authoredBlend = rMaterial->getShaderParam( StringName( "blend_sharpness" ) );
 	request.m_source.m_fBlendSharpness =
-	    ( authoredBlend.get_type() == Variant::FLOAT || authoredBlend.get_type() == Variant::INT ) ? float( authoredBlend ) : 0.5f;
+		( authoredBlend.get_type() == Variant::FLOAT || authoredBlend.get_type() == Variant::INT ) ? float( authoredBlend ) : 0.5f;
 	const auto material_float = [&]( const char *key, float fallback ) -> float {
 		const Variant v = rMaterial->getShaderParam( StringName( key ) );
 		return ( v.get_type() == Variant::FLOAT || v.get_type() == Variant::INT ) ? float( v ) : fallback;
@@ -513,8 +514,8 @@ bool t3d_comp_surf_cook_editor_candidate_cold( const PackedByteArray& rPack, Ter
 	request.m_source.m_fAutoHeightReduction = material_float( "auto_height_reduction", 0.1f );
 	const float autoBase = material_float( "auto_base_texture", 0.0f );
 	const float autoOverlay = material_float( "auto_overlay_texture", 1.0f );
-	if ( autoShader && ( !std::isfinite( autoBase ) || !std::isfinite( autoOverlay ) || autoBase < 0.0f || autoOverlay < 0.0f ||
-	                     autoBase >= float( nLayers ) || autoOverlay >= float( nLayers ) ) ) {
+	if ( autoShader && ( !std::isfinite( autoBase ) || !std::isfinite( autoOverlay ) || autoBase < 0.0f || autoOverlay < 0.0f || autoBase >= float( nLayers ) ||
+						   autoOverlay >= float( nLayers ) ) ) {
 		rResult.m_error = "unsupported_auto_material_id";
 		return false;
 	}
@@ -541,22 +542,21 @@ bool t3d_comp_surf_cook_editor_candidate_cold( const PackedByteArray& rPack, Ter
 	// same immutable source/material/filter identity and per-page revision.
 	const uint64_t identity = t3d_composed_surface_source_fingerprint_cold( request );
 	PackedByteArray previous = FileAccess::get_file_as_bytes( path );
-	t3dComposedSurfaceSidecarView_t priorView{};
+	SIRComposedSurfaceSidecarView priorView{};
 	if ( !previous.is_empty() && t3d_comp_surf_validate_sidecar_bytes( previous.ptr(), size_t( previous.size() ), true ) &&
-	     t3d_comp_surf_open_sidecar_cold( previous.ptr(), uint64_t( previous.size() ), identity, priorView ) ) {
+		 t3d_comp_surf_open_sidecar_cold( previous.ptr(), uint64_t( previous.size() ), identity, priorView ) ) {
 		request.m_pPreviousSidecar = previous.ptr();
 		request.m_nPreviousSidecarBytes = uint64_t( previous.size() );
 		for ( const auto& page : pages ) {
 			uint32_t index = 0u;
-			if ( t3d_comp_surf_find_page( priorView, page.m_nRegionKey, page.m_nMip, page.m_nPageX, page.m_nPageY,
-			                              page.m_nCompositionRevision, index ) )
+			if ( t3d_comp_surf_find_page( priorView, page.m_nRegionKey, page.m_nMip, page.m_nPageX, page.m_nPageY, page.m_nCompositionRevision, index ) )
 				++rResult.m_nReusedPages;
 		}
 	}
 	t3dComposedSurfaceColdCookResult_t cooked{};
 	rResult.m_nPages = request.m_nPageCount;
 	if ( !t3d_composed_surface_cook_source_pack_cold( request, cooked ) ) {
-		static_cast<void>(publication.rollback());
+		static_cast<void>( publication.rollback() );
 		rResult.m_error = String( "candidate_cook_failed_status=" ) + String::num_int64( cooked.m_status );
 		rResult.m_nReusedPages = 0u;
 		return false;
@@ -565,12 +565,11 @@ bool t3d_comp_surf_cook_editor_candidate_cold( const PackedByteArray& rPack, Ter
 	// be reopened and every channel payload passes its CRC checks. This is
 	// not a claim of canonical color/DNR/alpha material parity.
 	PackedByteArray committed = FileAccess::get_file_as_bytes( stagedPath );
-	t3dComposedSurfaceSidecarView_t verified{};
-	if ( uint64_t( committed.size() ) != cooked.m_nWrittenBytes ||
-	     !t3d_comp_surf_validate_sidecar_bytes( committed.ptr(), size_t( committed.size() ), true ) ||
-	     !t3d_comp_surf_open_sidecar_cold( committed.ptr(), uint64_t( committed.size() ), identity, verified ) ||
-	     verified.m_header.m_nPageCount != request.m_nPageCount ) {
-		static_cast<void>(publication.rollback());
+	SIRComposedSurfaceSidecarView verified{};
+	if ( uint64_t( committed.size() ) != cooked.m_nWrittenBytes || !t3d_comp_surf_validate_sidecar_bytes( committed.ptr(), size_t( committed.size() ), true ) ||
+		 !t3d_comp_surf_open_sidecar_cold( committed.ptr(), uint64_t( committed.size() ), identity, verified ) ||
+		 verified.m_header.m_nPageCount != request.m_nPageCount ) {
+		static_cast<void>( publication.rollback() );
 		rResult.m_error = "candidate_reopen_or_crc_failed";
 		rResult.m_nReusedPages = 0u;
 		return false;
@@ -580,22 +579,21 @@ bool t3d_comp_surf_cook_editor_candidate_cold( const PackedByteArray& rPack, Ter
 	// before presenting the candidate as a valid editor bake.
 	for ( const auto& page : pages ) {
 		uint32_t index = 0u;
-		if ( !t3d_comp_surf_find_page( verified, page.m_nRegionKey, page.m_nMip, page.m_nPageX, page.m_nPageY, page.m_nCompositionRevision,
-		                               index ) ) {
-			static_cast<void>(publication.rollback());
+		if ( !t3d_comp_surf_find_page( verified, page.m_nRegionKey, page.m_nMip, page.m_nPageX, page.m_nPageY, page.m_nCompositionRevision, index ) ) {
+			static_cast<void>( publication.rollback() );
 			rResult.m_error = "candidate_missing_or_stale_mip_page";
 			rResult.m_nReusedPages = 0u;
 			return false;
 		}
 	}
 	if ( !t3d_comp_surf_editor_current( &context, context.m_nTerrainRevision, context.m_nMaterialRevision, context.m_nTopologyRevision ) ) {
-		static_cast<void>(publication.rollback());
+		static_cast<void>( publication.rollback() );
 		rResult.m_error = "source_changed_before_candidate_acceptance";
 		rResult.m_nReusedPages = 0u;
 		return false;
 	}
 	if ( publication.publish() != OK ) {
-		static_cast<void>(publication.rollback());
+		static_cast<void>( publication.rollback() );
 		rResult.m_error = String( "candidate_publish_failed: " ) + publication.getError();
 		rResult.m_nReusedPages = 0u;
 		return false;

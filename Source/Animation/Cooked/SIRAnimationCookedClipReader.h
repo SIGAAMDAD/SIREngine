@@ -13,10 +13,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ANIMATIONCOOKEDCLIPREADER_H__
-#define __SIR_ANIMATIONCOOKEDCLIPREADER_H__
+#ifndef __SIR_ANIMATION_COOKED_CLIP_READER_H__
+#define __SIR_ANIMATION_COOKED_CLIP_READER_H__
 
 #include <Core/SIRPCH.h>
+
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
@@ -33,15 +34,15 @@ class SIRAnimationCookedClipReader
 public:
 	SIRAnimationCookedClipReader( void ) noexcept = default;
 
-	SIRAnimationCookResult initialize( sirAnimationCookSpan_t source, sirAnimationCookAssetInfo_t *pInfo ) noexcept;
+	SIRAnimationCookResult initialize( SIRAnimationCookSpan source, SIRAnimationCookAssetInfo *pInfo ) noexcept;
 	SIRAnimationCookResult getTrackCount( uint32_t nBoneIndex, bool bPreferFine, uint32_t *pCount ) const noexcept;
-	SIRAnimationCookResult readTrack( uint32_t nBoneIndex, bool bPreferFine, sirAnimationCookTrackOutput_t *pOutput ) const noexcept;
+	SIRAnimationCookResult readTrack( uint32_t nBoneIndex, bool bPreferFine, SIRAnimationCookTrackOutput *pOutput ) const noexcept;
 
 protected:
 private:
-	sirAnimationCookSpan_t m_Source {};
+	SIRAnimationCookSpan m_Source{};
 	uint32_t m_nTrackCount = 0;
 	uint64_t m_nTrackOffset = 0;
 };
 
-#endif // __SIR_ANIMATIONCOOKEDCLIPREADER_H__
+#endif // __SIR_ANIMATION_COOKED_CLIP_READER_H__

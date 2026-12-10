@@ -13,10 +13,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_OBSERVERPTR_H__
-#define __SIR_OBSERVERPTR_H__
+#ifndef __SIR_OBSERVER_PTR_H__
+#define __SIR_OBSERVER_PTR_H__
 
 #include <Core/SIRPCH.h>
+#include <Core/Memory/Pointers/SIRPointerAccess.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -26,13 +27,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // Non-owning, nullable pointer. No expiration detection or ownership operations.
 template <typename T>
-class SIRObserverPtr
+class SIRObserverPtr : public SIRPointerAccess<SIRObserverPtr<T>, T>
 {
 public:
-	SIRObserverPtr( void ) noexcept : m_pObject( nullptr )
+	SIRObserverPtr( void ) noexcept
+		: m_pObject( nullptr )
 	{
 	}
-	explicit SIRObserverPtr( T *pObject ) noexcept : m_pObject( pObject )
+
+	explicit SIRObserverPtr( T *pObject ) noexcept
+		: m_pObject( pObject )
 	{
 	}
 
@@ -40,18 +44,12 @@ public:
 	{
 		return m_pObject;
 	}
-	T *operator->( void ) const noexcept
-	{
-		return m_pObject;
-	}
-	T& operator*( void ) const noexcept
-	{
-		return *m_pObject;
-	}
+
 	bool isValid( void ) const noexcept
 	{
 		return m_pObject != nullptr;
 	}
+
 	void reset( T *pObject = nullptr ) noexcept
 	{
 		m_pObject = pObject;
@@ -61,4 +59,4 @@ private:
 	T *m_pObject;
 };
 
-#endif // __SIR_OBSERVERPTR_H__
+#endif // __SIR_OBSERVER_PTR_H__

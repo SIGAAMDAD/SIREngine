@@ -13,45 +13,47 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LANGGRAPHVMBACKEND_H__
-#define __SIR_LANGGRAPHVMBACKEND_H__
+#ifndef __SIR_LANG_GRAPH_VM_BACKEND_H__
+#define __SIR_LANG_GRAPH_VM_BACKEND_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Scripting/Language/SIRLangBytecode.h>
 #include <Scripting/Public/SIRScriptTypes.h>
 
 // Every slot has caller-owned bounded decoding storage. The decoder never
 // allocates or aliases the source view past the pLoadProgram callback.
-typedef struct sirLangGraphVMProgramSlot_s
+struct SIRLangGraphVMProgramSlot
 {
-	sirLangCIRStorage_t storage;
+	SIRLangCIRStorage storage;
 	uint64_t nToken;
 	uint32_t nInstances;
 	bool bLoaded;
-} sirLangGraphVMProgramSlot_t;
+};
 
-typedef struct sirLangGraphVMInstanceSlot_s
+struct SIRLangGraphVMInstanceSlot
 {
 	uint64_t nToken;
 	uint64_t nOwnerId;
 	uint32_t iProgram;
 	bool bActive;
 	bool bInitialized;
-} sirLangGraphVMInstanceSlot_t;
+};
 
 // The host owns every program and instance slot and the capability manifest.
 // Source revisions remain pinned by SIRScriptRuntime until unload. No second
 // scheduler, binding registry, VM allocator or resource authority is created.
-typedef struct sirLangGraphVMBackend_s
+struct SIRLangGraphVMBackend
 {
-	sirLangGraphVMProgramSlot_t *pPrograms;
+	SIRLangGraphVMProgramSlot *pPrograms;
 	uint32_t nProgramCapacity;
-	sirLangGraphVMInstanceSlot_t *pInstances;
+	SIRLangGraphVMInstanceSlot *pInstances;
 	uint32_t nInstanceCapacity;
 	uint64_t nFormatId;
 	uint64_t nSchemaId;
@@ -63,11 +65,11 @@ typedef struct sirLangGraphVMBackend_s
 	sirLangVMNativeCall_t pNativeCall;
 	void *pNativeUser;
 	bool bStarted;
-} sirLangGraphVMBackend_t;
+};
 
 // The returned callbacks implement scripting backend ABI v4. All invocation
-// arguments are an array of canonical sirLangVMValue_t records and the return
+// arguments are an array of canonical SIRLangVMValue records and the return
 // frame is one canonical record, or zero bytes for a void function.
-sirScriptBackendAPI_t SIRLangGraphVMBackendAPI( sirLangGraphVMBackend_t *pBackend ) noexcept;
+SIRScriptBackendAPI SIRLangGraphVMBackendAPI( SIRLangGraphVMBackend *pBackend ) noexcept;
 
-#endif // __SIR_LANGGRAPHVMBACKEND_H__
+#endif // __SIR_LANG_GRAPH_VM_BACKEND_H__

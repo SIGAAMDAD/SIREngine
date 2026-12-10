@@ -29,7 +29,7 @@ int main( void )
 		return 1;
 	}
 
-	sirVulkanAdapterInfo_t nativeAdapter = {};
+	SIRVulkanAdapterInfo nativeAdapter = {};
 	nativeAdapter.nApiVersion = VK_API_VERSION_1_4;
 	nativeAdapter.nVendorId = 0x1234;
 	nativeAdapter.nMaximumTextureDimension = 8192;
@@ -111,7 +111,7 @@ int main( void )
 	szFamilies[2].queueFlags = VK_QUEUE_TRANSFER_BIT;
 	szFamilies[3].queueCount = 1;
 	szFamilies[3].queueFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT | VK_QUEUE_TRANSFER_BIT;
-	sirVulkanQueueFamilySelection_t families = {};
+	SIRVulkanQueueFamilySelection families = {};
 	if ( !sirVulkanSelectQueueFamilies( szFamilies, 4, &families ) || families.nGraphicsFamilyIndex != 3 ||
 	     families.nComputeFamilyIndex != 1 || families.nTransferFamilyIndex != 2 || !families.bGraphicsSupportsCompute ) {
 		return 80;
@@ -151,7 +151,7 @@ int main( void )
 	const float fQueuePriority = 1.0f;
 	VkDeviceQueueCreateInfo szQueueInfos[3] = {};
 	uint32_t nQueueCount = 99;
-	const sirVulkanQueueFamilySelection_t distinct = { 3, 1, 2, true };
+	const SIRVulkanQueueFamilySelection distinct = { 3, 1, 2, true };
 	if ( !sirVulkanBuildQueueCreateInfos( distinct, &fQueuePriority, szQueueInfos, &nQueueCount ) || nQueueCount != 3 ||
 	     szQueueInfos[0].queueFamilyIndex != 3 || szQueueInfos[1].queueFamilyIndex != 1 || szQueueInfos[2].queueFamilyIndex != 2 ) {
 		return 88;
@@ -162,17 +162,17 @@ int main( void )
 			return 89;
 		}
 	}
-	const sirVulkanQueueFamilySelection_t shared = { 3, 3, 3, true };
+	const SIRVulkanQueueFamilySelection shared = { 3, 3, 3, true };
 	if ( !sirVulkanBuildQueueCreateInfos( shared, &fQueuePriority, szQueueInfos, &nQueueCount ) || nQueueCount != 1 ||
 	     szQueueInfos[0].queueFamilyIndex != 3 ) {
 		return 90;
 	}
-	const sirVulkanQueueFamilySelection_t partial = { 3, UINT32_MAX, 1, false };
+	const SIRVulkanQueueFamilySelection partial = { 3, UINT32_MAX, 1, false };
 	if ( !sirVulkanBuildQueueCreateInfos( partial, &fQueuePriority, szQueueInfos, &nQueueCount ) || nQueueCount != 2 ||
 	     szQueueInfos[1].queueFamilyIndex != 1 ) {
 		return 91;
 	}
-	const sirVulkanQueueFamilySelection_t missingGraphics = { UINT32_MAX, 1, 2, false };
+	const SIRVulkanQueueFamilySelection missingGraphics = { UINT32_MAX, 1, 2, false };
 	if ( sirVulkanBuildQueueCreateInfos( missingGraphics, &fQueuePriority, szQueueInfos, &nQueueCount ) || nQueueCount != 0 ||
 	     sirVulkanBuildQueueCreateInfos( distinct, nullptr, szQueueInfos, &nQueueCount ) || nQueueCount != 0 ||
 	     sirVulkanBuildQueueCreateInfos( distinct, &fQueuePriority, szQueueInfos, nullptr ) ) {

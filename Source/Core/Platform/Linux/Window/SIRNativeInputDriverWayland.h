@@ -24,9 +24,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Platform/Shared/Window/SIRNativeInputDriver.h>
-#include <Core/Containers/SIRArray.h>
-#include "SIRNativeInputEvdevGamepadDriver.h"
+#include <Core/Platform/Shared/Input/SIRNativeInputDriver.h>
+#include <Core/Containers/Sequences/SIRArray.h>
+#include "Core/Platform/Linux/Input/SIRNativeInputEvdevGamepadDriver.h"
 
 struct wl_display;
 struct wl_registry;
@@ -48,8 +48,7 @@ struct xkb_state;
 class SIRNativeInputDriverWayland final : public SIRNativeInputDriver
 {
 public:
-	explicit SIRNativeInputDriverWayland( SIRSPSCEventRing<SIREventData>& eventQueue,
-		const SIRInputControllerProfiles *pProfiles = nullptr ) noexcept;
+	explicit SIRNativeInputDriverWayland( SIRSPSCEventRing<SIREventData, 0>& eventQueue, const SIRInputControllerProfiles *pProfiles = nullptr ) noexcept;
 	~SIRNativeInputDriverWayland() noexcept;
 	SIRNativeInputDriverWayland( const SIRNativeInputDriverWayland& ) = delete;
 	SIRNativeInputDriverWayland& operator=( const SIRNativeInputDriverWayland& ) = delete;
@@ -57,6 +56,7 @@ public:
 	// Borrow the window driver's display/surface. The window driver owns dispatch.
 	// Attach during setup, before the display event loop starts; detach before
 	// either borrowed native object is destroyed.
+	bool configureStorage( SIRLinearAllocator& rArena, uint32_t nGamepads, uint32_t nContacts ) noexcept;
 	bool attachWindow( wl_display *pDisplay, wl_surface *pSurface, uint32_t nWindowId ) noexcept;
 	void detachWindow( bool bConnectionLost = false ) noexcept;
 	void setSurfaceSize( uint32_t nWidth, uint32_t nHeight ) noexcept;
@@ -76,7 +76,15 @@ private:
 	static void keyboardEnter( void *pData, wl_keyboard *pKeyboard, uint32_t nSerial, wl_surface *pSurface, wl_array *pKeys ) noexcept;
 	static void keyboardLeave( void *pData, wl_keyboard *pKeyboard, uint32_t nSerial, wl_surface *pSurface ) noexcept;
 	static void keyboardKey( void *pData, wl_keyboard *pKeyboard, uint32_t nSerial, uint32_t nTime, uint32_t nKey, uint32_t nState ) noexcept;
-	static void keyboardModifiers( void *pData, wl_keyboard *pKeyboard, uint32_t nSerial, uint32_t nDepressed, uint32_t nLatched, uint32_t nLocked, uint32_t nGroup ) noexcept;
+	static void keyboardModifiers(
+		void *pData,
+		wl_keyboard *pKeyboard,
+		uint32_t nSerial,
+		uint32_t nDepressed,
+		uint32_t nLatched,
+		uint32_t nLocked,
+		uint32_t nGroup
+	) noexcept;
 	static void keyboardRepeatInfo( void *pData, wl_keyboard *pKeyboard, int32_t nRate, int32_t nDelay ) noexcept;
 	static void pointerEnter( void *pData, wl_pointer *pPointer, uint32_t nSerial, wl_surface *pSurface, int32_t nX, int32_t nY ) noexcept;
 	static void pointerLeave( void *pData, wl_pointer *pPointer, uint32_t nSerial, wl_surface *pSurface ) noexcept;
@@ -87,7 +95,16 @@ private:
 	static void pointerAxisSource( void *pData, wl_pointer *pPointer, uint32_t nSource ) noexcept;
 	static void pointerAxisStop( void *pData, wl_pointer *pPointer, uint32_t nTime, uint32_t nAxis ) noexcept;
 	static void pointerAxisDiscrete( void *pData, wl_pointer *pPointer, uint32_t nAxis, int32_t nDiscrete ) noexcept;
-	static void touchDown( void *pData, wl_touch *pTouch, uint32_t nSerial, uint32_t nTime, wl_surface *pSurface, int32_t nId, int32_t nX, int32_t nY ) noexcept;
+	static void touchDown(
+		void *pData,
+		wl_touch *pTouch,
+		uint32_t nSerial,
+		uint32_t nTime,
+		wl_surface *pSurface,
+		int32_t nId,
+		int32_t nX,
+		int32_t nY
+	) noexcept;
 	static void touchUp( void *pData, wl_touch *pTouch, uint32_t nSerial, uint32_t nTime, int32_t nId ) noexcept;
 	static void touchMotion( void *pData, wl_touch *pTouch, uint32_t nTime, int32_t nId, int32_t nX, int32_t nY ) noexcept;
 	static void touchFrame( void *pData, wl_touch *pTouch ) noexcept;
@@ -99,7 +116,7 @@ private:
 	static const wl_pointer_listener s_PointerListener;
 	static const wl_touch_listener s_TouchListener;
 
-	struct Contact
+	struct SIRContact
 	{
 		int32_t nId = -1;
 		SIRTouchFingerEvent eventData{};
@@ -115,13 +132,13 @@ private:
 	void releaseKeyboard( void ) noexcept;
 	void releasePointer( void ) noexcept;
 	void cancelContacts( void ) noexcept;
-	void emitContact( Contact& contact, SIREventType eType, float fX, float fY ) noexcept;
+	void emitContact( SIRContact& contact, SIREventType eType, float fX, float fY ) noexcept;
 	void publish( SIREventData& eventData ) noexcept;
 	void repeatKeys( void ) noexcept;
-	Contact *findContact( int32_t nId ) noexcept;
+	SIRContact *findContact( int32_t nId ) noexcept;
 
 	SIRArray<SIRKeyboardEvent, 768> m_szKeys{};
-	SIRArray<Contact, 16> m_szContacts{};
+	SIRSpan<SIRContact> m_szContacts{};
 
 	uint32_t m_nDroppedEvents = 0;
 	SIRNativeInputEvdevGamepadDriver m_Gamepads;

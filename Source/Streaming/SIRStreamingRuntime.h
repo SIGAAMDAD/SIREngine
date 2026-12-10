@@ -13,23 +13,39 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STREAMINGRUNTIME_H__
-#define __SIR_STREAMINGRUNTIME_H__
+#ifndef __SIR_STREAMING_RUNTIME_H__
+#define __SIR_STREAMING_RUNTIME_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 #include <Streaming/SIRResourceStreamingCoordinator.h>
-typedef struct sirStreamingRuntimeConfig_s
+
+struct SIRStreamingRuntimeConfig
 {
 	SIRResourceStreamingCoordinator *pResources;
 	SIRStreamingCoordinator *pCoordinator;
-} sirStreamingRuntimeConfig_t;
+};
+
 class SIRStreamingRuntime final
 {
 public:
 	SIRStreamingRuntime( void ) noexcept;
 	SIRStreamingRuntime( const SIRStreamingRuntime& ) = delete;
 	SIRStreamingRuntime& operator=( const SIRStreamingRuntime& ) = delete;
-	sirStreamingResult_t initialize( const sirStreamingRuntimeConfig_t& ) noexcept;
-	sirStreamingResult_t tick( const sirStreamingBudget_t& ) noexcept;
+	sirStreamingResult_t initialize( const SIRStreamingRuntimeConfig& ) noexcept;
+	sirStreamingResult_t tick( const SIRStreamingBudget& ) noexcept;
 	sirStreamingResult_t shutdown( void ) noexcept;
-private: SIRResourceStreamingCoordinator *m_pResources; SIRStreamingCoordinator *m_pCoordinator; bool m_bInitialized;
+
+private:
+	SIRResourceStreamingCoordinator *m_pResources;
+	SIRStreamingCoordinator *m_pCoordinator;
+	bool m_bInitialized;
 };
-#endif
+
+#endif // __SIR_STREAMING_RUNTIME_H__

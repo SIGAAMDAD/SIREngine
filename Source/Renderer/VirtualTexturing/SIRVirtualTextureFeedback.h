@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VIRTUALTEXTUREFEEDBACK_H__
-#define __SIR_VIRTUALTEXTUREFEEDBACK_H__
+#ifndef __SIR_VIRTUAL_TEXTURE_FEEDBACK_H__
+#define __SIR_VIRTUAL_TEXTURE_FEEDBACK_H__
 
 #include <Core/SIRPCH.h>
 
@@ -41,7 +41,7 @@ static constexpr uint32_t SIR_VT_FEEDBACK_MULTI_RECORD_WORDS = 9U;
 static constexpr uint32_t SIR_VT_FEEDBACK_MULTI_MAX_LAYERS = 8U;
 static constexpr uint32_t SIR_VT_FEEDBACK_MULTI_MAX_PIXELS_PER_CELL = 256U;
 
-typedef struct sirVirtualTextureFeedbackHeader_s
+struct SIRVirtualTextureFeedbackHeader
 {
 	uint32_t nMagic;
 	uint32_t nVersion;
@@ -52,17 +52,17 @@ typedef struct sirVirtualTextureFeedbackHeader_s
 	uint32_t nDeviceGeneration;
 	uint32_t nWordCount;
 	uint64_t nViewportKey;
-} sirVirtualTextureFeedbackHeader_t;
+};
 
-typedef struct sirVirtualTextureFeedbackLayout_s
+struct SIRVirtualTextureFeedbackLayout
 {
 	uint32_t nWidth;
 	uint32_t nHeight;
 	uint32_t nSlotBytes;
 	uint32_t nTotalBytes;
-} sirVirtualTextureFeedbackLayout_t;
+};
 
-typedef struct sirVirtualTextureFeedbackGridParams_s
+struct SIRVirtualTextureFeedbackGridParams
 {
 	uint32_t nGridWidth;
 	uint32_t nAllocationCount;
@@ -72,16 +72,16 @@ typedef struct sirVirtualTextureFeedbackGridParams_s
 	uint32_t nGridHeightAndViewportWidth;
 	uint32_t nWriteSlotAndViewportHeight;
 	uint32_t nSlotStrideWords;
-} sirVirtualTextureFeedbackGridParams_t;
+};
 
-typedef struct sirVirtualTextureFeedbackMultiRecord_s
+struct SIRVirtualTextureFeedbackMultiRecord
 {
 	uint32_t szPages[SIR_VT_FEEDBACK_MULTI_PAGES];
 	uint32_t szCounts[SIR_VT_FEEDBACK_MULTI_PAGES];
 	uint32_t nOverflow;
-} sirVirtualTextureFeedbackMultiRecord_t;
+};
 
-typedef struct sirVirtualTextureFeedbackMultiParams_s
+struct SIRVirtualTextureFeedbackMultiParams
 {
 	uint32_t nGridWidth;
 	uint32_t nGridHeight;
@@ -95,11 +95,11 @@ typedef struct sirVirtualTextureFeedbackMultiParams_s
 	uint32_t nRecordWords;
 	uint32_t nSlotWords;
 	uint32_t nReserved;
-} sirVirtualTextureFeedbackMultiParams_t;
+};
 
-typedef struct sirVirtualTextureFeedbackRequest_s
+struct SIRVirtualTextureFeedbackRequest
 {
-	sirVirtualTextureFeedbackLayout_t layout;
+	SIRVirtualTextureFeedbackLayout layout;
 	uint32_t nViewportWidth;
 	uint32_t nViewportHeight;
 	uint32_t nSlot;
@@ -107,52 +107,53 @@ typedef struct sirVirtualTextureFeedbackRequest_s
 	uint32_t nAllocationCount;
 	uint32_t nMaterialMask;
 	uint32_t nSourceLayers;
-} sirVirtualTextureFeedbackRequest_t;
+};
 
-typedef struct sirVirtualTextureFeedbackStamp_s
+struct SIRVirtualTextureFeedbackStamp
 {
 	uint32_t nFrame;
 	uint32_t nFeedbackEpoch;
 	uint32_t nDatabaseGeneration;
 	uint32_t nDeviceGeneration;
 	uint64_t nViewportKey;
-} sirVirtualTextureFeedbackStamp_t;
-
-enum class SIRVirtualTextureFeedbackSlotState : uint8_t {
-	SIR_VT_FEEDBACK_SLOT_FREE = 0,
-	SIR_VT_FEEDBACK_SLOT_PREPARED = 1,
-	SIR_VT_FEEDBACK_SLOT_DRAWN = 2,
-	SIR_VT_FEEDBACK_SLOT_READBACK_SUBMITTED = 3,
-	SIR_VT_FEEDBACK_SLOT_READY = 4
+};
+enum class SIRVirtualTextureFeedbackSlotState : uint8_t
+{
+	VtFeedbackSlotFree = 0,
+	VtFeedbackSlotPrepared = 1,
+	VtFeedbackSlotDrawn = 2,
+	VtFeedbackSlotReadbackSubmitted = 3,
+	VtFeedbackSlotReady = 4
 };
 
-typedef struct sirVirtualTextureFeedbackSlot_s
+struct SIRVirtualTextureFeedbackSlot
 {
-	sirVirtualTextureFeedbackHeader_t header;
+	SIRVirtualTextureFeedbackHeader header;
 	SIRVirtualTextureFeedbackSlotState eState;
 	bool bRetireOnCallback;
-} sirVirtualTextureFeedbackSlot_t;
+};
 
-static_assert( sizeof( sirVirtualTextureFeedbackHeader_t ) == 40, "Terrain3D feedback header ABI" );
-static_assert( offsetof( sirVirtualTextureFeedbackHeader_t, nViewportKey ) == 32, "Terrain3D viewport ABI" );
-static_assert( sizeof( sirVirtualTextureFeedbackGridParams_t ) == 32, "Terrain3D grid descriptor ABI" );
-static_assert( sizeof( sirVirtualTextureFeedbackMultiRecord_t ) == 36, "Terrain3D multi record ABI" );
-static_assert( sizeof( sirVirtualTextureFeedbackMultiParams_t ) == 48, "Terrain3D multi descriptor ABI" );
+static_assert( sizeof( SIRVirtualTextureFeedbackHeader ) == 40, "Terrain3D feedback header ABI" );
+static_assert( offsetof( SIRVirtualTextureFeedbackHeader, nViewportKey ) == 32, "Terrain3D viewport ABI" );
+static_assert( sizeof( SIRVirtualTextureFeedbackGridParams ) == 32, "Terrain3D grid descriptor ABI" );
+static_assert( sizeof( SIRVirtualTextureFeedbackMultiRecord ) == 36, "Terrain3D multi record ABI" );
+static_assert( sizeof( SIRVirtualTextureFeedbackMultiParams ) == 48, "Terrain3D multi descriptor ABI" );
 
-bool sirVTFeedbackGridLayout( uint64_t nMaxSlotBytes, sirVirtualTextureFeedbackLayout_t *pLayout ) noexcept;
-bool sirVTFeedbackMultiLayout( uint64_t nMaxSlotBytes, sirVirtualTextureFeedbackLayout_t *pLayout ) noexcept;
-bool sirVTFeedbackGridParams( const sirVirtualTextureFeedbackRequest_t& request, sirVirtualTextureFeedbackGridParams_t *pParams ) noexcept;
-bool sirVTFeedbackMultiParams( const sirVirtualTextureFeedbackRequest_t& request,
-                               sirVirtualTextureFeedbackMultiParams_t *pParams ) noexcept;
-bool sirVTFeedbackMakeHeader( const sirVirtualTextureFeedbackRequest_t& request, const sirVirtualTextureFeedbackStamp_t& stamp,
-                              sirVirtualTextureFeedbackHeader_t *pHeader ) noexcept;
-bool sirVTFeedbackHeaderMatches( const sirVirtualTextureFeedbackHeader_t& expected,
-                                 const sirVirtualTextureFeedbackHeader_t& received ) noexcept;
-void sirVTFeedbackResetSlot( sirVirtualTextureFeedbackSlot_t *pSlot ) noexcept;
-void sirVTFeedbackInvalidateSlot( sirVirtualTextureFeedbackSlot_t *pSlot ) noexcept;
-bool sirVTFeedbackPrepareSlot( sirVirtualTextureFeedbackSlot_t *pSlot, const sirVirtualTextureFeedbackHeader_t& header ) noexcept;
-bool sirVTFeedbackMarkDrawn( sirVirtualTextureFeedbackSlot_t *pSlot ) noexcept;
-bool sirVTFeedbackSubmitSlot( sirVirtualTextureFeedbackSlot_t *pSlot, bool bAccepted ) noexcept;
-bool sirVTFeedbackCompleteSlot( sirVirtualTextureFeedbackSlot_t *pSlot, const sirVirtualTextureFeedbackHeader_t& received ) noexcept;
+bool sirVTFeedbackGridLayout( uint64_t nMaxSlotBytes, SIRVirtualTextureFeedbackLayout *pLayout ) noexcept;
+bool sirVTFeedbackMultiLayout( uint64_t nMaxSlotBytes, SIRVirtualTextureFeedbackLayout *pLayout ) noexcept;
+bool sirVTFeedbackGridParams( const SIRVirtualTextureFeedbackRequest& request, SIRVirtualTextureFeedbackGridParams *pParams ) noexcept;
+bool sirVTFeedbackMultiParams( const SIRVirtualTextureFeedbackRequest& request, SIRVirtualTextureFeedbackMultiParams *pParams ) noexcept;
+bool sirVTFeedbackMakeHeader(
+	const SIRVirtualTextureFeedbackRequest& request,
+	const SIRVirtualTextureFeedbackStamp& stamp,
+	SIRVirtualTextureFeedbackHeader *pHeader
+) noexcept;
+bool sirVTFeedbackHeaderMatches( const SIRVirtualTextureFeedbackHeader& expected, const SIRVirtualTextureFeedbackHeader& received ) noexcept;
+void sirVTFeedbackResetSlot( SIRVirtualTextureFeedbackSlot *pSlot ) noexcept;
+void sirVTFeedbackInvalidateSlot( SIRVirtualTextureFeedbackSlot *pSlot ) noexcept;
+bool sirVTFeedbackPrepareSlot( SIRVirtualTextureFeedbackSlot *pSlot, const SIRVirtualTextureFeedbackHeader& header ) noexcept;
+bool sirVTFeedbackMarkDrawn( SIRVirtualTextureFeedbackSlot *pSlot ) noexcept;
+bool sirVTFeedbackSubmitSlot( SIRVirtualTextureFeedbackSlot *pSlot, bool bAccepted ) noexcept;
+bool sirVTFeedbackCompleteSlot( SIRVirtualTextureFeedbackSlot *pSlot, const SIRVirtualTextureFeedbackHeader& received ) noexcept;
 
-#endif // __SIR_VIRTUALTEXTUREFEEDBACK_H__
+#endif // __SIR_VIRTUAL_TEXTURE_FEEDBACK_H__

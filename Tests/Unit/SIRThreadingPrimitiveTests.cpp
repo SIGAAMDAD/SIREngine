@@ -24,31 +24,29 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <thread>
 #include <type_traits>
 
-typedef enum sirTestPhase_e : uint8_t
-{
-	SIR_TEST_PHASE_IDLE = 0,
-	SIR_TEST_PHASE_RUNNING = 1
-} sirTestPhase_t;
+enum class SIRTestPhase : uint8_t {
+	Idle = 0,
+	Running = 1
+};
 
-typedef struct sirThreadIdentityProbe_s
+struct SIRThreadIdentityProbe
 {
-	sirThreadId_t hOwner;
+	SIRThreadId hOwner;
 	std::atomic<bool> bCrossThreadValidated;
-} sirThreadIdentityProbe_t;
-
+};
 static void sirCheckThreadIdentity( void *pContext )
 {
-	sirThreadIdentityProbe_t *pProbe = ( sirThreadIdentityProbe_t * )pContext;
+	SIRThreadIdentityProbe *pProbe = ( SIRThreadIdentityProbe * )pContext;
 	pProbe->bCrossThreadValidated.store( !SIRThread::isCurrentThread( pProbe->hOwner ), std::memory_order_release );
 }
 
 static bool testEngineThreadIdentity( void )
 {
-	const sirThreadId_t hOwner = SIRThread::currentThreadId();
+	const SIRThreadId hOwner = SIRThread::currentThreadId();
 	if ( !SIRThread::isCurrentThread( hOwner ) ) {
 		return false;
 	}
-	sirThreadIdentityProbe_t probe{};
+	SIRThreadIdentityProbe probe{};
 	probe.hOwner = hOwner;
 	probe.bCrossThreadValidated.store( false, std::memory_order_relaxed );
 	SIRThread worker;
@@ -121,9 +119,9 @@ static bool testAtomicOrders( void )
 		return false;
 	}
 
-	std::atomic<sirTestPhase_t> ePhase( SIR_TEST_PHASE_IDLE );
-	ePhase.store( SIR_TEST_PHASE_RUNNING, std::memory_order_release );
-	if ( ePhase.load( std::memory_order_acquire ) != SIR_TEST_PHASE_RUNNING ) {
+	std::atomic<SIRTestPhase> ePhase( SIRTestPhase::Idle );
+	ePhase.store( SIRTestPhase::Running, std::memory_order_release );
+	if ( ePhase.load( std::memory_order_acquire ) != SIRTestPhase::Running ) {
 		return false;
 	}
 	return nState.is_lock_free() && flag.is_lock_free();

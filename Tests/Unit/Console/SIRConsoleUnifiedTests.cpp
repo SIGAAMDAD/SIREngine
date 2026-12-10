@@ -2,44 +2,44 @@
 
 #include <cassert>
 
-struct sirConsoleTestCommandOwner_t
+struct SIRConsoleTestCommandOwner
 {
 	uint32_t nCalls{};
 
-	SIRConsoleResult execute( SIRSpan<const sirStringView_t> arguments ) noexcept
+	SIRConsoleResult execute( SIRSpan<const SIRStringViewData> arguments ) noexcept
 	{
 		++nCalls;
-		return arguments.getSize() == 1 ? SIRConsoleResult::SIR_CONSOLE_OK : SIRConsoleResult::SIR_CONSOLE_INVALID;
+		return arguments.getSize() == 1 ? SIRConsoleResult::ConsoleOk : SIRConsoleResult::ConsoleInvalid;
 	}
 };
 
 int main( void )
 {
 	SIRStringPool pool;
-	sirConsoleSystemConfig_t config{};
+	SIRConsoleSystemConfig config{};
 	config.pPool = &pool;
 	config.nCVarCapacity = 8;
 	config.nOverrideCapacity = 8;
 	config.nCommandCapacity = 4;
 	config.nCommandBytes = 64;
 	SIRConsoleSystem console( config );
-	assert( console.initialize() == SIRSystemResult::SIR_SYSTEM_OK );
+	assert( console.initialize() == SIRSystemResult::SystemOk );
 
-	sirCVarHandle_t handle{};
-	assert( console.registerCVar<uint32_t>( SIRStringAtom( 1 ), 2U, SIR_CVAR_FLAG_ARCHIVE, handle ) == SIRConsoleResult::SIR_CONSOLE_OK );
+	SIRCVarHandle handle{};
+	assert( console.registerCVar<uint32_t>( SIRStringAtom( 1 ), 2U, SIR_CVAR_FLAG_ARCHIVE, handle ) == SIRConsoleResult::ConsoleOk );
 	uint32_t nValue = 0;
-	assert( console.getCVar<uint32_t>( handle, nValue ) == SIRConsoleResult::SIR_CONSOLE_OK );
+	assert( console.getCVar<uint32_t>( handle, nValue ) == SIRConsoleResult::ConsoleOk );
 	assert( nValue == 2 );
-	assert( console.setCVar<uint32_t>( handle, 4U, SIRCVarSource::SIR_CVAR_SESSION_CONSOLE, 1 ) == SIRConsoleResult::SIR_CONSOLE_OK );
-	assert( console.getCVar<uint32_t>( handle, nValue ) == SIRConsoleResult::SIR_CONSOLE_OK );
+	assert( console.setCVar<uint32_t>( handle, 4U, SIRCVarSource::CvarSessionConsole, 1 ) == SIRConsoleResult::ConsoleOk );
+	assert( console.getCVar<uint32_t>( handle, nValue ) == SIRConsoleResult::ConsoleOk );
 	assert( nValue == 4 );
 
-	sirConsoleTestCommandOwner_t owner{};
-	sirCommandHandle_t command{};
-	const SIRConsoleResult eCommand = console.registerCommand<sirConsoleTestCommandOwner_t, &sirConsoleTestCommandOwner_t::execute>( SIRStringAtom( 2 ), owner, command );
-	assert( eCommand == SIRConsoleResult::SIR_CONSOLE_OK );
-	assert( console.unregisterCVar( handle ) == SIRConsoleResult::SIR_CONSOLE_OK );
-	assert( console.getCVar<uint32_t>( handle, nValue ) == SIRConsoleResult::SIR_CONSOLE_STALE_HANDLE );
-	assert( console.shutdown() == SIRSystemResult::SIR_SYSTEM_OK );
+	SIRConsoleTestCommandOwner owner{};
+	SIRCommandHandle command{};
+	const SIRConsoleResult eCommand = console.registerCommand<SIRConsoleTestCommandOwner, &SIRConsoleTestCommandOwner::execute>( SIRStringAtom( 2 ), owner, command );
+	assert( eCommand == SIRConsoleResult::ConsoleOk );
+	assert( console.unregisterCVar( handle ) == SIRConsoleResult::ConsoleOk );
+	assert( console.getCVar<uint32_t>( handle, nValue ) == SIRConsoleResult::ConsoleStaleHandle );
+	assert( console.shutdown() == SIRSystemResult::SystemOk );
 	return 0;
 }

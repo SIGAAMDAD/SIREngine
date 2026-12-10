@@ -13,12 +13,17 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PUBLISHEDSTATE_H__
-#define __SIR_PUBLISHEDSTATE_H__
+#ifndef __SIR_PUBLISHED_STATE_H__
+#define __SIR_PUBLISHED_STATE_H__
+
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
 #include <atomic>
 #include <type_traits>
 #include <stdint.h>
@@ -32,13 +37,19 @@ template <typename T, uint32_t Capacity>
 class SIRStateReadLease
 {
 public:
-	SIRStateReadLease( void ) noexcept : m_pOwner( nullptr ), m_pState( nullptr ), m_nSlot( UINT32_MAX ), m_nRevision( 0 )
+	SIRStateReadLease( void ) noexcept
+		: m_pOwner( nullptr ),
+		  m_pState( nullptr ),
+		  m_nSlot( UINT32_MAX ),
+		  m_nRevision( 0 )
 	{
 	}
+
 	~SIRStateReadLease( void )
 	{
 		release();
 	}
+
 	SIRStateReadLease( const SIRStateReadLease& ) = delete;
 	SIRStateReadLease& operator=( const SIRStateReadLease& ) = delete;
 
@@ -46,6 +57,7 @@ public:
 	{
 		return owner.acquire( *this );
 	}
+
 	void release( void ) noexcept
 	{
 		if ( m_pOwner == nullptr ) {
@@ -58,10 +70,12 @@ public:
 		m_nSlot = UINT32_MAX;
 		m_nRevision = 0;
 	}
+
 	const T *get( void ) const noexcept
 	{
 		return m_pState;
 	}
+
 	uint64_t getRevision( void ) const noexcept
 	{
 		return m_nRevision;
@@ -84,15 +98,23 @@ template <typename T, uint32_t Capacity = 3>
 class SIRPublishedState
 {
 public:
-	SIRPublishedState( void ) noexcept : m_nPublished( 0 ), m_nRevision( 0 ), m_nWriteSlot( UINT32_MAX ), m_nCursor( 0 )
+	SIRPublishedState( void ) noexcept
+		: m_nPublished( 0 ),
+		  m_nRevision( 0 ),
+		  m_nWriteSlot( UINT32_MAX ),
+		  m_nCursor( 0 )
 	{
 		static_assert( Capacity >= 2 && Capacity <= 15, "publication tokens support 2 through 15 state slots" );
 		static_assert( std::is_trivially_copyable<T>::value, "published state must be trivially copyable" );
 		static_assert( std::is_nothrow_default_constructible<T>::value, "published state must be nothrow default constructible" );
 	}
+
 	SIRPublishedState( const SIRPublishedState& ) = delete;
 	SIRPublishedState& operator=( const SIRPublishedState& ) = delete;
 
+	// CLOSED alone means no readers and no new pins permitted. A closed slot with a
+	// nonzero pin count is still leased and cannot be selected. Failure is bounded
+	// ring backpressure; the writer must retry after a reader releases its lease.
 	bool beginWrite( T **ppState ) noexcept
 	{
 		if ( ppState == nullptr || m_nWriteSlot != UINT32_MAX || m_nRevision >= UINT64_MAX / 16 - 1 ) {
@@ -132,7 +154,7 @@ public:
 		// An old reader can enter between publication and closure, but must fail
 		// the token recheck and release its pin before this slot is reusable.
 		if ( nPrevious != 0 ) {
-			const uint32_t iOld = static_cast<uint32_t>(  ( nPrevious & 15U ) - 1  );
+			const uint32_t iOld = static_cast<uint32_t>( ( nPrevious & 15U ) - 1 );
 			m_szSlots[iOld].m_nPins.fetch_or( CLOSED, std::memory_order_seq_cst );
 		}
 		m_nRevision = nNextRevision;
@@ -145,6 +167,9 @@ public:
 		m_nWriteSlot = UINT32_MAX;
 	}
 
+	// The token contains a revision as well as a slot index, so reusing a physical
+	// slot cannot make a stale observation appear current. Pin before accessing the
+	// payload, then recheck the token. A failed recheck must drop the speculative pin.
 	bool acquire( SIRStateReadLease<T, Capacity>& lease ) noexcept
 	{
 		if ( lease.m_pOwner != nullptr ) {
@@ -155,7 +180,7 @@ public:
 			if ( nToken == 0 ) {
 				return false;
 			}
-			const uint32_t iSlot = static_cast<uint32_t>(  ( nToken & 15U ) - 1  );
+			const uint32_t iSlot = static_cast<uint32_t>( ( nToken & 15U ) - 1 );
 			uint32_t nPins = m_szSlots[iSlot].m_nPins.load( std::memory_order_seq_cst );
 			if ( ( nPins & CLOSED ) != 0 || nPins == CLOSED - 1 ) {
 				continue;
@@ -184,11 +209,14 @@ private:
 	friend class SIRStateReadLease<T, Capacity>;
 	static constexpr uint32_t CLOSED = 0x80000000U;
 
-	struct Slot
+	struct SIRSlot
 	{
-		Slot( void ) noexcept : m_nPins( CLOSED ), m_State{}
+		SIRSlot( void ) noexcept
+			: m_nPins( CLOSED ),
+			  m_State{}
 		{
 		}
+
 		std::atomic<uint32_t> m_nPins;
 		T m_State;
 	};
@@ -198,10 +226,11 @@ private:
 		m_szSlots[iSlot].m_nPins.fetch_sub( 1, std::memory_order_seq_cst );
 	}
 
-	Slot m_szSlots[Capacity];
+	SIRSlot m_szSlots[Capacity];
 	std::atomic<uint64_t> m_nPublished;
 	uint64_t m_nRevision;
 	uint32_t m_nWriteSlot;
 	uint32_t m_nCursor;
 };
-#endif // __SIR_PUBLISHEDSTATE_H__
+
+#endif // __SIR_PUBLISHED_STATE_H__

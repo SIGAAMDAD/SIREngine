@@ -12,9 +12,14 @@
 # ===========================================================================
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../Build/CMake/SIRBuildTreeGuard.cmake")
-add_library(SIRTerrain STATIC Data/SIRTerrainHeightfieldCodec.cpp Data/SIRTerrainRegionBundle.cpp Data/SIRTerrainRegionCatalog.cpp Data/SIRTerrainHeightfieldView.cpp Integration/SIRTerrainResourceBridge.cpp Integration/SIRTerrainRegionPersistence.cpp)
+include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRSourceDiscovery.cmake")
+sir_discover_cpp(_sir_terrain_data ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Data")
+sir_discover_cpp(_sir_terrain_integration ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Integration")
+add_library(SIRTerrain STATIC ${_sir_terrain_data} ${_sir_terrain_integration})
 add_library(SIR::Terrain ALIAS SIRTerrain)
 target_link_libraries(SIRTerrain PUBLIC SIR::Resources)
-target_include_directories(SIRTerrain PUBLIC "${PROJECT_SOURCE_DIR}/Source")
+target_include_directories(SIRTerrain PUBLIC "${PROJECT_SOURCE_DIR}/Source" "${PROJECT_SOURCE_DIR}/Build/CMake")
 target_compile_features(SIRTerrain PUBLIC cxx_std_17)
 sir_configure_owned_target(SIRTerrain)
+
+set_target_properties(SIRTerrain PROPERTIES FOLDER "SIREngine/Terrain")

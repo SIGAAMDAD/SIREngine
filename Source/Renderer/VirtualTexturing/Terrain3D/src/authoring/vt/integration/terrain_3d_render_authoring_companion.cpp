@@ -47,8 +47,7 @@ bool Terrain3DRenderCoordinator::preparePreviewAuthoringPackageCold( const Ref<T
 
 Dictionary Terrain3DRenderCoordinator::forceRebakeVirtualTexturesCold( void )
 {
-	if ( m_pTerrain == NULL || !m_pTerrain->isEditorAuthoringMode() || Engine::get_singleton() == NULL ||
-	     !Engine::get_singleton()->is_editor_hint() ) {
+	if ( m_pTerrain == NULL || !m_pTerrain->isEditorAuthoringMode() || Engine::get_singleton() == NULL || !Engine::get_singleton()->is_editor_hint() ) {
 		Dictionary result;
 		result["state"] = "failed";
 		result["error"] = "Forced VT rebuild is editor-only";
@@ -83,8 +82,8 @@ Dictionary Terrain3DRenderCoordinator::forceRebakeVirtualTexturesCold( void )
 
 Dictionary Terrain3DRenderCoordinator::bakeChangedVirtualTexturesCold( void )
 {
-	if ( m_pTerrain == NULL || !m_pTerrain->isEditorAuthoringMode() || Engine::get_singleton() == NULL ||
-	     !Engine::get_singleton()->is_editor_hint() || m_pTerrain->dataObject() == NULL || m_pTerrain->getDataDirectory().is_empty() ) {
+	if ( m_pTerrain == NULL || !m_pTerrain->isEditorAuthoringMode() || Engine::get_singleton() == NULL || !Engine::get_singleton()->is_editor_hint() ||
+		 m_pTerrain->dataObject() == NULL || m_pTerrain->getDataDirectory().is_empty() ) {
 		Dictionary result;
 		result["state"] = "failed";
 		result["error"] = "Bake Changed requires an editor terrain with a data directory";
@@ -117,7 +116,7 @@ Dictionary Terrain3DRenderCoordinator::getForceRebakeVirtualTexturesStatusCold( 
 	result["dirty_regions"] = m_terrainMegaVT.getDirtyRegionCount();
 	const bool approvedComposed = !m_pAuthoring->m_approvedComposedV1Fragment.is_empty();
 	result["composed_v1_shared_package_ready"] = approvedComposed;
-	result["composed_v1_shared_package_bytes"] = static_cast<int64_t>(m_pAuthoring->m_approvedComposedV1Fragment.size());
+	result["composed_v1_shared_package_bytes"] = static_cast<int64_t>( m_pAuthoring->m_approvedComposedV1Fragment.size() );
 	result["composed_v1_import_status"] = m_pAuthoring->m_approvedComposedStatus;
 	result["composed_cache_enabled"] = approvedComposed;
 	result["composed_parity_supported"] = approvedComposed;
@@ -130,23 +129,22 @@ Dictionary Terrain3DRenderCoordinator::getForceRebakeVirtualTexturesStatusCold( 
 	result["composed_bake_reference_ready"] = m_pAuthoring->m_composedCandidate.m_bSaved;
 	result["composed_bake_path"] = m_pAuthoring->m_composedCandidate.m_path;
 	result["composed_bake_error"] = m_pAuthoring->m_composedCandidate.m_error;
-	result["composed_bake_pages"] = static_cast<int64_t>(m_pAuthoring->m_composedCandidate.m_nPages);
-	result["composed_bake_bytes"] = static_cast<int64_t>(m_pAuthoring->m_composedCandidate.m_nWrittenBytes);
-	result["composed_bake_reused_pages"] = static_cast<int64_t>(m_pAuthoring->m_composedCandidate.m_nReusedPages);
-	result["composed_bake_boundary_clamped_pages"] = static_cast<int64_t>(m_pAuthoring->m_composedCandidate.m_nBoundaryClampedPages);
-	result["composed_bake_fingerprint"] = static_cast<int64_t>(m_pAuthoring->m_composedCandidate.m_nSourceFingerprint);
+	result["composed_bake_pages"] = static_cast<int64_t>( m_pAuthoring->m_composedCandidate.m_nPages );
+	result["composed_bake_bytes"] = static_cast<int64_t>( m_pAuthoring->m_composedCandidate.m_nWrittenBytes );
+	result["composed_bake_reused_pages"] = static_cast<int64_t>( m_pAuthoring->m_composedCandidate.m_nReusedPages );
+	result["composed_bake_boundary_clamped_pages"] = static_cast<int64_t>( m_pAuthoring->m_composedCandidate.m_nBoundaryClampedPages );
+	result["composed_bake_fingerprint"] = static_cast<int64_t>( m_pAuthoring->m_composedCandidate.m_nSourceFingerprint );
 	result["composed_bake_pending"] = m_pAuthoring->m_bComposedCandidatePending;
-	result["composed_bake_request_serial"] = static_cast<int64_t>(m_pAuthoring->m_nComposedCandidateRequestSerial);
-	result["composed_bake_completion_serial"] = static_cast<int64_t>(m_pAuthoring->m_nComposedCandidateCompletionSerial);
+	result["composed_bake_request_serial"] = static_cast<int64_t>( m_pAuthoring->m_nComposedCandidateRequestSerial );
+	result["composed_bake_completion_serial"] = static_cast<int64_t>( m_pAuthoring->m_nComposedCandidateCompletionSerial );
 	result["composed_dirty_regions"] = m_composedSurfaceEdits.statsCold().m_nDirtyRegions;
-	result["composed_dirty_edit_events"] = static_cast<int64_t>(m_composedSurfaceEdits.statsCold()).m_nEditEvents;
-	result["composed_source_invalidations"] = static_cast<int64_t>(m_composedSurfaceEdits.statsCold()).m_nSourceInvalidations;
-	result["composed_stale_discarded"] = static_cast<int64_t>(m_composedSurfaceEdits.statsCold()).m_nStaleCompletions;
-	result["composed_accepted_recooks"] = static_cast<int64_t>(m_composedSurfaceEdits.statsCold()).m_nAcceptedCompletions;
+	result["composed_dirty_edit_events"] = static_cast<int64_t>( m_composedSurfaceEdits.statsCold() ).m_nEditEvents;
+	result["composed_source_invalidations"] = static_cast<int64_t>( m_composedSurfaceEdits.statsCold() ).m_nSourceInvalidations;
+	result["composed_stale_discarded"] = static_cast<int64_t>( m_composedSurfaceEdits.statsCold() ).m_nStaleCompletions;
+	result["composed_accepted_recooks"] = static_cast<int64_t>( m_composedSurfaceEdits.statsCold() ).m_nAcceptedCompletions;
 	result["composed_bake_parity_ready"] = false;
 	// Replacements remain forbidden until all independent acceptance gates pass.
-	result["composed_legacy_middle_atlas_retirable"] =
-	    t3d_comp_surf_may_retire_legacy_middle_atlas( t3dComposedSurfaceRetirementEvidence_t{} );
+	result["composed_legacy_middle_atlas_retirable"] = t3d_comp_surf_may_retire_legacy_middle_atlas( t3dComposedSurfaceRetirementEvidence_t{} );
 	result["mode"] = m_pAuthoring->m_bForceRebakeAll ? "rebuild_all" : "changed";
 	result["cooked_megavt_regions"] = m_pAuthoring->m_cooker.getForceCookedCountCold();
 	// Expose the actual work rather than only the manual request serial.
@@ -164,7 +162,7 @@ Dictionary Terrain3DRenderCoordinator::getForceRebakeVirtualTexturesStatusCold( 
 	String phase = "idle";
 	if ( m_pAuthoring->m_bForceRebakeQueued && !m_terrainMegaVT.isReady() ) {
 		phase = "waiting_for_terrain_topology";
-	} else if ( m_pAuthoring->m_bForceRebakeQueued && static_cast<bool>(status.get( "pending", false ) )) {
+	} else if ( m_pAuthoring->m_bForceRebakeQueued && static_cast<bool>( status.get( "pending", false ) ) ) {
 		phase = "waiting_for_previous_vt_publication";
 	} else if ( m_pAuthoring->m_bForceRebakeQueued ) {
 		phase = "queued_for_region_cook";
@@ -172,10 +170,10 @@ Dictionary Terrain3DRenderCoordinator::getForceRebakeVirtualTexturesStatusCold( 
 		phase = "waiting_for_runtime_vt";
 	} else if ( m_pAuthoring->m_bForceRebakeActive && !m_pAuthoring->m_bForceMaterialsStaged ) {
 		phase = "cooking_regions";
-	} else if ( m_pAuthoring->m_bForceRebakeActive && static_cast<bool>(status.get( "pending", false ) )) {
+	} else if ( m_pAuthoring->m_bForceRebakeActive && static_cast<bool>( status.get( "pending", false ) ) ) {
 		phase = "publishing_material_vt";
 	} else if ( m_pAuthoring->m_bForceRebakeActive &&
-	            static_cast<uint64_t>(status.get( "published_serial", 0u ) < m_pAuthoring->m_nForceRebakeActiveSerial )) {
+				static_cast<uint64_t>( status.get( "published_serial", 0u ) < m_pAuthoring->m_nForceRebakeActiveSerial ) ) {
 		phase = "waiting_for_material_vt_publication";
 	} else if ( m_pAuthoring->m_bForceRebakeActive ) {
 		phase = "finalizing_runtime_package";
@@ -199,12 +197,11 @@ void Terrain3DRenderCoordinator::serviceForceRebakeCold( void )
 	if ( data == NULL ) {
 		return;
 	}
-	const t3dMegaVTAuthoringInputs_t inputs{ *data, m_pTerrain->getDataDirectory(),
-	                                         t3dMemoryCookingLimit( m_pTerrain->getMemoryAccountInternal() ),
-	                                         m_terrainMegaVT.getTexelsPerMeter() };
+	const t3dMegaVTAuthoringInputs_t inputs{
+		*data, m_pTerrain->getDataDirectory(), t3dMemoryCookingLimit( m_pTerrain->getMemoryAccountInternal() ), m_terrainMegaVT.getTexelsPerMeter() };
 	Dictionary status = m_previewService.getForceRebakeStatusCold();
 	if ( !m_pAuthoring->m_bForceRebakeActive && m_pAuthoring->m_bForceRebakeQueued ) {
-		if ( !m_terrainMegaVT.isReady() || static_cast<bool>(status.get( "pending", false ) )) {
+		if ( !m_terrainMegaVT.isReady() || static_cast<bool>( status.get( "pending", false ) ) ) {
 			return;
 		}
 		m_pAuthoring->m_bForceRebakeQueued = false;
@@ -238,9 +235,9 @@ void Terrain3DRenderCoordinator::serviceForceRebakeCold( void )
 			m_pAuthoring->m_bForceMaterialsStaged = true;
 			{
 				Terrain3DMemoryAccountScope authoring_scope( m_pAuthoring->m_cooker.getAuthoringMemoryAccountCold() );
-				if ( !m_previewService.bakePreviewVirtualTexturesCold( previewServices(), &m_pAuthoring->m_forceRebakeError,
-				                                                       m_pAuthoring->m_bForceRebakeAll,
-				                                                       m_pAuthoring->m_nForceRebakeActiveSerial ) ) {
+				if ( !m_previewService.bakePreviewVirtualTexturesCold(
+						 previewServices(), &m_pAuthoring->m_forceRebakeError, m_pAuthoring->m_bForceRebakeAll, m_pAuthoring->m_nForceRebakeActiveSerial
+					 ) ) {
 					failed = true;
 				}
 			}
@@ -255,17 +252,22 @@ void Terrain3DRenderCoordinator::serviceForceRebakeCold( void )
 	}
 	if ( m_pAuthoring->m_bForceMaterialsStaged && !failed ) {
 		const String error = status.get( "error", String() );
-		if ( !error.is_empty() && !static_cast<bool>(status.get( "pending", false ) )) {
+		if ( !error.is_empty() && !static_cast<bool>( status.get( "pending", false ) ) ) {
 			m_pAuthoring->m_forceRebakeError = error;
 			failed = true;
-		} else if ( static_cast<uint64_t>(status.get( "published_serial", 0u ) >= m_pAuthoring->m_nForceRebakeActiveSerial )) {
+		} else if ( static_cast<uint64_t>( status.get( "published_serial", 0u ) >= m_pAuthoring->m_nForceRebakeActiveSerial ) ) {
 			m_pAuthoring->m_forceRebakeState = "published";
 			uint32_t materials = 0u;
 			PackedByteArray shippingPackage;
 			Terrain3DMemoryAccountScope authoring_scope( m_pAuthoring->m_cooker.getAuthoringMemoryAccountCold() );
-			if ( !data->publishRuntimeVirtualTexturesCold( m_pAuthoring->m_forceRebakeOutput, m_pAuthoring->m_nForceShippingGeneration,
-			                                               materials, m_pAuthoring->m_forceRebakeError, &shippingPackage,
-			                                               m_pAuthoring->m_cooker.getAuthoringMemoryAccountCold() ) ) {
+			if ( !data->publishRuntimeVirtualTexturesCold(
+					 m_pAuthoring->m_forceRebakeOutput,
+					 m_pAuthoring->m_nForceShippingGeneration,
+					 materials,
+					 m_pAuthoring->m_forceRebakeError,
+					 &shippingPackage,
+					 m_pAuthoring->m_cooker.getAuthoringMemoryAccountCold()
+				 ) ) {
 				failed = true;
 			} else {
 				PackedByteArray demandBytes;
@@ -274,12 +276,22 @@ void Terrain3DRenderCoordinator::serviceForceRebakeCold( void )
 				String v1Path;
 				const Ref<Terrain3DAssets> assets = m_pTerrain->assetsResource();
 				if ( assets.is_valid() && !assets->get_path().is_empty() &&
-				     !t3d_vt_demand_cook_asset_sidecar_cold( *data, assets, shippingPackage, demandBytes, demandPath,
-				                                             m_pAuthoring->m_forceRebakeError, &v1Bytes, &v1Path ) ) {
+					 !t3d_vt_demand_cook_asset_sidecar_cold(
+						 *data, assets, shippingPackage, demandBytes, demandPath, m_pAuthoring->m_forceRebakeError, &v1Bytes, &v1Path
+					 ) ) {
 					failed = true;
-				} else if ( !m_pAuthoring->m_cooker.finishForceRecookAllRegionsCold( inputs, m_terrainMegaVT, *this, true,
-				                                                                     &m_pAuthoring->m_forceRebakeOutput, &shippingPackage,
-				                                                                     &demandPath, &demandBytes, &v1Path, &v1Bytes ) ) {
+				} else if ( !m_pAuthoring->m_cooker.finishForceRecookAllRegionsCold(
+								inputs,
+								m_terrainMegaVT,
+								*this,
+								true,
+								&m_pAuthoring->m_forceRebakeOutput,
+								&shippingPackage,
+								&demandPath,
+								&demandBytes,
+								&v1Path,
+								&v1Bytes
+							) ) {
 					m_pAuthoring->m_forceRebakeError = m_pAuthoring->m_cooker.getLastErrorCold();
 					failed = true;
 				} else {
@@ -288,8 +300,7 @@ void Terrain3DRenderCoordinator::serviceForceRebakeCold( void )
 					m_pAuthoring->m_composedCandidateSourcePack = shippingPackage;
 					m_pAuthoring->m_bComposedCandidatePending = !shippingPackage.is_empty();
 					++m_pAuthoring->m_nComposedCandidateRequestSerial;
-					m_pAuthoring->m_composedCandidateState =
-					    m_pAuthoring->m_bComposedCandidatePending ? "queued" : "source_package_missing";
+					m_pAuthoring->m_composedCandidateState = m_pAuthoring->m_bComposedCandidatePending ? "queued" : "source_package_missing";
 					m_pAuthoring->m_forceRebakeState = "saved";
 				}
 			}
@@ -297,7 +308,7 @@ void Terrain3DRenderCoordinator::serviceForceRebakeCold( void )
 	}
 	if ( failed || m_pAuthoring->m_forceRebakeState == "saved" ) {
 		if ( failed ) {
-			static_cast<void>(m_pAuthoring->m_cooker.finishForceRecookAllRegionsCold( inputs, m_terrainMegaVT, *this, false ));
+			static_cast<void>( m_pAuthoring->m_cooker.finishForceRecookAllRegionsCold( inputs, m_terrainMegaVT, *this, false ) );
 			m_pAuthoring->m_forceRebakeState = "failed";
 		}
 		m_pAuthoring->m_nForceRebakeCompletionSerial = m_pAuthoring->m_nForceRebakeActiveSerial;
@@ -313,21 +324,27 @@ void Terrain3DRenderCoordinator::serviceForceRebakeCold( void )
 // The source VT bake has already completed and remains authoritative.
 void Terrain3DRenderCoordinator::serviceComposedReferenceBakeCold( void )
 {
-	if ( !m_pAuthoring || !m_pAuthoring->m_bComposedCandidatePending || m_pAuthoring->m_bForceRebakeQueued ||
-	     m_pAuthoring->m_bForceRebakeActive )
+	if ( !m_pAuthoring || !m_pAuthoring->m_bComposedCandidatePending || m_pAuthoring->m_bForceRebakeQueued || m_pAuthoring->m_bForceRebakeActive )
 		return;
 	m_pAuthoring->m_bComposedCandidatePending = false;
 	m_pAuthoring->m_composedCandidateState = "working";
-	// Candidate allocations use the editor cooking account, not the fixed
+	// SIRCandidate allocations use the editor cooking account, not the fixed
 	// streaming/runtime residency budget.
 	Terrain3DMemoryAccountScope authoring_scope( m_pAuthoring->m_cooker.getAuthoringMemoryAccountCold() );
 	const Ref<Terrain3DAssets> assets = m_pTerrain->assetsResource();
 	const Ref<Terrain3DMaterial> material = m_pTerrain->materialResource();
 	Terrain3DData *const data = m_pTerrain->dataObject();
-	t3dCompSurfEditorCandidateResult_t candidate{};
-	const bool ok = data && t3d_comp_surf_cook_editor_candidate_cold( m_pAuthoring->m_composedCandidateSourcePack, *data, assets, material,
-	                                                                  m_terrainMegaVT, m_composedSurfaceEdits,
-	                                                                  m_pTerrain->getDataDirectory(), candidate );
+	SIRCompSurfEditorCandidateResult candidate{};
+	const bool ok = data && t3d_comp_surf_cook_editor_candidate_cold(
+								m_pAuthoring->m_composedCandidateSourcePack,
+								*data,
+								assets,
+								material,
+								m_terrainMegaVT,
+								m_composedSurfaceEdits,
+								m_pTerrain->getDataDirectory(),
+								candidate
+							);
 	const auto& stats = m_composedSurfaceEdits.statsCold();
 	m_pAuthoring->m_nComposedCandidateEditStamp = stats.m_nEditEvents + stats.m_nSourceInvalidations + stats.m_nRemovedRegions;
 	m_pAuthoring->m_composedCandidate = candidate;
@@ -336,20 +353,26 @@ void Terrain3DRenderCoordinator::serviceComposedReferenceBakeCold( void )
 	m_pAuthoring->m_nComposedCandidateCompletionSerial = m_pAuthoring->m_nComposedCandidateRequestSerial;
 }
 
-bool Terrain3DRenderCoordinator::composePreviewTerrainPackageCold( PackedByteArray& rPackage, uint32_t& rGeneration, uint64_t& rFingerprint,
-                                                                   Terrain3DSharedMemoryReservation& rPackageMemory )
+bool Terrain3DRenderCoordinator::composePreviewTerrainPackageCold(
+	PackedByteArray& rPackage,
+	uint32_t& rGeneration,
+	uint64_t& rFingerprint,
+	Terrain3DSharedMemoryReservation& rPackageMemory
+)
 {
 	if ( m_pAuthoring == NULL )
 		return false;
 	const auto& stats = m_composedSurfaceEdits.statsCold();
 	const uint64_t editStamp = stats.m_nEditEvents + stats.m_nSourceInvalidations + stats.m_nRemovedRegions;
 	const bool approved = !m_pAuthoring->m_approvedComposedV1Fragment.is_empty() && m_pAuthoring->m_nApprovedComposedFingerprint != 0u &&
-	                      m_pAuthoring->m_nApprovedComposedSourceGeneration == m_nComposedSourceGeneration &&
-	                      m_pAuthoring->m_nApprovedComposedTopologyGeneration == m_terrainMegaVT.getTopologyGeneration() &&
-	                      m_pAuthoring->m_nApprovedComposedEditStamp == editStamp;
-	return m_pAuthoring->m_cooker.composePackageCold( rPackage, rGeneration, rFingerprint, &rPackageMemory,
-	                                                  approved ? &m_pAuthoring->m_approvedComposedV1Fragment : NULL );
+						  m_pAuthoring->m_nApprovedComposedSourceGeneration == m_nComposedSourceGeneration &&
+						  m_pAuthoring->m_nApprovedComposedTopologyGeneration == m_terrainMegaVT.getTopologyGeneration() &&
+						  m_pAuthoring->m_nApprovedComposedEditStamp == editStamp;
+	return m_pAuthoring->m_cooker.composePackageCold(
+		rPackage, rGeneration, rFingerprint, &rPackageMemory, approved ? &m_pAuthoring->m_approvedComposedV1Fragment : NULL
+	);
 }
+
 String Terrain3DRenderCoordinator::previewTerrainCompositionErrorCold() const
 {
 	return m_pAuthoring ? m_pAuthoring->m_cooker.getLastErrorCold() : String( "VT authoring companion is unavailable" );
@@ -365,9 +388,8 @@ void Terrain3DRenderCoordinator::serviceAuthoringUpdateCold( void )
 	// Any authored edits or source topology/material revisions invalidate the
 	// previously approved fragment, before another V1 package is composed.
 	if ( !m_pAuthoring->m_approvedComposedV1Fragment.is_empty() &&
-	     ( editStamp != m_pAuthoring->m_nApprovedComposedEditStamp ||
-	       m_pAuthoring->m_nApprovedComposedSourceGeneration != m_nComposedSourceGeneration ||
-	       m_pAuthoring->m_nApprovedComposedTopologyGeneration != m_terrainMegaVT.getTopologyGeneration() ) ) {
+		 ( editStamp != m_pAuthoring->m_nApprovedComposedEditStamp || m_pAuthoring->m_nApprovedComposedSourceGeneration != m_nComposedSourceGeneration ||
+			 m_pAuthoring->m_nApprovedComposedTopologyGeneration != m_terrainMegaVT.getTopologyGeneration() ) ) {
 		m_pAuthoring->m_approvedComposedV1Fragment.clear();
 		m_pAuthoring->m_nApprovedComposedFingerprint = 0u;
 		m_pAuthoring->m_approvedComposedStatus = "invalidated_by_source_edit";
@@ -396,16 +418,18 @@ void Terrain3DRenderCoordinator::serviceAuthoringUpdateCold( void )
 	if ( m_pTerrain->isEditorAuthoringMode() && Engine::get_singleton() != NULL && Engine::get_singleton()->is_editor_hint() ) {
 		Terrain3DData *const pSource = m_pTerrain->dataObject();
 		if ( pSource != NULL && ( m_pAuthoring->m_bForceRebakeQueued || m_pAuthoring->m_bForceRebakeActive ) ) {
-			m_pAuthoring->m_cooker.updateCold( { *pSource, m_pTerrain->getDataDirectory(),
-			                                     t3dMemoryCookingLimit( m_pAuthoring->m_cooker.getAuthoringMemoryAccountCold() ) },
-			                                   m_terrainMegaVT, *this );
+			m_pAuthoring->m_cooker.updateCold(
+				{ *pSource, m_pTerrain->getDataDirectory(), t3dMemoryCookingLimit( m_pAuthoring->m_cooker.getAuthoringMemoryAccountCold() ) },
+				m_terrainMegaVT,
+				*this
+			);
 		}
 		serviceForceRebakeCold();
 		serviceComposedReferenceBakeCold();
 		// A forced owner pauses automatic recooking, but publications deferred by
 		// streaming/readbacks still need render-thread callbacks on later ticks.
 		if ( m_pAuthoring->m_bForceRebakeActive || m_pAuthoring->m_bForceRebakeQueued ) {
-			static_cast<void>(m_previewService.queuePreviewVtRepublishCold( previewServices() ));
+			static_cast<void>( m_previewService.queuePreviewVtRepublishCold( previewServices() ) );
 		}
 		if ( !m_pAuthoring->m_bForceRebakeActive && !m_pAuthoring->m_bForceRebakeQueued ) {
 			Terrain3DMemoryAccountScope authoring_scope( m_pAuthoring->m_cooker.getAuthoringMemoryAccountCold() );

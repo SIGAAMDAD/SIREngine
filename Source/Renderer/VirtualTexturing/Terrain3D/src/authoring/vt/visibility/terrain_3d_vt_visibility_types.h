@@ -13,8 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef TERRAIN3D_VT_VISIBILITY_TYPES_H
-#define TERRAIN3D_VT_VISIBILITY_TYPES_H
+#ifndef __SIR_TERRAIN_3D_VT_VISIBILITY_TYPES_H__
+#define __SIR_TERRAIN_3D_VT_VISIBILITY_TYPES_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include <stdint.h>
 #include <vector>
@@ -41,25 +49,26 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // A material record without visible samples is explicit: no-visible flag and
 // zero histogram. A PARTIAL record always retains reactive VT feedback.
-enum class SIRVTVisibilityRecordFlag : uint8_t {
-	T3D_VT_VISIBILITY_PARTIAL = 1u << 0u,
-	T3D_VT_VISIBILITY_NO_VISIBLE = 1u << 1u
+enum class SIRVTVisibilityRecordFlag : uint8_t
+{
+	T3dVtVisibilityPartial = 1u << 0u,
+	T3dVtVisibilityNoVisible = 1u << 1u
 };
 
-struct t3dVTVisibilityStaticVertex_t
+struct SIRVTVisibilityStaticVertex
 {
 	float m_fWorldX, m_fWorldY, m_fWorldZ;
 	float m_fU, m_fV; // source UVs, not virtual page coordinates
 };
 
-struct t3dVTVisibilityStaticTriangle_t
+struct SIRVTVisibilityStaticTriangle
 {
 	uint32_t m_nIndices[3];
 	uint32_t m_nMaterialKeyIndex; // indexes an immutable, sorted stable-key table
-	uint32_t m_nFlags;            // alpha/displacement/animated coverage declared by cooker
+	uint32_t m_nFlags; // alpha/displacement/animated coverage declared by cooker
 };
 
-struct t3dVTVisibilityProbeInput_t
+struct SIRVTVisibilityProbeInput
 {
 	int32_t m_nCellX = 0, m_nCellZ = 0;
 	float m_fWorldX = 0.0f, m_fWorldY = 0.0f, m_fWorldZ = 0.0f;
@@ -74,15 +83,15 @@ struct t3dVTVisibilityProbeInput_t
 // alive until the T02 GPU baker completes its input staging. Stable keys are
 // strictly increasing and are referenced by triangle material-key indices;
 // there are no Object*, Godot resources, or RenderingDevice handles here.
-struct t3dVTVisibilityStaticSceneView_t
+struct SIRVTVisibilityStaticSceneView
 {
-	const t3dVTVisibilityStaticVertex_t *m_pVertices = nullptr;
+	const SIRVTVisibilityStaticVertex *m_pVertices = nullptr;
 	uint32_t m_nVertexCount = 0u;
-	const t3dVTVisibilityStaticTriangle_t *m_pTriangles = nullptr;
+	const SIRVTVisibilityStaticTriangle *m_pTriangles = nullptr;
 	uint32_t m_nTriangleCount = 0u;
 	const uint64_t *m_pMaterialKeys = nullptr;
 	uint32_t m_nMaterialCount = 0u;
-	const t3dVTVisibilityProbeInput_t *m_pProbes = nullptr;
+	const SIRVTVisibilityProbeInput *m_pProbes = nullptr;
 	uint32_t m_nProbeCount = 0u;
 	uint64_t m_nSourceSignature = 0u;
 };
@@ -90,11 +99,11 @@ struct t3dVTVisibilityStaticSceneView_t
 // Histogram weights are 16-bit quantized visible-pixel contributions.
 // m_nSampleCount is the original count (before 16-bit quantization);
 // confidence is normalized 0..65535 and zero means unknown/absent.
-struct t3dVTDemandVisibilityCookConfig_t
+struct SIRVTDemandVisibilityCookConfig
 {
 	uint64_t m_nPackageSignature = 0u;
 	uint64_t m_nAssetIdentityHash = 0u;
-	uint64_t m_nSourceSignature = 0u;     // exact static geometry/material revisions
+	uint64_t m_nSourceSignature = 0u; // exact static geometry/material revisions
 	uint64_t m_nBakeConfigSignature = 0u; // deterministic probe selection settings
 	uint32_t m_nNominalTextureSize = 4096u;
 	uint32_t m_nNominalRenderSize = 256u;
@@ -102,7 +111,7 @@ struct t3dVTDemandVisibilityCookConfig_t
 	uint32_t m_nAlgorithmRevision = 1u;
 };
 
-struct t3dVTDemandVisibilityCell_t
+struct SIRVTDemandVisibilityCell
 {
 	int32_t m_nX = 0, m_nZ = 0;
 	uint32_t m_nFirstRecord = 0u;
@@ -110,7 +119,7 @@ struct t3dVTDemandVisibilityCell_t
 	uint32_t m_nFlags = 0u; // bit0 = partial/uncovered
 };
 
-struct t3dVTDemandBakedVisibilityRecord_t
+struct SIRVTDemandBakedVisibilityRecord
 {
 	uint64_t m_nStableMaterialKey = 0u;
 	uint16_t m_szMipWeight[T3D_VT_DEMAND_BAKED_VISIBILITY_MIP_BINS]{};
@@ -127,14 +136,25 @@ struct t3dVTDemandBakedVisibilityRecord_t
 // Cells sort by (floor(x/4),floor(z/4),x,z), including negative coordinates.
 // Within each cell records sort by (stableMaterialKey,viewBin). Bundles are
 // 4x4 cells with codec 0 or raw, T03(codec), 1 (canonical PackBits).
-bool t3d_vt_demand_write_baked_visibility( const t3dVTDemandVisibilityCell_t *pCells, uint32_t nCellCount,
-                                           const t3dVTDemandBakedVisibilityRecord_t *pRecords, uint32_t nRecordCount,
-                                           const t3dVTDemandVisibilityCookConfig_t& rConfig, std::vector<uint8_t>& rBytes );
+bool t3d_vt_demand_write_baked_visibility(
+	const SIRVTDemandVisibilityCell *pCells,
+	uint32_t nCellCount,
+	const SIRVTDemandBakedVisibilityRecord *pRecords,
+	uint32_t nRecordCount,
+	const SIRVTDemandVisibilityCookConfig& rConfig,
+	std::vector<uint8_t>& rBytes
+);
 
 // Fully validates every directory/record/hash and requires exact VT package
 // and authored-source signatures. T01 does not select this path at runtime.
-bool t3d_vt_demand_read( const uint8_t *pBytes, uint64_t nBytes, uint64_t nExpectedPackageSignature, uint64_t nExpectedSourceSignature,
-                         std::vector<t3dVTDemandVisibilityCell_t>& rCells, std::vector<t3dVTDemandBakedVisibilityRecord_t>& rRecords,
-                         t3dVTDemandVisibilityCookConfig_t *pConfig = nullptr );
+bool t3d_vt_demand_read(
+	const uint8_t *pBytes,
+	uint64_t nBytes,
+	uint64_t nExpectedPackageSignature,
+	uint64_t nExpectedSourceSignature,
+	std::vector<SIRVTDemandVisibilityCell>& rCells,
+	std::vector<SIRVTDemandBakedVisibilityRecord>& rRecords,
+	SIRVTDemandVisibilityCookConfig *pConfig = nullptr
+);
 
-#endif
+#endif // __SIR_TERRAIN_3D_VT_VISIBILITY_TYPES_H__

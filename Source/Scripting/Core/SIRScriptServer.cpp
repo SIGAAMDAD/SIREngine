@@ -15,15 +15,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Scripting/Core/SIRScriptServer.h>
 
-SIRScriptServer::SIRScriptServer( void ) noexcept : m_Bindings(), m_CodeManager( &m_Bindings ), m_Runtime( &m_Bindings )
+SIRScriptServer::SIRScriptServer( void ) noexcept
+	: m_Bindings(),
+	  m_CodeManager( &m_Bindings ),
+	  m_Runtime( &m_Bindings )
 {
 }
 
 SIRScriptServer::~SIRScriptServer( void ) noexcept
 {
 	// Finish backend unload callbacks before code-manager resource release.
-	static_cast<void>(m_Runtime.shutdownAll());
-	static_cast<void>(m_CodeManager.shutdown());
+	static_cast<void>( m_Runtime.shutdownAll() );
+	static_cast<void>( m_CodeManager.shutdown() );
 }
 
 SIRScriptBindingRegistry& SIRScriptServer::bindings( void ) noexcept

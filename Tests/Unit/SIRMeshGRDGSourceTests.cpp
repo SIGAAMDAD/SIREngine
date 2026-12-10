@@ -34,7 +34,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( 0 )
 
-struct sirMeshTestAllocation_t
+struct SIRMeshTestAllocation
 {
 	uint64_t nLiveBytes;
 	uint32_t nAllocations;
@@ -52,7 +52,7 @@ static void *sirMeshTestAllocate( void *pContext, uint64_t nBytes, uint32_t nAli
 		return nullptr;
 #endif
 	if ( p ) {
-		sirMeshTestAllocation_t *stats = ( sirMeshTestAllocation_t * )pContext;
+		SIRMeshTestAllocation *stats = ( SIRMeshTestAllocation * )pContext;
 		stats->nLiveBytes += nBytes;
 		++stats->nAllocations;
 	}
@@ -61,7 +61,7 @@ static void *sirMeshTestAllocate( void *pContext, uint64_t nBytes, uint32_t nAli
 
 static void sirMeshTestFree( void *pContext, void *pData, uint64_t nBytes, uint32_t, uint32_t ) noexcept
 {
-	( ( sirMeshTestAllocation_t * )pContext )->nLiveBytes -= nBytes;
+	( ( SIRMeshTestAllocation * )pContext )->nLiveBytes -= nBytes;
 #ifdef _WIN32
 	_aligned_free( pData );
 #else
@@ -75,21 +75,21 @@ static bool publishMesh( SIRResourceGraphWriter *pWriter, uint32_t nSalt, SIRRes
 	const uint32_t indices[3] = { 0, 1, 2 };
 	SIRResourceStagingHandle staging[2] = {};
 	SIRResourceMutableBytes bytes[2] = {};
-	if ( pWriter->allocateStaging( sizeof( positions ), 16, 7, &staging[0], &bytes[0] ) != SIR_RESOURCE_RESULT_SUCCESS ||
-	     pWriter->allocateStaging( sizeof( indices ), 16, 7, &staging[1], &bytes[1] ) != SIR_RESOURCE_RESULT_SUCCESS )
+	if ( pWriter->allocateStaging( sizeof( positions ), 16, 7, &staging[0], &bytes[0] ) != ResourceResultSuccess ||
+	     pWriter->allocateStaging( sizeof( indices ), 16, 7, &staging[1], &bytes[1] ) != ResourceResultSuccess )
 		return false;
 	memcpy( bytes[0].m_pData, positions, sizeof( positions ) );
 	memcpy( bytes[1].m_pData, indices, sizeof( indices ) );
 	const SIRResourceChunkPublication chunks[2] = {
 	    { { 10 }, { ( uint64_t )100 + nSalt, ( uint64_t )200 + nSalt, 4, 0 }, staging[0], false },
 	    { { 20 }, { ( uint64_t )300 + nSalt, ( uint64_t )400 + nSalt, 4, 0 }, staging[1], false } };
-	const SIRResourcePublication publication = { { 500, 77, 2 }, SIR_RESOURCE_KIND_GEOMETRY, 1, 4, chunks, 2, nullptr, 0 };
-	return pWriter->publish( publication, pHandle ) == SIR_RESOURCE_RESULT_SUCCESS;
+	const SIRResourcePublication publication = { { 500, 77, 2 }, ResourceKindGeometry, 1, 4, chunks, 2, nullptr, 0 };
+	return pWriter->publish( publication, pHandle ) == ResourceResultSuccess;
 }
 
 int main( void )
 {
-	sirMeshTestAllocation_t allocations = {};
+	SIRMeshTestAllocation allocations = {};
 	SIRResourceGraphConfig config = {};
 	config.m_Allocator = { &allocations, sirMeshTestAllocate, sirMeshTestFree };
 	config.m_nMetadataDomain = 7;
@@ -112,26 +112,26 @@ int main( void )
 		                          ~( ( uintptr_t )SIRMeshCache::requiredAlignment() - 1 );
 		SIRMeshCache cache;
 		CHECK( cache.initialize( ( void * )address, storage.size() - ( address - ( uintptr_t )storage.data() ), 2 ) == SIR_MESH_OK );
-		sirMeshGRDGSourceLease_t lease = {};
-		sirMeshHandle_t handle = {};
+		SIRMeshGRDGSourceLease lease = {};
+		SIRMeshHandle handle = {};
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			CHECK( graph.resolve( scope, hResource, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirMeshGRDGSourceRequest_t request = { &graph, &scope, &view, { 500, 1, 2, 0 }, 77, 99, { 10 }, { 20 }, 3, 3 };
+			CHECK( graph.resolve( scope, hResource, &view ) == ResourceResultSuccess );
+			SIRMeshGRDGSourceRequest request = { &graph, &scope, &view, { 500, 1, 2, 0 }, 77, 99, { 10 }, { 20 }, 3, 3 };
 			CHECK( SIRMeshGRDGSource::insert( cache, request, &lease, &handle ) == SIR_MESH_OK );
 			CHECK( lease.bActive );
 			const uint32_t afterInsert = allocations.nAllocations;
 			request.key.nRevision = 2;
-			sirMeshGRDGSourceLease_t badLease = {};
-			sirMeshHandle_t unused = {};
+			SIRMeshGRDGSourceLease badLease = {};
+			SIRMeshHandle unused = {};
 			CHECK( SIRMeshGRDGSource::insert( cache, request, &badLease, &unused ) == SIR_MESH_STALE_HANDLE );
 			request.key.nRevision = 1;
 			request.indicesChunk = { 999 };
 			CHECK( SIRMeshGRDGSource::insert( cache, request, &badLease, &unused ) == SIR_MESH_INVALID_ARGUMENT );
 			request.indicesChunk = { 20 };
 			CHECK( SIRMeshGRDGSource::insert( cache, request, &badLease, &unused ) == SIR_MESH_DUPLICATE );
-			CHECK( !badLease.bActive && badLease.eLastRelease == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( !badLease.bActive && badLease.eLastRelease == ResourceResultSuccess );
 			// A view from a different read-scope lifetime cannot mint a pin.
 			SIRResourceReadScope otherScope( graph );
 			request.pScope = &otherScope;
@@ -144,19 +144,19 @@ int main( void )
 		SIRResourceHandle hLatest = {};
 		CHECK( publishMesh( writer, 2, &hLatest ) );
 		CHECK( graph.getStats().m_nUniqueChunks == 4 );
-		sirMeshGRDGSourceLease_t currentLease = {};
-		sirMeshHandle_t currentHandle = {};
+		SIRMeshGRDGSourceLease currentLease = {};
+		SIRMeshHandle currentHandle = {};
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			CHECK( graph.resolve( scope, hLatest, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
-			const sirMeshGRDGSourceRequest_t request = { &graph, &scope, &view, { 500, 2, 2, 0 }, 77, 99, { 10 }, { 20 }, 3, 3 };
+			CHECK( graph.resolve( scope, hLatest, &view ) == ResourceResultSuccess );
+			const SIRMeshGRDGSourceRequest request = { &graph, &scope, &view, { 500, 2, 2, 0 }, 77, 99, { 10 }, { 20 }, 3, 3 };
 			CHECK( SIRMeshGRDGSource::insert( cache, request, &currentLease, &currentHandle ) == SIR_MESH_OK );
 		}
 		CHECK( writer->collectRetired( 8 ) == 0 );
-		CHECK( writer->retire( hLatest ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( writer->retire( hLatest ) == ResourceResultSuccess );
 		CHECK( writer->collectRetired( 8 ) == 0 );
-		sirMeshGeometryRead_t read = {};
+		SIRMeshGeometryRead read = {};
 		const uint64_t frozenBytes = graph.getStats().m_nPayloadBytes;
 		const uint32_t allocationsBeforeReaders = allocations.nAllocations;
 		for ( uint32_t i = 0; i < 1000; ++i ) {
@@ -170,19 +170,19 @@ int main( void )
 		CHECK( writer->collectRetired( 8 ) == 0 );
 		for ( uint32_t i = 0; i < 1000; ++i )
 			CHECK( cache.release( handle ) == SIR_MESH_OK );
-		CHECK( !lease.bActive && lease.eLastRelease == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( !lease.bActive && lease.eLastRelease == ResourceResultSuccess );
 		CHECK( writer->collectRetired( 8 ) == 1 );
 		CHECK( graph.getStats().m_nUniqueChunks == 2 );
 		SIRMeshCollisionSource collision;
-		const sirMeshCollisionProfile_t profile = { 1, 7, 0, 0 };
+		const SIRMeshCollisionProfile profile = { 1, 7, 0, 0 };
 		CHECK( collision.initialize( cache, currentHandle, profile ) == SIR_MESH_OK );
 		const uint32_t beforeShapeInstances = allocations.nAllocations;
 		for ( uint32_t i = 0; i < 1000; ++i )
 			CHECK( collision.acquireInstance() == SIR_MESH_OK );
 		CHECK( allocations.nAllocations == beforeShapeInstances );
 		CHECK( collision.getInstanceCount() == 1000 );
-		const sirMeshCollisionRay_t ray = { { 0.2f, 0.2f, 9.0f }, { 0.0f, 0.0f, -1.0f }, 20.0f };
-		sirMeshCollisionHit_t hit = {};
+		const SIRMeshCollisionRay ray = { { 0.2f, 0.2f, 9.0f }, { 0.0f, 0.0f, -1.0f }, 20.0f };
+		SIRMeshCollisionHit hit = {};
 		CHECK( collision.raycast( ray, &hit ) == SIR_MESH_OK );
 		CHECK( hit.nTriangle == 0 && hit.fDistance == 7.0f && hit.nMaterialId == 7 );
 		CHECK( cache.acquire( currentHandle, &read ) == SIR_MESH_OK );
@@ -195,7 +195,7 @@ int main( void )
 		for ( uint32_t i = 0; i < 1000; ++i )
 			CHECK( collision.releaseInstance() == SIR_MESH_OK );
 		CHECK( collision.shutdown() == SIR_MESH_OK );
-		CHECK( !currentLease.bActive && currentLease.eLastRelease == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( !currentLease.bActive && currentLease.eLastRelease == ResourceResultSuccess );
 		CHECK( writer->collectRetired( 8 ) == 1 );
 		CHECK( graph.getStats().m_nUniqueChunks == 0 );
 		CHECK( cache.shutdown() == SIR_MESH_OK );

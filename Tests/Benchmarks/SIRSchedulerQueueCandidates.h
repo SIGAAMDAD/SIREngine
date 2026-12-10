@@ -31,14 +31,13 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // Experiment-only, fixed-capacity queue candidates. Not production scheduler
 // implementations and not interchangeable with generation-managed task slots.
-typedef enum sirSchedulerQueueCandidate_e : uint8_t
-{
-	SIR_QUEUE_CANDIDATE_GLOBAL_LOCK = 0,
-	SIR_QUEUE_CANDIDATE_LOCAL_LOCK = 1,
-	SIR_QUEUE_CANDIDATE_CHASE_LEV = 2
-} sirSchedulerQueueCandidate_t;
+enum class SIRSchedulerQueueCandidate : uint8_t {
+	GlobalLock = 0,
+	LocalLock = 1,
+	ChaseLev = 2
+};
 
-typedef struct alignas( 64 ) sirSchedulerQueueShard_s
+struct SIRSchedulerQueueShard
 {
 	std::mutex mutex;
 	std::unique_ptr<std::atomic<uint64_t>[]> pTokens;
@@ -46,8 +45,7 @@ typedef struct alignas( 64 ) sirSchedulerQueueShard_s
 	std::atomic<uint64_t> nBottom{ 0 };
 	uint32_t nHead = 0;
 	uint32_t nCount = 0;
-} sirSchedulerQueueShard_t;
-
+};
 class SIRSchedulerQueueCandidate
 {
 public:
@@ -58,7 +56,7 @@ public:
 	// Capacity must be power-of-two. Only shard owner pushes and pops;
 	// unrelated threads may steal. The global-lock candidate deliberately
 	// serializes all shards; the local-lock variant locks only a victim shard.
-	bool init( sirSchedulerQueueCandidate_t eKind, uint32_t nWorkers, uint32_t nCapacity ) noexcept;
+	bool init( SIRSchedulerQueueCandidate eKind, uint32_t nWorkers, uint32_t nCapacity ) noexcept;
 	bool push( uint32_t nOwner, uint64_t nToken ) noexcept;
 	bool pop( uint32_t nOwner, uint64_t *pToken ) noexcept;
 	bool steal( uint32_t nThief, uint32_t nVictim, uint64_t *pToken ) noexcept;
@@ -79,10 +77,10 @@ private:
 	bool chaseSteal( uint32_t nVictim, uint64_t *pToken ) noexcept;
 
 	std::mutex m_GlobalMutex;
-	std::unique_ptr<sirSchedulerQueueShard_t[]> m_pQueues;
+	std::unique_ptr<SIRSchedulerQueueShard[]> m_pQueues;
 	uint32_t m_nWorkers = 0;
 	uint32_t m_nCapacity = 0;
-	sirSchedulerQueueCandidate_t m_eKind = SIR_QUEUE_CANDIDATE_GLOBAL_LOCK;
+	SIRSchedulerQueueCandidate m_eKind = SIRSchedulerQueueCandidate::GlobalLock;
 };
 
 #endif // __SIRENGINE_SIRSCHEDULERQUEUECANDIDATES_H__

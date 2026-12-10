@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VIRTUALTEXTUREPACKWRITER_H__
-#define __SIR_VIRTUALTEXTUREPACKWRITER_H__
+#ifndef __SIR_VIRTUAL_TEXTURE_PACK_WRITER_H__
+#define __SIR_VIRTUAL_TEXTURE_PACK_WRITER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,17 +29,17 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // Editor/cooker input for the *native Terrain3D Sparse V1 format*.
 // Arrays are borrowed and must be valid for the duration of the call. Records
 // and payloads are already cooked; this layer only serializes the frozen ABI.
-typedef struct sirVirtualTexturePackSource_s
+struct SIRVirtualTexturePackSource
 {
-	const sirVirtualTexturePackAllocationRecord_t *pAllocations;
-	const sirVirtualTexturePackAllocationKey_t *pAllocationKeys;
-	const sirVirtualTexturePackChannelAllocation_t *pChannelAllocations;
-	const sirVirtualTexturePackPageRecord_t *pPages;
-	const sirVirtualTexturePackPayloadRecord_t *pPayloads;
-	const sirVirtualTexturePackClusterRecord_t *pClusters;
-	const sirVirtualTexturePackTailRecord_t *pTails;
-	const sirVirtualTexturePackQualityView_t *pQualityViews;
-	const sirVirtualTexturePackFamilyRecord_t *pFormatFamilies;
+	const SIRVirtualTexturePackAllocationRecord *pAllocations;
+	const SIRVirtualTexturePackAllocationKey *pAllocationKeys;
+	const SIRVirtualTexturePackChannelAllocation *pChannelAllocations;
+	const SIRVirtualTexturePackPageRecord *pPages;
+	const SIRVirtualTexturePackPayloadRecord *pPayloads;
+	const SIRVirtualTexturePackClusterRecord *pClusters;
+	const SIRVirtualTexturePackTailRecord *pTails;
+	const SIRVirtualTexturePackQualityView *pQualityViews;
+	const SIRVirtualTexturePackFamilyRecord *pFormatFamilies;
 	const uint8_t *pPayloadData;
 	uint64_t nPayloadDataBytes;
 	uint32_t nAllocationCount;
@@ -51,17 +51,16 @@ typedef struct sirVirtualTexturePackSource_s
 	uint32_t nQualityViewCount;
 	uint32_t nFormatFamilyCount;
 	uint32_t nPackageGeneration;
-} sirVirtualTexturePackSource_t;
+};
 
 // Overflow-safe, deterministic layout measurement. Does not mutate input.
-bool sirVTMeasurePack( const sirVirtualTexturePackSource_t& source, uint64_t *pMetadataBytes, uint64_t *pPackageBytes ) noexcept;
+bool sirVTMeasurePack( const SIRVirtualTexturePackSource& source, uint64_t *pMetadataBytes, uint64_t *pPackageBytes ) noexcept;
 
 // Write exact Terrain3D V1 on-disk records and hashes. Reject invalid source
 // semantics via the native V1 reader after writing; failed buffers are not
 // publishable. Caller owns output and can use no intermediate allocation.
 // Input directory memory must not overlap the destination; payload bytes may
 // alias only their exact final location, as permitted by the donor writer.
-bool sirVTWritePack( const sirVirtualTexturePackSource_t& source, void *pDestination, uint64_t nCapacity,
-                     uint64_t *pWrittenBytes ) noexcept;
+bool sirVTWritePack( const SIRVirtualTexturePackSource& source, void *pDestination, uint64_t nCapacity, uint64_t *pWrittenBytes ) noexcept;
 
-#endif // __SIR_VIRTUALTEXTUREPACKWRITER_H__
+#endif // __SIR_VIRTUAL_TEXTURE_PACK_WRITER_H__

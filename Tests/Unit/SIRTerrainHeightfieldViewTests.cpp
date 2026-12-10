@@ -29,43 +29,43 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 int main( void )
 {
-	sirTerrainRegionDescriptor_t descriptor = { -2, -3, 2, 0.0f, 6.0f, 4 };
+	SIRTerrainRegionDescriptor descriptor = { -2, -3, 2, 0.0f, 6.0f, 4 };
 	float szHeights[4] = { 0.0f, 2.0f, 4.0f, 6.0f };
 	std::vector<uint8_t> encoded( SIRTerrainHeightfieldCodec::getEncodedByteCount( 2 ) );
 	CHECK( SIRTerrainHeightfieldCodec::encode( descriptor, { szHeights, 4 }, { encoded.data(), encoded.size() } ) ==
-	       SIR_TERRAIN_CODEC_SUCCESS );
-	sirTerrainR16View_t view = {};
-	CHECK( SIRTerrainHeightfieldView::open( { encoded.data(), encoded.size() }, view, 4 ) == SIR_TERRAIN_CODEC_SUCCESS );
+	       TerrainCodecSuccess );
+	SIRTerrainR16View view = {};
+	CHECK( SIRTerrainHeightfieldView::open( { encoded.data(), encoded.size() }, view, 4 ) == TerrainCodecSuccess );
 	CHECK( view.descriptor.iRegionX == -2 && view.descriptor.iRegionZ == -3 );
 	CHECK( view.nSampleBytes == 8 );
 	CHECK( view.pSamples == encoded.data() + SIRTerrainHeightfieldCodec::HEADER_BYTES );
 	float fValue = -99.0f;
-	CHECK( SIRTerrainHeightfieldView::read( view, 0, 0, fValue ) == SIR_TERRAIN_SAMPLE_SUCCESS && fValue == 0.0f );
-	CHECK( SIRTerrainHeightfieldView::read( view, 1, 0, fValue ) == SIR_TERRAIN_SAMPLE_SUCCESS && fValue == 2.0f );
-	CHECK( SIRTerrainHeightfieldView::read( view, 0, 1, fValue ) == SIR_TERRAIN_SAMPLE_SUCCESS && fValue == 4.0f );
-	CHECK( SIRTerrainHeightfieldView::read( view, 1, 1, fValue ) == SIR_TERRAIN_SAMPLE_SUCCESS && fValue == 6.0f );
-	CHECK( SIRTerrainHeightfieldView::sampleBilinear( view, 0.5, 0.5, fValue ) == SIR_TERRAIN_SAMPLE_SUCCESS );
+	CHECK( SIRTerrainHeightfieldView::read( view, 0, 0, fValue ) == TerrainSampleSuccess && fValue == 0.0f );
+	CHECK( SIRTerrainHeightfieldView::read( view, 1, 0, fValue ) == TerrainSampleSuccess && fValue == 2.0f );
+	CHECK( SIRTerrainHeightfieldView::read( view, 0, 1, fValue ) == TerrainSampleSuccess && fValue == 4.0f );
+	CHECK( SIRTerrainHeightfieldView::read( view, 1, 1, fValue ) == TerrainSampleSuccess && fValue == 6.0f );
+	CHECK( SIRTerrainHeightfieldView::sampleBilinear( view, 0.5, 0.5, fValue ) == TerrainSampleSuccess );
 	CHECK( fabsf( fValue - 3.0f ) < 0.0001f );
-	CHECK( SIRTerrainHeightfieldView::sampleBilinear( view, 0.25, 0.75, fValue ) == SIR_TERRAIN_SAMPLE_SUCCESS );
+	CHECK( SIRTerrainHeightfieldView::sampleBilinear( view, 0.25, 0.75, fValue ) == TerrainSampleSuccess );
 	CHECK( fabsf( fValue - 3.5f ) < 0.0001f );
-	CHECK( SIRTerrainHeightfieldView::sampleBilinear( view, 1.0, 1.0, fValue ) == SIR_TERRAIN_SAMPLE_SUCCESS && fValue == 6.0f );
-	CHECK( SIRTerrainHeightfieldView::sampleBilinear( view, -0.01, 0.0, fValue ) == SIR_TERRAIN_SAMPLE_OUT_OF_BOUNDS );
-	CHECK( SIRTerrainHeightfieldView::sampleBilinear( view, 0.0, 1.01, fValue ) == SIR_TERRAIN_SAMPLE_OUT_OF_BOUNDS );
-	CHECK( SIRTerrainHeightfieldView::sampleBilinear( view, NAN, 0.0, fValue ) == SIR_TERRAIN_SAMPLE_INVALID_ARGUMENT );
-	CHECK( SIRTerrainHeightfieldView::read( view, 2, 0, fValue ) == SIR_TERRAIN_SAMPLE_OUT_OF_BOUNDS );
-	CHECK( SIRTerrainHeightfieldView::read( view, 0, 2, fValue ) == SIR_TERRAIN_SAMPLE_OUT_OF_BOUNDS );
+	CHECK( SIRTerrainHeightfieldView::sampleBilinear( view, 1.0, 1.0, fValue ) == TerrainSampleSuccess && fValue == 6.0f );
+	CHECK( SIRTerrainHeightfieldView::sampleBilinear( view, -0.01, 0.0, fValue ) == TerrainSampleOutOfBounds );
+	CHECK( SIRTerrainHeightfieldView::sampleBilinear( view, 0.0, 1.01, fValue ) == TerrainSampleOutOfBounds );
+	CHECK( SIRTerrainHeightfieldView::sampleBilinear( view, NAN, 0.0, fValue ) == TerrainSampleInvalidArgument );
+	CHECK( SIRTerrainHeightfieldView::read( view, 2, 0, fValue ) == TerrainSampleOutOfBounds );
+	CHECK( SIRTerrainHeightfieldView::read( view, 0, 2, fValue ) == TerrainSampleOutOfBounds );
 	CHECK( fValue == 6.0f );
-	CHECK( SIRTerrainHeightfieldView::open( { encoded.data(), encoded.size() }, view, 5 ) == SIR_TERRAIN_CODEC_STALE_REVISION );
+	CHECK( SIRTerrainHeightfieldView::open( { encoded.data(), encoded.size() }, view, 5 ) == TerrainCodecStaleRevision );
 	CHECK( view.descriptor.nRevision == 4 );
 	encoded[67] ^= 1;
-	CHECK( SIRTerrainHeightfieldView::open( { encoded.data(), encoded.size() }, view ) == SIR_TERRAIN_CODEC_BAD_CHECKSUM );
+	CHECK( SIRTerrainHeightfieldView::open( { encoded.data(), encoded.size() }, view ) == TerrainCodecBadChecksum );
 	encoded[67] ^= 1;
-	sirTerrainR16View_t invalid = view;
+	SIRTerrainR16View invalid = view;
 	invalid.nSampleBytes = 2;
-	CHECK( SIRTerrainHeightfieldView::read( invalid, 0, 0, fValue ) == SIR_TERRAIN_SAMPLE_INVALID_VIEW );
-	CHECK( SIRTerrainHeightfieldView::sampleBilinear( invalid, 0.0, 0.0, fValue ) == SIR_TERRAIN_SAMPLE_INVALID_VIEW );
+	CHECK( SIRTerrainHeightfieldView::read( invalid, 0, 0, fValue ) == TerrainSampleInvalidView );
+	CHECK( SIRTerrainHeightfieldView::sampleBilinear( invalid, 0.0, 0.0, fValue ) == TerrainSampleInvalidView );
 	invalid.pSamples = nullptr;
-	CHECK( SIRTerrainHeightfieldView::read( invalid, 0, 0, fValue ) == SIR_TERRAIN_SAMPLE_INVALID_VIEW );
-	CHECK( SIRTerrainHeightfieldView::sampleBilinear( invalid, 0.0, 0.0, fValue ) == SIR_TERRAIN_SAMPLE_INVALID_VIEW );
+	CHECK( SIRTerrainHeightfieldView::read( invalid, 0, 0, fValue ) == TerrainSampleInvalidView );
+	CHECK( SIRTerrainHeightfieldView::sampleBilinear( invalid, 0.0, 0.0, fValue ) == TerrainSampleInvalidView );
 	return 0;
 }

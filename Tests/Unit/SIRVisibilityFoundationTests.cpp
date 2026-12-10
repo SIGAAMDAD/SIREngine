@@ -21,7 +21,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define REQUIRE( condition )                                                                                                               \
 	do {                                                                                                                                   \
 		if ( !( condition ) ) {                                                                                                            \
-			fprintf( stderr, "FAILED: %s:%d: %s\n", __FILE__, __LINE__, #condition );                                                      \
+			fprintf( stderr, "Failed: %s:%d: %s\n", __FILE__, __LINE__, #condition );                                                      \
 			return false;                                                                                                                  \
 		}                                                                                                                                  \
 	} while ( false )
@@ -30,9 +30,9 @@ static bool testMethodContracts( void ) noexcept
 {
 	sirGraphicsCapabilities_t capabilities = {};
 	capabilities.nFeatureMask = SIR_GRAPHICS_FEATURE_COMPUTE | SIR_GRAPHICS_FEATURE_SHADER_STORAGE | SIR_GRAPHICS_FEATURE_INDIRECT_DRAW;
-	sirVisibilityMethodDesc_t method = {};
-	method.eMode = SIR_VISIBILITY_HIZ_TWO_PHASE;
-	method.eDepthConvention = SIR_VISIBILITY_REVERSE_Z;
+	SIRVisibilityMethodDesc method = {};
+	method.eMode = VisibilityHizTwoPhase;
+	method.eDepthConvention = VisibilityReverseZ;
 	method.eDepthFormat = SIR_GRAPHICS_FORMAT_D32_FLOAT;
 	method.nMaximumCandidates = 1024;
 	method.nMaximumDraws = 128;
@@ -46,33 +46,33 @@ static bool testMethodContracts( void ) noexcept
 	method.eDepthFormat = SIR_GRAPHICS_FORMAT_D32_FLOAT;
 	method.eMode = ( sirVisibilityMode_t )99;
 	REQUIRE( sirVisibilityValidateMethod( method, capabilities ) == SIR_GRAPHICS_INVALID_ARGUMENT );
-	method.eMode = SIR_VISIBILITY_AUTO;
+	method.eMode = VisibilityAuto;
 	REQUIRE( sirVisibilityValidateMethod( method, capabilities ) == SIR_GRAPHICS_INVALID_ARGUMENT );
-	method.eMode = SIR_VISIBILITY_DISABLED;
+	method.eMode = VisibilityDisabled;
 	REQUIRE( sirVisibilityValidateMethod( method, capabilities ) == SIR_GRAPHICS_SUCCESS );
-	method.eMode = SIR_VISIBILITY_HIERARCHICAL;
+	method.eMode = VisibilityHierarchical;
 	method.nMaximumCandidates = 0;
 	REQUIRE( sirVisibilityValidateMethod( method, capabilities ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	method.nMaximumCandidates = 100;
 	method.nMaximumDraws = 0;
 	REQUIRE( sirVisibilityValidateMethod( method, capabilities ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	method.nMaximumDraws = 10;
-	method.eDepthConvention = SIR_VISIBILITY_FORWARD_Z;
+	method.eDepthConvention = VisibilityForwardZ;
 	REQUIRE( sirVisibilityValidateMethod( method, capabilities ) == SIR_GRAPHICS_UNSUPPORTED );
 	method.eDepthConvention = ( sirVisibilityDepthConvention_t )99;
 	REQUIRE( sirVisibilityValidateMethod( method, capabilities ) == SIR_GRAPHICS_INVALID_ARGUMENT );
-	method.eDepthConvention = SIR_VISIBILITY_REVERSE_Z;
+	method.eDepthConvention = VisibilityReverseZ;
 	capabilities.nFeatureMask = SIR_GRAPHICS_FEATURE_COMPUTE | SIR_GRAPHICS_FEATURE_SHADER_STORAGE;
 	REQUIRE( sirVisibilityValidateMethod( method, capabilities ) == SIR_GRAPHICS_UNSUPPORTED );
 	capabilities.nFeatureMask |= SIR_GRAPHICS_FEATURE_INDIRECT_DRAW;
-	method.eMode = SIR_VISIBILITY_HIZ_TEMPORAL;
+	method.eMode = VisibilityHizTemporal;
 	REQUIRE( sirVisibilityValidateMethod( method, capabilities ) == SIR_GRAPHICS_SUCCESS );
 	return true;
 }
 
 static bool testHistoryContracts( void ) noexcept
 {
-	sirVisibilityView_t previous = {};
+	SIRVisibilityView previous = {};
 	previous.nViewId = 1;
 	previous.nFrameIndex = 7;
 	previous.nProjectionRevision = 3;
@@ -84,8 +84,8 @@ static bool testHistoryContracts( void ) noexcept
 	previous.nHeight = 1080;
 	previous.nSampleCount = 1;
 	previous.eDepthFormat = SIR_GRAPHICS_FORMAT_D32_FLOAT;
-	previous.eDepthConvention = SIR_VISIBILITY_REVERSE_Z;
-	sirVisibilityView_t current = previous;
+	previous.eDepthConvention = VisibilityReverseZ;
+	SIRVisibilityView current = previous;
 	current.nFrameIndex = 8;
 	REQUIRE( sirVisibilityCanReuseHistory( previous, current ) );
 	current.bCameraCut = true;
@@ -141,12 +141,12 @@ static bool testHistoryContracts( void ) noexcept
 	current.eDepthFormat = SIR_GRAPHICS_FORMAT_D16_UNORM;
 	REQUIRE( !sirVisibilityCanReuseHistory( previous, current ) );
 	current.eDepthFormat = previous.eDepthFormat;
-	current.eDepthConvention = SIR_VISIBILITY_FORWARD_Z;
+	current.eDepthConvention = VisibilityForwardZ;
 	REQUIRE( !sirVisibilityCanReuseHistory( previous, current ) );
 	current.eDepthConvention = previous.eDepthConvention;
-	previous.eDepthConvention = SIR_VISIBILITY_FORWARD_Z;
+	previous.eDepthConvention = VisibilityForwardZ;
 	REQUIRE( !sirVisibilityCanReuseHistory( previous, current ) );
-	previous.eDepthConvention = SIR_VISIBILITY_REVERSE_Z;
+	previous.eDepthConvention = VisibilityReverseZ;
 	previous.nWidth = 0;
 	REQUIRE( !sirVisibilityCanReuseHistory( previous, current ) );
 	previous.nWidth = current.nWidth;
@@ -159,7 +159,7 @@ static bool testHistoryContracts( void ) noexcept
 
 static bool testLayoutContracts( void ) noexcept
 {
-	sirHiZLayout_t layout = {};
+	SIRHiZLayout layout = {};
 	REQUIRE( sirHiZCalculateLayout( 0, 1, &layout ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	REQUIRE( sirHiZCalculateLayout( 1, 0, &layout ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	REQUIRE( sirHiZCalculateLayout( 1, 1, nullptr ) == SIR_GRAPHICS_INVALID_ARGUMENT );
@@ -177,11 +177,11 @@ static bool testLayoutContracts( void ) noexcept
 
 static bool testBuildContracts( void ) noexcept
 {
-	sirHiZLayout_t layout = {};
+	SIRHiZLayout layout = {};
 	REQUIRE( sirHiZCalculateLayout( 3, 3, &layout ) == SIR_GRAPHICS_SUCCESS );
 	const float szDepth[] = { 0.9f, 0.7f, 0.0f, 0.8f, 0.6f, 0.0f, 0.0f, 0.0f, 0.0f };
 	float szOutput[32] = {};
-	sirHiZSource_t source = { szDepth, 9, 3 };
+	SIRHiZSource source = { szDepth, 9, 3 };
 	REQUIRE( sirHiZBuildReference( layout, source, szOutput, 32 ) == SIR_GRAPHICS_SUCCESS );
 	REQUIRE( layout.nTexelCount == 14 && szOutput[9] == 0.6f && szOutput[10] == 0.0f );
 	REQUIRE( szOutput[11] == 0.0f && szOutput[12] == 0.0f && szOutput[13] == 0.0f );
@@ -231,13 +231,13 @@ static bool testBuildContracts( void ) noexcept
 
 static bool testOcclusionContracts( void ) noexcept
 {
-	sirHiZLayout_t layout = {};
+	SIRHiZLayout layout = {};
 	REQUIRE( sirHiZCalculateLayout( 4, 4, &layout ) == SIR_GRAPHICS_SUCCESS );
 	const float szDepth[] = { 0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 0.9f, 0.1f, 0.9f, 0.9f, 0.9f, 0.9f, 0.9f };
 	float szPyramid[32] = {};
-	const sirHiZSource_t source = { szDepth, 16, 4 };
+	const SIRHiZSource source = { szDepth, 16, 4 };
 	REQUIRE( sirHiZBuildReference( layout, source, szPyramid, 32 ) == SIR_GRAPHICS_SUCCESS );
-	sirHiZTest_t test = { 0, 0, 2, 2, 0.4f, 0.0f, false, 0 };
+	SIRHiZTest test = { 0, 0, 2, 2, 0.4f, 0.0f, false, 0 };
 	REQUIRE( sirHiZTestRectangle( layout, szPyramid, 32, &test ) == SIR_GRAPHICS_SUCCESS && test.bOccluded );
 	REQUIRE( test.nSelectedMip == 0 );
 	test.nMaxX = 4;
@@ -284,19 +284,19 @@ static bool testOcclusionContracts( void ) noexcept
 
 static bool testBatchCulling( void ) noexcept
 {
-	sirHiZLayout_t layout = {};
+	SIRHiZLayout layout = {};
 	REQUIRE( sirHiZCalculateLayout( 2, 2, &layout ) == SIR_GRAPHICS_SUCCESS );
 	const float szDepth[] = { 0.9f, 0.9f, 0.9f, 0.1f };
 	float szPyramid[8] = {};
 	REQUIRE( sirHiZBuildReference( layout, { szDepth, 4, 2 }, szPyramid, 8 ) == SIR_GRAPHICS_SUCCESS );
-	sirVisibilityCandidate_t szCandidates[3] = {};
+	SIRVisibilityCandidate szCandidates[3] = {};
 	szCandidates[0] = { 14, { 0, 0, 1, 1, 0.5f, 0.0f, false, 0 }, false };
 	szCandidates[1] = { 18, { 1, 1, 2, 2, 0.5f, 0.0f, false, 0 }, false };
 	szCandidates[2] = { 27, { 0, 0, 1, 1, 0.5f, 0.0f, false, 0 }, true };
-	sirVisibilityCullDesc_t desc = { &layout, szPyramid, 8, szCandidates, 3, true };
+	SIRVisibilityCullDesc desc = { &layout, szPyramid, 8, szCandidates, 3, true };
 	uint32_t szVisible[3] = { 0, 0, 0 };
 	uint32_t szRejected[3] = { 0, 0, 0 };
-	sirVisibilityOutput_t output = { szVisible, 3, 99, szRejected, 3, 99 };
+	SIRVisibilityOutput output = { szVisible, 3, 99, szRejected, 3, 99 };
 	REQUIRE( sirVisibilityCullReference( desc, &output ) == SIR_GRAPHICS_SUCCESS );
 	REQUIRE( output.nVisibleCount == 2 && output.nRejectedCount == 1 );
 	REQUIRE( szVisible[0] == 18 && szVisible[1] == 27 && szRejected[0] == 14 );
@@ -360,17 +360,17 @@ static bool testRandomDifferential( void ) noexcept
 	for ( uint32_t iCase = 0; iCase < 200; ++iCase ) {
 		const uint32_t nWidth = 1 + nextRandom( &nSeed ) % 37;
 		const uint32_t nHeight = 1 + nextRandom( &nSeed ) % 29;
-		sirHiZLayout_t layout = {};
+		SIRHiZLayout layout = {};
 		REQUIRE( sirHiZCalculateLayout( nWidth, nHeight, &layout ) == SIR_GRAPHICS_SUCCESS );
 		std::vector<float> szDepth( ( size_t )nWidth * nHeight );
 		for ( float& fValue : szDepth ) {
 			fValue = ( float )( nextRandom( &nSeed ) % 1000 ) / 1000.0f;
 		}
 		std::vector<float> szPyramid( ( size_t )layout.nTexelCount );
-		sirHiZSource_t source = { szDepth.data(), szDepth.size(), nWidth };
+		SIRHiZSource source = { szDepth.data(), szDepth.size(), nWidth };
 		REQUIRE( sirHiZBuildReference( layout, source, szPyramid.data(), szPyramid.size() ) == SIR_GRAPHICS_SUCCESS );
 		for ( uint32_t iMip = 0; iMip < layout.nMipCount; ++iMip ) {
-			const sirHiZMip_t& mip = layout.szMips[iMip];
+			const SIRHiZMip& mip = layout.szMips[iMip];
 			const uint32_t nScale = 1U << iMip;
 			for ( uint32_t nY = 0; nY < mip.nHeight; ++nY ) {
 				for ( uint32_t nX = 0; nX < mip.nWidth; ++nX ) {
@@ -392,7 +392,7 @@ static bool testRandomDifferential( void ) noexcept
 		for ( uint32_t iQuery = 0; iQuery < 30; ++iQuery ) {
 			const uint32_t nX = nextRandom( &nSeed ) % nWidth;
 			const uint32_t nY = nextRandom( &nSeed ) % nHeight;
-			sirHiZTest_t query = {
+			SIRHiZTest query = {
 			    nX,    nY, 1 + nX + nextRandom( &nSeed ) % ( nWidth - nX ), 1 + nY + nextRandom( &nSeed ) % ( nHeight - nY ), 0.45f, 0.002f,
 			    false, 0 };
 			REQUIRE( sirHiZTestRectangle( layout, szPyramid.data(), szPyramid.size(), &query ) == SIR_GRAPHICS_SUCCESS );
@@ -411,14 +411,14 @@ static bool testRandomDifferential( void ) noexcept
 // Offset aliases must fail before the pyramid or compacted IDs are modified.
 static bool testAliasingContracts( void ) noexcept
 {
-	sirHiZLayout_t layout = {};
+	SIRHiZLayout layout = {};
 	REQUIRE( sirHiZCalculateLayout( 2, 2, &layout ) == SIR_GRAPHICS_SUCCESS );
 	float szStorage[32] = {};
 	szStorage[0] = 0.9f;
 	szStorage[1] = 0.1f;
 	szStorage[2] = 0.9f;
 	szStorage[3] = 0.9f;
-	sirHiZSource_t source = { szStorage, 4, 2 };
+	SIRHiZSource source = { szStorage, 4, 2 };
 	REQUIRE( sirHiZBuildReference( layout, source, szStorage + 1, 31 ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	REQUIRE( szStorage[0] == 0.9f && szStorage[1] == 0.1f );
 	source.pDepth = szStorage + 1;
@@ -427,13 +427,13 @@ static bool testAliasingContracts( void ) noexcept
 	REQUIRE( sirHiZBuildReference( layout, source, szStorage + 8, 24 ) == SIR_GRAPHICS_SUCCESS );
 	REQUIRE( szStorage[8] == 0.9f && szStorage[9] == 0.1f );
 
-	sirVisibilityCandidate_t szCandidates[2] = {};
+	SIRVisibilityCandidate szCandidates[2] = {};
 	szCandidates[0] = { 41, { 0, 0, 1, 1, 0.5f, 0.0f, false, 0 }, false };
 	szCandidates[1] = { 42, { 1, 0, 2, 1, 0.5f, 0.0f, false, 0 }, false };
-	sirVisibilityCullDesc_t desc = { &layout, szStorage + 8, layout.nTexelCount, szCandidates, 2, true };
+	SIRVisibilityCullDesc desc = { &layout, szStorage + 8, layout.nTexelCount, szCandidates, 2, true };
 	uint32_t szVisible[2] = { 123, 456 };
 	uint32_t szRejected[2] = { 789, 101 };
-	sirVisibilityOutput_t output = { szVisible, 2, 77, szRejected, 2, 88 };
+	SIRVisibilityOutput output = { szVisible, 2, 77, szRejected, 2, 88 };
 	REQUIRE( sirVisibilityCullReference( desc, &output ) == SIR_GRAPHICS_SUCCESS );
 	REQUIRE( output.nVisibleCount == 1 && output.nRejectedCount == 1 );
 	REQUIRE( szVisible[0] == 42 && szRejected[0] == 41 );

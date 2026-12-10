@@ -17,7 +17,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Input/SIRInputUIDispatch.h>
 #include <stdio.h>
 
-typedef struct sirInputUIReentrantProbe_s
+struct SIRInputUIReentrantProbe
 {
 	SIRInputUIDispatch *pDispatcher;
 	const SIRInputService *pInput;
@@ -27,9 +27,8 @@ typedef struct sirInputUIReentrantProbe_s
 	uint32_t nFocusCalls;
 	uint32_t nTextCalls;
 	uint32_t nPreeditCalls;
-} sirInputUIReentrantProbe_t;
-
-static void sirAttemptNestedUIDispatch( sirInputUIReentrantProbe_t *pProbe ) noexcept
+};
+static void sirAttemptNestedUIDispatch( SIRInputUIReentrantProbe *pProbe ) noexcept
 {
 	++pProbe->nNestedAttempts;
 	if ( pProbe->pDispatcher->dispatch( *pProbe->pInput, *pProbe->pConsumer ) ) {
@@ -40,7 +39,7 @@ static void sirAttemptNestedUIDispatch( sirInputUIReentrantProbe_t *pProbe ) noe
 static void sirRecordReentrantUIFocus( void *pContext, bool bFocused ) noexcept
 {
 	( void )bFocused;
-	sirInputUIReentrantProbe_t *pProbe = ( sirInputUIReentrantProbe_t * )pContext;
+	SIRInputUIReentrantProbe *pProbe = ( SIRInputUIReentrantProbe * )pContext;
 	++pProbe->nFocusCalls;
 	sirAttemptNestedUIDispatch( pProbe );
 }
@@ -48,7 +47,7 @@ static void sirRecordReentrantUIFocus( void *pContext, bool bFocused ) noexcept
 static void sirRecordReentrantUIText( void *pContext, uint32_t nCodepoint ) noexcept
 {
 	( void )nCodepoint;
-	sirInputUIReentrantProbe_t *pProbe = ( sirInputUIReentrantProbe_t * )pContext;
+	SIRInputUIReentrantProbe *pProbe = ( SIRInputUIReentrantProbe * )pContext;
 	++pProbe->nTextCalls;
 	sirAttemptNestedUIDispatch( pProbe );
 }
@@ -60,7 +59,7 @@ static void sirRecordReentrantUIPreedit( void *pContext, const uint32_t *pCodepo
 	( void )nCount;
 	( void )nCaret;
 	( void )nSelection;
-	sirInputUIReentrantProbe_t *pProbe = ( sirInputUIReentrantProbe_t * )pContext;
+	SIRInputUIReentrantProbe *pProbe = ( SIRInputUIReentrantProbe * )pContext;
 	++pProbe->nPreeditCalls;
 	sirAttemptNestedUIDispatch( pProbe );
 }
@@ -69,7 +68,7 @@ int main( void )
 {
 	SIRInputService input;
 	SIRInputUIDispatch dispatcher;
-	sirInputUIReentrantProbe_t probe = {};
+	SIRInputUIReentrantProbe probe = {};
 	sirInputUIConsumer_t consumer = {};
 	probe.pDispatcher = &dispatcher;
 	probe.pInput = &input;
@@ -84,20 +83,20 @@ int main( void )
 	if ( !input.begin( 1 ) || !input.text().appendCodepoint( 'X' ) || !input.publish() || !dispatcher.dispatch( input, consumer ) ||
 	     dispatcher.dispatch( input, consumer ) || probe.nNestedAttempts != 3 || probe.nNestedAccepted != 0 || probe.nFocusCalls != 1 ||
 	     probe.nTextCalls != 1 || probe.nPreeditCalls != 1 ) {
-		fputs( "SIRInputUIDispatchReentrancyTests recursive dispatch FAILED\n", stderr );
+		fputs( "SIRInputUIDispatchReentrancyTests recursive dispatch Failed\n", stderr );
 		return 1;
 	}
 
 	if ( !input.begin( 2 ) || !input.publish() || !dispatcher.dispatch( input, consumer ) || probe.nNestedAttempts != 3 ||
 	     probe.nFocusCalls != 1 || probe.nTextCalls != 1 || probe.nPreeditCalls != 1 ) {
-		fputs( "SIRInputUIDispatchReentrancyTests next tick FAILED\n", stderr );
+		fputs( "SIRInputUIDispatchReentrancyTests next tick Failed\n", stderr );
 		return 1;
 	}
 
 	dispatcher.reset();
 	if ( !dispatcher.dispatch( input, consumer ) || dispatcher.dispatch( input, consumer ) || probe.nNestedAttempts != 5 ||
 	     probe.nNestedAccepted != 0 || probe.nFocusCalls != 2 || probe.nTextCalls != 1 || probe.nPreeditCalls != 2 ) {
-		fputs( "SIRInputUIDispatchReentrancyTests reset FAILED\n", stderr );
+		fputs( "SIRInputUIDispatchReentrancyTests reset Failed\n", stderr );
 		return 1;
 	}
 

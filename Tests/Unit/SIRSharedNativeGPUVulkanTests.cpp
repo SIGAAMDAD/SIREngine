@@ -66,19 +66,19 @@ int main( void )
 		SIRResourceDerivedRegistry registry( graph, rc );
 		CHECK( registry.isReady() );
 		SIRSharedGPUBackingOwner owner;
-		CHECK( owner.initialize( registry, *pDevice, 0x10203040, 17 ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( owner.initialize( registry, *pDevice, 0x10203040, 17 ) == ResourceResultSuccess );
 		CHECK( registry.registerProvider( 18, pDevice->getDeviceGeneration(), SIR_GRAPHICS_QUEUE_COUNT, { nullptr, freeNothing } ) ==
-		       SIR_RESOURCE_RESULT_SUCCESS );
+		       ResourceResultSuccess );
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		CHECK( pWriter );
 		SIRResourceStagingHandle stage = {};
 		SIRResourceMutableBytes bytes = {};
-		CHECK( pWriter->allocateStaging( 256, 16, 1, &stage, &bytes ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( pWriter->allocateStaging( 256, 16, 1, &stage, &bytes ) == ResourceResultSuccess );
 		memset( bytes.m_pData, 0x5A, 256 );
 		const SIRResourceChunkPublication chunk = { { 1 }, { 0xD012, 0xA89C, 1, 0 }, stage, false };
-		const SIRResourcePublication pub = { { 991, 17, 0 }, SIR_RESOURCE_KIND_BLOB, 1, 1, &chunk, 1, nullptr, 0 };
+		const SIRResourcePublication pub = { { 991, 17, 0 }, ResourceKindBlob, 1, 1, &chunk, 1, nullptr, 0 };
 		SIRResourceHandle hSource = {};
-		CHECK( pWriter->publish( pub, &hSource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( pWriter->publish( pub, &hSource ) == ResourceResultSuccess );
 		sirGraphicsMemoryBudget_t before = {}, after = {}, again = {};
 		CHECK( pDevice->queryMemoryBudget( &before ) == SIR_GRAPHICS_SUCCESS );
 		sirNativeGPUBufferBacking_t first = {}, second = {};
@@ -87,17 +87,17 @@ int main( void )
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView source;
-			CHECK( graph.resolve( scope, hSource, &source ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( graph.resolve( scope, hSource, &source ) == ResourceResultSuccess );
 			const sirGraphicsBufferDesc_t buffer = {
 			    256, 0, SIR_GRAPHICS_USAGE_STORAGE | SIR_GRAPHICS_USAGE_COPY_DESTINATION | SIR_GRAPHICS_USAGE_COPY_SOURCE,
 			    SIR_GRAPHICS_MEMORY_GPU_LOCAL };
-			CHECK( owner.createOrReuseBuffer( scope, source, buffer, 1, 1, &first ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( owner.createOrReuseBuffer( scope, source, buffer, 1, 1, &first ) == ResourceResultSuccess );
 			CHECK( pDevice->queryMemoryBudget( &after ) == SIR_GRAPHICS_SUCCESS );
-			CHECK( owner.createOrReuseBuffer( scope, source, buffer, 1, 1, &second ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( owner.createOrReuseBuffer( scope, source, buffer, 1, 1, &second ) == ResourceResultSuccess );
 			CHECK( pDevice->queryMemoryBudget( &again ) == SIR_GRAPHICS_SUCCESS );
 			CHECK( first.nNativeToken == second.nNativeToken && first.hNative.nSlot == second.hNative.nSlot );
 			CHECK( again.nCommittedBytes == after.nCommittedBytes );
-			const sirSharedDeviceViewRequest_t view = { 0x10203040,
+			const SIRSharedDeviceViewRequest view = { 0x10203040,
 			                                            source.getRevision(),
 			                                            graph.getStats().nPublicationEpoch,
 			                                            0,
@@ -109,11 +109,11 @@ int main( void )
 			                                            1,
 			                                            1,
 			                                            17 };
-			CHECK( owner.acquireBuffer( scope, source, view, &gpu ) == SIR_RESOURCE_RESULT_SUCCESS );
-			sirSharedDeviceViewRequest_t secondView = view;
+			CHECK( owner.acquireBuffer( scope, source, view, &gpu ) == ResourceResultSuccess );
+			SIRSharedDeviceViewRequest secondView = view;
 			secondView.nConsumerId = 2;
 			secondView.nCompletionProviderId = 18;
-			CHECK( owner.acquireBuffer( scope, source, secondView, &physics ) == SIR_RESOURCE_RESULT_SUCCESS );
+			CHECK( owner.acquireBuffer( scope, source, secondView, &physics ) == ResourceResultSuccess );
 			CHECK( gpu.hNative.nGeneration == physics.hNative.nGeneration && gpu.hNative.nSlot == physics.hNative.nSlot );
 			CHECK( gpu.view.nPhysicalBackingId == physics.view.nPhysicalBackingId );
 			const uint32_t gen = pDevice->getDeviceGeneration();
@@ -158,20 +158,20 @@ int main( void )
 			CHECK( pDevice->retireResource( hUpload, nativeCompleted ) == SIR_GRAPHICS_SUCCESS );
 			CHECK( pDevice->retireResource( hReadback, nativeCompleted ) == SIR_GRAPHICS_SUCCESS );
 			CHECK( owner.retireBuffer( first, { 17, gen, 1, SIR_GRAPHICS_QUEUE_COUNT, { completed.nValue, 0, 0, 0 } } ) ==
-			       SIR_RESOURCE_RESULT_SUCCESS );
+			       ResourceResultSuccess );
 			CHECK( owner.releaseBuffer( gpu, { 17, gen, 1, SIR_GRAPHICS_QUEUE_COUNT, { completed.nValue, 0, 0, 0 } } ) ==
-			       SIR_RESOURCE_RESULT_SUCCESS );
+			       ResourceResultSuccess );
 			CHECK( owner.releaseBuffer( physics, { 18, gen, 1, SIR_GRAPHICS_QUEUE_COUNT, { 0, 0, 0, 0 } } ) ==
-			       SIR_RESOURCE_RESULT_SUCCESS );
+			       ResourceResultSuccess );
 			CHECK( registry.updateProviderCompletion( { 18, gen, 1, SIR_GRAPHICS_QUEUE_COUNT, { 0, 0, 0, 0 } } ) ==
-			       SIR_RESOURCE_RESULT_SUCCESS );
+			       ResourceResultSuccess );
 		}
 		// Poll only the real submitted native timeline value.
-		CHECK( owner.pollAndObserve( { pDevice->getDeviceGeneration(), 1, { nRealCompletion, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( owner.pollAndObserve( { pDevice->getDeviceGeneration(), 1, { nRealCompletion, 0, 0 } } ) == ResourceResultSuccess );
 		SIRResourceDerivedStats stats = {};
-		CHECK( registry.getStats( &stats ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( registry.getStats( &stats ) == ResourceResultSuccess );
 		CHECK( stats.nCommittedBytes[SIR_MEMORY_SPACE_DEVICE] == 0 && stats.nLiveRepresentations == 0 );
-		CHECK( pWriter->retire( hSource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		CHECK( pWriter->retire( hSource ) == ResourceResultSuccess );
 		( void )pWriter->collectRetired( 4 );
 	}
 	CHECK( driver.destroyDevice( pDevice ) == SIR_GRAPHICS_SUCCESS );

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EVENTREGISTRY_H__
-#define __SIR_EVENTREGISTRY_H__
+#ifndef __SIR_EVENT_REGISTRY_H__
+#define __SIR_EVENT_REGISTRY_H__
 
 #include <Core/SIRPCH.h>
 
@@ -22,48 +22,67 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
+#include <Core/Strings/SIRFixedString.h>
 // clang-format on
 
 #include <Core/Events/SIREventTypes.h>
 #include <Core/Platform/Shared/Threading/SIRScopedLock.h>
 #include <Core/Platform/Shared/Threading/SIRSync.h>
 #include <stdint.h>
+#include <Core/Containers/Sequences/SIRVector.h>
+#include <Core/Containers/Associative/Hashed/SIRFlatHashMap.h>
+#include <Core/Hashing/SIRTypedHash.h>
 
-typedef struct sirRegisteredEvent_s
+struct SIRRegisteredEvent
 {
 	uint32_t nTypeId;
 	uint32_t nPayloadBytes;
 	uint32_t nPayloadAlignment;
 	uint32_t nGeneration;
-	char szName[48];
-} sirRegisteredEvent_t;
+	SIRFixedString<47> Name{};
+};
 
-typedef struct sirEventRegistrationSlot_s
+struct SIREventRegistrationSlot
 {
-	sirRegisteredEvent_t descriptor;
+	SIRRegisteredEvent descriptor;
+	uint32_t nNextFree;
 	bool bUsed;
-} sirEventRegistrationSlot_t;
+};
 
 // Cold registration and discovery. No type-erased callback ownership and no
 // unpinned event pointers can escape this registry. Hot paths cache typed signals.
 class SIREventRegistry
 {
 public:
-	static constexpr uint32_t MAX_EVENTS = 64;
 	SIREventRegistry( void ) noexcept;
 	SIREventRegistry( const SIREventRegistry& ) = delete;
 	SIREventRegistry& operator=( const SIREventRegistry& ) = delete;
-	bool registerEvent( uint32_t nTypeId, const char *pszName, uint32_t nBytes, uint32_t nAlignment, sirEventHandle_t& handle ) noexcept;
-	bool unregisterEvent( sirEventHandle_t handle ) noexcept;
-	bool findByType( uint32_t nTypeId, sirEventHandle_t& handle ) const noexcept;
-	bool getDescriptor( sirEventHandle_t handle, sirRegisteredEvent_t& descriptor ) const noexcept;
+	// Allocator must be backed by the registry's dedicated committed arena.
+	bool initialize( const SIRContainerAllocator& rAllocator, uint32_t nRegistrationCapacity ) noexcept;
+	bool registerEvent( uint32_t nTypeId, SIRStringView name, uint32_t nBytes, uint32_t nAlignment, SIREventHandle& handle ) noexcept;
+	bool unregisterEvent( SIREventHandle handle ) noexcept;
+	bool findByType( uint32_t nTypeId, SIREventHandle& handle ) const noexcept;
+	bool getDescriptor( SIREventHandle handle, SIRRegisteredEvent& descriptor ) const noexcept;
 	void clear( void ) noexcept;
 	uint32_t count( void ) const noexcept;
 
 private:
 	mutable SIRMutex m_Mutex;
-	sirEventRegistrationSlot_t m_Slots[MAX_EVENTS];
+	SIRVector<SIREventRegistrationSlot> m_Slots;
+
+	struct NameEqual
+	{
+		bool operator()( const SIRStringView& rA, const SIRStringView& rB ) const noexcept
+		{
+			return rA.equals( rB );
+		}
+	};
+
+	SIRFlatHashMap<uint32_t, uint32_t> m_TypeIndex;
+	SIRFlatHashMap<SIRStringView, uint32_t, SIRTypedHash<SIRStringView>, NameEqual> m_NameIndex;
+	bool rebuildIndexes( void ) noexcept;
+	uint32_t m_nFree = UINT32_MAX;
 	uint32_t m_nCount;
 };
 
-#endif // __SIR_EVENTREGISTRY_H__
+#endif // __SIR_EVENT_REGISTRY_H__

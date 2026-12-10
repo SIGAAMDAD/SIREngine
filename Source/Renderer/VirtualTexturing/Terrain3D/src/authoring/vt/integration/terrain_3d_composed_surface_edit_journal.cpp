@@ -46,11 +46,15 @@ uint32_t Terrain3DComposedSurfaceEditJournal::closure( uint32_t nWidth, uint32_t
 	return result;
 }
 
-bool Terrain3DComposedSurfaceEditJournal::invalidateCold( const t3dComposedSurfaceEditRegion_t& region, uint32_t nMip0Mask,
-                                                          uint64_t nFingerprint, uint64_t nTopologyGeneration )
+bool Terrain3DComposedSurfaceEditJournal::invalidateCold(
+	const SIRComposedSurfaceEditRegion& region,
+	uint32_t nMip0Mask,
+	uint64_t nFingerprint,
+	uint64_t nTopologyGeneration
+)
 {
-	if ( !region.m_bPresent || region.m_nIndex >= T3D_COMP_SURF_EDITOR_REGION_COUNT || !nFingerprint || !nTopologyGeneration ||
-	     !region.m_nWidth || !region.m_nHeight || uint32_t( region.m_nWidth ) * region.m_nHeight > 16u || !region.m_nMips )
+	if ( !region.m_bPresent || region.m_nIndex >= T3D_COMP_SURF_EDITOR_REGION_COUNT || !nFingerprint || !nTopologyGeneration || !region.m_nWidth ||
+		 !region.m_nHeight || uint32_t( region.m_nWidth ) * region.m_nHeight > 16u || !region.m_nMips )
 		return false;
 	const uint32_t mask = nMip0Mask & ( ( 1u << ( region.m_nWidth * region.m_nHeight ) ) - 1u );
 	if ( !mask )
@@ -58,7 +62,7 @@ bool Terrain3DComposedSurfaceEditJournal::invalidateCold( const t3dComposedSurfa
 	const uint32_t dirtyClosure = closure( region.m_nWidth, region.m_nHeight, region.m_nMips, mask );
 	if ( !dirtyClosure )
 		return false;
-	t3dComposedSurfaceEditRecord_t& record = m_records[region.m_nIndex];
+	SIRComposedSurfaceEditRecord& record = m_records[region.m_nIndex];
 	if ( !record.m_nDirtyMip0Mask )
 		++m_stats.m_nDirtyRegions;
 	record.m_nDirtyMip0Mask |= mask;
@@ -70,13 +74,16 @@ bool Terrain3DComposedSurfaceEditJournal::invalidateCold( const t3dComposedSurfa
 	return true;
 }
 
-bool Terrain3DComposedSurfaceEditJournal::dirtyRegionCold( const t3dComposedSurfaceEditRegion_t& region,
-                                                           const t3dComposedSurfaceEditBounds_t& bounds, uint32_t nTexelsPerMeter,
-                                                           uint64_t nFingerprint, uint64_t nTopologyGeneration )
+bool Terrain3DComposedSurfaceEditJournal::dirtyRegionCold(
+	const SIRComposedSurfaceEditRegion& region,
+	const SIRComposedSurfaceEditBounds& bounds,
+	uint32_t nTexelsPerMeter,
+	uint64_t nFingerprint,
+	uint64_t nTopologyGeneration
+)
 {
-	if ( !region.m_bPresent || !nTexelsPerMeter || !isfinite( bounds.m_fMinX ) || !isfinite( bounds.m_fMinZ ) ||
-	     !isfinite( bounds.m_fMaxX ) || !isfinite( bounds.m_fMaxZ ) || bounds.m_fMaxX <= bounds.m_fMinX ||
-	     bounds.m_fMaxZ <= bounds.m_fMinZ || !region.m_nWidth || !region.m_nHeight )
+	if ( !region.m_bPresent || !nTexelsPerMeter || !isfinite( bounds.m_fMinX ) || !isfinite( bounds.m_fMinZ ) || !isfinite( bounds.m_fMaxX ) ||
+		 !isfinite( bounds.m_fMaxZ ) || bounds.m_fMaxX <= bounds.m_fMinX || bounds.m_fMaxZ <= bounds.m_fMinZ || !region.m_nWidth || !region.m_nHeight )
 		return false;
 	const float halo = ( T3D_COMP_SURF_EDITOR_CONTROL_HALO_TEXELS + T3D_COMP_SURF_EDITOR_GUTTER_TEXELS ) / float( nTexelsPerMeter );
 	const float regionX = float( region.m_nRegionX ) * T3D_COMP_SURF_EDITOR_REGION_SIZE;
@@ -103,8 +110,11 @@ bool Terrain3DComposedSurfaceEditJournal::dirtyRegionCold( const t3dComposedSurf
 	return changed;
 }
 
-bool Terrain3DComposedSurfaceEditJournal::invalidateRegionCold( const t3dComposedSurfaceEditRegion_t& region, uint64_t nFingerprint,
-                                                                uint64_t nTopologyGeneration )
+bool Terrain3DComposedSurfaceEditJournal::invalidateRegionCold(
+	const SIRComposedSurfaceEditRegion& region,
+	uint64_t nFingerprint,
+	uint64_t nTopologyGeneration
+)
 {
 	if ( !region.m_nWidth || !region.m_nHeight || uint32_t( region.m_nWidth ) * region.m_nHeight > 16u )
 		return false;
@@ -118,7 +128,7 @@ bool Terrain3DComposedSurfaceEditJournal::forgetRegionCold( uint32_t nIndex, uin
 {
 	if ( nIndex >= T3D_COMP_SURF_EDITOR_REGION_COUNT || !nTopologyGeneration )
 		return false;
-	t3dComposedSurfaceEditRecord_t& record = m_records[nIndex];
+	SIRComposedSurfaceEditRecord& record = m_records[nIndex];
 	if ( record.m_nTopologyGeneration == nTopologyGeneration )
 		return false;
 	if ( !record.m_nRevision && !record.m_nDirtyMip0Mask )
@@ -136,34 +146,35 @@ bool Terrain3DComposedSurfaceEditJournal::forgetRegionCold( uint32_t nIndex, uin
 	return true;
 }
 
-bool Terrain3DComposedSurfaceEditJournal::claimCold( uint32_t nIndex, t3dComposedSurfaceEditTicket_t& rTicket )
+bool Terrain3DComposedSurfaceEditJournal::claimCold( uint32_t nIndex, SIRComposedSurfaceEditTicket& rTicket )
 {
 	if ( nIndex >= T3D_COMP_SURF_EDITOR_REGION_COUNT )
 		return false;
-	t3dComposedSurfaceEditRecord_t& record = m_records[nIndex];
+	SIRComposedSurfaceEditRecord& record = m_records[nIndex];
 	if ( record.m_bInFlight || !record.m_nDirtyMip0Mask )
 		return false;
 	record.m_bInFlight = true;
 	record.m_nClaimRevision = record.m_nRevision;
-	rTicket = { record.m_nRevision,      record.m_nSourceFingerprint, record.m_nTopologyGeneration, nIndex,
-	            record.m_nDirtyMip0Mask, record.m_nDirtyClosure };
+	rTicket = { record.m_nRevision, record.m_nSourceFingerprint, record.m_nTopologyGeneration, nIndex, record.m_nDirtyMip0Mask, record.m_nDirtyClosure };
 	return true;
 }
 
-bool Terrain3DComposedSurfaceEditJournal::completionCurrentCold( const t3dComposedSurfaceEditTicket_t& ticket, uint64_t nFingerprint,
-                                                                 uint64_t nTopologyGeneration ) const
+bool Terrain3DComposedSurfaceEditJournal::completionCurrentCold(
+	const SIRComposedSurfaceEditTicket& ticket,
+	uint64_t nFingerprint,
+	uint64_t nTopologyGeneration
+) const
 {
 	if ( ticket.m_nRegionIndex >= T3D_COMP_SURF_EDITOR_REGION_COUNT )
 		return false;
-	const t3dComposedSurfaceEditRecord_t& record = m_records[ticket.m_nRegionIndex];
+	const SIRComposedSurfaceEditRecord& record = m_records[ticket.m_nRegionIndex];
 	return record.m_bInFlight && record.m_nClaimRevision == ticket.m_nRevision && record.m_nRevision == ticket.m_nRevision &&
-	       record.m_nSourceFingerprint == ticket.m_nSourceFingerprint && record.m_nTopologyGeneration == ticket.m_nTopologyGeneration &&
-	       nFingerprint == ticket.m_nSourceFingerprint && nTopologyGeneration == ticket.m_nTopologyGeneration &&
-	       record.m_nDirtyMip0Mask == ticket.m_nDirtyMip0Mask && record.m_nDirtyClosure == ticket.m_nDirtyClosure;
+		   record.m_nSourceFingerprint == ticket.m_nSourceFingerprint && record.m_nTopologyGeneration == ticket.m_nTopologyGeneration &&
+		   nFingerprint == ticket.m_nSourceFingerprint && nTopologyGeneration == ticket.m_nTopologyGeneration &&
+		   record.m_nDirtyMip0Mask == ticket.m_nDirtyMip0Mask && record.m_nDirtyClosure == ticket.m_nDirtyClosure;
 }
 
-bool Terrain3DComposedSurfaceEditJournal::acceptCold( const t3dComposedSurfaceEditTicket_t& ticket, uint64_t nFingerprint,
-                                                      uint64_t nTopologyGeneration )
+bool Terrain3DComposedSurfaceEditJournal::acceptCold( const SIRComposedSurfaceEditTicket& ticket, uint64_t nFingerprint, uint64_t nTopologyGeneration )
 {
 	if ( ticket.m_nRegionIndex >= T3D_COMP_SURF_EDITOR_REGION_COUNT )
 		return false;
@@ -172,7 +183,7 @@ bool Terrain3DComposedSurfaceEditJournal::acceptCold( const t3dComposedSurfaceEd
 		cancelCold( ticket );
 		return false;
 	}
-	t3dComposedSurfaceEditRecord_t& record = m_records[ticket.m_nRegionIndex];
+	SIRComposedSurfaceEditRecord& record = m_records[ticket.m_nRegionIndex];
 	record.m_nDirtyMip0Mask = 0u;
 	record.m_nDirtyClosure = 0u;
 	record.m_bInFlight = false;
@@ -182,11 +193,11 @@ bool Terrain3DComposedSurfaceEditJournal::acceptCold( const t3dComposedSurfaceEd
 	return true;
 }
 
-void Terrain3DComposedSurfaceEditJournal::cancelCold( const t3dComposedSurfaceEditTicket_t& ticket )
+void Terrain3DComposedSurfaceEditJournal::cancelCold( const SIRComposedSurfaceEditTicket& ticket )
 {
 	if ( ticket.m_nRegionIndex >= T3D_COMP_SURF_EDITOR_REGION_COUNT )
 		return;
-	t3dComposedSurfaceEditRecord_t& record = m_records[ticket.m_nRegionIndex];
+	SIRComposedSurfaceEditRecord& record = m_records[ticket.m_nRegionIndex];
 	// Late cancellation from an earlier revision must not touch a new claim.
 	if ( record.m_bInFlight && record.m_nClaimRevision == ticket.m_nRevision ) {
 		record.m_bInFlight = false;
@@ -194,7 +205,7 @@ void Terrain3DComposedSurfaceEditJournal::cancelCold( const t3dComposedSurfaceEd
 	}
 }
 
-const t3dComposedSurfaceEditRecord_t *Terrain3DComposedSurfaceEditJournal::regionCold( uint32_t nIndex ) const
+const SIRComposedSurfaceEditRecord *Terrain3DComposedSurfaceEditJournal::regionCold( uint32_t nIndex ) const
 {
 	return nIndex < T3D_COMP_SURF_EDITOR_REGION_COUNT ? &m_records[nIndex] : nullptr;
 }

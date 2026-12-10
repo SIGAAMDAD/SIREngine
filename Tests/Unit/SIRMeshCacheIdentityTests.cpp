@@ -17,20 +17,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <stdio.h>
 
-typedef struct sirMeshIdentityPin_s
+struct SIRMeshIdentityPin
 {
 	uint32_t nReleases;
-} sirMeshIdentityPin_t;
-
+};
 static void releaseMeshIdentityPin( void *pState ) noexcept
 {
-	++( ( sirMeshIdentityPin_t * )pState )->nReleases;
+	++( ( SIRMeshIdentityPin * )pState )->nReleases;
 }
 
 static bool checkMeshIdentity( bool bCondition, const char *pszCase ) noexcept
 {
 	if ( !bCondition ) {
-		fprintf( stderr, "Mesh identity FAILED: %s\n", pszCase );
+		fprintf( stderr, "Mesh identity Failed: %s\n", pszCase );
 	}
 	return bCondition;
 }
@@ -40,14 +39,14 @@ int main( void )
 	alignas( 64 ) uint8_t szStorage[1024] = {};
 	const float szPositions[9] = { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
 	const uint32_t szIndices[3] = { 0, 1, 2 };
-	sirMeshIdentityPin_t older = {};
-	sirMeshIdentityPin_t newer = {};
-	sirMeshGeometrySource_t oldSource = { { 41, 3, 0, 0 }, szPositions, szIndices, 3, 3, &older, releaseMeshIdentityPin };
-	sirMeshGeometrySource_t newSource = { { 41, 4, 0, 0 }, szPositions, szIndices, 3, 3, &newer, releaseMeshIdentityPin };
+	SIRMeshIdentityPin older = {};
+	SIRMeshIdentityPin newer = {};
+	SIRMeshGeometrySource oldSource = { { 41, 3, 0, 0 }, szPositions, szIndices, 3, 3, &older, releaseMeshIdentityPin };
+	SIRMeshGeometrySource newSource = { { 41, 4, 0, 0 }, szPositions, szIndices, 3, 3, &newer, releaseMeshIdentityPin };
 	SIRMeshCache cache;
-	sirMeshHandle_t oldHandle = {};
-	sirMeshHandle_t newHandle = {};
-	sirMeshHandle_t found = {};
+	SIRMeshHandle oldHandle = {};
+	SIRMeshHandle newHandle = {};
+	SIRMeshHandle found = {};
 
 	if ( !checkMeshIdentity( cache.requiredBytes( 2 ) <= sizeof( szStorage ), "bounded storage" ) ||
 	     !checkMeshIdentity( cache.initialize( szStorage, sizeof( szStorage ), 2 ) == SIR_MESH_OK, "initialize" ) ||
@@ -55,7 +54,7 @@ int main( void )
 		return 1;
 	}
 
-	sirMeshKey_t key = oldSource.key;
+	SIRMeshKey key = oldSource.key;
 	key.nReserved = 1;
 	if ( !checkMeshIdentity( cache.find( &key, &found ) == SIR_MESH_NOT_FOUND, "reserved bits must not alias resident key" ) ||
 	     !checkMeshIdentity( found.nOwnerId == 0, "failed lookup clears output" ) ) {
@@ -74,8 +73,8 @@ int main( void )
 		return 1;
 	}
 
-	sirMeshGeometryRead_t oldRead = {};
-	sirMeshGeometryRead_t newRead = {};
+	SIRMeshGeometryRead oldRead = {};
+	SIRMeshGeometryRead newRead = {};
 	if ( !checkMeshIdentity( cache.acquire( oldHandle, &oldRead ) == SIR_MESH_OK, "old revision borrow" ) ||
 	     !checkMeshIdentity( cache.acquire( newHandle, &newRead ) == SIR_MESH_OK, "new revision borrow" ) ||
 	     !checkMeshIdentity( oldRead.pPositionsXYZ == newRead.pPositionsXYZ && oldRead.pPositionsXYZ == szPositions,
@@ -92,7 +91,7 @@ int main( void )
 	}
 
 	for ( uint32_t i = 0; i < 1000; ++i ) {
-		sirMeshGeometryRead_t read = {};
+		SIRMeshGeometryRead read = {};
 		if ( !checkMeshIdentity( cache.acquire( newHandle, &read ) == SIR_MESH_OK && read.pPositionsXYZ == szPositions &&
 		                             read.pTriangleIndices == szIndices,
 		                         "one backing across 1000 logical users" ) ) {

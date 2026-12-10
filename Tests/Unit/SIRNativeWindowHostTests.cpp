@@ -104,7 +104,7 @@ static sirNativeWindowFrameResult sirNativeWindowHostStopFrame( const sirNativeW
 	return sirNativeWindowFrameResult::STOP;
 }
 
-struct sirHostInputTest_t
+struct SIRHostInputTest
 {
 	SIRNativeWindowHostTestDriver *pDriver;
 	uint32_t nFrames = 0;
@@ -114,7 +114,7 @@ struct sirHostInputTest_t
 
 static bool sirHostBindInput( SIRInputService& input, const sirWindowNativeView_t& view, void *pContext ) noexcept
 {
-	auto& test = *static_cast<sirHostInputTest_t *>(pContext);
+	auto& test = *static_cast<SIRHostInputTest *>(pContext);
 	test.bValid &= view.nNativeWindow == 1 && test.pDriver->m_nPumps == 0;
 	input.text().setEnabled( true );
 	input.text().setFocused( true );
@@ -128,9 +128,9 @@ static bool sirHostCollectInput( SIRInputService& input, void * ) noexcept
 
 static sirNativeWindowFrameResult sirHostReadInput( const sirNativeWindowFrame_t& frame, void *pContext ) noexcept
 {
-	auto& test = *static_cast<sirHostInputTest_t *>(pContext);
+	auto& test = *static_cast<SIRHostInputTest *>(pContext);
 	++test.nFrames;
-	const sirInputFrame_t *pInputFrame = frame.pInput == nullptr ? nullptr : frame.pInput->frame();
+	const SIRInputFrame *pInputFrame = frame.pInput == nullptr ? nullptr : frame.pInput->frame();
 	test.bValid &= pInputFrame != nullptr && pInputFrame->nTick == test.nFrames && frame.nDeltaSeconds > 0.0f;
 	test.bValid &= frame.snapshot.bMinimized == ( test.nFrames == 2 ) && frame.native.nNativeWindow == 1;
 	if ( frame.pInput != nullptr ) {
@@ -142,7 +142,7 @@ static sirNativeWindowFrameResult sirHostReadInput( const sirNativeWindowFrame_t
 
 static void sirHostReleaseFrame( void *pContext ) noexcept
 {
-	auto& test = *static_cast<sirHostInputTest_t *>(pContext);
+	auto& test = *static_cast<SIRHostInputTest *>(pContext);
 	test.bValid &= test.pDriver->m_bAlive[0] && test.pDriver->m_nDestroys == 0;
 	++test.nReleases;
 }
@@ -152,7 +152,7 @@ static bool sirHostChecksInputAndTeardown( const sirWindowCreateDesc_t& desc, bo
 	SIRNativeWindowHostTestDriver driver;
 	driver.m_bMinimizeBeforeClose = true;
 	driver.m_nFailPumpOn = bPumpError ? 3 : 0;
-	sirHostInputTest_t test{ &driver };
+	SIRHostInputTest test{ &driver };
 	const sirNativeWindowFrameCallbacks_t callbacks{ sirHostReadInput, sirHostReleaseFrame, &test };
 	const sirNativeWindowInputHooks_t input{ sirHostBindInput, sirHostCollectInput, nullptr, nullptr, &test };
 	return SIRNativeWindowHost::runWithDriverFrame( driver, &desc, 1, callbacks, &input ) == ( bPumpError ? 1 : 0 ) &&

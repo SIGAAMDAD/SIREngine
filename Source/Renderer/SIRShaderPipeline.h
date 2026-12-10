@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SHADERPIPELINE_H__
-#define __SIR_SHADERPIPELINE_H__
+#ifndef __SIR_SHADER_PIPELINE_H__
+#define __SIR_SHADER_PIPELINE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -28,7 +28,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // Offline artifacts are borrowed; the cooker or resource owner retains the bytes.
 // One variant describes one stage of one backend-specific permutation.
-typedef struct sirShaderVariant_s
+struct SIRShaderVariant
 {
 	SIRGraphicsBackend eBackend;
 	SIRGraphicsShaderFormat eFormat;
@@ -42,9 +42,9 @@ typedef struct sirShaderVariant_s
 	uint64_t nByteCount;
 	const char *pszEntryPoint;
 	bool bUber;
-} sirShaderVariant_t;
+};
 
-typedef struct sirShaderSelection_s
+struct SIRShaderSelection
 {
 	SIRGraphicsBackend eBackend;
 	uint32_t nStage;
@@ -53,12 +53,12 @@ typedef struct sirShaderSelection_s
 	uint32_t nVendorId;
 	uint32_t nDeviceId;
 	bool bAllowUber;
-} sirShaderSelection_t;
+};
 
 // Every field participates in a versioned, byte-order-independent key.
 // The key is an index, not an authentication digest: a cache hit must also
 // verify the cooked artifact metadata and content hash.
-typedef struct sirShaderCacheDescriptor_s
+struct SIRShaderCacheDescriptor
 {
 	uint32_t nSchemaVersion;
 	uint32_t nCompilerVersion;
@@ -73,19 +73,19 @@ typedef struct sirShaderCacheDescriptor_s
 	uint64_t nPermutationKey;
 	uint64_t nRequiredFeatures;
 	uint64_t nTargetFingerprint;
-} sirShaderCacheDescriptor_t;
+};
 
-typedef struct sirShaderCacheKey_s
+struct SIRShaderCacheKey
 {
 	uint64_t nLow;
 	uint64_t nHigh;
-} sirShaderCacheKey_t;
+};
 
-typedef struct sirShaderWarmupItem_s
+struct SIRShaderWarmupItem
 {
-	sirShaderCacheKey_t key;
+	SIRShaderCacheKey key;
 	uint32_t nPriority;
-} sirShaderWarmupItem_t;
+};
 
 // The queue holds keys only. Cache storage, native pipeline creation and
 // GPU fence retirement remain owned by their respective systems.
@@ -98,23 +98,27 @@ public:
 	uint32_t getCount( void ) const noexcept;
 	uint32_t getCapacity( void ) const noexcept;
 
-	SIRGraphicsResult push( const sirShaderCacheKey_t& key, uint32_t nPriority ) noexcept;
-	bool tryPop( sirShaderWarmupItem_t *pItem ) noexcept;
+	SIRGraphicsResult push( const SIRShaderCacheKey& key, uint32_t nPriority ) noexcept;
+	bool tryPop( SIRShaderWarmupItem *pItem ) noexcept;
 	void clear( void ) noexcept;
 
 protected:
 private:
 	static constexpr uint32_t s_nCapacity = 128;
-	sirShaderWarmupItem_t m_szItems[s_nCapacity] = {};
+	SIRShaderWarmupItem m_szItems[s_nCapacity] = {};
 	uint32_t m_nCount = 0;
 };
 
 bool sirShaderIsStageValid( uint32_t nStage ) noexcept;
 SIRGraphicsResult sirShaderGetBackendFormat( SIRGraphicsBackend eBackend, SIRGraphicsShaderFormat *pFormat ) noexcept;
-SIRGraphicsResult sirShaderBuildCacheKey( const sirShaderCacheDescriptor_t& desc, sirShaderCacheKey_t *pKey ) noexcept;
-SIRGraphicsResult sirShaderValidateVariant( const sirShaderVariant_t& variant ) noexcept;
-SIRGraphicsResult sirShaderSelectVariant( const sirShaderVariant_t *pVariants, uint32_t nVariantCount,
-                                            const sirShaderSelection_t& selection, const sirShaderVariant_t **ppVariant ) noexcept;
-SIRGraphicsResult sirShaderToGraphicsCode( const sirShaderVariant_t& variant, sirGraphicsShaderCode_t *pCode ) noexcept;
+SIRGraphicsResult sirShaderBuildCacheKey( const SIRShaderCacheDescriptor& desc, SIRShaderCacheKey *pKey ) noexcept;
+SIRGraphicsResult sirShaderValidateVariant( const SIRShaderVariant& variant ) noexcept;
+SIRGraphicsResult sirShaderSelectVariant(
+	const SIRShaderVariant *pVariants,
+	uint32_t nVariantCount,
+	const SIRShaderSelection& selection,
+	const SIRShaderVariant **ppVariant
+) noexcept;
+SIRGraphicsResult sirShaderToGraphicsCode( const SIRShaderVariant& variant, sirGraphicsShaderCode_t *pCode ) noexcept;
 
-#endif // __SIR_SHADERPIPELINE_H__
+#endif // __SIR_SHADER_PIPELINE_H__

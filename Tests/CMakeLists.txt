@@ -424,29 +424,6 @@ include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRQualificationScopes.cmake")
 sir_verify_qualification_contracts("${PROJECT_SOURCE_DIR}/Tests")
 endif() # SIR_BUILD_TESTS
 
-if(SIR_BUILD_BENCHMARKS)
-add_executable(SIRCoreBenchmarks
-    ${PROJECT_SOURCE_DIR}/Tests/Benchmarks/CoreBenchmarks.cpp
-    ${PROJECT_SOURCE_DIR}/Tests/Benchmarks/SIRContainerAllocatorBenchmarks.cpp
-    ${PROJECT_SOURCE_DIR}/Tests/Benchmarks/EventBenchmarks.cpp
-    ${PROJECT_SOURCE_DIR}/Tests/Benchmarks/SIRTaskSchedulerBenchmarks.cpp
-    ${PROJECT_SOURCE_DIR}/Tests/Benchmarks/SIRSchedulerExperimentBenchmarks.cpp
-    ${PROJECT_SOURCE_DIR}/Tests/Benchmarks/SIRSchedulerWorkloadReplay.cpp
-    ${PROJECT_SOURCE_DIR}/Tests/Benchmarks/SIRSchedulerQueueCandidates.cpp
-    ${PROJECT_SOURCE_DIR}/Tests/Benchmarks/SIRSchedulerQueueCandidateBenchmarks.cpp
-    ${PROJECT_SOURCE_DIR}/Tests/Benchmarks/SIRGRDGInfrastructureBenchmarks.cpp
-    ${PROJECT_SOURCE_DIR}/Tests/Benchmarks/SIRPlatformIOBenchmarks.cpp
-    ${PROJECT_SOURCE_DIR}/Tests/Benchmarks/SIRAudioBenchmarks.cpp
-    ${PROJECT_SOURCE_DIR}/Tests/Benchmarks/SIRLangBenchmarks.cpp)
-target_compile_features(SIRCoreBenchmarks PRIVATE cxx_std_17)
-target_link_libraries(SIRCoreBenchmarks PRIVATE SIR::Core SIR::Resources SIR::FMODContext SIR::Scripting benchmark::benchmark_main)
-if(WIN32)
-    # Windows headers may otherwise expose max/min macros into Google Benchmark.
-    target_compile_definitions(SIRCoreBenchmarks PRIVATE NOMINMAX)
-endif()
-sir_configure_owned_target(SIRCoreBenchmarks)
-endif()
-
 # Optimized smart pointer family, allocator ownership, and GRDG lifetime contracts.
 if(SIR_BUILD_TESTS)
 foreach(sirPointerTest IN ITEMS SIRSmartPointerTests SIREngineAllocationPtrTests SIRPointerOptimizationTests SIRPointerFamilyTests)

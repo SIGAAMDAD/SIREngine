@@ -281,7 +281,7 @@ static bool testDeviceBridge( void ) noexcept
 {
 	SIRFrameGraph graph;
 	uint32_t nIndex = 0;
-	sirFrameGraphResource_t resource = {};
+	SIRFrameGraphResource resource = {};
 	resource.eType = SIR_GRAPHICS_HANDLE_BUFFER;
 	resource.nMipLevels = 1;
 	resource.nArrayLayers = 1;
@@ -290,7 +290,7 @@ static bool testDeviceBridge( void ) noexcept
 	if ( graph.addResource( resource, &nIndex ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphPass_t pass = {};
+	SIRFrameGraphPass pass = {};
 	pass.eQueue = SIR_GRAPHICS_QUEUE_COPY;
 	if ( graph.addPass( pass, &nIndex ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
@@ -299,7 +299,7 @@ static bool testDeviceBridge( void ) noexcept
 	if ( graph.addPass( pass, &nIndex ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphAccess_t access = {};
+	SIRFrameGraphAccess access = {};
 	access.nResource = 0;
 	access.nMipCount = 1;
 	access.nLayerCount = 1;
@@ -318,14 +318,14 @@ static bool testDeviceBridge( void ) noexcept
 	caps.nDeviceGeneration = 7;
 	caps.nQueueMask = ( 1U << SIR_GRAPHICS_QUEUE_DIRECT ) | ( 1U << SIR_GRAPHICS_QUEUE_COPY );
 	caps.nFeatureMask = SIR_GRAPHICS_FEATURE_GRAPHICS | SIR_GRAPHICS_FEATURE_COPY_QUEUE;
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( caps, &compiled ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
 	SIRFrameGraphTestDevice device;
 	const sirGraphicsHandle_t handles[] = { { 8, 1, 7, SIR_GRAPHICS_HANDLE_BUFFER } };
-	sirFrameGraphDeviceInput_t input = { &device, handles, 1, mockDeviceRecord, &device };
-	sirFrameGraphNativeOutput_t output = {};
+	SIRFrameGraphDeviceInput input = { &device, handles, 1, mockDeviceRecord, &device };
+	SIRFrameGraphNativeOutput output = {};
 	if ( graph.submitDevice( compiled, input, &output ) != SIR_GRAPHICS_SUCCESS || output.nSubmittedPassCount != 2 ||
 	     output.completion.nQueueMask != caps.nQueueMask || output.completion.szQueueValues[SIR_GRAPHICS_QUEUE_DIRECT] != 1 ||
 	     output.completion.szQueueValues[SIR_GRAPHICS_QUEUE_COPY] != 1 || device.m_nSubmissions != 2 || device.m_Copy.m_nResets != 1 ||
@@ -333,18 +333,18 @@ static bool testDeviceBridge( void ) noexcept
 	     device.m_Copy.m_nBarriers != 1 || device.m_Direct.m_nBarriers != 1 ) {
 		return false;
 	}
-	sirFrameGraphProviderLaneMap_t mapping = {};
+	SIRFrameGraphProviderLaneMap mapping = {};
 	mapping.nProviderId = 9;
 	mapping.nProviderGeneration = 2;
 	mapping.nDeviceGeneration = 7;
 	mapping.nLaneCount = 3;
 	mapping.szQueueToLane[SIR_GRAPHICS_QUEUE_DIRECT] = 0;
 	mapping.szQueueToLane[SIR_GRAPHICS_QUEUE_COPY] = 2;
-	sirProviderCompletionSet_t required = {};
+	SIRProviderCompletionSet required = {};
 	if ( sirFrameGraphProviderRequiredCompletion( output, mapping, &required ) != SIR_GRAPHICS_SUCCESS || required.nLaneMask != 5 ) {
 		return false;
 	}
-	sirProviderCompletionSet_t observed = {};
+	SIRProviderCompletionSet observed = {};
 	if ( sirFrameGraphProviderObservedCompletion( &device, output, mapping, &observed ) != SIR_GRAPHICS_BUSY || observed.nLaneMask != 0 ||
 	     device.m_nPollCount == 0 ) {
 		return false;
@@ -361,7 +361,7 @@ static bool testDeviceBridge( void ) noexcept
 int main( void )
 {
 	if ( !testDeviceBridge() ) {
-		fputs( "FrameGraph C++ device bridge FAILED\n", stderr );
+		fputs( "FrameGraph C++ device bridge Failed\n", stderr );
 		return 1;
 	}
 	puts( "FrameGraph C++ device bridge PASS" );

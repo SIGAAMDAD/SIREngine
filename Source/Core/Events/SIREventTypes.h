@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EVENTTYPES_H__
-#define __SIR_EVENTTYPES_H__
+#ifndef __SIR_CORE_EVENT_TYPES_H__
+#define __SIR_CORE_EVENT_TYPES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,7 +26,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <stdint.h>
 
-typedef struct sirSubscriptionHandle_s
+struct SIRSubscriptionHandle
 {
 	const void *pOwner;
 	uint64_t nToken;
@@ -35,11 +35,11 @@ typedef struct sirSubscriptionHandle_s
 	{
 		return pOwner != nullptr && nToken != 0;
 	}
-} sirSubscriptionHandle_t;
+};
 
 // Compact, eight-byte resource locator. Generation belongs to the owning
 // subsystem, which validates it at the point of consumption.
-typedef struct sirCompactEventRef_s
+struct SIRCompactEventRef
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
@@ -48,9 +48,9 @@ typedef struct sirCompactEventRef_s
 	{
 		return nSlot != 0 && nGeneration != 0;
 	}
-} sirCompactEventRef_t;
+};
 
-typedef struct sirEventHandle_s
+struct SIREventHandle
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
@@ -59,9 +59,9 @@ typedef struct sirEventHandle_s
 	{
 		return nSlot != 0 && nGeneration != 0;
 	}
-} sirEventHandle_t;
+};
 
-typedef struct sirEventScheduleHandle_s
+struct SIREventScheduleHandle
 {
 	const void *pOwner;
 	uint32_t nSlot;
@@ -71,38 +71,83 @@ typedef struct sirEventScheduleHandle_s
 	{
 		return pOwner != nullptr && nSlot != 0 && nGeneration != 0;
 	}
-} sirEventScheduleHandle_t;
-
-enum class SIREventPriority : uint8_t {
-	SIR_EVENT_PRIORITY_VERY_LOW = 0,
-	SIR_EVENT_PRIORITY_LOW = 1,
-	SIR_EVENT_PRIORITY_NORMAL = 2,
-	SIR_EVENT_PRIORITY_HIGH = 3,
-	SIR_EVENT_PRIORITY_VERY_HIGH = 4,
-	SIR_EVENT_PRIORITY_CRITICAL = 5,
-	SIR_EVENT_PRIORITY_COUNT = 6
 };
 
-enum class SIREventEnqueueStatus : uint8_t {
-	SIR_EVENT_ENQUEUE_OK = 0,
-	SIR_EVENT_ENQUEUE_FULL = 1,
-	SIR_EVENT_ENQUEUE_STOPPED = 2,
-	SIR_EVENT_ENQUEUE_NO_LISTENERS = 3
+class SIREventTimerOps
+{
+public:
+	static bool validTiming( uint64_t nNow, uint64_t nDelay, uint64_t nInterval ) noexcept
+	{
+		return nNow <= UINT64_MAX - nDelay && ( nInterval == 0 || nDelay != 0 );
+	}
+
+	static void advanceGeneration( uint32_t& nGeneration ) noexcept
+	{
+		if ( ++nGeneration == 0 ) {
+			++nGeneration;
+		}
+	}
+
+	template <typename Slot, typename Payload, typename Callback>
+	static void assign( Slot& rSlot, const Payload& rPayload, Callback pCallback, void *pContext ) noexcept
+	{
+		rSlot.payload = rPayload;
+		rSlot.pContext = pContext;
+		rSlot.pCallback = pCallback;
+	}
 };
 
-enum class SIREventEntryState : uint8_t {
-	SIR_EVENT_ENTRY_DEAD = 0,
-	SIR_EVENT_ENTRY_ACTIVE = 1,
-	SIR_EVENT_ENTRY_PENDING = 2
+enum class SIREventPriority : uint8_t
+{
+	EventPriorityVeryLow = 0,
+	EventPriorityLow = 1,
+	EventPriorityNormal = 2,
+	EventPriorityHigh = 3,
+	EventPriorityVeryHigh = 4,
+	EventPriorityCritical = 5,
+	EventPriorityCount = 6
+};
+
+enum class SIREventEnqueueStatus : uint8_t
+{
+	EventEnqueueOk = 0,
+	EventEnqueueFull = 1,
+	EventEnqueueStopped = 2,
+	EventEnqueueNoListeners = 3
+};
+
+enum class SIREventEntryState : uint8_t
+{
+	EventEntryDead = 0,
+	EventEntryActive = 1,
+	EventEntryPending = 2
 };
 
 template <typename TPayload>
-struct sirEventDelegate_s
+struct SIREventDelegate
 {
 	void *pContext;
 	void ( *pInvoke )( void *, const TPayload& ) noexcept;
 };
 
 template <typename TPayload>
-using sirEventDelegate_t = sirEventDelegate_s<TPayload>;
-#endif // __SIR_EVENTTYPES_H__
+using sirEventDelegate_t = SIREventDelegate<TPayload>;
+
+template <typename TPayload>
+class SIREventMemberCallback final
+{
+public:
+	template <typename TObject, void ( TObject::*Method )( const TPayload& ) noexcept>
+	static void invoke( void *pContext, const TPayload& rPayload ) noexcept
+	{
+		( static_cast<TObject *>( pContext )->*Method )( rPayload );
+	}
+
+	template <typename TObject, void ( TObject::*Method )( const TPayload& ) const noexcept>
+	static void invoke( void *pContext, const TPayload& rPayload ) noexcept
+	{
+		( static_cast<const TObject *>( pContext )->*Method )( rPayload );
+	}
+};
+
+#endif // __SIR_CORE_EVENT_TYPES_H__

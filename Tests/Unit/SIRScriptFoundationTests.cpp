@@ -32,7 +32,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( 0 )
 
-typedef struct sirScriptTestProgramSource_s
+struct SIRScriptTestProgramSource
 {
 	uint64_t nPayload;
 	uint32_t nAcquires;
@@ -42,16 +42,15 @@ typedef struct sirScriptTestProgramSource_s
 	bool bBadRevision;
 	bool bBadAlignment;
 	bool bZeroToken;
-} sirScriptTestProgramSource_t;
-
+};
 static sirScriptResult_t testAcquireProgram( void *pContext, uint64_t, uint64_t nProgramId, uint64_t nRevision,
-                                             sirScriptProgramView_t *pView, uint64_t *pToken ) noexcept
+                                             SIRScriptProgramView *pView, uint64_t *pToken ) noexcept
 {
-	sirScriptTestProgramSource_t *pSource = ( sirScriptTestProgramSource_t * )pContext;
+	SIRScriptTestProgramSource *pSource = ( SIRScriptTestProgramSource * )pContext;
 	++pSource->nAcquires;
 	if ( pSource->bFailNextAcquire ) {
 		pSource->bFailNextAcquire = false;
-		return SIR_SCRIPT_NOT_FOUND;
+		return ScriptNotFound;
 	}
 	pView->nProgramId = nProgramId;
 	pView->nRevision = pSource->bBadRevision ? nRevision + 1 : nRevision;
@@ -63,19 +62,19 @@ static sirScriptResult_t testAcquireProgram( void *pContext, uint64_t, uint64_t 
 	if ( *pToken != 0 ) {
 		++pSource->nActive;
 	}
-	return SIR_SCRIPT_OK;
+	return ScriptOk;
 }
 
 static void testReleaseProgram( void *pContext, uint64_t ) noexcept
 {
-	sirScriptTestProgramSource_t *pSource = ( sirScriptTestProgramSource_t * )pContext;
+	SIRScriptTestProgramSource *pSource = ( SIRScriptTestProgramSource * )pContext;
 	++pSource->nReleases;
 	--pSource->nActive;
 }
 
-static sirScriptProgramSourceAPI_t testProgramSourceAPI( sirScriptTestProgramSource_t *pSource ) noexcept
+static SIRScriptProgramSourceAPI testProgramSourceAPI( SIRScriptTestProgramSource *pSource ) noexcept
 {
-	sirScriptProgramSourceAPI_t api = {};
+	SIRScriptProgramSourceAPI api = {};
 	api.nABIRevision = SIR_SCRIPT_PROGRAM_SOURCE_ABI_REVISION;
 	api.pUser = pSource;
 	api.pAcquire = testAcquireProgram;
@@ -83,7 +82,7 @@ static sirScriptProgramSourceAPI_t testProgramSourceAPI( sirScriptTestProgramSou
 	return api;
 }
 
-typedef struct sirScriptTestBackend_s
+struct SIRScriptTestBackend
 {
 	uint32_t nStarts;
 	uint32_t nStops;
@@ -106,52 +105,51 @@ typedef struct sirScriptTestBackend_s
 	bool bFailNextLoad;
 	bool bBadProgramView;
 	uint32_t nActiveLeasesAtUnload;
-	sirScriptTestProgramSource_t *pSource;
+	SIRScriptTestProgramSource *pSource;
 	SIRScriptRuntime *pRuntime;
-	sirScriptSubscriptionHandle_t subscription;
-	sirScriptInstanceHandle_t scheduledInstance;
-	sirScriptTaskHandle_t taskToCancel;
-	sirScriptTaskHandle_t taskSpawned;
+	SIRScriptSubscriptionHandle subscription;
+	SIRScriptInstanceHandle scheduledInstance;
+	SIRScriptTaskHandle taskToCancel;
+	SIRScriptTaskHandle taskSpawned;
 	sirScriptResult_t eCancelStatus;
 	sirScriptResult_t eEnqueueStatus;
 	sirScriptResult_t eShutdownEnqueueStatus;
 	bool bEnqueueDuringShutdown;
-} sirScriptTestBackend_t;
-
+};
 static sirScriptResult_t testStart( void *pContext ) noexcept
 {
-	sirScriptTestBackend_t *pBackend = ( sirScriptTestBackend_t * )pContext;
+	SIRScriptTestBackend *pBackend = ( SIRScriptTestBackend * )pContext;
 	++pBackend->nStarts;
 	if ( pBackend->pRuntime != nullptr ) {
 		pBackend->eReentrantStatus = pBackend->pRuntime->startBackend( 1 );
 	}
-	return SIR_SCRIPT_OK;
+	return ScriptOk;
 }
 
 static void testStop( void *pContext ) noexcept
 {
-	++( ( sirScriptTestBackend_t * )pContext )->nStops;
+	++( ( SIRScriptTestBackend * )pContext )->nStops;
 }
 
-static sirScriptResult_t testLoad( void *pContext, sirScriptProgramView_t view, uint64_t *pToken ) noexcept
+static sirScriptResult_t testLoad( void *pContext, SIRScriptProgramView view, uint64_t *pToken ) noexcept
 {
-	sirScriptTestBackend_t *pBackend = ( sirScriptTestBackend_t * )pContext;
+	SIRScriptTestBackend *pBackend = ( SIRScriptTestBackend * )pContext;
 	++pBackend->nLoads;
 	if ( view.nFormatId != 100 || view.nBytes != sizeof( uint64_t ) || view.pData == nullptr ) {
 		pBackend->bBadProgramView = true;
-		return SIR_SCRIPT_TYPE_MISMATCH;
+		return ScriptTypeMismatch;
 	}
 	if ( pBackend->bFailNextLoad ) {
 		pBackend->bFailNextLoad = false;
-		return SIR_SCRIPT_BACKEND_FAILURE;
+		return ScriptBackendFailure;
 	}
 	*pToken = view.nProgramId ^ ( view.nRevision << 32 );
-	return SIR_SCRIPT_OK;
+	return ScriptOk;
 }
 
 static void testUnload( void *pContext, uint64_t ) noexcept
 {
-	sirScriptTestBackend_t *pBackend = ( sirScriptTestBackend_t * )pContext;
+	SIRScriptTestBackend *pBackend = ( SIRScriptTestBackend * )pContext;
 	++pBackend->nUnloads;
 	if ( pBackend->pSource != nullptr ) {
 		pBackend->nActiveLeasesAtUnload = pBackend->pSource->nActive;
@@ -160,46 +158,46 @@ static void testUnload( void *pContext, uint64_t ) noexcept
 
 static sirScriptResult_t testCreate( void *pContext, uint64_t, uint64_t nOwner, uint64_t *pToken ) noexcept
 {
-	++( ( sirScriptTestBackend_t * )pContext )->nCreates;
+	++( ( SIRScriptTestBackend * )pContext )->nCreates;
 	*pToken = nOwner;
-	return SIR_SCRIPT_OK;
+	return ScriptOk;
 }
 
 static sirScriptResult_t testInitialize( void *pContext, uint64_t ) noexcept
 {
-	sirScriptTestBackend_t *pBackend = ( sirScriptTestBackend_t * )pContext;
+	SIRScriptTestBackend *pBackend = ( SIRScriptTestBackend * )pContext;
 	++pBackend->nInitializes;
 	if ( pBackend->bFailNextInit ) {
 		pBackend->bFailNextInit = false;
-		return SIR_SCRIPT_BACKEND_FAILURE;
+		return ScriptBackendFailure;
 	}
-	return SIR_SCRIPT_OK;
+	return ScriptOk;
 }
 
 static void testShutdown( void *pContext, uint64_t ) noexcept
 {
-	sirScriptTestBackend_t *pBackend = ( sirScriptTestBackend_t * )pContext;
+	SIRScriptTestBackend *pBackend = ( SIRScriptTestBackend * )pContext;
 	++pBackend->nShutdowns;
 	if ( pBackend->bEnqueueDuringShutdown && pBackend->pRuntime != nullptr ) {
 		uint32_t nValue = 99;
-		sirScriptTaskHandle_t task = {};
-		pBackend->eShutdownEnqueueStatus = pBackend->pRuntime->enqueueEvent( 25, { &nValue, 4, 4 }, SIR_SCRIPT_PHASE_EARLY, &task );
+		SIRScriptTaskHandle task = {};
+		pBackend->eShutdownEnqueueStatus = pBackend->pRuntime->enqueueEvent( 25, { &nValue, 4, 4 }, ScriptPhaseEarly, &task );
 	}
 }
 
 static void testDestroy( void *pContext, uint64_t ) noexcept
 {
-	++( ( sirScriptTestBackend_t * )pContext )->nDestroys;
+	++( ( SIRScriptTestBackend * )pContext )->nDestroys;
 }
 
-static sirScriptResult_t testInvoke( void *pContext, const sirScriptInvokeRequest_t *pRequest ) noexcept
+static sirScriptResult_t testInvoke( void *pContext, const SIRScriptInvokeRequest *pRequest ) noexcept
 {
 	if ( pRequest == nullptr ) {
-		return SIR_SCRIPT_INVALID_ARGUMENT;
+		return ScriptInvalidArgument;
 	}
 	const uint64_t nMethod = pRequest->nMethodId;
-	const sirScriptReadFrame_t arguments = pRequest->arguments;
-	sirScriptTestBackend_t *pBackend = ( sirScriptTestBackend_t * )pContext;
+	const SIRScriptReadFrame arguments = pRequest->arguments;
+	SIRScriptTestBackend *pBackend = ( SIRScriptTestBackend * )pContext;
 	++pBackend->nInvokes;
 	if ( nMethod == 77 && arguments.nBytes == sizeof( uint32_t ) ) {
 		pBackend->nLastEvent = *( const uint32_t * )arguments.pData;
@@ -216,7 +214,7 @@ static sirScriptResult_t testInvoke( void *pContext, const sirScriptInvokeReques
 		}
 	}
 	if ( nMethod == 90 ) {
-		return SIR_SCRIPT_BACKEND_FAILURE;
+		return ScriptBackendFailure;
 	}
 	if ( nMethod == 88 && arguments.nBytes == sizeof( uint32_t ) ) {
 		pBackend->nLastEvent = *( const uint32_t * )arguments.pData;
@@ -227,21 +225,21 @@ static sirScriptResult_t testInvoke( void *pContext, const sirScriptInvokeReques
 		if ( pBackend->bPostFromInvoke && pBackend->pRuntime != nullptr ) {
 			pBackend->bPostFromInvoke = false;
 			uint32_t nFollowup = 777;
-			pBackend->eEnqueueStatus = pBackend->pRuntime->postEvent( 25, { &nFollowup, 4, 4 }, SIR_SCRIPT_PHASE_EARLY );
+			pBackend->eEnqueueStatus = pBackend->pRuntime->postEvent( 25, { &nFollowup, 4, 4 }, ScriptPhaseEarly );
 		}
 	}
 	if ( nMethod == 89 && pBackend->pRuntime != nullptr ) {
 		pBackend->eCancelStatus = pBackend->pRuntime->cancelScheduled( pBackend->taskToCancel );
 		uint32_t nFollowup = 9001;
 		pBackend->eEnqueueStatus = pBackend->pRuntime->enqueueEvent( 25, { &nFollowup, sizeof( nFollowup ), alignof( uint32_t ) },
-		                                                             SIR_SCRIPT_PHASE_EARLY, &pBackend->taskSpawned );
+		                                                             ScriptPhaseEarly, &pBackend->taskSpawned );
 	}
-	return SIR_SCRIPT_OK;
+	return ScriptOk;
 }
 
-static sirScriptBackendAPI_t testBackendAPI( sirScriptTestBackend_t *pBackend ) noexcept
+static SIRScriptBackendAPI testBackendAPI( SIRScriptTestBackend *pBackend ) noexcept
 {
-	sirScriptBackendAPI_t api = {};
+	SIRScriptBackendAPI api = {};
 	api.nABIRevision = SIR_SCRIPT_BACKEND_ABI_REVISION;
 	api.pUser = pBackend;
 	api.pStart = testStart;
@@ -256,43 +254,43 @@ static sirScriptBackendAPI_t testBackendAPI( sirScriptTestBackend_t *pBackend ) 
 	return api;
 }
 
-static sirScriptResult_t testNative( void *, sirScriptReadFrame_t arguments, sirScriptWriteFrame_t result ) noexcept
+static sirScriptResult_t testNative( void *, SIRScriptReadFrame arguments, SIRScriptWriteFrame result ) noexcept
 {
 	*( uint32_t * )result.pData = *( const uint32_t * )arguments.pData + 4;
-	return SIR_SCRIPT_OK;
+	return ScriptOk;
 }
 
 static bool testBindings( void ) noexcept
 {
 	SIRScriptBindingRegistry registry;
-	const sirScriptTypeDescriptor_t type = { 10, sizeof( uint32_t ), alignof( uint32_t ),
-	                                         SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS };
-	const sirScriptFunctionDescriptor_t function = { 11, 12, 10, 10, 0, 1 };
-	SIR_TEST_CHECK( registry.registerType( type ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerType( type ) == SIR_SCRIPT_DUPLICATE );
-	SIR_TEST_CHECK( registry.registerType( { 99, 8, 3, 0 } ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( registry.registerType( { 99, 8, 8, 0x80000000U } ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( registry.registerType( { 99, 3, 4, 0 } ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( registry.registerFunction( function, testNative, nullptr ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerFunction( function, testNative, nullptr ) == SIR_SCRIPT_DUPLICATE );
-	SIR_TEST_CHECK( registry.registerEvent( { 25, 10 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.publish() == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerType( { 30, 4, 4, 0 } ) == SIR_SCRIPT_WRONG_STATE );
-	SIR_TEST_CHECK( registry.publish() == SIR_SCRIPT_WRONG_STATE );
+	const SIRScriptTypeDescriptor type = { 10, sizeof( uint32_t ), alignof( uint32_t ),
+	                                         ScriptTypePlainBytes | ScriptTypeNoPointers };
+	const SIRScriptFunctionDescriptor function = { 11, 12, 10, 10, 0, 1 };
+	SIR_TEST_CHECK( registry.registerType( type ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerType( type ) == ScriptDuplicate );
+	SIR_TEST_CHECK( registry.registerType( { 99, 8, 3, 0 } ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( registry.registerType( { 99, 8, 8, 0x80000000U } ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( registry.registerType( { 99, 3, 4, 0 } ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( registry.registerFunction( function, testNative, nullptr ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerFunction( function, testNative, nullptr ) == ScriptDuplicate );
+	SIR_TEST_CHECK( registry.registerEvent( { 25, 10 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.publish() == ScriptOk );
+	SIR_TEST_CHECK( registry.registerType( { 30, 4, 4, 0 } ) == ScriptWrongState );
+	SIR_TEST_CHECK( registry.publish() == ScriptWrongState );
 
 	uint32_t nArgument = 15;
 	uint32_t nResult = 0;
-	const sirScriptReadFrame_t arguments = { &nArgument, sizeof( nArgument ), alignof( uint32_t ) };
-	const sirScriptWriteFrame_t result = { &nResult, sizeof( nResult ), alignof( uint32_t ) };
-	SIR_TEST_CHECK( registry.invokeNative( { 11, 12, 1, arguments, result } ) == SIR_SCRIPT_OK );
+	const SIRScriptReadFrame arguments = { &nArgument, sizeof( nArgument ), alignof( uint32_t ) };
+	const SIRScriptWriteFrame result = { &nResult, sizeof( nResult ), alignof( uint32_t ) };
+	SIR_TEST_CHECK( registry.invokeNative( { 11, 12, 1, arguments, result } ) == ScriptOk );
 	SIR_TEST_CHECK( nResult == 19 );
-	SIR_TEST_CHECK( registry.invokeNative( { 11, 55, 1, arguments, result } ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( registry.invokeNative( { 11, 12, 2, arguments, result } ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( registry.invokeNative( { 11, 12, 1, { nullptr, 4, 4 }, result } ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( registry.invokeNative( { 11, 12, 1, { &nArgument, 8, 4 }, result } ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( registry.validateEvent( 25, arguments ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.validateEvent( 25, { nullptr, 0, 1 } ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( registry.validateEvent( 26, arguments ) == SIR_SCRIPT_NOT_FOUND );
+	SIR_TEST_CHECK( registry.invokeNative( { 11, 55, 1, arguments, result } ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( registry.invokeNative( { 11, 12, 2, arguments, result } ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( registry.invokeNative( { 11, 12, 1, { nullptr, 4, 4 }, result } ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( registry.invokeNative( { 11, 12, 1, { &nArgument, 8, 4 }, result } ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( registry.validateEvent( 25, arguments ) == ScriptOk );
+	SIR_TEST_CHECK( registry.validateEvent( 25, { nullptr, 0, 1 } ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( registry.validateEvent( 26, arguments ) == ScriptNotFound );
 	return true;
 }
 
@@ -304,26 +302,26 @@ static bool testSchemaFingerprint( void ) noexcept
 	SIR_TEST_CHECK( first.schemaFingerprint() == 0 );
 	SIRScriptBindingRegistry *szRegistries[] = { &first, &second, &changed };
 	for ( SIRScriptBindingRegistry *pRegistry : szRegistries ) {
-		SIR_TEST_CHECK( pRegistry->registerType( { 10, 4, 4, SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) ==
-		                SIR_SCRIPT_OK );
+		SIR_TEST_CHECK( pRegistry->registerType( { 10, 4, 4, ScriptTypePlainBytes | ScriptTypeNoPointers } ) ==
+		                ScriptOk );
 	}
-	SIR_TEST_CHECK( first.registerType( { 20, 8, 8, SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( second.registerType( { 20, 8, 8, SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( changed.registerType( { 20, 8, 8, SIR_SCRIPT_TYPE_PLAIN_BYTES } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( first.registerFunction( { 101, 201, 10, 20, 0, 1 }, testNative, nullptr ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( first.registerFunction( { 201, 301, 20, 10, 1, 2 }, testNative, nullptr ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( second.registerFunction( { 201, 301, 20, 10, 1, 2 }, testNative, nullptr ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( second.registerFunction( { 101, 201, 10, 20, 0, 1 }, testNative, nullptr ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( changed.registerFunction( { 101, 201, 10, 20, 0, 1 }, testNative, nullptr ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( changed.registerFunction( { 201, 301, 20, 10, 1, 2 }, testNative, nullptr ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( first.registerEvent( { 25, 20 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( first.registerEvent( { 26, 10 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( second.registerEvent( { 26, 10 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( second.registerEvent( { 25, 20 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( changed.registerEvent( { 25, 20 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( changed.registerEvent( { 26, 10 } ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( first.registerType( { 20, 8, 8, ScriptTypePlainBytes | ScriptTypeNoPointers } ) == ScriptOk );
+	SIR_TEST_CHECK( second.registerType( { 20, 8, 8, ScriptTypePlainBytes | ScriptTypeNoPointers } ) == ScriptOk );
+	SIR_TEST_CHECK( changed.registerType( { 20, 8, 8, ScriptTypePlainBytes } ) == ScriptOk );
+	SIR_TEST_CHECK( first.registerFunction( { 101, 201, 10, 20, 0, 1 }, testNative, nullptr ) == ScriptOk );
+	SIR_TEST_CHECK( first.registerFunction( { 201, 301, 20, 10, 1, 2 }, testNative, nullptr ) == ScriptOk );
+	SIR_TEST_CHECK( second.registerFunction( { 201, 301, 20, 10, 1, 2 }, testNative, nullptr ) == ScriptOk );
+	SIR_TEST_CHECK( second.registerFunction( { 101, 201, 10, 20, 0, 1 }, testNative, nullptr ) == ScriptOk );
+	SIR_TEST_CHECK( changed.registerFunction( { 101, 201, 10, 20, 0, 1 }, testNative, nullptr ) == ScriptOk );
+	SIR_TEST_CHECK( changed.registerFunction( { 201, 301, 20, 10, 1, 2 }, testNative, nullptr ) == ScriptOk );
+	SIR_TEST_CHECK( first.registerEvent( { 25, 20 } ) == ScriptOk );
+	SIR_TEST_CHECK( first.registerEvent( { 26, 10 } ) == ScriptOk );
+	SIR_TEST_CHECK( second.registerEvent( { 26, 10 } ) == ScriptOk );
+	SIR_TEST_CHECK( second.registerEvent( { 25, 20 } ) == ScriptOk );
+	SIR_TEST_CHECK( changed.registerEvent( { 25, 20 } ) == ScriptOk );
+	SIR_TEST_CHECK( changed.registerEvent( { 26, 10 } ) == ScriptOk );
 	for ( SIRScriptBindingRegistry *pRegistry : szRegistries ) {
-		SIR_TEST_CHECK( pRegistry->publish() == SIR_SCRIPT_OK );
+		SIR_TEST_CHECK( pRegistry->publish() == ScriptOk );
 	}
 	SIR_TEST_CHECK( first.schemaFingerprint() != 0 );
 	SIR_TEST_CHECK( first.schemaFingerprint() == second.schemaFingerprint() );
@@ -334,300 +332,300 @@ static bool testSchemaFingerprint( void ) noexcept
 static bool testRuntime( void ) noexcept
 {
 	SIRScriptServer server;
-	sirScriptTestProgramSource_t source = {};
+	SIRScriptTestProgramSource source = {};
 	source.nPayload = 0x123456789ABCDEF0ULL;
-	SIR_TEST_CHECK( server.runtime().setProgramSource( testProgramSourceAPI( &source ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( server.runtime().setProgramSource( testProgramSourceAPI( &source ) ) == ScriptOk );
 	SIRScriptBindingRegistry& registry = server.bindings();
 	SIR_TEST_CHECK( registry.registerType( { 10, sizeof( uint32_t ), alignof( uint32_t ),
-	                                         SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerEvent( { 25, 10 } ) == SIR_SCRIPT_OK );
+	                                         ScriptTypePlainBytes | ScriptTypeNoPointers } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerEvent( { 25, 10 } ) == ScriptOk );
 	SIRScriptRuntime& runtime = server.runtime();
-	sirScriptTestBackend_t backend = {};
+	SIRScriptTestBackend backend = {};
 	backend.pRuntime = &runtime;
-	const sirScriptBackendAPI_t api = testBackendAPI( &backend );
-	sirScriptBackendAPI_t mismatched = api;
+	const SIRScriptBackendAPI api = testBackendAPI( &backend );
+	SIRScriptBackendAPI mismatched = api;
 	mismatched.nABIRevision = 999;
-	SIR_TEST_CHECK( runtime.registerBackend( 1, mismatched ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( runtime.registerBackend( 1, api ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.registerBackend( 1, api ) == SIR_SCRIPT_DUPLICATE );
-	SIR_TEST_CHECK( runtime.startBackend( 1 ) == SIR_SCRIPT_WRONG_STATE );
-	SIR_TEST_CHECK( registry.publish() == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.startBackend( 1 ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( backend.eReentrantStatus == SIR_SCRIPT_BUSY );
-	SIR_TEST_CHECK( runtime.startBackend( 1 ) == SIR_SCRIPT_WRONG_STATE );
-	SIR_TEST_CHECK( runtime.unregisterBackend( 1 ) == SIR_SCRIPT_BUSY );
+	SIR_TEST_CHECK( runtime.registerBackend( 1, mismatched ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( runtime.registerBackend( 1, api ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.registerBackend( 1, api ) == ScriptDuplicate );
+	SIR_TEST_CHECK( runtime.startBackend( 1 ) == ScriptWrongState );
+	SIR_TEST_CHECK( registry.publish() == ScriptOk );
+	SIR_TEST_CHECK( runtime.startBackend( 1 ) == ScriptOk );
+	SIR_TEST_CHECK( backend.eReentrantStatus == ScriptBusy );
+	SIR_TEST_CHECK( runtime.startBackend( 1 ) == ScriptWrongState );
+	SIR_TEST_CHECK( runtime.unregisterBackend( 1 ) == ScriptBusy );
 
-	sirScriptProgramHandle_t program = {};
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 123, 1, &program ) == SIR_SCRIPT_OK );
+	SIRScriptProgramHandle program = {};
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 123, 1, &program ) == ScriptOk );
 	SIR_TEST_CHECK( program.nSlot != 0 && program.nGeneration != 0 );
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 123, 1, &program ) == SIR_SCRIPT_DUPLICATE );
-	SIR_TEST_CHECK( runtime.createInstance( program, 99, nullptr ) == SIR_SCRIPT_INVALID_ARGUMENT );
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 123, 1, &program ) == ScriptDuplicate );
+	SIR_TEST_CHECK( runtime.createInstance( program, 99, nullptr ) == ScriptInvalidArgument );
 
 	backend.bFailNextInit = true;
-	sirScriptInstanceHandle_t failed = {};
-	SIR_TEST_CHECK( runtime.createInstance( program, 99, &failed ) == SIR_SCRIPT_BACKEND_FAILURE );
+	SIRScriptInstanceHandle failed = {};
+	SIR_TEST_CHECK( runtime.createInstance( program, 99, &failed ) == ScriptBackendFailure );
 	SIR_TEST_CHECK( backend.nDestroys == 1 && backend.nShutdowns == 0 );
 	SIR_TEST_CHECK( failed.nSlot == 0 );
 
-	sirScriptInstanceHandle_t instance = {};
-	SIR_TEST_CHECK( runtime.createInstance( program, 99, &instance ) == SIR_SCRIPT_OK );
+	SIRScriptInstanceHandle instance = {};
+	SIR_TEST_CHECK( runtime.createInstance( program, 99, &instance ) == ScriptOk );
 	SIR_TEST_CHECK( instance.nSlot != 0 );
-	SIR_TEST_CHECK( runtime.unloadProgram( program ) == SIR_SCRIPT_BUSY );
-	SIR_TEST_CHECK( runtime.stopBackend( 1 ) == SIR_SCRIPT_BUSY );
+	SIR_TEST_CHECK( runtime.unloadProgram( program ) == ScriptBusy );
+	SIR_TEST_CHECK( runtime.stopBackend( 1 ) == ScriptBusy );
 
-	sirScriptSubscriptionHandle_t subscription = {};
-	SIR_TEST_CHECK( runtime.subscribe( instance, 999, 77, &subscription ) == SIR_SCRIPT_NOT_FOUND );
-	SIR_TEST_CHECK( runtime.subscribe( instance, 25, 77, &subscription ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.subscribe( instance, 25, 77, &backend.subscription ) == SIR_SCRIPT_DUPLICATE );
+	SIRScriptSubscriptionHandle subscription = {};
+	SIR_TEST_CHECK( runtime.subscribe( instance, 999, 77, &subscription ) == ScriptNotFound );
+	SIR_TEST_CHECK( runtime.subscribe( instance, 25, 77, &subscription ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.subscribe( instance, 25, 77, &backend.subscription ) == ScriptDuplicate );
 	backend.subscription = subscription;
 	uint32_t nValue = 314;
-	SIR_TEST_CHECK( runtime.publishEvent( 25, { &nValue, 4, 4 } ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.publishEvent( 25, { &nValue, 4, 4 } ) == ScriptOk );
 	SIR_TEST_CHECK( backend.nInvokes == 1 && backend.nLastEvent == 314 );
-	SIR_TEST_CHECK( runtime.publishEvent( 25, { &nValue, 4, 4 } ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.publishEvent( 25, { &nValue, 4, 4 } ) == ScriptOk );
 	SIR_TEST_CHECK( backend.nInvokes == 1 );
-	SIR_TEST_CHECK( runtime.unsubscribe( subscription ) == SIR_SCRIPT_INVALID_HANDLE );
-	SIR_TEST_CHECK( runtime.publishEvent( 25, { nullptr, 0, 1 } ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( runtime.invoke( instance, 1234, { nullptr, 4, 4 }, { nullptr, 0, 1 } ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( runtime.invoke( instance, 1234, { nullptr, 0, 1 }, { nullptr, 0, 1 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.destroyInstance( instance ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.unsubscribe( subscription ) == ScriptInvalidHandle );
+	SIR_TEST_CHECK( runtime.publishEvent( 25, { nullptr, 0, 1 } ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( runtime.invoke( instance, 1234, { nullptr, 4, 4 }, { nullptr, 0, 1 } ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( runtime.invoke( instance, 1234, { nullptr, 0, 1 }, { nullptr, 0, 1 } ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.destroyInstance( instance ) == ScriptOk );
 	SIR_TEST_CHECK( backend.nShutdowns == 1 && backend.nDestroys == 2 );
-	SIR_TEST_CHECK( runtime.destroyInstance( instance ) == SIR_SCRIPT_INVALID_HANDLE );
-	SIR_TEST_CHECK( runtime.invoke( instance, 1234, {}, {} ) == SIR_SCRIPT_INVALID_HANDLE );
+	SIR_TEST_CHECK( runtime.destroyInstance( instance ) == ScriptInvalidHandle );
+	SIR_TEST_CHECK( runtime.invoke( instance, 1234, {}, {} ) == ScriptInvalidHandle );
 
-	sirScriptInstanceHandle_t reused = {};
-	SIR_TEST_CHECK( runtime.createInstance( program, 101, &reused ) == SIR_SCRIPT_OK );
+	SIRScriptInstanceHandle reused = {};
+	SIR_TEST_CHECK( runtime.createInstance( program, 101, &reused ) == ScriptOk );
 	SIR_TEST_CHECK( reused.nSlot == instance.nSlot && reused.nGeneration != instance.nGeneration );
-	SIR_TEST_CHECK( runtime.destroyInstance( reused ) == SIR_SCRIPT_OK );
-	const sirScriptProgramHandle_t oldProgram = program;
-	SIR_TEST_CHECK( runtime.unloadProgram( program ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.unloadProgram( oldProgram ) == SIR_SCRIPT_INVALID_HANDLE );
-	SIR_TEST_CHECK( runtime.stopBackend( 1 ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.destroyInstance( reused ) == ScriptOk );
+	const SIRScriptProgramHandle oldProgram = program;
+	SIR_TEST_CHECK( runtime.unloadProgram( program ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.unloadProgram( oldProgram ) == ScriptInvalidHandle );
+	SIR_TEST_CHECK( runtime.stopBackend( 1 ) == ScriptOk );
 	SIR_TEST_CHECK( backend.nStarts == 1 && backend.nStops == 1 );
 	SIR_TEST_CHECK( backend.nLoads == 1 && backend.nUnloads == 1 );
-	SIR_TEST_CHECK( runtime.unregisterBackend( 1 ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.startBackend( 1 ) == SIR_SCRIPT_NOT_FOUND );
+	SIR_TEST_CHECK( runtime.unregisterBackend( 1 ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.startBackend( 1 ) == ScriptNotFound );
 	return true;
 }
 
 static bool testScheduler( void ) noexcept
 {
 	SIRScriptServer server;
-	sirScriptTestProgramSource_t source = {};
+	SIRScriptTestProgramSource source = {};
 	source.nPayload = 0x123456789ABCDEF0ULL;
-	SIR_TEST_CHECK( server.runtime().setProgramSource( testProgramSourceAPI( &source ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( server.runtime().setProgramSource( testProgramSourceAPI( &source ) ) == ScriptOk );
 	SIRScriptBindingRegistry& registry = server.bindings();
 	SIRScriptRuntime& runtime = server.runtime();
-	SIR_TEST_CHECK( registry.registerType( { 10, 4, 4, SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerType( { 11, 512, 16, SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerType( { 12, 128, 128, SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerEvent( { 25, 10 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerEvent( { 26, 11 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerEvent( { 27, 12 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerType( { 13, 8, 8, 0 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerEvent( { 28, 13 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.publish() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( registry.registerType( { 10, 4, 4, ScriptTypePlainBytes | ScriptTypeNoPointers } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerType( { 11, 512, 16, ScriptTypePlainBytes | ScriptTypeNoPointers } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerType( { 12, 128, 128, ScriptTypePlainBytes | ScriptTypeNoPointers } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerEvent( { 25, 10 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerEvent( { 26, 11 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerEvent( { 27, 12 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerType( { 13, 8, 8, 0 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerEvent( { 28, 13 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.publish() == ScriptOk );
 
-	sirScriptTestBackend_t backend = {};
+	SIRScriptTestBackend backend = {};
 	backend.pRuntime = &runtime;
-	SIR_TEST_CHECK( runtime.registerBackend( 1, testBackendAPI( &backend ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.startBackend( 1 ) == SIR_SCRIPT_OK );
-	sirScriptProgramHandle_t program = {};
-	sirScriptInstanceHandle_t instance = {};
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 123, 1, &program ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.createInstance( program, 101, &instance ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.registerBackend( 1, testBackendAPI( &backend ) ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.startBackend( 1 ) == ScriptOk );
+	SIRScriptProgramHandle program = {};
+	SIRScriptInstanceHandle instance = {};
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 123, 1, &program ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.createInstance( program, 101, &instance ) == ScriptOk );
 	backend.scheduledInstance = instance;
-	sirScriptSubscriptionHandle_t subscription = {};
-	SIR_TEST_CHECK( runtime.subscribe( instance, 25, 88, &subscription ) == SIR_SCRIPT_OK );
+	SIRScriptSubscriptionHandle subscription = {};
+	SIR_TEST_CHECK( runtime.subscribe( instance, 25, 88, &subscription ) == ScriptOk );
 
 	uint32_t nValue = 400;
-	sirScriptTaskHandle_t first = {};
-	SIR_TEST_CHECK( runtime.enqueueEvent( 25, { &nValue, 4, 4 }, SIR_SCRIPT_PHASE_EARLY, &first ) == SIR_SCRIPT_OK );
+	SIRScriptTaskHandle first = {};
+	SIR_TEST_CHECK( runtime.enqueueEvent( 25, { &nValue, 4, 4 }, ScriptPhaseEarly, &first ) == ScriptOk );
 	nValue = 0;
 	uint32_t nProcessed = 0;
 	uint32_t nStale = 0;
-	SIR_TEST_CHECK( runtime.pendingCount( SIR_SCRIPT_PHASE_EARLY ) == 1 );
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_EARLY, 0, &nProcessed, &nStale ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( nProcessed == 0 && runtime.pendingCount( SIR_SCRIPT_PHASE_EARLY ) == 1 );
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_EARLY, 1, &nProcessed, &nStale ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.pendingCount( ScriptPhaseEarly ) == 1 );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseEarly, 0, &nProcessed, &nStale ) == ScriptOk );
+	SIR_TEST_CHECK( nProcessed == 0 && runtime.pendingCount( ScriptPhaseEarly ) == 1 );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseEarly, 1, &nProcessed, &nStale ) == ScriptOk );
 	SIR_TEST_CHECK( nProcessed == 1 && nStale == 0 && backend.nLastEvent == 400 );
-	SIR_TEST_CHECK( runtime.cancelScheduled( first ) == SIR_SCRIPT_INVALID_HANDLE );
+	SIR_TEST_CHECK( runtime.cancelScheduled( first ) == ScriptInvalidHandle );
 
 	uint32_t nLate = 777;
-	sirScriptTaskHandle_t late = {};
-	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nLate, 4, 4 }, SIR_SCRIPT_PHASE_LATE, &late ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_EARLY, 20, &nProcessed, &nStale ) == SIR_SCRIPT_OK );
+	SIRScriptTaskHandle late = {};
+	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nLate, 4, 4 }, ScriptPhaseLate, &late ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseEarly, 20, &nProcessed, &nStale ) == ScriptOk );
 	SIR_TEST_CHECK( nProcessed == 0 );
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_LATE, 20, &nProcessed, &nStale ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseLate, 20, &nProcessed, &nStale ) == ScriptOk );
 	SIR_TEST_CHECK( nProcessed == 1 && backend.nLastEvent == 777 );
-	SIR_TEST_CHECK( runtime.cancelScheduled( late ) == SIR_SCRIPT_INVALID_HANDLE );
+	SIR_TEST_CHECK( runtime.cancelScheduled( late ) == ScriptInvalidHandle );
 
 	uint32_t nMethodArg = 500;
-	sirScriptTaskHandle_t trigger = {};
-	sirScriptTaskHandle_t victim = {};
-	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 89, 10, { &nMethodArg, 4, 4 }, SIR_SCRIPT_PHASE_EARLY, &trigger ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nMethodArg, 4, 4 }, SIR_SCRIPT_PHASE_EARLY, &victim ) == SIR_SCRIPT_OK );
+	SIRScriptTaskHandle trigger = {};
+	SIRScriptTaskHandle victim = {};
+	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 89, 10, { &nMethodArg, 4, 4 }, ScriptPhaseEarly, &trigger ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nMethodArg, 4, 4 }, ScriptPhaseEarly, &victim ) == ScriptOk );
 	backend.taskToCancel = victim;
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_EARLY, 20, &nProcessed, &nStale ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseEarly, 20, &nProcessed, &nStale ) == ScriptOk );
 	SIR_TEST_CHECK( nProcessed == 1 && nStale == 0 );
-	SIR_TEST_CHECK( backend.eCancelStatus == SIR_SCRIPT_OK && backend.eEnqueueStatus == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.pendingCount( SIR_SCRIPT_PHASE_EARLY ) == 1 );
+	SIR_TEST_CHECK( backend.eCancelStatus == ScriptOk && backend.eEnqueueStatus == ScriptOk );
+	SIR_TEST_CHECK( runtime.pendingCount( ScriptPhaseEarly ) == 1 );
 	SIR_TEST_CHECK( backend.nLastEvent == 777 );
-	SIR_TEST_CHECK( runtime.cancelScheduled( victim ) == SIR_SCRIPT_INVALID_HANDLE );
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_EARLY, 20, &nProcessed, &nStale ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.cancelScheduled( victim ) == ScriptInvalidHandle );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseEarly, 20, &nProcessed, &nStale ) == ScriptOk );
 	SIR_TEST_CHECK( nProcessed == 1 && backend.nLastEvent == 9001 );
 
-	sirScriptTaskHandle_t canceled = {};
-	SIR_TEST_CHECK( runtime.enqueueEvent( 25, { &nMethodArg, 4, 4 }, SIR_SCRIPT_PHASE_LATE, &canceled ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.cancelScheduled( canceled ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.cancelScheduled( canceled ) == SIR_SCRIPT_INVALID_HANDLE );
-	SIR_TEST_CHECK( runtime.pendingCount( SIR_SCRIPT_PHASE_LATE ) == 0 );
+	SIRScriptTaskHandle canceled = {};
+	SIR_TEST_CHECK( runtime.enqueueEvent( 25, { &nMethodArg, 4, 4 }, ScriptPhaseLate, &canceled ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.cancelScheduled( canceled ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.cancelScheduled( canceled ) == ScriptInvalidHandle );
+	SIR_TEST_CHECK( runtime.pendingCount( ScriptPhaseLate ) == 0 );
 
-	sirScriptTaskHandle_t invalid = {};
+	SIRScriptTaskHandle invalid = {};
 	alignas( 8 ) unsigned char szUnsafe[8] = {};
-	SIR_TEST_CHECK( runtime.enqueueEvent( 28, { szUnsafe, 8, 8 }, SIR_SCRIPT_PHASE_EARLY, &invalid ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 13, { szUnsafe, 8, 8 }, SIR_SCRIPT_PHASE_EARLY, &invalid ) ==
-	                SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 0, { szUnsafe, 8, 8 }, SIR_SCRIPT_PHASE_EARLY, &invalid ) ==
-	                SIR_SCRIPT_TYPE_MISMATCH );
+	SIR_TEST_CHECK( runtime.enqueueEvent( 28, { szUnsafe, 8, 8 }, ScriptPhaseEarly, &invalid ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 13, { szUnsafe, 8, 8 }, ScriptPhaseEarly, &invalid ) ==
+	                ScriptTypeMismatch );
+	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 0, { szUnsafe, 8, 8 }, ScriptPhaseEarly, &invalid ) ==
+	                ScriptTypeMismatch );
 	alignas( 16 ) unsigned char szLarge[512] = {};
 	alignas( 128 ) unsigned char szWide[128] = {};
-	SIR_TEST_CHECK( runtime.enqueueEvent( 26, { szLarge, 512, 16 }, SIR_SCRIPT_PHASE_EARLY, &invalid ) == SIR_SCRIPT_CAPACITY_EXCEEDED );
-	SIR_TEST_CHECK( runtime.enqueueEvent( 27, { szWide, 128, 128 }, SIR_SCRIPT_PHASE_EARLY, &invalid ) == SIR_SCRIPT_CAPACITY_EXCEEDED );
-	SIR_TEST_CHECK( runtime.enqueueEvent( 25, { nullptr, 4, 4 }, SIR_SCRIPT_PHASE_EARLY, &invalid ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( runtime.enqueueEvent( 25, { &nMethodArg, 4, 4 }, ( sirScriptPhase_t )9, &invalid ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( runtime.pumpPhase( ( sirScriptPhase_t )9, 1, &nProcessed, &nStale ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_EARLY, 1, &nProcessed, &nProcessed ) == SIR_SCRIPT_INVALID_ARGUMENT );
+	SIR_TEST_CHECK( runtime.enqueueEvent( 26, { szLarge, 512, 16 }, ScriptPhaseEarly, &invalid ) == ScriptCapacityExceeded );
+	SIR_TEST_CHECK( runtime.enqueueEvent( 27, { szWide, 128, 128 }, ScriptPhaseEarly, &invalid ) == ScriptCapacityExceeded );
+	SIR_TEST_CHECK( runtime.enqueueEvent( 25, { nullptr, 4, 4 }, ScriptPhaseEarly, &invalid ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( runtime.enqueueEvent( 25, { &nMethodArg, 4, 4 }, ( sirScriptPhase_t )9, &invalid ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( runtime.pumpPhase( ( sirScriptPhase_t )9, 1, &nProcessed, &nStale ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseEarly, 1, &nProcessed, &nProcessed ) == ScriptInvalidArgument );
 
-	sirScriptTaskHandle_t tasks[64] = {};
+	SIRScriptTaskHandle tasks[64] = {};
 	for ( uint32_t iTask = 0; iTask < 64; ++iTask ) {
-		SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nMethodArg, 4, 4 }, SIR_SCRIPT_PHASE_LATE, &tasks[iTask] ) ==
-		                SIR_SCRIPT_OK );
+		SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nMethodArg, 4, 4 }, ScriptPhaseLate, &tasks[iTask] ) ==
+		                ScriptOk );
 	}
-	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nMethodArg, 4, 4 }, SIR_SCRIPT_PHASE_LATE, &invalid ) ==
-	                SIR_SCRIPT_CAPACITY_EXCEEDED );
-	SIR_TEST_CHECK( runtime.cancelScheduled( tasks[10] ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nMethodArg, 4, 4 }, SIR_SCRIPT_PHASE_LATE, &invalid ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nMethodArg, 4, 4 }, ScriptPhaseLate, &invalid ) ==
+	                ScriptCapacityExceeded );
+	SIR_TEST_CHECK( runtime.cancelScheduled( tasks[10] ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nMethodArg, 4, 4 }, ScriptPhaseLate, &invalid ) == ScriptOk );
 	SIR_TEST_CHECK( invalid.nSlot == tasks[10].nSlot && invalid.nGeneration != tasks[10].nGeneration );
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_LATE, 64, &nProcessed, &nStale ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseLate, 64, &nProcessed, &nStale ) == ScriptOk );
 	SIR_TEST_CHECK( nProcessed == 64 && nStale == 0 );
-	SIR_TEST_CHECK( runtime.pendingCount( SIR_SCRIPT_PHASE_LATE ) == 0 );
+	SIR_TEST_CHECK( runtime.pendingCount( ScriptPhaseLate ) == 0 );
 
-	sirScriptTaskHandle_t failing = {};
-	sirScriptTaskHandle_t succeeding = {};
+	SIRScriptTaskHandle failing = {};
+	SIRScriptTaskHandle succeeding = {};
 	uint32_t nSuccessValue = 600;
-	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 90, 0, { nullptr, 0, 1 }, SIR_SCRIPT_PHASE_EARLY, &failing ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nSuccessValue, 4, 4 }, SIR_SCRIPT_PHASE_EARLY, &succeeding ) ==
-	                SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_EARLY, 20, &nProcessed, &nStale ) == SIR_SCRIPT_BACKEND_FAILURE );
+	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 90, 0, { nullptr, 0, 1 }, ScriptPhaseEarly, &failing ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nSuccessValue, 4, 4 }, ScriptPhaseEarly, &succeeding ) ==
+	                ScriptOk );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseEarly, 20, &nProcessed, &nStale ) == ScriptBackendFailure );
 	SIR_TEST_CHECK( nProcessed == 2 && nStale == 0 && backend.nLastEvent == 600 );
 
-	sirScriptTaskHandle_t stale = {};
-	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nMethodArg, 4, 4 }, SIR_SCRIPT_PHASE_EARLY, &stale ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.destroyInstance( instance ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_EARLY, 2, &nProcessed, &nStale ) == SIR_SCRIPT_OK );
+	SIRScriptTaskHandle stale = {};
+	SIR_TEST_CHECK( runtime.enqueueInvoke( instance, 88, 10, { &nMethodArg, 4, 4 }, ScriptPhaseEarly, &stale ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.destroyInstance( instance ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseEarly, 2, &nProcessed, &nStale ) == ScriptOk );
 	SIR_TEST_CHECK( nProcessed == 1 && nStale == 1 );
-	SIR_TEST_CHECK( runtime.cancelScheduled( stale ) == SIR_SCRIPT_INVALID_HANDLE );
+	SIR_TEST_CHECK( runtime.cancelScheduled( stale ) == ScriptInvalidHandle );
 
-	sirScriptResult_t eFromOtherThread = SIR_SCRIPT_OK;
-	std::thread foreign( [&]() { eFromOtherThread = runtime.enqueueEvent( 25, { &nMethodArg, 4, 4 }, SIR_SCRIPT_PHASE_LATE, &invalid ); } );
+	sirScriptResult_t eFromOtherThread = ScriptOk;
+	std::thread foreign( [&]() { eFromOtherThread = runtime.enqueueEvent( 25, { &nMethodArg, 4, 4 }, ScriptPhaseLate, &invalid ); } );
 	foreign.join();
-	SIR_TEST_CHECK( eFromOtherThread == SIR_SCRIPT_BUSY );
-	SIR_TEST_CHECK( runtime.pendingCount( SIR_SCRIPT_PHASE_LATE ) == 0 );
-	SIR_TEST_CHECK( runtime.unloadProgram( program ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.stopBackend( 1 ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( eFromOtherThread == ScriptBusy );
+	SIR_TEST_CHECK( runtime.pendingCount( ScriptPhaseLate ) == 0 );
+	SIR_TEST_CHECK( runtime.unloadProgram( program ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.stopBackend( 1 ) == ScriptOk );
 	return true;
 }
 
 static bool testShutdownAll( void ) noexcept
 {
 	SIRScriptServer server;
-	sirScriptTestProgramSource_t source = {};
+	SIRScriptTestProgramSource source = {};
 	source.nPayload = 0x123456789ABCDEF0ULL;
-	SIR_TEST_CHECK( server.runtime().setProgramSource( testProgramSourceAPI( &source ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( server.runtime().setProgramSource( testProgramSourceAPI( &source ) ) == ScriptOk );
 	SIRScriptRuntime& runtime = server.runtime();
 	SIRScriptBindingRegistry& registry = server.bindings();
-	sirScriptTestBackend_t backend = {};
+	SIRScriptTestBackend backend = {};
 	backend.pRuntime = &runtime;
-	SIR_TEST_CHECK( registry.registerType( { 10, 4, 4, SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerEvent( { 25, 10 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.publish() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( registry.registerType( { 10, 4, 4, ScriptTypePlainBytes | ScriptTypeNoPointers } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerEvent( { 25, 10 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.publish() == ScriptOk );
 	backend.bEnqueueDuringShutdown = true;
-	SIR_TEST_CHECK( runtime.registerBackend( 123, testBackendAPI( &backend ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.startBackend( 123 ) == SIR_SCRIPT_OK );
-	sirScriptProgramHandle_t program = {};
-	sirScriptInstanceHandle_t instance = {};
-	sirScriptSubscriptionHandle_t subscription = {};
-	sirScriptTaskHandle_t task = {};
-	SIR_TEST_CHECK( runtime.loadProgram( 123, 456, 1, &program ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.createInstance( program, 789, &instance ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.subscribe( instance, 25, 88, &subscription ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.registerBackend( 123, testBackendAPI( &backend ) ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.startBackend( 123 ) == ScriptOk );
+	SIRScriptProgramHandle program = {};
+	SIRScriptInstanceHandle instance = {};
+	SIRScriptSubscriptionHandle subscription = {};
+	SIRScriptTaskHandle task = {};
+	SIR_TEST_CHECK( runtime.loadProgram( 123, 456, 1, &program ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.createInstance( program, 789, &instance ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.subscribe( instance, 25, 88, &subscription ) == ScriptOk );
 	uint32_t nPayload = 99;
-	SIR_TEST_CHECK( runtime.enqueueEvent( 25, { &nPayload, 4, 4 }, SIR_SCRIPT_PHASE_LATE, &task ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.shutdownAll() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.enqueueEvent( 25, { &nPayload, 4, 4 }, ScriptPhaseLate, &task ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.shutdownAll() == ScriptOk );
 	SIR_TEST_CHECK( backend.nShutdowns == 1 && backend.nDestroys == 1 );
 	SIR_TEST_CHECK( backend.nUnloads == 1 && backend.nStops == 1 && backend.nInvokes == 0 );
-	SIR_TEST_CHECK( backend.eShutdownEnqueueStatus == SIR_SCRIPT_BUSY );
-	SIR_TEST_CHECK( runtime.pendingCount( SIR_SCRIPT_PHASE_EARLY ) == 0 );
-	SIR_TEST_CHECK( runtime.pendingCount( SIR_SCRIPT_PHASE_LATE ) == 0 );
-	SIR_TEST_CHECK( runtime.cancelScheduled( task ) == SIR_SCRIPT_INVALID_HANDLE );
-	SIR_TEST_CHECK( runtime.destroyInstance( instance ) == SIR_SCRIPT_INVALID_HANDLE );
-	SIR_TEST_CHECK( runtime.unloadProgram( program ) == SIR_SCRIPT_INVALID_HANDLE );
-	SIR_TEST_CHECK( runtime.unsubscribe( subscription ) == SIR_SCRIPT_INVALID_HANDLE );
-	SIR_TEST_CHECK( runtime.shutdownAll() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( backend.eShutdownEnqueueStatus == ScriptBusy );
+	SIR_TEST_CHECK( runtime.pendingCount( ScriptPhaseEarly ) == 0 );
+	SIR_TEST_CHECK( runtime.pendingCount( ScriptPhaseLate ) == 0 );
+	SIR_TEST_CHECK( runtime.cancelScheduled( task ) == ScriptInvalidHandle );
+	SIR_TEST_CHECK( runtime.destroyInstance( instance ) == ScriptInvalidHandle );
+	SIR_TEST_CHECK( runtime.unloadProgram( program ) == ScriptInvalidHandle );
+	SIR_TEST_CHECK( runtime.unsubscribe( subscription ) == ScriptInvalidHandle );
+	SIR_TEST_CHECK( runtime.shutdownAll() == ScriptOk );
 	SIR_TEST_CHECK( backend.nStops == 1 && backend.nShutdowns == 1 );
-	SIR_TEST_CHECK( runtime.unregisterBackend( 123 ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.unregisterBackend( 123 ) == ScriptOk );
 	return true;
 }
 
 static bool testCrossBackendEvents( void ) noexcept
 {
 	SIRScriptServer server;
-	sirScriptTestProgramSource_t source = {};
+	SIRScriptTestProgramSource source = {};
 	source.nPayload = 0x123456789ABCDEF0ULL;
-	SIR_TEST_CHECK( server.runtime().setProgramSource( testProgramSourceAPI( &source ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( server.runtime().setProgramSource( testProgramSourceAPI( &source ) ) == ScriptOk );
 	SIRScriptBindingRegistry& registry = server.bindings();
 	SIRScriptRuntime& runtime = server.runtime();
-	sirScriptTestBackend_t first = {};
-	sirScriptTestBackend_t second = {};
-	SIR_TEST_CHECK( registry.registerType( { 10, 4, 4, SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerEvent( { 25, 10 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.publish() == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.registerBackend( 1, testBackendAPI( &first ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.registerBackend( 2, testBackendAPI( &second ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.startBackend( 1 ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.startBackend( 2 ) == SIR_SCRIPT_OK );
-	sirScriptProgramHandle_t firstProgram = {};
-	sirScriptProgramHandle_t secondProgram = {};
-	sirScriptInstanceHandle_t firstInstance = {};
-	sirScriptInstanceHandle_t secondInstance = {};
-	sirScriptSubscriptionHandle_t firstSubscription = {};
-	sirScriptSubscriptionHandle_t secondSubscription = {};
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 123, 1, &firstProgram ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.loadProgram( 2, 456, 1, &secondProgram ) == SIR_SCRIPT_OK );
+	SIRScriptTestBackend first = {};
+	SIRScriptTestBackend second = {};
+	SIR_TEST_CHECK( registry.registerType( { 10, 4, 4, ScriptTypePlainBytes | ScriptTypeNoPointers } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerEvent( { 25, 10 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.publish() == ScriptOk );
+	SIR_TEST_CHECK( runtime.registerBackend( 1, testBackendAPI( &first ) ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.registerBackend( 2, testBackendAPI( &second ) ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.startBackend( 1 ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.startBackend( 2 ) == ScriptOk );
+	SIRScriptProgramHandle firstProgram = {};
+	SIRScriptProgramHandle secondProgram = {};
+	SIRScriptInstanceHandle firstInstance = {};
+	SIRScriptInstanceHandle secondInstance = {};
+	SIRScriptSubscriptionHandle firstSubscription = {};
+	SIRScriptSubscriptionHandle secondSubscription = {};
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 123, 1, &firstProgram ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.loadProgram( 2, 456, 1, &secondProgram ) == ScriptOk );
 	SIR_TEST_CHECK( source.nActive == 2 );
-	SIR_TEST_CHECK( runtime.createInstance( firstProgram, 100, &firstInstance ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.createInstance( secondProgram, 200, &secondInstance ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.subscribe( firstInstance, 25, 88, &firstSubscription ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.subscribe( secondInstance, 25, 88, &secondSubscription ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.createInstance( firstProgram, 100, &firstInstance ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.createInstance( secondProgram, 200, &secondInstance ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.subscribe( firstInstance, 25, 88, &firstSubscription ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.subscribe( secondInstance, 25, 88, &secondSubscription ) == ScriptOk );
 
 	uint32_t nPayload = 55;
-	sirScriptTaskHandle_t task = {};
-	SIR_TEST_CHECK( runtime.enqueueEvent( 25, { &nPayload, 4, 4 }, SIR_SCRIPT_PHASE_EARLY, &task ) == SIR_SCRIPT_OK );
+	SIRScriptTaskHandle task = {};
+	SIR_TEST_CHECK( runtime.enqueueEvent( 25, { &nPayload, 4, 4 }, ScriptPhaseEarly, &task ) == ScriptOk );
 	uint32_t nProcessed = 0;
 	uint32_t nStale = 0;
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_EARLY, 1, &nProcessed, &nStale ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseEarly, 1, &nProcessed, &nStale ) == ScriptOk );
 	SIR_TEST_CHECK( nProcessed == 1 && nStale == 0 );
 	SIR_TEST_CHECK( first.nInvokes == 1 && second.nInvokes == 1 );
 	SIR_TEST_CHECK( first.nLastEvent == 55 && second.nLastEvent == 55 );
 
-	SIR_TEST_CHECK( runtime.destroyInstance( firstInstance ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.unloadProgram( firstProgram ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.destroyInstance( firstInstance ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.unloadProgram( firstProgram ) == ScriptOk );
 	SIR_TEST_CHECK( source.nActive == 1 );
-	SIR_TEST_CHECK( runtime.stopBackend( 1 ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.stopBackend( 1 ) == ScriptOk );
 	nPayload = 99;
-	SIR_TEST_CHECK( runtime.publishEvent( 25, { &nPayload, 4, 4 } ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.publishEvent( 25, { &nPayload, 4, 4 } ) == ScriptOk );
 	SIR_TEST_CHECK( first.nInvokes == 1 && second.nInvokes == 2 && second.nLastEvent == 99 );
-	SIR_TEST_CHECK( runtime.shutdownAll() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.shutdownAll() == ScriptOk );
 	SIR_TEST_CHECK( first.nStops == 1 && second.nStops == 1 );
 	SIR_TEST_CHECK( first.nShutdowns == 1 && second.nShutdowns == 1 );
 	SIR_TEST_CHECK( source.nActive == 0 && source.nReleases == 2 );
@@ -639,54 +637,54 @@ static bool testProgramSourceLeases( void ) noexcept
 	SIRScriptServer server;
 	SIRScriptBindingRegistry& registry = server.bindings();
 	SIRScriptRuntime& runtime = server.runtime();
-	sirScriptTestProgramSource_t source = {};
+	SIRScriptTestProgramSource source = {};
 	source.nPayload = 0xCAFE1234U;
-	sirScriptTestBackend_t backend = {};
+	SIRScriptTestBackend backend = {};
 	backend.pSource = &source;
-	SIR_TEST_CHECK( registry.publish() == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.registerBackend( 1, testBackendAPI( &backend ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.startBackend( 1 ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( registry.publish() == ScriptOk );
+	SIR_TEST_CHECK( runtime.registerBackend( 1, testBackendAPI( &backend ) ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.startBackend( 1 ) == ScriptOk );
 
-	sirScriptProgramHandle_t program = {};
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == SIR_SCRIPT_WRONG_STATE );
-	sirScriptProgramSourceAPI_t wrong = testProgramSourceAPI( &source );
+	SIRScriptProgramHandle program = {};
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == ScriptWrongState );
+	SIRScriptProgramSourceAPI wrong = testProgramSourceAPI( &source );
 	wrong.nABIRevision = 2;
-	SIR_TEST_CHECK( runtime.setProgramSource( wrong ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( runtime.setProgramSource( testProgramSourceAPI( &source ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.setProgramSource( wrong ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( runtime.setProgramSource( testProgramSourceAPI( &source ) ) == ScriptOk );
 
 	source.bFailNextAcquire = true;
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == SIR_SCRIPT_NOT_FOUND );
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == ScriptNotFound );
 	SIR_TEST_CHECK( source.nActive == 0 && source.nReleases == 0 );
 	source.bBadRevision = true;
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == SIR_SCRIPT_TYPE_MISMATCH );
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == ScriptTypeMismatch );
 	source.bBadRevision = false;
 	SIR_TEST_CHECK( source.nActive == 0 && source.nReleases == 1 );
 	source.bBadAlignment = true;
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == SIR_SCRIPT_TYPE_MISMATCH );
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == ScriptTypeMismatch );
 	source.bBadAlignment = false;
 	SIR_TEST_CHECK( source.nActive == 0 && source.nReleases == 2 );
 	source.bZeroToken = true;
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == SIR_SCRIPT_BACKEND_FAILURE );
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == ScriptBackendFailure );
 	source.bZeroToken = false;
 	SIR_TEST_CHECK( source.nActive == 0 && source.nReleases == 2 );
 
 	backend.bFailNextLoad = true;
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == SIR_SCRIPT_BACKEND_FAILURE );
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == ScriptBackendFailure );
 	SIR_TEST_CHECK( source.nActive == 0 && source.nReleases == 3 );
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 1, &program ) == ScriptOk );
 	SIR_TEST_CHECK( !backend.bBadProgramView && source.nActive == 1 );
-	SIR_TEST_CHECK( runtime.clearProgramSource() == SIR_SCRIPT_BUSY );
-	SIR_TEST_CHECK( runtime.setProgramSource( testProgramSourceAPI( &source ) ) == SIR_SCRIPT_BUSY );
-	sirScriptInstanceHandle_t instance = {};
-	SIR_TEST_CHECK( runtime.createInstance( program, 100, &instance ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.unloadProgram( program ) == SIR_SCRIPT_BUSY );
+	SIR_TEST_CHECK( runtime.clearProgramSource() == ScriptBusy );
+	SIR_TEST_CHECK( runtime.setProgramSource( testProgramSourceAPI( &source ) ) == ScriptBusy );
+	SIRScriptInstanceHandle instance = {};
+	SIR_TEST_CHECK( runtime.createInstance( program, 100, &instance ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.unloadProgram( program ) == ScriptBusy );
 	SIR_TEST_CHECK( source.nActive == 1 );
-	SIR_TEST_CHECK( runtime.destroyInstance( instance ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.unloadProgram( program ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.destroyInstance( instance ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.unloadProgram( program ) == ScriptOk );
 	SIR_TEST_CHECK( backend.nActiveLeasesAtUnload == 1 && source.nActive == 0 && source.nReleases == 4 );
-	SIR_TEST_CHECK( runtime.clearProgramSource() == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 2, &program ) == SIR_SCRIPT_WRONG_STATE );
-	SIR_TEST_CHECK( runtime.stopBackend( 1 ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.clearProgramSource() == ScriptOk );
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 500, 2, &program ) == ScriptWrongState );
+	SIR_TEST_CHECK( runtime.stopBackend( 1 ) == ScriptOk );
 	return true;
 }
 
@@ -695,33 +693,33 @@ static bool testCrossThreadIngress( void ) noexcept
 	SIRScriptServer server;
 	SIRScriptBindingRegistry& registry = server.bindings();
 	SIRScriptRuntime& runtime = server.runtime();
-	sirScriptTestProgramSource_t source = {};
+	SIRScriptTestProgramSource source = {};
 	source.nPayload = 0x789ABCDEULL;
-	sirScriptTestBackend_t backend = {};
+	SIRScriptTestBackend backend = {};
 	backend.ownerThread = std::this_thread::get_id();
 	backend.pRuntime = &runtime;
-	SIR_TEST_CHECK( registry.registerType( { 10, 4, 4, SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerType( { 11, 8, 8, SIR_SCRIPT_TYPE_PLAIN_BYTES } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerEvent( { 25, 10 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerEvent( { 26, 11 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.publish() == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.setProgramSource( testProgramSourceAPI( &source ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.registerBackend( 1, testBackendAPI( &backend ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.startBackend( 1 ) == SIR_SCRIPT_OK );
-	sirScriptProgramHandle_t program = {};
-	sirScriptInstanceHandle_t instance = {};
-	sirScriptSubscriptionHandle_t subscription = {};
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 100, 1, &program ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.createInstance( program, 200, &instance ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.subscribe( instance, 25, 88, &subscription ) == SIR_SCRIPT_OK );
-	const sirScriptRuntimeFootprint_t initial = runtime.queryMemoryFootprint();
+	SIR_TEST_CHECK( registry.registerType( { 10, 4, 4, ScriptTypePlainBytes | ScriptTypeNoPointers } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerType( { 11, 8, 8, ScriptTypePlainBytes } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerEvent( { 25, 10 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerEvent( { 26, 11 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.publish() == ScriptOk );
+	SIR_TEST_CHECK( runtime.setProgramSource( testProgramSourceAPI( &source ) ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.registerBackend( 1, testBackendAPI( &backend ) ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.startBackend( 1 ) == ScriptOk );
+	SIRScriptProgramHandle program = {};
+	SIRScriptInstanceHandle instance = {};
+	SIRScriptSubscriptionHandle subscription = {};
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 100, 1, &program ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.createInstance( program, 200, &instance ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.subscribe( instance, 25, 88, &subscription ) == ScriptOk );
+	const SIRScriptRuntimeFootprint initial = runtime.queryMemoryFootprint();
 	SIR_TEST_CHECK( initial.nRuntimeBytes >= initial.nIngressBytes + initial.nSchedulerBytes );
 	SIR_TEST_CHECK( initial.nIngressBytes >= 64 * 256 && initial.nIngressCalls == 0 );
 
 	uint64_t nPointerFrame = 0;
-	SIR_TEST_CHECK( runtime.postEvent( 26, { &nPointerFrame, 8, 8 }, SIR_SCRIPT_PHASE_EARLY ) == SIR_SCRIPT_TYPE_MISMATCH );
+	SIR_TEST_CHECK( runtime.postEvent( 26, { &nPointerFrame, 8, 8 }, ScriptPhaseEarly ) == ScriptTypeMismatch );
 	uint32_t nBad = 5;
-	SIR_TEST_CHECK( runtime.postEvent( 25, { &nBad, 4, 4 }, SIR_SCRIPT_PHASE_COUNT ) == SIR_SCRIPT_INVALID_ARGUMENT );
+	SIR_TEST_CHECK( runtime.postEvent( 25, { &nBad, 4, 4 }, ScriptPhaseCount ) == ScriptInvalidArgument );
 
 	std::atomic<uint32_t> nProducerFailures( 0 );
 	std::thread workers[4];
@@ -729,8 +727,8 @@ static bool testCrossThreadIngress( void ) noexcept
 		workers[iWorker] = std::thread( [&runtime, &nProducerFailures, iWorker]() {
 			for ( uint32_t iEvent = 0; iEvent < 16; ++iEvent ) {
 				uint32_t nValue = 1;
-				const sirScriptPhase_t ePhase = iWorker % 2 == 0 ? SIR_SCRIPT_PHASE_EARLY : SIR_SCRIPT_PHASE_LATE;
-				if ( runtime.postEvent( 25, { &nValue, 4, 4 }, ePhase ) != SIR_SCRIPT_OK ) {
+				const sirScriptPhase_t ePhase = iWorker % 2 == 0 ? ScriptPhaseEarly : ScriptPhaseLate;
+				if ( runtime.postEvent( 25, { &nValue, 4, 4 }, ePhase ) != ScriptOk ) {
 					nProducerFailures.fetch_add( 1, std::memory_order_relaxed );
 				}
 			}
@@ -741,24 +739,24 @@ static bool testCrossThreadIngress( void ) noexcept
 	}
 	SIR_TEST_CHECK( nProducerFailures.load() == 0 );
 	SIR_TEST_CHECK( runtime.queryMemoryFootprint().nIngressCalls == 64 );
-	SIR_TEST_CHECK( runtime.pendingCount( SIR_SCRIPT_PHASE_EARLY ) == 0 );
+	SIR_TEST_CHECK( runtime.pendingCount( ScriptPhaseEarly ) == 0 );
 	uint32_t nProcessed = 0;
-	SIR_TEST_CHECK( runtime.pumpIngress( SIR_SCRIPT_PHASE_EARLY, 12, &nProcessed ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.pumpIngress( ScriptPhaseEarly, 12, &nProcessed ) == ScriptOk );
 	SIR_TEST_CHECK( nProcessed == 12 && backend.nInvokes == 12 );
 	SIR_TEST_CHECK( runtime.queryMemoryFootprint().nIngressCalls == 52 );
 	backend.bPostFromInvoke = true;
-	SIR_TEST_CHECK( runtime.pumpIngress( SIR_SCRIPT_PHASE_EARLY, 100, &nProcessed ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( nProcessed == 20 && backend.eEnqueueStatus == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.pumpIngress( ScriptPhaseEarly, 100, &nProcessed ) == ScriptOk );
+	SIR_TEST_CHECK( nProcessed == 20 && backend.eEnqueueStatus == ScriptOk );
 	SIR_TEST_CHECK( runtime.queryMemoryFootprint().nIngressCalls == 33 );
-	SIR_TEST_CHECK( runtime.pumpIngress( SIR_SCRIPT_PHASE_LATE, 100, &nProcessed ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.pumpIngress( ScriptPhaseLate, 100, &nProcessed ) == ScriptOk );
 	SIR_TEST_CHECK( nProcessed == 32 );
-	SIR_TEST_CHECK( runtime.pumpIngress( SIR_SCRIPT_PHASE_EARLY, 100, &nProcessed ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.pumpIngress( ScriptPhaseEarly, 100, &nProcessed ) == ScriptOk );
 	SIR_TEST_CHECK( nProcessed == 1 && backend.nLastEvent == 777 );
 	SIR_TEST_CHECK( backend.nInvokes == 65 && backend.nEventSum == 841 && !backend.bWrongInvokeThread );
 	SIR_TEST_CHECK( runtime.queryMemoryFootprint().nIngressCalls == 0 );
 
-	SIR_TEST_CHECK( runtime.shutdownAll() == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.postEvent( 25, { &nBad, 4, 4 }, SIR_SCRIPT_PHASE_EARLY ) == SIR_SCRIPT_BUSY );
+	SIR_TEST_CHECK( runtime.shutdownAll() == ScriptOk );
+	SIR_TEST_CHECK( runtime.postEvent( 25, { &nBad, 4, 4 }, ScriptPhaseEarly ) == ScriptBusy );
 	SIR_TEST_CHECK( runtime.queryMemoryFootprint().nIngressCalls == 0 );
 	return true;
 }
@@ -772,18 +770,18 @@ static bool testConcurrentIngress( void ) noexcept
 	for ( uint32_t iWorker = 0; iWorker < 4; ++iWorker ) {
 		workers[iWorker] = std::thread( [&ingress, &nFinished, &nFailures, iWorker]() {
 			for ( uint32_t iEvent = 0; iEvent < 320; ++iEvent ) {
-				sirScriptIngressPacket_t packet = {};
+				SIRScriptIngressPacket packet = {};
 				packet.nEventTypeId = iWorker + 1;
 				packet.nBytes = sizeof( uint32_t );
 				packet.nAlignment = alignof( uint32_t );
 				const uint32_t nValue = iWorker * 320 + iEvent;
 				memcpy( packet.szPayload, &nValue, sizeof( nValue ) );
 				for ( ;; ) {
-					const sirScriptResult_t eResult = ingress.tryPost( SIR_SCRIPT_PHASE_EARLY, packet );
-					if ( eResult == SIR_SCRIPT_OK ) {
+					const sirScriptResult_t eResult = ingress.tryPost( ScriptPhaseEarly, packet );
+					if ( eResult == ScriptOk ) {
 						break;
 					}
-					if ( eResult != SIR_SCRIPT_CAPACITY_EXCEEDED ) {
+					if ( eResult != ScriptCapacityExceeded ) {
 						nFailures.fetch_add( 1, std::memory_order_relaxed );
 						break;
 					}
@@ -795,11 +793,11 @@ static bool testConcurrentIngress( void ) noexcept
 	}
 	uint32_t nReceived = 0;
 	uint64_t nSum = 0;
-	while ( nFinished.load( std::memory_order_acquire ) != 4 || ingress.pendingCount( SIR_SCRIPT_PHASE_EARLY ) != 0 ) {
-		const uint64_t nEnd = ingress.snapshotTail( SIR_SCRIPT_PHASE_EARLY );
+	while ( nFinished.load( std::memory_order_acquire ) != 4 || ingress.pendingCount( ScriptPhaseEarly ) != 0 ) {
+		const uint64_t nEnd = ingress.snapshotTail( ScriptPhaseEarly );
 		for ( uint32_t iTask = 0; iTask < 32; ++iTask ) {
-			sirScriptIngressPacket_t packet = {};
-			if ( !ingress.tryPop( SIR_SCRIPT_PHASE_EARLY, nEnd, &packet ) ) {
+			SIRScriptIngressPacket packet = {};
+			if ( !ingress.tryPop( ScriptPhaseEarly, nEnd, &packet ) ) {
 				break;
 			}
 			uint32_t nValue = 0;
@@ -821,116 +819,115 @@ static bool testConcurrentIngress( void ) noexcept
 static bool testIngressCapacity( void ) noexcept
 {
 	SIRScriptIngress ingress;
-	sirScriptIngressPacket_t packet = {};
+	SIRScriptIngressPacket packet = {};
 	packet.nEventTypeId = 123;
 	packet.nBytes = 4;
 	packet.nAlignment = 4;
 	for ( uint32_t iEvent = 0; iEvent < 64; ++iEvent ) {
-		SIR_TEST_CHECK( ingress.tryPost( SIR_SCRIPT_PHASE_EARLY, packet ) == SIR_SCRIPT_OK );
+		SIR_TEST_CHECK( ingress.tryPost( ScriptPhaseEarly, packet ) == ScriptOk );
 	}
-	SIR_TEST_CHECK( ingress.pendingCount( SIR_SCRIPT_PHASE_EARLY ) == 64 );
-	SIR_TEST_CHECK( ingress.tryPost( SIR_SCRIPT_PHASE_EARLY, packet ) == SIR_SCRIPT_CAPACITY_EXCEEDED );
-	const uint64_t nSnapshot = ingress.snapshotTail( SIR_SCRIPT_PHASE_EARLY );
+	SIR_TEST_CHECK( ingress.pendingCount( ScriptPhaseEarly ) == 64 );
+	SIR_TEST_CHECK( ingress.tryPost( ScriptPhaseEarly, packet ) == ScriptCapacityExceeded );
+	const uint64_t nSnapshot = ingress.snapshotTail( ScriptPhaseEarly );
 	for ( uint32_t iEvent = 0; iEvent < 64; ++iEvent ) {
-		sirScriptIngressPacket_t read = {};
-		SIR_TEST_CHECK( ingress.tryPop( SIR_SCRIPT_PHASE_EARLY, nSnapshot, &read ) );
+		SIRScriptIngressPacket read = {};
+		SIR_TEST_CHECK( ingress.tryPop( ScriptPhaseEarly, nSnapshot, &read ) );
 		SIR_TEST_CHECK( read.nEventTypeId == 123 );
 	}
-	SIR_TEST_CHECK( ingress.pendingCount( SIR_SCRIPT_PHASE_EARLY ) == 0 );
-	SIR_TEST_CHECK( ingress.tryPost( SIR_SCRIPT_PHASE_EARLY, packet ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( ingress.pendingCount( ScriptPhaseEarly ) == 0 );
+	SIR_TEST_CHECK( ingress.tryPost( ScriptPhaseEarly, packet ) == ScriptOk );
 	ingress.close();
-	SIR_TEST_CHECK( ingress.tryPost( SIR_SCRIPT_PHASE_EARLY, packet ) == SIR_SCRIPT_BUSY );
+	SIR_TEST_CHECK( ingress.tryPost( ScriptPhaseEarly, packet ) == ScriptBusy );
 	ingress.clear();
-	SIR_TEST_CHECK( ingress.pendingCount( SIR_SCRIPT_PHASE_EARLY ) == 0 );
+	SIR_TEST_CHECK( ingress.pendingCount( ScriptPhaseEarly ) == 0 );
 	return true;
 }
 
-typedef struct sirScriptTestPayloadHeap_s
+struct SIRScriptTestPayloadHeap
 {
 	uint32_t nAllocations;
 	uint32_t nReleases;
 	uint32_t nLive;
 	bool bRejectNext;
-} sirScriptTestPayloadHeap_t;
-
+};
 static sirScriptResult_t testAllocatePayload( void *pContext, uint32_t nBytes, uint32_t nAlignment,
-                                              sirScriptPayloadAllocation_t *pAllocation ) noexcept
+                                              SIRScriptPayloadAllocation *pAllocation ) noexcept
 {
-	sirScriptTestPayloadHeap_t *pHeap = ( sirScriptTestPayloadHeap_t * )pContext;
+	SIRScriptTestPayloadHeap *pHeap = ( SIRScriptTestPayloadHeap * )pContext;
 	*pAllocation = {};
 	if ( pHeap->bRejectNext ) {
 		pHeap->bRejectNext = false;
-		return SIR_SCRIPT_CAPACITY_EXCEEDED;
+		return ScriptCapacityExceeded;
 	}
 	void *pMemory = ::operator new( nBytes, std::align_val_t( nAlignment ), std::nothrow );
 	if ( pMemory == nullptr ) {
-		return SIR_SCRIPT_CAPACITY_EXCEEDED;
+		return ScriptCapacityExceeded;
 	}
 	++pHeap->nAllocations;
 	++pHeap->nLive;
 	pAllocation->pData = pMemory;
 	pAllocation->nToken = ( ( uint64_t )nAlignment << 32 ) | pHeap->nAllocations;
-	return SIR_SCRIPT_OK;
+	return ScriptOk;
 }
 
-static void testReleasePayload( void *pContext, sirScriptPayloadAllocation_t allocation ) noexcept
+static void testReleasePayload( void *pContext, SIRScriptPayloadAllocation allocation ) noexcept
 {
-	sirScriptTestPayloadHeap_t *pHeap = ( sirScriptTestPayloadHeap_t * )pContext;
+	SIRScriptTestPayloadHeap *pHeap = ( SIRScriptTestPayloadHeap * )pContext;
 	const uint32_t nAlignment = ( uint32_t )( allocation.nToken >> 32 );
 	::operator delete( allocation.pData, std::align_val_t( nAlignment ) );
 	++pHeap->nReleases;
 	--pHeap->nLive;
 }
 
-static sirScriptPayloadAllocatorAPI_t testPayloadAPI( sirScriptTestPayloadHeap_t *pHeap ) noexcept
+static SIRScriptPayloadAllocatorAPI testPayloadAPI( SIRScriptTestPayloadHeap *pHeap ) noexcept
 {
 	return { SIR_SCRIPT_PAYLOAD_ALLOCATOR_ABI_REVISION, pHeap, 1024, 256, testAllocatePayload, testReleasePayload };
 }
 
 static bool testAllocatedScheduler( void ) noexcept
 {
-	sirScriptTestPayloadHeap_t heap = {};
+	SIRScriptTestPayloadHeap heap = {};
 	SIRScriptScheduler scheduler;
-	sirScriptScheduledCall_t call = {};
+	SIRScriptScheduledCall call = {};
 	call.nDispatchId = 55;
 	call.nAlignment = 64;
 	call.nBytes = 512;
-	call.eKind = SIR_SCRIPT_SCHEDULED_EVENT;
+	call.eKind = ScriptScheduledEvent;
 	alignas( 64 ) unsigned char szPayload[512] = {};
 	for ( uint32_t iByte = 0; iByte < sizeof( szPayload ); ++iByte ) {
 		szPayload[iByte] = ( unsigned char )( iByte & 255 );
 	}
-	sirScriptTaskHandle_t first = {};
-	SIR_TEST_CHECK( scheduler.enqueue( SIR_SCRIPT_PHASE_EARLY, call, szPayload, &first ) == SIR_SCRIPT_CAPACITY_EXCEEDED );
-	sirScriptPayloadAllocatorAPI_t invalid = testPayloadAPI( &heap );
+	SIRScriptTaskHandle first = {};
+	SIR_TEST_CHECK( scheduler.enqueue( ScriptPhaseEarly, call, szPayload, &first ) == ScriptCapacityExceeded );
+	SIRScriptPayloadAllocatorAPI invalid = testPayloadAPI( &heap );
 	invalid.nABIRevision = 90;
-	SIR_TEST_CHECK( scheduler.setPayloadAllocator( invalid ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( scheduler.setPayloadAllocator( testPayloadAPI( &heap ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( scheduler.enqueue( SIR_SCRIPT_PHASE_EARLY, call, szPayload, &first ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( scheduler.setPayloadAllocator( invalid ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( scheduler.setPayloadAllocator( testPayloadAPI( &heap ) ) == ScriptOk );
+	SIR_TEST_CHECK( scheduler.enqueue( ScriptPhaseEarly, call, szPayload, &first ) == ScriptOk );
 	SIR_TEST_CHECK( first.nSlot != 0 && heap.nLive == 1 && scheduler.allocatedPayloadBytes() == 512 );
-	SIR_TEST_CHECK( scheduler.setPayloadAllocator( {} ) == SIR_SCRIPT_BUSY );
+	SIR_TEST_CHECK( scheduler.setPayloadAllocator( {} ) == ScriptBusy );
 	memset( szPayload, 0, sizeof( szPayload ) );
-	sirScriptScheduledCall_t transferred = {};
-	SIR_TEST_CHECK( scheduler.dequeue( SIR_SCRIPT_PHASE_EARLY, scheduler.lastSequence(), &transferred ) );
+	SIRScriptScheduledCall transferred = {};
+	SIR_TEST_CHECK( scheduler.dequeue( ScriptPhaseEarly, scheduler.lastSequence(), &transferred ) );
 	SIR_TEST_CHECK( transferred.allocation.pData != nullptr && transferred.nBytes == 512 );
 	SIR_TEST_CHECK( ( ( unsigned char * )transferred.allocation.pData )[129] == 129 );
-	SIR_TEST_CHECK( scheduler.cancel( first ) == SIR_SCRIPT_INVALID_HANDLE );
+	SIR_TEST_CHECK( scheduler.cancel( first ) == ScriptInvalidHandle );
 	SIR_TEST_CHECK( scheduler.livePayloadCount() == 1 );
-	SIR_TEST_CHECK( scheduler.setPayloadAllocator( {} ) == SIR_SCRIPT_BUSY );
+	SIR_TEST_CHECK( scheduler.setPayloadAllocator( {} ) == ScriptBusy );
 	scheduler.releasePayload( &transferred );
 	SIR_TEST_CHECK( heap.nLive == 0 && scheduler.allocatedPayloadBytes() == 0 );
 	SIR_TEST_CHECK( scheduler.peakPayloadBytes() == 512 );
-	SIR_TEST_CHECK( scheduler.setPayloadAllocator( {} ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( scheduler.setPayloadAllocator( {} ) == ScriptOk );
 
-	SIR_TEST_CHECK( scheduler.setPayloadAllocator( testPayloadAPI( &heap ) ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( scheduler.setPayloadAllocator( testPayloadAPI( &heap ) ) == ScriptOk );
 	call.nBytes = 512;
 	heap.bRejectNext = true;
-	SIR_TEST_CHECK( scheduler.enqueue( SIR_SCRIPT_PHASE_EARLY, call, szPayload, &first ) == SIR_SCRIPT_CAPACITY_EXCEEDED );
-	SIR_TEST_CHECK( scheduler.pendingCount( SIR_SCRIPT_PHASE_EARLY ) == 0 && heap.nLive == 0 );
-	SIR_TEST_CHECK( scheduler.enqueue( SIR_SCRIPT_PHASE_EARLY, call, szPayload, &first ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( scheduler.cancel( first ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( scheduler.enqueue( ScriptPhaseEarly, call, szPayload, &first ) == ScriptCapacityExceeded );
+	SIR_TEST_CHECK( scheduler.pendingCount( ScriptPhaseEarly ) == 0 && heap.nLive == 0 );
+	SIR_TEST_CHECK( scheduler.enqueue( ScriptPhaseEarly, call, szPayload, &first ) == ScriptOk );
+	SIR_TEST_CHECK( scheduler.cancel( first ) == ScriptOk );
 	SIR_TEST_CHECK( heap.nLive == 0 && heap.nReleases == 2 );
-	SIR_TEST_CHECK( scheduler.enqueue( SIR_SCRIPT_PHASE_LATE, call, szPayload, &first ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( scheduler.enqueue( ScriptPhaseLate, call, szPayload, &first ) == ScriptOk );
 	scheduler.clear();
 	SIR_TEST_CHECK( heap.nLive == 0 && heap.nReleases == 3 );
 	return true;
@@ -938,62 +935,62 @@ static bool testAllocatedScheduler( void ) noexcept
 
 static bool testRuntimePayloadHeap( void ) noexcept
 {
-	sirScriptTestPayloadHeap_t heap = {};
+	SIRScriptTestPayloadHeap heap = {};
 	SIRScriptServer server;
 	SIRScriptBindingRegistry& registry = server.bindings();
 	SIRScriptRuntime& runtime = server.runtime();
-	SIR_TEST_CHECK( registry.registerType( { 18, 512, 16, SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerType( { 19, 128, 128, SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerType( { 20, 2048, 16, SIR_SCRIPT_TYPE_PLAIN_BYTES | SIR_SCRIPT_TYPE_NO_POINTERS } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerEvent( { 80, 18 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerEvent( { 81, 19 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.registerEvent( { 82, 20 } ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( registry.publish() == SIR_SCRIPT_OK );
-	sirScriptTestProgramSource_t source = {};
-	sirScriptTestBackend_t backend = {};
+	SIR_TEST_CHECK( registry.registerType( { 18, 512, 16, ScriptTypePlainBytes | ScriptTypeNoPointers } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerType( { 19, 128, 128, ScriptTypePlainBytes | ScriptTypeNoPointers } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerType( { 20, 2048, 16, ScriptTypePlainBytes | ScriptTypeNoPointers } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerEvent( { 80, 18 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerEvent( { 81, 19 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.registerEvent( { 82, 20 } ) == ScriptOk );
+	SIR_TEST_CHECK( registry.publish() == ScriptOk );
+	SIRScriptTestProgramSource source = {};
+	SIRScriptTestBackend backend = {};
 	backend.pRuntime = &runtime;
-	SIR_TEST_CHECK( runtime.setProgramSource( testProgramSourceAPI( &source ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.registerBackend( 1, testBackendAPI( &backend ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.startBackend( 1 ) == SIR_SCRIPT_OK );
-	sirScriptProgramHandle_t program = {};
-	sirScriptInstanceHandle_t instance = {};
-	sirScriptSubscriptionHandle_t subscription = {};
-	SIR_TEST_CHECK( runtime.loadProgram( 1, 321, 1, &program ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.createInstance( program, 123, &instance ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.subscribe( instance, 80, 91, &subscription ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.setProgramSource( testProgramSourceAPI( &source ) ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.registerBackend( 1, testBackendAPI( &backend ) ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.startBackend( 1 ) == ScriptOk );
+	SIRScriptProgramHandle program = {};
+	SIRScriptInstanceHandle instance = {};
+	SIRScriptSubscriptionHandle subscription = {};
+	SIR_TEST_CHECK( runtime.loadProgram( 1, 321, 1, &program ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.createInstance( program, 123, &instance ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.subscribe( instance, 80, 91, &subscription ) == ScriptOk );
 	alignas( 16 ) unsigned char szLarge[512] = {};
 	alignas( 128 ) unsigned char szWide[128] = {};
 	alignas( 16 ) unsigned char szTooLarge[2048] = {};
 	szLarge[400] = 42;
-	sirScriptTaskHandle_t first = {};
-	sirScriptTaskHandle_t second = {};
-	SIR_TEST_CHECK( runtime.enqueueEvent( 80, { szLarge, 512, 16 }, SIR_SCRIPT_PHASE_EARLY, &first ) == SIR_SCRIPT_CAPACITY_EXCEEDED );
-	SIR_TEST_CHECK( runtime.setPayloadAllocator( testPayloadAPI( &heap ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.enqueueEvent( 80, { szLarge, 512, 16 }, SIR_SCRIPT_PHASE_EARLY, &first ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.enqueueEvent( 81, { szWide, 128, 128 }, SIR_SCRIPT_PHASE_LATE, &second ) == SIR_SCRIPT_OK );
-	sirScriptTaskHandle_t invalid = {};
-	SIR_TEST_CHECK( runtime.enqueueEvent( 82, { szTooLarge, 2048, 16 }, SIR_SCRIPT_PHASE_EARLY, &invalid ) ==
-	                SIR_SCRIPT_CAPACITY_EXCEEDED );
-	const sirScriptRuntimeFootprint_t footprint = runtime.queryMemoryFootprint();
+	SIRScriptTaskHandle first = {};
+	SIRScriptTaskHandle second = {};
+	SIR_TEST_CHECK( runtime.enqueueEvent( 80, { szLarge, 512, 16 }, ScriptPhaseEarly, &first ) == ScriptCapacityExceeded );
+	SIR_TEST_CHECK( runtime.setPayloadAllocator( testPayloadAPI( &heap ) ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.enqueueEvent( 80, { szLarge, 512, 16 }, ScriptPhaseEarly, &first ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.enqueueEvent( 81, { szWide, 128, 128 }, ScriptPhaseLate, &second ) == ScriptOk );
+	SIRScriptTaskHandle invalid = {};
+	SIR_TEST_CHECK( runtime.enqueueEvent( 82, { szTooLarge, 2048, 16 }, ScriptPhaseEarly, &invalid ) ==
+	                ScriptCapacityExceeded );
+	const SIRScriptRuntimeFootprint footprint = runtime.queryMemoryFootprint();
 	SIR_TEST_CHECK( footprint.nExternalPayloadBytes == 640 && footprint.nLiveExternalPayloads == 2 );
 	SIR_TEST_CHECK( footprint.nPeakExternalPayloadBytes == 640 && footprint.nScheduledCalls == 2 );
-	SIR_TEST_CHECK( runtime.setPayloadAllocator( {} ) == SIR_SCRIPT_BUSY );
-	SIR_TEST_CHECK( runtime.cancelScheduled( first ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.setPayloadAllocator( {} ) == ScriptBusy );
+	SIR_TEST_CHECK( runtime.cancelScheduled( first ) == ScriptOk );
 	uint32_t nProcessed = 0;
 	uint32_t nStale = 0;
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_LATE, 1, &nProcessed, &nStale ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseLate, 1, &nProcessed, &nStale ) == ScriptOk );
 	SIR_TEST_CHECK( nProcessed == 1 && nStale == 0 && heap.nLive == 0 );
-	SIR_TEST_CHECK( runtime.cancelScheduled( second ) == SIR_SCRIPT_INVALID_HANDLE );
+	SIR_TEST_CHECK( runtime.cancelScheduled( second ) == ScriptInvalidHandle );
 	SIR_TEST_CHECK( runtime.queryMemoryFootprint().nExternalPayloadBytes == 0 );
-	SIR_TEST_CHECK( runtime.setPayloadAllocator( {} ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.setPayloadAllocator( testPayloadAPI( &heap ) ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.enqueueEvent( 80, { szLarge, 512, 16 }, SIR_SCRIPT_PHASE_EARLY, &first ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.setPayloadAllocator( {} ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.setPayloadAllocator( testPayloadAPI( &heap ) ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.enqueueEvent( 80, { szLarge, 512, 16 }, ScriptPhaseEarly, &first ) == ScriptOk );
 	szLarge[400] = 0;
-	SIR_TEST_CHECK( runtime.pumpPhase( SIR_SCRIPT_PHASE_EARLY, 1, &nProcessed, &nStale ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.pumpPhase( ScriptPhaseEarly, 1, &nProcessed, &nStale ) == ScriptOk );
 	SIR_TEST_CHECK( backend.nLargeMarker == 42 && backend.nPayloadsAtInvoke == 1 );
 	SIR_TEST_CHECK( heap.nLive == 0 );
-	SIR_TEST_CHECK( runtime.enqueueEvent( 80, { szLarge, 512, 16 }, SIR_SCRIPT_PHASE_EARLY, &first ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( runtime.shutdownAll() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtime.enqueueEvent( 80, { szLarge, 512, 16 }, ScriptPhaseEarly, &first ) == ScriptOk );
+	SIR_TEST_CHECK( runtime.shutdownAll() == ScriptOk );
 	SIR_TEST_CHECK( heap.nLive == 0 && heap.nAllocations == heap.nReleases );
 	SIR_TEST_CHECK( runtime.queryMemoryFootprint().nExternalPayloadBytes == 0 );
 	return true;

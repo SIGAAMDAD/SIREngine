@@ -13,18 +13,23 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SUBSYSTEMCOMMANDQUEUE_H__
-#define __SIR_SUBSYSTEMCOMMANDQUEUE_H__
+#ifndef __SIR_SUBSYSTEM_COMMAND_QUEUE_H__
+#define __SIR_SUBSYSTEM_COMMAND_QUEUE_H__
+
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
 #include <Core/Platform/Shared/Threading/SIRSync.h>
 #include <stdint.h>
 #include <type_traits>
 
 template <typename T>
-struct sirSubsystemCommand_s
+struct SIRSubsystemCommand
 {
 	T value;
 	uint64_t nTargetTick;
@@ -40,13 +45,16 @@ template <typename T, uint32_t Capacity>
 class SIRSubsystemCommandQueue
 {
 public:
-	SIRSubsystemCommandQueue( void ) noexcept : m_nCount( 0 ), m_nNextSequence( 1 )
+	SIRSubsystemCommandQueue( void ) noexcept
+		: m_nCount( 0 ),
+		  m_nNextSequence( 1 )
 	{
 		static_assert( Capacity > 0, "command capacity must be nonzero" );
 		static_assert( std::is_trivially_copyable<T>::value, "commands must be trivially copyable" );
 		static_assert( std::is_nothrow_default_constructible<T>::value, "commands must be nothrow default constructible" );
 		static_assert( std::is_nothrow_copy_assignable<T>::value, "commands must be nothrow copy assignable" );
 	}
+
 	SIRSubsystemCommandQueue( const SIRSubsystemCommandQueue& ) = delete;
 	SIRSubsystemCommandQueue& operator=( const SIRSubsystemCommandQueue& ) = delete;
 
@@ -58,7 +66,7 @@ public:
 			return false;
 		}
 
-		sirSubsystemCommand_s<T>& entry = m_szEntries[m_nCount];
+		SIRSubsystemCommand<T>& entry = m_szEntries[m_nCount];
 		entry.value = value;
 		entry.nTargetTick = nTargetTick;
 		entry.nTimestampNs = nTimestampNs;
@@ -71,7 +79,7 @@ public:
 
 	// A bounded drain does not lose eligible commands when output fills. Future
 	// commands stay queued and cannot prevent a later eligible command draining.
-	uint32_t drainReady( uint64_t nTick, sirSubsystemCommand_s<T> *pOutput, uint32_t nOutputCapacity ) noexcept
+	uint32_t drainReady( uint64_t nTick, SIRSubsystemCommand<T> *pOutput, uint32_t nOutputCapacity ) noexcept
 	{
 		if ( pOutput == nullptr || nOutputCapacity == 0 ) {
 			return 0;
@@ -81,7 +89,7 @@ public:
 		uint32_t nOut = 0;
 		uint32_t nKeep = 0;
 		for ( uint32_t iEntry = 0; iEntry < m_nCount; ++iEntry ) {
-			const sirSubsystemCommand_s<T>& entry = m_szEntries[iEntry];
+			const SIRSubsystemCommand<T>& entry = m_szEntries[iEntry];
 			if ( entry.nTargetTick <= nTick && nOut < nOutputCapacity ) {
 				pOutput[nOut] = entry;
 				++nOut;
@@ -105,8 +113,9 @@ public:
 
 private:
 	SIRMutex m_Mutex;
-	sirSubsystemCommand_s<T> m_szEntries[Capacity];
+	SIRSubsystemCommand<T> m_szEntries[Capacity];
 	uint32_t m_nCount;
 	uint64_t m_nNextSequence;
 };
-#endif // __SIR_SUBSYSTEMCOMMANDQUEUE_H__
+
+#endif // __SIR_SUBSYSTEM_COMMAND_QUEUE_H__

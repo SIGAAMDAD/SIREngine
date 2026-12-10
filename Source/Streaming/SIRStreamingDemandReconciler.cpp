@@ -18,60 +18,70 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <limits.h>
 #include <new>
 
-typedef struct sirStreamingReconcileEntry_s
+struct SIRStreamingReconcileEntry
 {
-	sirStreamingUnitKey_t key;
-	sirStreamingTicket_t ticket;
+	SIRStreamingUnitKey key;
+	SIRStreamingTicket ticket;
 	bool bOccupied;
 	bool bRetiring;
-} sirStreamingReconcileEntry_t;
+};
 
-static bool streamingReconcileKeyEqual( const sirStreamingUnitKey_t& a, const sirStreamingUnitKey_t& b ) noexcept
+static bool streamingReconcileKeyEqual( const SIRStreamingUnitKey& a, const SIRStreamingUnitKey& b ) noexcept
 {
-	return a.nContainerId == b.nContainerId && a.nUnitId == b.nUnitId && a.nManifestGeneration == b.nManifestGeneration &&
-	       a.nVariant == b.nVariant && a.eKind == b.eKind;
+	return a.nContainerId == b.nContainerId && a.nUnitId == b.nUnitId && a.nManifestGeneration == b.nManifestGeneration && a.nVariant == b.nVariant &&
+		   a.eKind == b.eKind;
 }
 
 // Bounded admission must not allow input order to displace higher-priority demand.
 // Keep ties stable to avoid churn when producers submit equal-priority requests.
-static bool streamingAdmissionPrecedes( const sirStreamingDemand_t& a, uint32_t iA, const sirStreamingDemand_t& b, uint32_t iB ) noexcept
+static bool streamingAdmissionPrecedes( const SIRStreamingDemand& a, uint32_t iA, const SIRStreamingDemand& b, uint32_t iB ) noexcept
 {
 	return a.nPriority != b.nPriority ? a.nPriority > b.nPriority : iA < iB;
 }
 
 SIRStreamingDemandReconciler::SIRStreamingDemandReconciler( void ) noexcept
-    : m_pCoordinator( nullptr ), m_pEntries( nullptr ), m_nConsumerId( 0 ), m_nConsumerGeneration( 0 ), m_nCapacity( 0 ), m_nLastEpoch( 0 ),
-      m_bInitialized( false )
+	: m_pCoordinator( nullptr ),
+	  m_pEntries( nullptr ),
+	  m_nConsumerId( 0 ),
+	  m_nConsumerGeneration( 0 ),
+	  m_nCapacity( 0 ),
+	  m_nLastEpoch( 0 ),
+	  m_bInitialized( false )
 {
 }
 
 uint64_t SIRStreamingDemandReconciler::requiredBytes( uint32_t nCapacity ) noexcept
 {
-	return static_cast<uint64_t>(nCapacity) * sizeof( sirStreamingReconcileEntry_t );
+	return static_cast<uint64_t>( nCapacity ) * sizeof( SIRStreamingReconcileEntry );
 }
 
-SIRStreamingResult SIRStreamingDemandReconciler::initialize( SIRStreamingCoordinator *pCoordinator, void *pStorage,
-                                                               uint64_t nStorageBytes, uint32_t nCapacity, uint64_t nConsumerId,
-                                                               uint32_t nConsumerGeneration ) noexcept
+SIRStreamingResult SIRStreamingDemandReconciler::initialize(
+	SIRStreamingCoordinator *pCoordinator,
+	void *pStorage,
+	uint64_t nStorageBytes,
+	uint32_t nCapacity,
+	uint64_t nConsumerId,
+	uint32_t nConsumerGeneration
+) noexcept
 {
 	if ( m_bInitialized || pCoordinator == nullptr || pStorage == nullptr || nCapacity == 0 ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 	if ( nConsumerId == 0 || nConsumerGeneration == 0 ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 	if ( pCoordinator->getStats().nCapacity < nCapacity ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 
 	const uint64_t nBytes = requiredBytes( nCapacity );
-	if ( nBytes > SIZE_MAX || nStorageBytes < nBytes || ( reinterpret_cast<uintptr_t>(pStorage) % alignof( sirStreamingReconcileEntry_t ) ) != 0 ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+	if ( nBytes > SIZE_MAX || nStorageBytes < nBytes || ( reinterpret_cast<uintptr_t>( pStorage ) % alignof( SIRStreamingReconcileEntry ) ) != 0 ) {
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 
-	m_pEntries = static_cast<sirStreamingReconcileEntry_t *>(pStorage);
+	m_pEntries = static_cast<SIRStreamingReconcileEntry *>( pStorage );
 	for ( uint32_t iEntry = 0; iEntry < nCapacity; ++iEntry ) {
-		new ( m_pEntries + iEntry ) sirStreamingReconcileEntry_t{};
+		new ( m_pEntries + iEntry ) SIRStreamingReconcileEntry{};
 	}
 
 	m_pCoordinator = pCoordinator;
@@ -80,13 +90,13 @@ SIRStreamingResult SIRStreamingDemandReconciler::initialize( SIRStreamingCoordin
 	m_nCapacity = nCapacity;
 	m_nLastEpoch = 0;
 	m_bInitialized = true;
-	return SIRStreamingResult::SIR_STREAMING_OK;
+	return SIRStreamingResult::StreamingOk;
 }
 
-uint32_t SIRStreamingDemandReconciler::findEntry( const sirStreamingUnitKey_t& key ) const noexcept
+uint32_t SIRStreamingDemandReconciler::findEntry( const SIRStreamingUnitKey& key ) const noexcept
 {
 	for ( uint32_t iEntry = 0; iEntry < m_nCapacity; ++iEntry ) {
-		const sirStreamingReconcileEntry_t& entry = m_pEntries[iEntry];
+		const SIRStreamingReconcileEntry& entry = m_pEntries[iEntry];
 		if ( entry.bOccupied && streamingReconcileKeyEqual( entry.key, key ) ) {
 			return iEntry;
 		}
@@ -102,13 +112,13 @@ void SIRStreamingDemandReconciler::clearEntry( uint32_t iEntry ) noexcept
 void SIRStreamingDemandReconciler::pruneReleased( void ) noexcept
 {
 	for ( uint32_t iEntry = 0; iEntry < m_nCapacity; ++iEntry ) {
-		sirStreamingReconcileEntry_t& entry = m_pEntries[iEntry];
+		SIRStreamingReconcileEntry& entry = m_pEntries[iEntry];
 		if ( !entry.bOccupied ) {
 			continue;
 		}
 
-		sirStreamingSnapshot_t snapshot {};
-		if ( m_pCoordinator->query( entry.ticket, &snapshot ) == SIRStreamingResult::SIR_STREAMING_STALE_TICKET ) {
+		SIRStreamingSnapshot snapshot{};
+		if ( m_pCoordinator->query( entry.ticket, &snapshot ) == SIRStreamingResult::StreamingStaleTicket ) {
 			clearEntry( iEntry );
 		}
 	}
@@ -117,12 +127,12 @@ void SIRStreamingDemandReconciler::pruneReleased( void ) noexcept
 SIRStreamingResult SIRStreamingDemandReconciler::shutdown( void ) noexcept
 {
 	if ( !m_bInitialized ) {
-		return SIRStreamingResult::SIR_STREAMING_NOT_READY;
+		return SIRStreamingResult::StreamingNotReady;
 	}
 
 	pruneReleased();
 	if ( getTrackedCount() != 0 ) {
-		return SIRStreamingResult::SIR_STREAMING_BUSY;
+		return SIRStreamingResult::StreamingBusy;
 	}
 
 	m_pCoordinator = nullptr;
@@ -132,32 +142,31 @@ SIRStreamingResult SIRStreamingDemandReconciler::shutdown( void ) noexcept
 	m_nCapacity = 0;
 	m_nLastEpoch = 0;
 	m_bInitialized = false;
-	return SIRStreamingResult::SIR_STREAMING_OK;
+	return SIRStreamingResult::StreamingOk;
 }
 
-SIRStreamingResult SIRStreamingDemandReconciler::findTicket( const sirStreamingUnitKey_t& key,
-                                                               sirStreamingTicket_t *pTicket ) const noexcept
+SIRStreamingResult SIRStreamingDemandReconciler::findTicket( const SIRStreamingUnitKey& key, SIRStreamingTicket *pTicket ) const noexcept
 {
 	if ( !m_bInitialized ) {
-		return SIRStreamingResult::SIR_STREAMING_NOT_READY;
+		return SIRStreamingResult::StreamingNotReady;
 	}
 	if ( pTicket == nullptr ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 
 	const uint32_t iEntry = findEntry( key );
 	if ( iEntry == m_nCapacity ) {
-		return SIRStreamingResult::SIR_STREAMING_NOT_READY;
+		return SIRStreamingResult::StreamingNotReady;
 	}
 
-	const sirStreamingReconcileEntry_t& entry = m_pEntries[iEntry];
-	sirStreamingSnapshot_t snapshot {};
-	if ( m_pCoordinator->query( entry.ticket, &snapshot ) != SIRStreamingResult::SIR_STREAMING_OK ) {
-		return SIRStreamingResult::SIR_STREAMING_STALE_TICKET;
+	const SIRStreamingReconcileEntry& entry = m_pEntries[iEntry];
+	SIRStreamingSnapshot snapshot{};
+	if ( m_pCoordinator->query( entry.ticket, &snapshot ) != SIRStreamingResult::StreamingOk ) {
+		return SIRStreamingResult::StreamingStaleTicket;
 	}
 
 	*pTicket = entry.ticket;
-	return SIRStreamingResult::SIR_STREAMING_OK;
+	return SIRStreamingResult::StreamingOk;
 }
 
 uint32_t SIRStreamingDemandReconciler::getTrackedCount( void ) const noexcept
@@ -173,46 +182,44 @@ uint32_t SIRStreamingDemandReconciler::getTrackedCount( void ) const noexcept
 	return nTracked;
 }
 
-SIRStreamingResult SIRStreamingDemandReconciler::validateSet( const sirStreamingDemand_t *pDemands, uint32_t nDemandCount,
-                                                                uint32_t nRequestEpoch ) const noexcept
+SIRStreamingResult SIRStreamingDemandReconciler::validateSet( const SIRStreamingDemand *pDemands, uint32_t nDemandCount, uint32_t nRequestEpoch ) const noexcept
 {
 	if ( nRequestEpoch == 0 || nRequestEpoch <= m_nLastEpoch ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 	if ( nDemandCount > m_nCapacity ) {
-		return SIRStreamingResult::SIR_STREAMING_OUT_OF_CAPACITY;
+		return SIRStreamingResult::StreamingOutOfCapacity;
 	}
 	if ( nDemandCount != 0 && pDemands == nullptr ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 
 	for ( uint32_t iDemand = 0; iDemand < nDemandCount; ++iDemand ) {
-		const sirStreamingDemand_t& demand = pDemands[iDemand];
+		const SIRStreamingDemand& demand = pDemands[iDemand];
 		if ( demand.nConsumerId != m_nConsumerId || demand.nConsumerGeneration != m_nConsumerGeneration ) {
-			return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+			return SIRStreamingResult::StreamingInvalidArgument;
 		}
 		if ( demand.nRequestEpoch != nRequestEpoch || demand.keyUnit.nUnitId == 0 || demand.keyUnit.nManifestGeneration == 0 ) {
-			return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+			return SIRStreamingResult::StreamingInvalidArgument;
 		}
-		if ( demand.keyUnit.eKind >= SIRStreamingUnitKind::SIR_STREAMING_UNIT_COUNT || demand.eTarget < SIRStreamingTarget::SIR_STREAMING_TARGET_PREPARED ||
-		     demand.eTarget > SIRStreamingTarget::SIR_STREAMING_TARGET_ACTIVE ) {
-			return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		if ( demand.keyUnit.eKind >= SIRStreamingUnitKind::StreamingUnitCount || demand.eTarget < SIRStreamingTarget::StreamingTargetPrepared ||
+			 demand.eTarget > SIRStreamingTarget::StreamingTargetActive ) {
+			return SIRStreamingResult::StreamingInvalidArgument;
 		}
 		for ( uint32_t iPrevious = 0; iPrevious < iDemand; ++iPrevious ) {
 			if ( streamingReconcileKeyEqual( demand.keyUnit, pDemands[iPrevious].keyUnit ) ) {
-				return SIRStreamingResult::SIR_STREAMING_DUPLICATE;
+				return SIRStreamingResult::StreamingDuplicate;
 			}
 		}
 	}
 
-	return SIRStreamingResult::SIR_STREAMING_OK;
+	return SIRStreamingResult::StreamingOk;
 }
 
-void SIRStreamingDemandReconciler::retireMissing( const sirStreamingDemand_t *pDemands, uint32_t nDemandCount,
-                                                  sirStreamingReconcileStats_t& stats ) noexcept
+void SIRStreamingDemandReconciler::retireMissing( const SIRStreamingDemand *pDemands, uint32_t nDemandCount, SIRStreamingReconcileStats& stats ) noexcept
 {
 	for ( uint32_t iEntry = 0; iEntry < m_nCapacity; ++iEntry ) {
-		sirStreamingReconcileEntry_t& entry = m_pEntries[iEntry];
+		SIRStreamingReconcileEntry& entry = m_pEntries[iEntry];
 		if ( !entry.bOccupied || entry.bRetiring ) {
 			continue;
 		}
@@ -228,32 +235,31 @@ void SIRStreamingDemandReconciler::retireMissing( const sirStreamingDemand_t *pD
 		}
 
 		const SIRStreamingResult eCancel = m_pCoordinator->cancel( entry.ticket );
-		if ( eCancel == SIRStreamingResult::SIR_STREAMING_OK || eCancel == SIRStreamingResult::SIR_STREAMING_STALE_TICKET ) {
+		if ( eCancel == SIRStreamingResult::StreamingOk || eCancel == SIRStreamingResult::StreamingStaleTicket ) {
 			entry.bRetiring = true;
 			++stats.nCancelled;
 		}
 	}
 }
 
-void SIRStreamingDemandReconciler::refreshCurrent( const sirStreamingDemand_t *pDemands, uint32_t nDemandCount,
-                                                   sirStreamingReconcileStats_t& stats ) noexcept
+void SIRStreamingDemandReconciler::refreshCurrent( const SIRStreamingDemand *pDemands, uint32_t nDemandCount, SIRStreamingReconcileStats& stats ) noexcept
 {
 	for ( uint32_t iDemand = 0; iDemand < nDemandCount; ++iDemand ) {
-		const sirStreamingDemand_t& demand = pDemands[iDemand];
+		const SIRStreamingDemand& demand = pDemands[iDemand];
 		const uint32_t iEntry = findEntry( demand.keyUnit );
 		if ( iEntry == m_nCapacity ) {
 			continue;
 		}
 
-		sirStreamingReconcileEntry_t& entry = m_pEntries[iEntry];
+		SIRStreamingReconcileEntry& entry = m_pEntries[iEntry];
 		if ( entry.bRetiring ) {
 			++stats.nDeferred;
 			continue;
 		}
 		const SIRStreamingResult eUpdate = m_pCoordinator->updateDemand( entry.ticket, demand );
-		if ( eUpdate == SIRStreamingResult::SIR_STREAMING_OK ) {
+		if ( eUpdate == SIRStreamingResult::StreamingOk ) {
 			++stats.nUpdated;
-		} else if ( eUpdate == SIRStreamingResult::SIR_STREAMING_BUSY ) {
+		} else if ( eUpdate == SIRStreamingResult::StreamingBusy ) {
 			m_pCoordinator->cancel( entry.ticket );
 			entry.bRetiring = true;
 			++stats.nCancelled;
@@ -264,15 +270,13 @@ void SIRStreamingDemandReconciler::refreshCurrent( const sirStreamingDemand_t *p
 	}
 }
 
-void SIRStreamingDemandReconciler::submitMissing( const sirStreamingDemand_t *pDemands, uint32_t nDemandCount,
-                                                  sirStreamingReconcileStats_t& stats ) noexcept
+void SIRStreamingDemandReconciler::submitMissing( const SIRStreamingDemand *pDemands, uint32_t nDemandCount, SIRStreamingReconcileStats& stats ) noexcept
 {
 	uint32_t iPrevious = nDemandCount;
 	for ( uint32_t iOrder = 0; iOrder < nDemandCount; ++iOrder ) {
 		uint32_t iDemand = nDemandCount;
 		for ( uint32_t iCandidate = 0; iCandidate < nDemandCount; ++iCandidate ) {
-			if ( iPrevious != nDemandCount &&
-			     !streamingAdmissionPrecedes( pDemands[iPrevious], iPrevious, pDemands[iCandidate], iCandidate ) ) {
+			if ( iPrevious != nDemandCount && !streamingAdmissionPrecedes( pDemands[iPrevious], iPrevious, pDemands[iCandidate], iCandidate ) ) {
 				continue;
 			}
 			if ( iDemand == nDemandCount || streamingAdmissionPrecedes( pDemands[iCandidate], iCandidate, pDemands[iDemand], iDemand ) ) {
@@ -283,7 +287,7 @@ void SIRStreamingDemandReconciler::submitMissing( const sirStreamingDemand_t *pD
 			break;
 		}
 		iPrevious = iDemand;
-		const sirStreamingDemand_t& demand = pDemands[iDemand];
+		const SIRStreamingDemand& demand = pDemands[iDemand];
 		if ( findEntry( demand.keyUnit ) != m_nCapacity ) {
 			continue;
 		}
@@ -300,13 +304,13 @@ void SIRStreamingDemandReconciler::submitMissing( const sirStreamingDemand_t *pD
 			continue;
 		}
 
-		sirStreamingTicket_t ticket {};
-		if ( m_pCoordinator->submit( demand, &ticket ) != SIRStreamingResult::SIR_STREAMING_OK ) {
+		SIRStreamingTicket ticket{};
+		if ( m_pCoordinator->submit( demand, &ticket ) != SIRStreamingResult::StreamingOk ) {
 			++stats.nDeferred;
 			continue;
 		}
 
-		sirStreamingReconcileEntry_t& entry = m_pEntries[iFree];
+		SIRStreamingReconcileEntry& entry = m_pEntries[iFree];
 		entry.key = demand.keyUnit;
 		entry.ticket = ticket;
 		entry.bOccupied = true;
@@ -315,23 +319,27 @@ void SIRStreamingDemandReconciler::submitMissing( const sirStreamingDemand_t *pD
 	}
 }
 
-SIRStreamingResult SIRStreamingDemandReconciler::reconcile( const sirStreamingDemand_t *pDemands, uint32_t nDemandCount,
-                                                              uint32_t nRequestEpoch, sirStreamingReconcileStats_t *pStats ) noexcept
+SIRStreamingResult SIRStreamingDemandReconciler::reconcile(
+	const SIRStreamingDemand *pDemands,
+	uint32_t nDemandCount,
+	uint32_t nRequestEpoch,
+	SIRStreamingReconcileStats *pStats
+) noexcept
 {
 	if ( !m_bInitialized ) {
-		return SIRStreamingResult::SIR_STREAMING_NOT_READY;
+		return SIRStreamingResult::StreamingNotReady;
 	}
 	if ( pStats == nullptr ) {
-		return SIRStreamingResult::SIR_STREAMING_INVALID_ARGUMENT;
+		return SIRStreamingResult::StreamingInvalidArgument;
 	}
 
 	const SIRStreamingResult eValidation = validateSet( pDemands, nDemandCount, nRequestEpoch );
-	if ( eValidation != SIRStreamingResult::SIR_STREAMING_OK ) {
+	if ( eValidation != SIRStreamingResult::StreamingOk ) {
 		return eValidation;
 	}
 
 	pruneReleased();
-	sirStreamingReconcileStats_t stats {};
+	SIRStreamingReconcileStats stats{};
 	stats.nRequestEpoch = nRequestEpoch;
 
 	retireMissing( pDemands, nDemandCount, stats );
@@ -345,5 +353,5 @@ SIRStreamingResult SIRStreamingDemandReconciler::reconcile( const sirStreamingDe
 	}
 	m_nLastEpoch = nRequestEpoch;
 	*pStats = stats;
-	return SIRStreamingResult::SIR_STREAMING_OK;
+	return SIRStreamingResult::StreamingOk;
 }

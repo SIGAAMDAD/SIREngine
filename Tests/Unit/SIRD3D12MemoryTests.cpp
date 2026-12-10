@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D12/SIRD3D12Driver.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Driver.h>
 #include <Core/Memory/SIRGeneralHeap.h>
 #include <stdio.h>
 
@@ -54,7 +54,7 @@ int main( void )
 
 	config.nResidentBudgetBytes = 0;
 	SIRGeneralHeap uninitialized;
-	sirD3D12NativeDeviceConfig_t nativeConfig = {};
+	SIRD3D12NativeDeviceConfig nativeConfig = {};
 	nativeConfig.pCpuHeap = &uninitialized;
 	if ( driver.createDeviceWithConfig( config, nativeConfig, &pDevice ) != SIR_GRAPHICS_DRIVER_ERROR || pDevice != nullptr ) {
 		return 5;
@@ -113,16 +113,16 @@ int main( void )
 	Microsoft::WRL::ComPtr<IDXGIFactory6> pFactory;
 	Microsoft::WRL::ComPtr<IDXGIAdapter4> pWarp;
 	Microsoft::WRL::ComPtr<ID3D12Device> pNativeDevice;
-	if ( FAILED( CreateDXGIFactory2( 0, IID_PPV_ARGS( pFactory.GetAddressOf() ) ) ) ||
-	     FAILED( pFactory->EnumWarpAdapter( IID_PPV_ARGS( pWarp.GetAddressOf() ) ) ) ||
-	     FAILED( D3D12CreateDevice( pWarp.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS( pNativeDevice.GetAddressOf() ) ) ) ) {
+	if ( Failed( CreateDXGIFactory2( 0, IID_PPV_ARGS( pFactory.GetAddressOf() ) ) ) ||
+	     Failed( pFactory->EnumWarpAdapter( IID_PPV_ARGS( pWarp.GetAddressOf() ) ) ) ||
+	     Failed( D3D12CreateDevice( pWarp.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS( pNativeDevice.GetAddressOf() ) ) ) ) {
 		return 13;
 	}
 	SIRD3D12Memory memory;
 	if ( !memory.initialize( pWarp.Get(), pNativeDevice.Get() ) || !memory.configureResidentBudget( 1 ) ) {
 		return 14;
 	}
-	D3D12MA::Allocation *pRejected = nullptr;
+	D3D12MA::SIRAllocation *pRejected = nullptr;
 	const HRESULT nRejected = memory.createBuffer( D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COMMON, 4096, &pRejected );
 	if ( nRejected != E_OUTOFMEMORY || pRejected != nullptr || memory.getLastError() != E_OUTOFMEMORY ) {
 		if ( pRejected != nullptr ) {
@@ -136,7 +136,7 @@ int main( void )
 	if ( !sealed.initialize( pWarp.Get(), pNativeDevice.Get() ) ) {
 		return 16;
 	}
-	sirD3D12SealedPoolConfig_t profile = {};
+	SIRD3D12SealedPoolConfig profile = {};
 	if ( sealed.configureSealedPools( profile ) || sealed.getLastError() != E_INVALIDARG ) {
 		return 17;
 	}
@@ -148,7 +148,7 @@ int main( void )
 	if ( !sealed.configureSealedPools( profile ) || sealed.configureSealedPools( profile ) || sealed.getLastError() != E_INVALIDARG ) {
 		return 18;
 	}
-	sirD3D12AllocationLedger_t reserved = {};
+	SIRD3D12AllocationLedger reserved = {};
 	if ( !sealed.queryAllocationLedger( &reserved ) || reserved.nBlockBytes < 20ULL * 1024 * 1024 ) {
 		return 19;
 	}
@@ -158,13 +158,13 @@ int main( void )
 	}
 	// The optional GPU_UPLOAD preference must fall back to ordinary UPLOAD
 	// when its sealed pool is absent, without losing persistent transfer access.
-	sirD3D12TransferPoolConfig_t transferConfig = {};
+	SIRD3D12TransferPoolConfig transferConfig = {};
 	transferConfig.nSlotBytes = 4096;
 	transferConfig.bPreferDirectMapped = true;
 	if ( !sealed.initializeTransferArena( transferConfig, 2 ) ) {
 		return 41;
 	}
-	sirD3D12ResidentTransferView_t transferView = {};
+	SIRD3D12ResidentTransferView transferView = {};
 	if ( !sealed.queryTransferArena( &transferView ) || transferView.ePath == SIR_D3D12_TRANSFER_DIRECT_GPU_UPLOAD ||
 	     transferView.pWriteBytes == nullptr || transferView.pReadbackBytes == nullptr || transferView.nPersistentMappedBytes != 16384 ) {
 		return 42;
@@ -178,13 +178,13 @@ int main( void )
 	     sealed.reserveExternalBytes( 1 ) ) {
 		return 37;
 	}
-	sirD3D12AllocationLedger_t external = {};
+	SIRD3D12AllocationLedger external = {};
 	if ( !sealed.queryAllocationLedger( &external ) || external.nExternalBytes != 1024 * 1024 ||
 	     external.nCommittedBytes != reserved.nCommittedBytes + 1024 * 1024 ) {
 		return 38;
 	}
 	sealed.releaseExternalBytes( 1024 * 1024 + 1 );
-	sirD3D12AllocationLedger_t unchanged = {};
+	SIRD3D12AllocationLedger unchanged = {};
 	if ( sealed.getLastError() != E_INVALIDARG || !sealed.queryAllocationLedger( &unchanged ) || unchanged.nExternalBytes != 1024 * 1024 ) {
 		return 40;
 	}
@@ -192,12 +192,12 @@ int main( void )
 	if ( sealed.getLastError() != S_OK ) {
 		return 41;
 	}
-	sirD3D12AllocationLedger_t restored = {};
+	SIRD3D12AllocationLedger restored = {};
 	if ( !sealed.queryAllocationLedger( &restored ) || restored.nExternalBytes != 0 ||
 	     restored.nCommittedBytes != reserved.nCommittedBytes ) {
 		return 39;
 	}
-	D3D12MA::Allocation *szAllocations[5] = {};
+	D3D12MA::SIRAllocation *szAllocations[5] = {};
 	const bool bCreated =
 	    SUCCEEDED( sealed.createBuffer( D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COMMON, 4096, &szAllocations[0] ) ) &&
 	    SUCCEEDED( sealed.createBuffer( D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, 4096, &szAllocations[1] ) ) &&
@@ -210,11 +210,11 @@ int main( void )
 	for ( uint32_t iResource = 0; iResource < 5; ++iResource ) {
 		bPlaced = bPlaced && szAllocations[iResource] != nullptr && szAllocations[iResource]->GetHeap() != nullptr;
 	}
-	D3D12MA::Allocation *pExcess = nullptr;
+	D3D12MA::SIRAllocation *pExcess = nullptr;
 	const HRESULT nOversized = sealed.createBuffer( D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COMMON, 64ULL * 1024 * 1024, &pExcess );
-	D3D12MA::Allocation *pAbsentPool = nullptr;
+	D3D12MA::SIRAllocation *pAbsentPool = nullptr;
 	const HRESULT nMissing = sealed.createBuffer( D3D12_HEAP_TYPE_GPU_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ, 4096, &pAbsentPool );
-	sirD3D12AllocationLedger_t stable = {};
+	SIRD3D12AllocationLedger stable = {};
 	const bool bStable = sealed.queryAllocationLedger( &stable ) && stable.nBlockBytes == reserved.nBlockBytes &&
 	                     stable.nCommittedBytes == reserved.nCommittedBytes;
 	if ( pExcess != nullptr ) {
@@ -232,7 +232,7 @@ int main( void )
 	}
 
 	// Native renderer startup must seal the resource pools before exposing the device.
-	sirD3D12SealedPoolConfig_t sealedProfile = {};
+	SIRD3D12SealedPoolConfig sealedProfile = {};
 	sealedProfile.nDeviceBufferBytes = 4 * 1024 * 1024;
 	sealedProfile.nSampledTextureBytes = 4 * 1024 * 1024;
 	sealedProfile.nAttachmentTextureBytes = 4 * 1024 * 1024;

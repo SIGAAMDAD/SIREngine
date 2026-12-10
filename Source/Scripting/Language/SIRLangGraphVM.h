@@ -13,14 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LANGGRAPHVM_H__
-#define __SIR_LANGGRAPHVM_H__
+#ifndef __SIR_LANG_GRAPH_VM_H__
+#define __SIR_LANG_GRAPH_VM_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Scripting/Language/SIRLangTypeSystem.h>
 
@@ -29,67 +31,70 @@ constexpr uint32_t SIR_LANG_VM_MAX_REGISTERS = 64;
 constexpr uint32_t SIR_LANG_VM_MAX_FRAMES = 32;
 constexpr uint32_t SIR_LANG_VM_MAX_PARAMETERS = 32;
 
-enum class SIRLangOpcode : uint8_t {
-	SIR_LANG_OP_CONST = 0,
-	SIR_LANG_OP_PARAMETER,
-	SIR_LANG_OP_MOVE,
-	SIR_LANG_OP_ADD,
-	SIR_LANG_OP_SUBTRACT,
-	SIR_LANG_OP_MULTIPLY,
-	SIR_LANG_OP_DIVIDE,
-	SIR_LANG_OP_EQUAL,
-	SIR_LANG_OP_LESS,
-	SIR_LANG_OP_LESS_EQUAL,
-	SIR_LANG_OP_NOT,
-	SIR_LANG_OP_AND,
-	SIR_LANG_OP_OR,
-	SIR_LANG_OP_JUMP,
-	SIR_LANG_OP_JUMP_FALSE,
-	SIR_LANG_OP_CALL,
-	SIR_LANG_OP_CALL_NATIVE,
-	SIR_LANG_OP_RETURN,
-	SIR_LANG_OP_PHI
+enum class SIRLangOpcode : uint8_t
+{
+	LangOpConst = 0,
+	LangOpParameter,
+	LangOpMove,
+	LangOpAdd,
+	LangOpSubtract,
+	LangOpMultiply,
+	LangOpDivide,
+	LangOpEqual,
+	LangOpLess,
+	LangOpLessEqual,
+	LangOpNot,
+	LangOpAnd,
+	LangOpOr,
+	LangOpJump,
+	LangOpJumpFalse,
+	LangOpCall,
+	LangOpCallNative,
+	LangOpReturn,
+	LangOpPhi
 };
 
-enum class SIRLangVMError : uint8_t {
-	SIR_LANG_VM_OK = 0,
-	SIR_LANG_VM_INVALID_ARGUMENT,
-	SIR_LANG_VM_INVALID_FORMAT,
-	SIR_LANG_VM_INVALID_OPCODE,
-	SIR_LANG_VM_INVALID_REGISTER,
-	SIR_LANG_VM_INVALID_TYPE,
-	SIR_LANG_VM_INVALID_CONTROL_FLOW,
-	SIR_LANG_VM_INVALID_CALL,
-	SIR_LANG_VM_INVALID_CAPABILITY,
-	SIR_LANG_VM_DIVIDE_ZERO,
-	SIR_LANG_VM_ARITHMETIC_OVERFLOW,
-	SIR_LANG_VM_FUEL_EXHAUSTED,
-	SIR_LANG_VM_STACK_OVERFLOW,
-	SIR_LANG_VM_CAPACITY,
-	SIR_LANG_VM_UNINITIALIZED
+enum class SIRLangVMError : uint8_t
+{
+	LangVmOk = 0,
+	LangVmInvalidArgument,
+	LangVmInvalidFormat,
+	LangVmInvalidOpcode,
+	LangVmInvalidRegister,
+	LangVmInvalidType,
+	LangVmInvalidControlFlow,
+	LangVmInvalidCall,
+	LangVmInvalidCapability,
+	LangVmDivideZero,
+	LangVmArithmeticOverflow,
+	LangVmFuelExhausted,
+	LangVmStackOverflow,
+	LangVmCapacity,
+	LangVmUninitialized
 };
 
-enum class SIRLangCapabilityEffect : uint32_t {
-	SIR_LANG_EFFECT_PURE = 0,
-	SIR_LANG_EFFECT_STATE_READ = 1U,
-	SIR_LANG_EFFECT_STATE_WRITE = 2U,
-	SIR_LANG_EFFECT_EMIT = 4U,
-	SIR_LANG_EFFECT_ALLOCATE = 8U,
-	SIR_LANG_EFFECT_SUSPEND = 16U,
-	SIR_LANG_EFFECT_NONDETERMINISTIC = 32U,
-	SIR_LANG_EFFECT_REENTRANT = 64U
+enum class SIRLangCapabilityEffect : uint32_t
+{
+	LangEffectPure = 0,
+	LangEffectStateRead = 1U,
+	LangEffectStateWrite = 2U,
+	LangEffectEmit = 4U,
+	LangEffectAllocate = 8U,
+	LangEffectSuspend = 16U,
+	LangEffectNondeterministic = 32U,
+	LangEffectReentrant = 64U
 };
 
-typedef struct sirLangVMValue_s
+struct SIRLangVMValue
 {
 	uint64_t nBits;
 	SIRLangValueKind eType;
-} sirLangVMValue_t;
+};
 
 // Canonical typed IR: register assignments are single-definition; branches
 // end blocks and all target offsets identify valid instruction boundaries.
 // No host pointers are serialized. nImmediate is an integer or exact FP bits.
-typedef struct sirLangCIRInstruction_s
+struct SIRLangCIRInstruction
 {
 	SIRLangOpcode eOpcode;
 	SIRLangValueKind eType;
@@ -100,9 +105,9 @@ typedef struct sirLangCIRInstruction_s
 	uint32_t nAuxiliary;
 	uint64_t nImmediate;
 	uint32_t iSourceNode;
-} sirLangCIRInstruction_t;
+};
 
-typedef struct sirLangCIRFunction_s
+struct SIRLangCIRFunction
 {
 	uint64_t nFunctionId;
 	uint32_t iFirstInstruction;
@@ -111,9 +116,9 @@ typedef struct sirLangCIRFunction_s
 	uint32_t nParameterCount;
 	uint32_t iFirstParameterType;
 	SIRLangValueKind eReturnType;
-} sirLangCIRFunction_t;
+};
 
-typedef struct sirLangCIRCapability_s
+struct SIRLangCIRCapability
 {
 	uint64_t nFunctionId;
 	uint64_t nSignatureId;
@@ -123,43 +128,43 @@ typedef struct sirLangCIRCapability_s
 	uint32_t iFirstParameterType;
 	uint32_t nParameterCount;
 	SIRLangValueKind eReturnType;
-} sirLangCIRCapability_t;
+};
 
-typedef struct sirLangCIRProgram_s
+struct SIRLangCIRProgram
 {
-	const sirLangCIRFunction_t *pFunctions;
+	const SIRLangCIRFunction *pFunctions;
 	uint32_t nFunctionCount;
-	const sirLangCIRInstruction_t *pInstructions;
+	const SIRLangCIRInstruction *pInstructions;
 	uint32_t nInstructionCount;
 	const SIRLangValueKind *pParameterTypes;
 	uint32_t nParameterTypeCount;
 	const uint32_t *pCallArguments;
 	uint32_t nCallArgumentCount;
-	const sirLangCIRCapability_t *pCapabilities;
+	const SIRLangCIRCapability *pCapabilities;
 	uint32_t nCapabilityCount;
 	uint64_t nSchemaId;
 	uint64_t nLayoutDigest;
 	uint64_t nBindingDigest;
 	uint32_t nRevision;
-} sirLangCIRProgram_t;
+};
 
-typedef struct sirLangVMCall_s
+struct SIRLangVMCall
 {
 	uint64_t nFunctionId;
 	uint64_t nSignatureId;
 	uint32_t nBindingRevision;
 	uint32_t nOwnerLane;
 	uint32_t nEffects;
-	const sirLangVMValue_t *pArguments;
+	const SIRLangVMValue *pArguments;
 	uint32_t nArgumentCount;
-} sirLangVMCall_t;
+};
 
-typedef SIRLangVMError ( *sirLangVMNativeCall_t )( const sirLangVMCall_t&, sirLangVMValue_t *, void * ) noexcept;
+typedef SIRLangVMError ( *sirLangVMNativeCall_t )( const SIRLangVMCall&, SIRLangVMValue *, void * ) noexcept;
 
-typedef struct sirLangVMInvocation_s
+struct SIRLangVMInvocation
 {
 	uint64_t nFunctionId;
-	const sirLangVMValue_t *pArguments;
+	const SIRLangVMValue *pArguments;
 	uint32_t nArgumentCount;
 	uint64_t nFuel;
 	sirLangVMNativeCall_t pInvokeNative;
@@ -167,20 +172,20 @@ typedef struct sirLangVMInvocation_s
 	uint64_t nExpectedLayoutDigest;
 	uint64_t nExpectedBindingDigest;
 	uint32_t nOwnerLane;
-} sirLangVMInvocation_t;
+};
 
-typedef struct sirLangVMRunResult_s
+struct SIRLangVMRunResult
 {
 	SIRLangVMError eError;
-	sirLangVMValue_t result;
+	SIRLangVMValue result;
 	uint64_t nFuelConsumed;
 	uint32_t nInstruction;
 	uint32_t nSourceNode;
-} sirLangVMRunResult_t;
+};
 
 // Verifies all instructions (including unreachable ones) before execution.
 // Interpreter enforces fuel, bounded call depth and typed register lifetimes.
-SIRLangVMError SIRLangVerifyCIR( const sirLangCIRProgram_t *pProgram ) noexcept;
-sirLangVMRunResult_t SIRLangRunGraphVM( const sirLangCIRProgram_t *pProgram, const sirLangVMInvocation_t& invocation ) noexcept;
+SIRLangVMError SIRLangVerifyCIR( const SIRLangCIRProgram *pProgram ) noexcept;
+SIRLangVMRunResult SIRLangRunGraphVM( const SIRLangCIRProgram *pProgram, const SIRLangVMInvocation& invocation ) noexcept;
 
-#endif // __SIR_LANGGRAPHVM_H__
+#endif // __SIR_LANG_GRAPH_VM_H__

@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. If a copy of the MPL was not distributed with this
+License, v2. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -19,46 +19,104 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/SIRPCH.h>
 
 // clang-format off
-#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+#ifndef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
 
-#include <Core/Memory/Pointers/SIRSharedPtr.h>
+#include "SIRRenderDevice.h"
 
-class SIRRenderDevice;
+enum class SIRRenderResourceType : uint8_t
+{
+	/**
+	 * Generic shader starage buffer. Can range with anything from cold static data to hot frame-based MiB allocations.
+	 */
+	StorageBuffer,
 
+	/**
+	 * Constants set buffer, usually either a uniform buffer, or a literal push constant. Small data.
+	 */
+	ConstantsBuffer,
+
+	/**
+	 * A traditional vertex buffer.
+	 */
+	VertexBuffer,
+
+	/**
+	 * A traditional index buffer.
+	 */
+	IndexBuffer,
+
+	IndirectBuffer,
+
+	TexelBuffer,
+
+	ReadbackBuffer,
+
+	QueryBuffer,
+
+	Texture,
+
+	RenderPass,
+
+	ColorAttachment,
+
+	DepthAttachment,
+
+	Sampler,
+};
+
+/**
+ * @brief A base class for all render resources.
+*/
 class SIRRenderResource
 {
 public:
-	SIRRenderResource( const SIRRenderResource& ) = delete;
-	SIRRenderResource( SIRRenderResource&& ) = delete;
-	SIRRenderResource& operator=( const SIRRenderResource& ) = delete;
-	SIRRenderResource& operator=( SIRRenderResource&& ) = delete;
+	SIRRenderResource( const SIRRenderResource& ) noexcept = delete;
+	SIRRenderResource( SIRRenderResource&& ) noexcept = delete;
 	virtual ~SIRRenderResource() noexcept = default;
 
-	SIR_FORCEINLINE const SIRSharedPtr<SIRRenderDevice>& getDevice( void ) const noexcept
-	{
-		return m_pDevice;
-	}
+	SIRRenderResource& operator=( const SIRRenderResource& ) noexcept = delete;
+	SIRRenderResource& operator=( SIRRenderResource&& ) noexcept = delete;
 
-	template<typename TDevice = SIRRenderDevice>
-	SIR_FORCEINLINE TDevice& getDevice() const noexcept
-	{
-		static_assert( std::is_base_of_v<SIRRenderDevice, TDevice> );
-		return static_cast<TDevice&>( *m_pDevice.get() );
-	}
+	template <typename TDevice>
+	TDevice& getDevice( void ) noexcept;
 
-	virtual bool isValid( void ) const noexcept = 0;
+	template <typename TDevice>
+	const TDevice& getDevice( void ) const noexcept;
+
+	constexpr uint64_t getDeviceGeneration( void ) const noexcept;
 
 protected:
 	explicit SIRRenderResource( const SIRSharedPtr<SIRRenderDevice>& pDevice ) noexcept
-	    : m_pDevice( pDevice )
+		: m_pDevice( pDevice )
 	{
 	}
 
-private:
-	SIRSharedPtr<SIRRenderDevice> m_pDevice;
+	const SIRSharedPtr<SIRRenderDevice> m_pDevice;
+
+	/**
+	 * The generation of this resource's rendering device context.
+	 */
+	uint64_t m_nDeviceGeneration;
 };
+
+template <typename TDevice>
+SIR_FORCEINLINE TDevice& SIRRenderResource::getDevice( void ) noexcept
+{
+	return static_cast<TDevice&>( *m_pDevice.get() );
+}
+
+template <typename TDevice>
+SIR_FORCEINLINE const TDevice& SIRRenderResource::getDevice( void ) const noexcept
+{
+	return static_cast<const TDevice&>( *m_pDevice.get() );
+}
+
+SIR_FORCEINLINE constexpr uint64_t SIRRenderResource::getDeviceGeneration( void ) const noexcept
+{
+	return m_nDeviceGeneration;
+}
 
 #endif // __SIR_RENDER_RESOURCE_H__

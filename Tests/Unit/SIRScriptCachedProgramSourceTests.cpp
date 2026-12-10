@@ -35,19 +35,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( 0 )
 
-typedef struct sirCachedSourceTestAllocator_s
+struct SIRCachedSourceTestAllocator
 {
 	uint32_t nAllocations;
 	uint32_t nReleases;
 	uint32_t nLive;
 	bool bFail;
-} sirCachedSourceTestAllocator_t;
-
-static sirScriptResult_t testAlloc( void *pUser, uint32_t nBytes, uint32_t nAlignment, sirScriptPayloadAllocation_t *pResult ) noexcept
+};
+static sirScriptResult_t testAlloc( void *pUser, uint32_t nBytes, uint32_t nAlignment, SIRScriptPayloadAllocation *pResult ) noexcept
 {
-	sirCachedSourceTestAllocator_t *pAllocator = ( sirCachedSourceTestAllocator_t * )pUser;
+	SIRCachedSourceTestAllocator *pAllocator = ( SIRCachedSourceTestAllocator * )pUser;
 	if ( pAllocator->bFail ) {
-		return SIR_SCRIPT_CAPACITY_EXCEEDED;
+		return ScriptCapacityExceeded;
 	}
 	const size_t nRequiredAlignment = nAlignment < sizeof( void * ) ? sizeof( void * ) : nAlignment;
 	const size_t nSize = ( ( ( size_t )nBytes + nRequiredAlignment - 1 ) / nRequiredAlignment ) * nRequiredAlignment;
@@ -57,17 +56,17 @@ static sirScriptResult_t testAlloc( void *pUser, uint32_t nBytes, uint32_t nAlig
 	void *pData = aligned_alloc( nAlignment < sizeof( void * ) ? sizeof( void * ) : nAlignment, nSize );
 #endif
 	if ( pData == nullptr ) {
-		return SIR_SCRIPT_CAPACITY_EXCEEDED;
+		return ScriptCapacityExceeded;
 	}
 	++pAllocator->nAllocations;
 	++pAllocator->nLive;
 	*pResult = { pData, pAllocator->nAllocations };
-	return SIR_SCRIPT_OK;
+	return ScriptOk;
 }
 
-static void testFree( void *pUser, sirScriptPayloadAllocation_t allocation ) noexcept
+static void testFree( void *pUser, SIRScriptPayloadAllocation allocation ) noexcept
 {
-	sirCachedSourceTestAllocator_t *pAllocator = ( sirCachedSourceTestAllocator_t * )pUser;
+	SIRCachedSourceTestAllocator *pAllocator = ( SIRCachedSourceTestAllocator * )pUser;
 	if ( allocation.pData != nullptr ) {
 #if defined( _WIN32 )
 		_aligned_free( allocation.pData );
@@ -79,7 +78,7 @@ static void testFree( void *pUser, sirScriptPayloadAllocation_t allocation ) noe
 	}
 }
 
-static sirScriptPayloadAllocatorAPI_t testAllocator( sirCachedSourceTestAllocator_t *pAllocator ) noexcept
+static SIRScriptPayloadAllocatorAPI testAllocator( SIRCachedSourceTestAllocator *pAllocator ) noexcept
 {
 	return { SIR_SCRIPT_PAYLOAD_ALLOCATOR_ABI_REVISION, pAllocator, 2048, 64, testAlloc, testFree };
 }
@@ -91,144 +90,144 @@ static bool testCacheProvider( void )
 	    ( "sir-script-provider-" + std::to_string( std::chrono::steady_clock::now().time_since_epoch().count() ) );
 	SIR_TEST_CHECK( std::filesystem::create_directory( root ) );
 	SIRScriptArtifactCache cache;
-	SIR_TEST_CHECK( cache.configure( root.string().c_str(), 2048 ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( cache.configure( root.string().c_str(), 2048 ) == ScriptOk );
 	SIRScriptBindingRegistry registry;
-	SIR_TEST_CHECK( registry.publish() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( registry.publish() == ScriptOk );
 	alignas( 64 ) uint8_t szFirst[512] = {};
 	alignas( 64 ) uint8_t szSecond[512] = {};
 	for ( uint32_t i = 0; i < sizeof( szFirst ); ++i ) {
 		szFirst[i] = ( uint8_t )( i * 3 + 7 );
 		szSecond[i] = ( uint8_t )( i * 5 + 9 );
 	}
-	const sirScriptCodeArtifact_t firstArtifact = { 1, 50, 1, 77, registry.schemaFingerprint(), 88, 101 };
-	const sirScriptCodeArtifact_t secondArtifact = { 1, 50, 2, 77, registry.schemaFingerprint(), 88, 102 };
-	sirScriptCacheKey_t firstKey = {};
-	sirScriptCacheKey_t secondKey = {};
-	SIR_TEST_CHECK( SIRScriptArtifactCache::makeKey( "first", 5, &firstKey ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( SIRScriptArtifactCache::makeKey( "second", 6, &secondKey ) == SIR_SCRIPT_OK );
-	sirScriptCachedArtifact_t first = {};
-	sirScriptCachedArtifact_t second = {};
-	SIR_TEST_CHECK( cache.store( firstArtifact, firstKey, szFirst, sizeof( szFirst ), 64, &first ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( cache.store( secondArtifact, secondKey, szSecond, sizeof( szSecond ), 64, &second ) == SIR_SCRIPT_OK );
+	const SIRScriptCodeArtifact firstArtifact = { 1, 50, 1, 77, registry.schemaFingerprint(), 88, 101 };
+	const SIRScriptCodeArtifact secondArtifact = { 1, 50, 2, 77, registry.schemaFingerprint(), 88, 102 };
+	SIRScriptCacheKey firstKey = {};
+	SIRScriptCacheKey secondKey = {};
+	SIR_TEST_CHECK( SIRScriptArtifactCache::makeKey( "first", 5, &firstKey ) == ScriptOk );
+	SIR_TEST_CHECK( SIRScriptArtifactCache::makeKey( "second", 6, &secondKey ) == ScriptOk );
+	SIRScriptCachedArtifact first = {};
+	SIRScriptCachedArtifact second = {};
+	SIR_TEST_CHECK( cache.store( firstArtifact, firstKey, szFirst, sizeof( szFirst ), 64, &first ) == ScriptOk );
+	SIR_TEST_CHECK( cache.store( secondArtifact, secondKey, szSecond, sizeof( szSecond ), 64, &second ) == ScriptOk );
 
-	sirCachedSourceTestAllocator_t memory = {};
+	SIRCachedSourceTestAllocator memory = {};
 	SIRScriptCachedProgramSource source;
-	SIR_TEST_CHECK( source.configure( nullptr, testAllocator( &memory ), 1024 ) == SIR_SCRIPT_INVALID_ARGUMENT );
-	SIR_TEST_CHECK( source.configure( &cache, testAllocator( &memory ), 1024 ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( source.configure( &cache, testAllocator( &memory ), 1024 ) == SIR_SCRIPT_WRONG_STATE );
-	sirScriptCachedEntryHandle_t firstHandle = {};
-	sirScriptCachedEntryHandle_t secondHandle = {};
-	SIR_TEST_CHECK( source.registerArtifact( first, &firstHandle ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( source.registerArtifact( first, &firstHandle ) == SIR_SCRIPT_DUPLICATE );
-	sirScriptCachedArtifact_t conflict = first;
+	SIR_TEST_CHECK( source.configure( nullptr, testAllocator( &memory ), 1024 ) == ScriptInvalidArgument );
+	SIR_TEST_CHECK( source.configure( &cache, testAllocator( &memory ), 1024 ) == ScriptOk );
+	SIR_TEST_CHECK( source.configure( &cache, testAllocator( &memory ), 1024 ) == ScriptWrongState );
+	SIRScriptCachedEntryHandle firstHandle = {};
+	SIRScriptCachedEntryHandle secondHandle = {};
+	SIR_TEST_CHECK( source.registerArtifact( first, &firstHandle ) == ScriptOk );
+	SIR_TEST_CHECK( source.registerArtifact( first, &firstHandle ) == ScriptDuplicate );
+	SIRScriptCachedArtifact conflict = first;
 	conflict.artifact.nBuildFingerprint = 999;
-	SIR_TEST_CHECK( source.registerArtifact( conflict, &firstHandle ) == SIR_SCRIPT_TYPE_MISMATCH );
-	SIR_TEST_CHECK( source.registerArtifact( second, &secondHandle ) == SIR_SCRIPT_OK );
-	const sirScriptProgramSourceAPI_t provider = source.makeProgramSourceAPI();
+	SIR_TEST_CHECK( source.registerArtifact( conflict, &firstHandle ) == ScriptTypeMismatch );
+	SIR_TEST_CHECK( source.registerArtifact( second, &secondHandle ) == ScriptOk );
+	const SIRScriptProgramSourceAPI provider = source.makeProgramSourceAPI();
 	SIR_TEST_CHECK( provider.nABIRevision == SIR_SCRIPT_PROGRAM_SOURCE_ABI_REVISION );
 	uint64_t nFirstLease = 0;
 	uint64_t nSecondLease = 0;
-	sirScriptProgramView_t view = {};
-	SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &nFirstLease ) == SIR_SCRIPT_OK );
+	SIRScriptProgramView view = {};
+	SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &nFirstLease ) == ScriptOk );
 	SIR_TEST_CHECK( nFirstLease != 0 && view.nAlignment == 64 && view.nBytes == 512 );
 	SIR_TEST_CHECK( memcmp( view.pData, szFirst, sizeof( szFirst ) ) == 0 );
 	SIR_TEST_CHECK( memory.nLive == 1 && source.stats().nResidentBytes == 512 );
-	SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &nSecondLease ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &nSecondLease ) == ScriptOk );
 	SIR_TEST_CHECK( memory.nLive == 1 && source.stats().nActiveLeases == 2 );
-	SIR_TEST_CHECK( source.unregisterArtifact( firstHandle ) == SIR_SCRIPT_BUSY );
-	SIR_TEST_CHECK( source.shutdown() == SIR_SCRIPT_BUSY );
+	SIR_TEST_CHECK( source.unregisterArtifact( firstHandle ) == ScriptBusy );
+	SIR_TEST_CHECK( source.shutdown() == ScriptBusy );
 	provider.pRelease( provider.pUser, nFirstLease );
 	provider.pRelease( provider.pUser, nFirstLease );
 	SIR_TEST_CHECK( memory.nLive == 1 && source.stats().nActiveLeases == 1 );
 	provider.pRelease( provider.pUser, nSecondLease );
 	SIR_TEST_CHECK( memory.nLive == 0 && source.stats().nResidentBytes == 0 );
-	SIR_TEST_CHECK( source.unregisterArtifact( firstHandle ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( source.unregisterArtifact( firstHandle ) == SIR_SCRIPT_INVALID_HANDLE );
-	SIR_TEST_CHECK( source.registerArtifact( first, &firstHandle ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &nSecondLease ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( source.unregisterArtifact( firstHandle ) == ScriptOk );
+	SIR_TEST_CHECK( source.unregisterArtifact( firstHandle ) == ScriptInvalidHandle );
+	SIR_TEST_CHECK( source.registerArtifact( first, &firstHandle ) == ScriptOk );
+	SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &nSecondLease ) == ScriptOk );
 	SIR_TEST_CHECK( nSecondLease != nFirstLease );
 	provider.pRelease( provider.pUser, nFirstLease );
 	SIR_TEST_CHECK( source.stats().nActiveLeases == 1 );
 	provider.pRelease( provider.pUser, nSecondLease );
 
 	// A failed disk read must release its temporary allocation immediately.
-	SIR_TEST_CHECK( cache.erase( firstKey ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &nSecondLease ) == SIR_SCRIPT_NOT_FOUND );
+	SIR_TEST_CHECK( cache.erase( firstKey ) == ScriptOk );
+	SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &nSecondLease ) == ScriptNotFound );
 	SIR_TEST_CHECK( memory.nLive == 0 && memory.nAllocations == memory.nReleases );
-	SIR_TEST_CHECK( cache.store( firstArtifact, firstKey, szFirst, sizeof( szFirst ), 64, &first ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( cache.store( firstArtifact, firstKey, szFirst, sizeof( szFirst ), 64, &first ) == ScriptOk );
 	memory.bFail = true;
-	SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &nSecondLease ) == SIR_SCRIPT_CAPACITY_EXCEEDED );
+	SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &nSecondLease ) == ScriptCapacityExceeded );
 	memory.bFail = false;
 	SIR_TEST_CHECK( source.stats().nActiveLeases == 0 );
 
 	SIRScriptCodeManager manager( &registry );
-	SIR_TEST_CHECK( manager.configure( 88, provider ) == SIR_SCRIPT_OK );
-	sirScriptCodeHandle_t codeA = {};
-	sirScriptCodeHandle_t codeB = {};
-	SIR_TEST_CHECK( manager.stage( firstArtifact, &codeA ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( manager.activate( codeA ) == SIR_SCRIPT_OK );
-	const sirScriptProgramSourceAPI_t runtimeSource = manager.makeProgramSourceAPI();
+	SIR_TEST_CHECK( manager.configure( 88, provider ) == ScriptOk );
+	SIRScriptCodeHandle codeA = {};
+	SIRScriptCodeHandle codeB = {};
+	SIR_TEST_CHECK( manager.stage( firstArtifact, &codeA ) == ScriptOk );
+	SIR_TEST_CHECK( manager.activate( codeA ) == ScriptOk );
+	const SIRScriptProgramSourceAPI runtimeSource = manager.makeProgramSourceAPI();
 	uint64_t nRuntimeLease = 0;
-	SIR_TEST_CHECK( runtimeSource.pAcquire( runtimeSource.pUser, 1, 50, 1, &view, &nRuntimeLease ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( runtimeSource.pAcquire( runtimeSource.pUser, 1, 50, 1, &view, &nRuntimeLease ) == ScriptOk );
 	SIR_TEST_CHECK( memcmp( view.pData, szFirst, sizeof( szFirst ) ) == 0 );
-	SIR_TEST_CHECK( manager.stage( secondArtifact, &codeB ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( manager.stage( secondArtifact, &codeB ) == ScriptOk );
 	SIR_TEST_CHECK( source.stats().nResidentBytes == 1024 && source.stats().nResidentArtifacts == 2 );
-	SIR_TEST_CHECK( manager.activate( codeB ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( manager.activate( codeB ) == ScriptOk );
 	SIR_TEST_CHECK( source.stats().nResidentBytes == 1024 );
-	SIR_TEST_CHECK( source.unregisterArtifact( firstHandle ) == SIR_SCRIPT_BUSY );
-	SIR_TEST_CHECK( runtimeSource.pAcquire( runtimeSource.pUser, 1, 50, 2, &view, &nSecondLease ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( source.unregisterArtifact( firstHandle ) == ScriptBusy );
+	SIR_TEST_CHECK( runtimeSource.pAcquire( runtimeSource.pUser, 1, 50, 2, &view, &nSecondLease ) == ScriptOk );
 	SIR_TEST_CHECK( memcmp( view.pData, szSecond, sizeof( szSecond ) ) == 0 );
 	runtimeSource.pRelease( runtimeSource.pUser, nSecondLease );
 	runtimeSource.pRelease( runtimeSource.pUser, nRuntimeLease );
 	SIR_TEST_CHECK( source.stats().nResidentBytes == 512 );
-	SIR_TEST_CHECK( manager.retire( codeB ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( manager.shutdown() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( manager.retire( codeB ) == ScriptOk );
+	SIR_TEST_CHECK( manager.shutdown() == ScriptOk );
 	SIR_TEST_CHECK( source.stats().nResidentBytes == 0 && memory.nLive == 0 );
 
 	// Even a valid program cannot exceed the source's independent lease capacity.
 	uint64_t szLeases[128] = {};
 	for ( uint32_t i = 0; i < 128; ++i ) {
-		SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &szLeases[i] ) == SIR_SCRIPT_OK );
+		SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &szLeases[i] ) == ScriptOk );
 	}
 	uint64_t nExcess = 0;
-	SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &nExcess ) == SIR_SCRIPT_CAPACITY_EXCEEDED );
+	SIR_TEST_CHECK( provider.pAcquire( provider.pUser, 1, 50, 1, &view, &nExcess ) == ScriptCapacityExceeded );
 	SIR_TEST_CHECK( source.stats().nActiveLeases == 128 && memory.nLive == 1 );
 	for ( uint32_t i = 0; i < 128; ++i ) {
 		provider.pRelease( provider.pUser, szLeases[i] );
 	}
 	SIR_TEST_CHECK( memory.nLive == 0 && source.stats().nActiveLeases == 0 );
 
-	sirScriptResult_t eWrongThread = SIR_SCRIPT_OK;
+	sirScriptResult_t eWrongThread = ScriptOk;
 	std::thread worker( [&]() {
-		sirScriptProgramView_t workerView = {};
+		SIRScriptProgramView workerView = {};
 		uint64_t nToken = 0;
 		eWrongThread = provider.pAcquire( provider.pUser, 1, 50, 1, &workerView, &nToken );
 	} );
 	worker.join();
-	SIR_TEST_CHECK( eWrongThread == SIR_SCRIPT_BUSY );
+	SIR_TEST_CHECK( eWrongThread == ScriptBusy );
 	// Per-provider residency pressure must reject the second pin, then recover.
 	SIRScriptCachedProgramSource limited;
-	SIR_TEST_CHECK( limited.configure( &cache, testAllocator( &memory ), 512 ) == SIR_SCRIPT_OK );
-	sirScriptCachedEntryHandle_t limitedFirst = {};
-	sirScriptCachedEntryHandle_t limitedSecond = {};
-	SIR_TEST_CHECK( limited.registerArtifact( first, &limitedFirst ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( limited.registerArtifact( second, &limitedSecond ) == SIR_SCRIPT_OK );
-	const sirScriptProgramSourceAPI_t limitedAPI = limited.makeProgramSourceAPI();
+	SIR_TEST_CHECK( limited.configure( &cache, testAllocator( &memory ), 512 ) == ScriptOk );
+	SIRScriptCachedEntryHandle limitedFirst = {};
+	SIRScriptCachedEntryHandle limitedSecond = {};
+	SIR_TEST_CHECK( limited.registerArtifact( first, &limitedFirst ) == ScriptOk );
+	SIR_TEST_CHECK( limited.registerArtifact( second, &limitedSecond ) == ScriptOk );
+	const SIRScriptProgramSourceAPI limitedAPI = limited.makeProgramSourceAPI();
 	uint64_t nLimitedFirst = 0;
 	uint64_t nLimitedSecond = 0;
-	SIR_TEST_CHECK( limitedAPI.pAcquire( limitedAPI.pUser, 1, 50, 1, &view, &nLimitedFirst ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( limitedAPI.pAcquire( limitedAPI.pUser, 1, 50, 2, &view, &nLimitedSecond ) == SIR_SCRIPT_CAPACITY_EXCEEDED );
+	SIR_TEST_CHECK( limitedAPI.pAcquire( limitedAPI.pUser, 1, 50, 1, &view, &nLimitedFirst ) == ScriptOk );
+	SIR_TEST_CHECK( limitedAPI.pAcquire( limitedAPI.pUser, 1, 50, 2, &view, &nLimitedSecond ) == ScriptCapacityExceeded );
 	SIR_TEST_CHECK( limited.stats().nResidentBytes == 512 );
 	limitedAPI.pRelease( limitedAPI.pUser, nLimitedFirst );
-	SIR_TEST_CHECK( limitedAPI.pAcquire( limitedAPI.pUser, 1, 50, 2, &view, &nLimitedSecond ) == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( limitedAPI.pAcquire( limitedAPI.pUser, 1, 50, 2, &view, &nLimitedSecond ) == ScriptOk );
 	SIR_TEST_CHECK( memcmp( view.pData, szSecond, sizeof( szSecond ) ) == 0 );
 	limitedAPI.pRelease( limitedAPI.pUser, nLimitedSecond );
-	SIR_TEST_CHECK( limited.shutdown() == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( limited.unregisterArtifact( limitedFirst ) == SIR_SCRIPT_INVALID_HANDLE );
+	SIR_TEST_CHECK( limited.shutdown() == ScriptOk );
+	SIR_TEST_CHECK( limited.unregisterArtifact( limitedFirst ) == ScriptInvalidHandle );
 
-	SIR_TEST_CHECK( source.unregisterArtifact( firstHandle ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( source.unregisterArtifact( secondHandle ) == SIR_SCRIPT_OK );
-	SIR_TEST_CHECK( source.shutdown() == SIR_SCRIPT_OK );
+	SIR_TEST_CHECK( source.unregisterArtifact( firstHandle ) == ScriptOk );
+	SIR_TEST_CHECK( source.unregisterArtifact( secondHandle ) == ScriptOk );
+	SIR_TEST_CHECK( source.shutdown() == ScriptOk );
 	SIR_TEST_CHECK( memory.nAllocations == memory.nReleases );
 	SIR_TEST_CHECK( std::filesystem::remove_all( root ) >= 3 );
 	return true;

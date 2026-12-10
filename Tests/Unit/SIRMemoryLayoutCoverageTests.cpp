@@ -34,10 +34,10 @@ int main( void )
 {
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
 	REQUIRE( nPage != 0 );
-	const sirMemoryConfig_t base = { nPage * 64, nPage * 32, nPage * 8, 4 };
-	const sirMemoryBudgetProfile_t budget = { nPage * 8, nPage * 32 };
-	const sirMemoryLayoutEntry_t entry = { nPage * 4, nPage * 2, 0, false, true };
-	sirMemoryLayoutResult_t result = {};
+	const SIRMemoryConfig base = { nPage * 64, nPage * 32, nPage * 8, 4 };
+	const SIRMemoryBudgetProfile budget = { nPage * 8, nPage * 32 };
+	const SIRMemoryLayoutEntry entry = { nPage * 4, nPage * 2, 0, false, true };
+	SIRMemoryLayoutResult result = {};
 	REQUIRE( SIRMemoryLayoutPlanner::preflight( base, budget, &entry, 1, &result ) );
 	REQUIRE( result.nReservedDataBytes == nPage * 4 );
 	REQUIRE( result.nSegmentCount == 1 );
@@ -45,14 +45,14 @@ int main( void )
 
 	// A preflight never allocates and must not publish a partial result on
 	// rejection.
-	const sirMemoryLayoutResult_t sentinel = { 19, 23, 29, 31 };
+	const SIRMemoryLayoutResult sentinel = { 19, 23, 29, 31 };
 	result = sentinel;
 	REQUIRE( !SIRMemoryLayoutPlanner::preflight( base, budget, &entry, 1, nullptr ) );
 	REQUIRE( !SIRMemoryLayoutPlanner::preflight( base, budget, nullptr, 1, &result ) );
 	REQUIRE( !SIRMemoryLayoutPlanner::preflight( base, budget, &entry, 5, &result ) );
 	REQUIRE( result.nReservedDataBytes == sentinel.nReservedDataBytes && result.nSegmentCount == sentinel.nSegmentCount );
 
-	sirMemoryConfig_t config = base;
+	SIRMemoryConfig config = base;
 	config.nMaxSegments = 0;
 	REQUIRE( !SIRMemoryLayoutPlanner::preflight( config, budget, &entry, 1, &result ) );
 	config = base;
@@ -68,7 +68,7 @@ int main( void )
 	config.nMetadataBytes = 0;
 	REQUIRE( !SIRMemoryLayoutPlanner::preflight( config, budget, &entry, 1, &result ) );
 
-	sirMemoryBudgetProfile_t badBudget = budget;
+	SIRMemoryBudgetProfile badBudget = budget;
 	badBudget.nInitialCommitBudgetBytes = 0;
 	REQUIRE( !SIRMemoryLayoutPlanner::preflight( base, badBudget, &entry, 1, &result ) );
 	badBudget = budget;
@@ -84,7 +84,7 @@ int main( void )
 	badBudget.nMaximumCommitBudgetBytes += 1;
 	REQUIRE( !SIRMemoryLayoutPlanner::preflight( base, badBudget, &entry, 1, &result ) );
 
-	sirMemoryLayoutEntry_t badEntry = entry;
+	SIRMemoryLayoutEntry badEntry = entry;
 	badEntry.nReserveBytes = 0;
 	REQUIRE( !SIRMemoryLayoutPlanner::preflight( base, budget, &badEntry, 1, &result ) );
 	badEntry = entry;
@@ -125,7 +125,7 @@ int main( void )
 	// Empty and multiple-entry valid layouts preserve deterministic accounting.
 	REQUIRE( SIRMemoryLayoutPlanner::preflight( base, budget, nullptr, 0, &result ) );
 	REQUIRE( result.nReservedDataBytes == 0 && result.nSegmentCount == 0 );
-	const sirMemoryLayoutEntry_t entries[2] = { entry, entry };
+	const SIRMemoryLayoutEntry entries[2] = { entry, entry };
 	REQUIRE( SIRMemoryLayoutPlanner::preflight( base, budget, entries, 2, &result ) );
 	REQUIRE( result.nReservedDataBytes == nPage * 8 && result.nSegmentCount == 2 );
 	return 0;

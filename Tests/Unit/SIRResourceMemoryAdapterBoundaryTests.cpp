@@ -32,18 +32,18 @@ static void sirAdapterRequire( bool bCondition, uint32_t nLine ) noexcept
 int main( void )
 {
 	SIRResourceMemoryAdapter adapter;
-	REQUIRE( !adapter.bindDomain( ( sirMemoryDomain_t )SIR_MEMORY_DOMAIN_COUNT, nullptr ) );
-	REQUIRE( !adapter.bindDomain( SIR_MEMORY_DOMAIN_CORE, nullptr ) );
+	REQUIRE( !adapter.bindDomain( ( sirMemoryDomain_t )MemoryDomainCount, nullptr ) );
+	REQUIRE( !adapter.bindDomain( MemoryDomainCore, nullptr ) );
 	SIRResourceAllocator callbacks = adapter.getAllocator();
 	REQUIRE( callbacks.m_pContext == &adapter );
 	REQUIRE( callbacks.m_pfnAllocate != nullptr && callbacks.m_pfnFree != nullptr );
-	REQUIRE( callbacks.m_pfnAllocate( nullptr, 16, 8, SIR_MEMORY_DOMAIN_CORE ) == nullptr );
-	REQUIRE( callbacks.m_pfnAllocate( callbacks.m_pContext, 0, 8, SIR_MEMORY_DOMAIN_CORE ) == nullptr );
-	REQUIRE( callbacks.m_pfnAllocate( callbacks.m_pContext, 8, 0, SIR_MEMORY_DOMAIN_CORE ) == nullptr );
-	REQUIRE( callbacks.m_pfnAllocate( callbacks.m_pContext, 8, 3, SIR_MEMORY_DOMAIN_CORE ) == nullptr );
-	REQUIRE( callbacks.m_pfnAllocate( callbacks.m_pContext, 8, 8, SIR_MEMORY_DOMAIN_COUNT ) == nullptr );
-	REQUIRE( callbacks.m_pfnAllocate( callbacks.m_pContext, 8, 8, SIR_MEMORY_DOMAIN_CORE ) == nullptr );
-	callbacks.m_pfnFree( nullptr, nullptr, 0, 0, SIR_MEMORY_DOMAIN_COUNT );
-	callbacks.m_pfnFree( callbacks.m_pContext, nullptr, 8, 8, SIR_MEMORY_DOMAIN_CORE );
+	REQUIRE( callbacks.m_pfnAllocate( nullptr, 16, 8, MemoryDomainCore ) == nullptr );
+	REQUIRE( callbacks.m_pfnAllocate( callbacks.m_pContext, 0, 8, MemoryDomainCore ) == nullptr );
+	REQUIRE( callbacks.m_pfnAllocate( callbacks.m_pContext, 8, 0, MemoryDomainCore ) == nullptr );
+	REQUIRE( callbacks.m_pfnAllocate( callbacks.m_pContext, 8, 3, MemoryDomainCore ) == nullptr );
+	REQUIRE( callbacks.m_pfnAllocate( callbacks.m_pContext, 8, 8, MemoryDomainCount ) == nullptr );
+	REQUIRE( callbacks.m_pfnAllocate( callbacks.m_pContext, 8, 8, MemoryDomainCore ) == nullptr );
+	callbacks.m_pfnFree( nullptr, nullptr, 0, 0, MemoryDomainCount );
+	callbacks.m_pfnFree( callbacks.m_pContext, nullptr, 8, 8, MemoryDomainCore );
 	return 0;
 }

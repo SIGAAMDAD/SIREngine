@@ -13,14 +13,14 @@ static void sirEditorTestPropertiesFixture( void )
 {
 	constexpr uint64_t N_MIB = 1024 * 1024;
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { 128 * N_MIB, 64 * N_MIB, 2 * N_MIB, 2 };
+	const SIRMemoryConfig config = { 128 * N_MIB, 64 * N_MIB, 2 * N_MIB, 2 };
 	assert( memory.init( config ) );
-	SIRMemorySegment *pSegment = memory.createSegment( "EditorProperties", 96 * N_MIB, 56 * N_MIB, SIR_MEMORY_DOMAIN_EDITOR );
+	SIRMemorySegment *pSegment = memory.createSegment( "EditorProperties", 96 * N_MIB, 56 * N_MIB, MemoryDomainEditor );
 	assert( pSegment != nullptr );
 	SIREditorSceneWorkspace workspace;
 	assert( workspace.initialize( pSegment ) );
-	assert( workspace.openTextFile( SIR_EDITOR_TEST_UI_SCENE ) == SIR_EDITOR_WORKSPACE_OK );
-	const sirEditorTextPropertyIndex_t& props = workspace.getPropertyIndex();
+	assert( workspace.openTextFile( SIR_EDITOR_TEST_UI_SCENE ) == EditorWorkspaceOk );
+	const SIREditorTextPropertyIndex& props = workspace.getPropertyIndex();
 	assert( props.nCount == 15 );
 	assert( props.pProperties != nullptr );
 	assert( props.pProperties[0].nNodeId == workspace.getSceneIndex().storage.pNodes[0].node.nId );
@@ -41,7 +41,7 @@ static void sirEditorTestPropertiesFixture( void )
 	workspace.close();
 
 	// Large UTF-8 serialized values must keep their exact native source span.
-	char szLongScene[2048] = "[gd_scene format=3]\n[node name=\"Root\" type=\"Node\"]\ntext = \"";
+	char szLongScene[2048] = "[gd_scene format=3]\n[node name=\"Root\" type=\"SIRNode\"]\ntext = \"";
 	size_t nUsed = strlen( szLongScene );
 	memset( szLongScene + nUsed, 'x', 511 );
 	nUsed += 511;
@@ -50,10 +50,10 @@ static void sirEditorTestPropertiesFixture( void )
 	szLongScene[nUsed++] = '"';
 	szLongScene[nUsed++] = '\n';
 	szLongScene[nUsed] = '\0';
-	assert( workspace.openTextSource( szLongScene, nUsed ) == SIR_EDITOR_WORKSPACE_OK );
+	assert( workspace.openTextSource( szLongScene, nUsed ) == EditorWorkspaceOk );
 	assert( workspace.getPropertyIndex().nCount == 1 );
 	assert( workspace.getPropertyIndex().pProperties[0].nValueLength == 515 );
-	const sirEditorTextProperty_t& longValue = workspace.getPropertyIndex().pProperties[0];
+	const SIREditorTextProperty& longValue = workspace.getPropertyIndex().pProperties[0];
 	assert( memcmp( workspace.getSource() + longValue.nValueOffset + 512, "\xc3\xa9", 2 ) == 0 );
 	workspace.close();
 	assert( workspace.getPropertyIndex().nCount == 0 );
@@ -64,27 +64,27 @@ static void sirEditorTestPropertiesFixture( void )
 static void sirEditorTestPropertiesSynthetic( void )
 {
 	const char szScene[] = "[gd_scene format=3]\n"
-	                       "[node name=\"Root\" type=\"Node\"]\n"
+	                       "[node name=\"Root\" type=\"SIRNode\"]\n"
 	                       "items = [1,\n"
 	                       "  { \"nested\": [2, 3]}]\n"
 	                       "text = \"hello\\\"world\"\n"
-	                       "[node name=\"Child\" type=\"Node\" parent=\".\"]\n"
+	                       "[node name=\"Child\" type=\"SIRNode\" parent=\".\"]\n"
 	                       "metadata/serialized = { \"arr\": [1, 2], \"obj\": (1, 2) }\n";
-	sirEditorTextSceneNode_t nodes[4] = {};
+	SIREditorTextSceneNode nodes[4] = {};
 	char szPaths[4096] = {};
-	sirEditorTextSceneIndex_t scene = {};
+	SIREditorTextSceneIndex scene = {};
 	scene.storage.pNodes = nodes;
 	scene.storage.pszPaths = szPaths;
 	scene.storage.nNodeCapacity = 4;
 	scene.storage.nPathCapacity = 4096;
-	assert( sirEditorScanTextScene( szScene, strlen( szScene ), &scene ) == SIR_EDITOR_TEXT_OK );
+	assert( sirEditorScanTextScene( szScene, strlen( szScene ), &scene ) == EditorTextOk );
 	assert( scene.nNodeCount == 2 );
-	sirEditorTextPropertyIndex_t measure = {};
-	assert( sirEditorScanNodeTextProperties( szScene, strlen( szScene ), scene, &measure ) == SIR_EDITOR_PROPERTY_OK );
+	SIREditorTextPropertyIndex measure = {};
+	assert( sirEditorScanNodeTextProperties( szScene, strlen( szScene ), scene, &measure ) == EditorPropertyOk );
 	assert( measure.nCount == 3 );
-	sirEditorTextProperty_t props[4] = {};
-	sirEditorTextPropertyIndex_t index = { props, 4, 0, 0 };
-	assert( sirEditorScanNodeTextProperties( szScene, strlen( szScene ), scene, &index ) == SIR_EDITOR_PROPERTY_OK );
+	SIREditorTextProperty props[4] = {};
+	SIREditorTextPropertyIndex index = { props, 4, 0, 0 };
+	assert( sirEditorScanNodeTextProperties( szScene, strlen( szScene ), scene, &index ) == EditorPropertyOk );
 	assert( index.nCount == 3 );
 	assert( props[0].nNodeId == nodes[0].node.nId );
 	assert( props[1].nSourceLine == 5 );
@@ -92,43 +92,43 @@ static void sirEditorTestPropertiesSynthetic( void )
 	assert( memcmp( szScene + props[2].nNameOffset, "metadata/serialized", props[2].nNameLength ) == 0 );
 	assert( memchr( szScene + props[0].nValueOffset, '\n', props[0].nValueLength ) != nullptr );
 	index.nCapacity = 2;
-	assert( sirEditorScanNodeTextProperties( szScene, strlen( szScene ), scene, &index ) == SIR_EDITOR_PROPERTY_OUT_OF_CAPACITY );
+	assert( sirEditorScanNodeTextProperties( szScene, strlen( szScene ), scene, &index ) == EditorPropertyOutOfCapacity );
 	assert( index.nCount == 0 );
 	index.nCapacity = 4;
-	index.pProperties = ( sirEditorTextProperty_t * )szScene;
-	assert( sirEditorScanNodeTextProperties( szScene, strlen( szScene ), scene, &index ) == SIR_EDITOR_PROPERTY_INVALID_ARGUMENT );
+	index.pProperties = ( SIREditorTextProperty * )szScene;
+	assert( sirEditorScanNodeTextProperties( szScene, strlen( szScene ), scene, &index ) == EditorPropertyInvalidArgument );
 	index.pProperties = props;
-	const char szBad[] = "[gd_scene format=3]\n[node name=\"Root\" type=\"Node\"]\n"
+	const char szBad[] = "[gd_scene format=3]\n[node name=\"Root\" type=\"SIRNode\"]\n"
 	                     "items = [1, 2)\n";
-	assert( sirEditorScanNodeTextProperties( szBad, strlen( szBad ), scene, &index ) == SIR_EDITOR_PROPERTY_MALFORMED_VALUE );
-	const char szBadQuote[] = "[gd_scene format=3]\n[node name=\"Root\" type=\"Node\"]\n"
+	assert( sirEditorScanNodeTextProperties( szBad, strlen( szBad ), scene, &index ) == EditorPropertyMalformedValue );
+	const char szBadQuote[] = "[gd_scene format=3]\n[node name=\"Root\" type=\"SIRNode\"]\n"
 	                          "name = \"unclosed\n";
-	assert( sirEditorScanNodeTextProperties( szBadQuote, strlen( szBadQuote ), scene, &index ) == SIR_EDITOR_PROPERTY_MALFORMED_VALUE );
-	const char szMissingEquals[] = "[gd_scene format=3]\n[node name=\"Root\" type=\"Node\"]\n"
+	assert( sirEditorScanNodeTextProperties( szBadQuote, strlen( szBadQuote ), scene, &index ) == EditorPropertyMalformedValue );
+	const char szMissingEquals[] = "[gd_scene format=3]\n[node name=\"Root\" type=\"SIRNode\"]\n"
 	                               "this_is_invalid\n";
 	assert( sirEditorScanNodeTextProperties( szMissingEquals, strlen( szMissingEquals ), scene, &index ) ==
-	        SIR_EDITOR_PROPERTY_INVALID_SOURCE );
+	        EditorPropertyInvalidSource );
 }
 
 static void sirEditorTestPropertiesCRLF( void )
 {
 	const char szSource[] = "[gd_scene format=3]\r\n"
-	                        "[node name=\"Root\" type=\"Node\"]\r\n"
+	                        "[node name=\"Root\" type=\"SIRNode\"]\r\n"
 	                        "value = 1\r\n"
-	                        "[node name=\"Child\" type=\"Node\" parent=\".\"]\r\n"
+	                        "[node name=\"Child\" type=\"SIRNode\" parent=\".\"]\r\n"
 	                        "value = 2\r\n";
-	sirEditorTextSceneNode_t szNodes[2] = {};
+	SIREditorTextSceneNode szNodes[2] = {};
 	char szPaths[256] = {};
-	sirEditorTextSceneIndex_t scene = {};
+	SIREditorTextSceneIndex scene = {};
 	scene.storage.pNodes = szNodes;
 	scene.storage.pszPaths = szPaths;
 	scene.storage.nNodeCapacity = 2;
 	scene.storage.nPathCapacity = sizeof( szPaths );
-	assert( sirEditorScanTextScene( szSource, sizeof( szSource ) - 1, &scene ) == SIR_EDITOR_TEXT_OK );
+	assert( sirEditorScanTextScene( szSource, sizeof( szSource ) - 1, &scene ) == EditorTextOk );
 	assert( scene.nNodeCount == 2 );
-	sirEditorTextProperty_t szProperties[2] = {};
-	sirEditorTextPropertyIndex_t index = { szProperties, 2, 0, 0 };
-	assert( sirEditorScanNodeTextProperties( szSource, sizeof( szSource ) - 1, scene, &index ) == SIR_EDITOR_PROPERTY_OK );
+	SIREditorTextProperty szProperties[2] = {};
+	SIREditorTextPropertyIndex index = { szProperties, 2, 0, 0 };
+	assert( sirEditorScanNodeTextProperties( szSource, sizeof( szSource ) - 1, scene, &index ) == EditorPropertyOk );
 	assert( index.nCount == 2 );
 	assert( szProperties[0].nSourceLine == 3 );
 	assert( szProperties[1].nSourceLine == 5 );
@@ -138,23 +138,23 @@ static void sirEditorTestPropertiesCRLF( void )
 static void sirEditorTestCommentPreservingValues( void )
 {
 	const char szSource[] = "[gd_scene format=3]\n"
-	                        "[node name=\"Root\" type=\"Node\"]\n"
+	                        "[node name=\"Root\" type=\"SIRNode\"]\n"
 	                        "health = 12 # retain original comment\n"
-	                        "enabled = true ; retain second comment\n"
+	                        "SIREnabled = true ; retain second comment\n"
 	                        "label = \"#literal; not a comment\" # retain text comment\n"
 	                        "items = [1, # ] } unmatched delimiters in a comment\n"
 	                        "  2] # preserve array suffix\n";
-	sirEditorTextSceneNode_t nodes[1] = {};
+	SIREditorTextSceneNode nodes[1] = {};
 	char szPaths[256] = {};
-	sirEditorTextSceneIndex_t scene = {};
+	SIREditorTextSceneIndex scene = {};
 	scene.storage.pNodes = nodes;
 	scene.storage.pszPaths = szPaths;
 	scene.storage.nNodeCapacity = 1;
 	scene.storage.nPathCapacity = sizeof( szPaths );
-	assert( sirEditorScanTextScene( szSource, sizeof( szSource ) - 1, &scene ) == SIR_EDITOR_TEXT_OK );
-	sirEditorTextProperty_t properties[4] = {};
-	sirEditorTextPropertyIndex_t index = { properties, 4, 0, 0 };
-	assert( sirEditorScanNodeTextProperties( szSource, sizeof( szSource ) - 1, scene, &index ) == SIR_EDITOR_PROPERTY_OK );
+	assert( sirEditorScanTextScene( szSource, sizeof( szSource ) - 1, &scene ) == EditorTextOk );
+	SIREditorTextProperty properties[4] = {};
+	SIREditorTextPropertyIndex index = { properties, 4, 0, 0 };
+	assert( sirEditorScanNodeTextProperties( szSource, sizeof( szSource ) - 1, scene, &index ) == EditorPropertyOk );
 	assert( index.nCount == 4 );
 	assert( properties[0].nValueLength == 2 );
 	assert( memcmp( szSource + properties[0].nValueOffset, "12", 2 ) == 0 );
@@ -162,22 +162,22 @@ static void sirEditorTestCommentPreservingValues( void )
 	assert( memcmp( szSource + properties[1].nValueOffset, "true", 4 ) == 0 );
 	assert( properties[2].nValueLength == strlen( "\"#literal; not a comment\"" ) );
 	assert( memcmp( szSource + properties[3].nValueOffset, "[1, #", 5 ) == 0 );
-	const sirEditorTextEdit_t edits[] = { { 0, "55", 2 }, { 1, "false", 5 } };
+	const SIREditorTextEdit edits[] = { { 0, "55", 2 }, { 1, "false", 5 } };
 	size_t nBytes = 0;
-	assert( sirEditorWriteScalarPatches( szSource, sizeof( szSource ) - 1, index, edits, 2, nullptr, 0, &nBytes ) == SIR_EDITOR_WRITE_OK );
+	assert( sirEditorWriteScalarPatches( szSource, sizeof( szSource ) - 1, index, edits, 2, nullptr, 0, &nBytes ) == EditorWriteOk );
 	char szOutput[512] = {};
 	assert( sirEditorWriteScalarPatches( szSource, sizeof( szSource ) - 1, index, edits, 2, szOutput, sizeof( szOutput ), &nBytes ) ==
-	        SIR_EDITOR_WRITE_OK );
+	        EditorWriteOk );
 	assert( strstr( szOutput, "health = 55 # retain original comment\n" ) != nullptr );
-	assert( strstr( szOutput, "enabled = false ; retain second comment\n" ) != nullptr );
+	assert( strstr( szOutput, "SIREnabled = false ; retain second comment\n" ) != nullptr );
 	assert( strstr( szOutput, "label = \"#literal; not a comment\" # retain text comment\n" ) != nullptr );
 	assert( strstr( szOutput, "  2] # preserve array suffix\n" ) != nullptr );
-	assert( sirEditorScanNodeTextProperties( szOutput, nBytes, scene, &index ) == SIR_EDITOR_PROPERTY_OK );
+	assert( sirEditorScanNodeTextProperties( szOutput, nBytes, scene, &index ) == EditorPropertyOk );
 	assert( index.nCount == 4 );
-	const char szOnlyComment[] = "[gd_scene format=3]\n[node name=\"Root\" type=\"Node\"]\n"
+	const char szOnlyComment[] = "[gd_scene format=3]\n[node name=\"Root\" type=\"SIRNode\"]\n"
 	                             "value = # missing value\n";
 	assert( sirEditorScanNodeTextProperties( szOnlyComment, sizeof( szOnlyComment ) - 1, scene, &index ) ==
-	        SIR_EDITOR_PROPERTY_MALFORMED_VALUE );
+	        EditorPropertyMalformedValue );
 	assert( index.nCount == 0 && index.nErrorLine != 0 );
 }
 

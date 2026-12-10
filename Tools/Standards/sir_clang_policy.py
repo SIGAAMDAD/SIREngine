@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
-/*
-===========================================================================
-SIREngine MPLv2 Source Code
-Copyright (C) 2023-2027 Noah Van Til
+#
+# ===========================================================================
+# SIREngine MPLv2 Source Code
+# Copyright (C) 2023-2027 Noah Van Til
+#
+# This Source Code Form is subject to the terms of the Mozilla Public
+# License, v. 2.0. If a copy of the MPL was not distributed with this
+# file, You can obtain one at https://mozilla.org/MPL/2.0/.
+#
+# This software is provided "as is", without warranty of any kind,
+# express or implied, including but not limited to the warranties
+# of merchantability, fitness for a particular purpose and noninfringement.
+# ===========================================================================
+#
 
-This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. If a copy of the MPL was not distributed with this
-file, You can obtain one at https://mozilla.org/MPL/2.0/.
-
-This software is provided "as is", without warranty of any kind,
-express or implied, including but not limited to the warranties
-of merchantability, fitness for a particular purpose and noninfringement.
-===========================================================================
-*/
 
 """SIREngine first-party Clang 23 AST policy gate.
 
@@ -34,6 +35,7 @@ import sys
 
 SOURCE_DIRS = ("Source", "Tests", "Tools")
 EXCLUDED_PARTS = {"ThirdParty", "External", "Vendor", "out", ".git", "build"}
+EXTERNAL_STRUCT_NAME = re.compile(r"^(?:wl_|xkb_|wp_|zwp_|xdg_|_XDisplay$|input_(?:event|id)$)")
 DECL_KINDS = {"VarDecl", "FieldDecl", "ParmVarDecl"}
 METHOD_KINDS = {"CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl", "CXXConversionDecl"}
 FORBIDDEN_STD = (
@@ -96,6 +98,8 @@ class Checker:
         try:
             rel = path.relative_to(self.root)
         except ValueError:
+            return False
+        if rel.parts[:4] == ("Tests", "Unit", "Fixtures", "Wayland"):
             return False
         return len(rel.parts) >= 2 and rel.parts[0] in SOURCE_DIRS and not any(
             segment in EXCLUDED_PARTS for segment in rel.parts
@@ -224,8 +228,16 @@ class Checker:
             self.report(node, path, rule, msg)
         if kind == "TypedefDecl" and self.nonimplicit(node):
             part = self.segment(node, path)
-            if part and not re.match(r"\s*typedef\s+(?:struct|enum|union)\b", part):
-                self.report(node, path, "SIR009", "typedef aliases are forbidden except canonical typedef struct/enum/union declarations")
+            if part and re.match(r"\s*typedef\s+struct\b", part):
+                self.report(node, path, "SIR009", "structs must use struct SIR[StructName] without a typedef alias")
+            elif part and not re.match(r"\s*typedef\s+(?:enum|union)\b", part):
+                self.report(node, path, "SIR009", "typedef aliases are forbidden except canonical typedef enum/union declarations")
+        if kind == "CXXRecordDecl" and node.get("tagUsed") == "struct" and node.get("name") and self.nonimplicit(node):
+            if not re.fullmatch(r"SIR[A-Z][A-Za-z0-9]*", node["name"]) and not EXTERNAL_STRUCT_NAME.match(node["name"]):
+                self.report(node, path, "SIR042", "struct names must use the SIR prefix and PascalCase")
+            part = self.segment(node, path)
+            if part and re.match(r"\s*struct\s+(?:alignas\s*\([^)]*\)\s*)?SIR[A-Za-z0-9]+\s*\{", part):
+                self.report(node, path, "SIR043", "struct opening braces must be on the next line")
         if kind in DECL_KINDS:
             qual = node.get("type", {}).get("qualType", "")
             if kind == "FieldDecl" and re.match(r"^(?:const\s+)?bool(?:\s*\[|$)", qual) and not node.get("isBitfield"):
@@ -242,10 +254,23 @@ class Checker:
                 self.report(node, path, "SIR014", "auto declarations are forbidden")
             if re.search(r"\binline\b", prefix):
                 self.report(node, path, "SIR015", "explicit inline variables are forbidden")
-        if kind == "EnumDecl" and node.get("name") and node.get("scopedEnumTag") != "class":
-            self.report(node, path, "SIR037", "enumerations must be enum class sir[EnumName]")
-        if kind == "EnumDecl" and node.get("fixedUnderlyingType"):
-            under = node["fixedUnderlyingType"].get("qualType", "")
+        if kind == "EnumDecl":
+            if node.get("scopedEnumTag") != "class":
+                self.report(node, path, "SIR037", "enumerations must be enum class SIR[EnumName]")
+            elif not re.fullmatch(r"SIR[A-Z][A-Za-z0-9]*", node.get("name", "")):
+                self.report(node, path, "SIR037", "enum class names must use the SIR prefix and PascalCase")
+        if kind == "EnumConstantDecl" and node.get("name"):
+            if not re.fullmatch(r"[A-Z][A-Za-z0-9]*", node["name"]):
+                self.report(node, path, "SIR039", "enumerators must use PascalCase without a prefix")
+        if kind == "EnumDecl":
+            snippet = self.segment(node, path)
+            declaration = snippet.split("{", 1)[0]
+            if not re.search(
+                r"\benum\s+class\s+SIR[A-Z][A-Za-z0-9]*\s*:\s*(?:u?int(?:8|16|32|64)_t)\s*$",
+                declaration,
+            ):
+                self.report(node, path, "SIR029", "enum class must declare a fixed-width underlying type")
+            under = node.get("fixedUnderlyingType", {}).get("qualType", "")
             if under not in ("int8_t", "uint8_t", "int16_t", "uint16_t", "int32_t", "uint32_t", "int64_t", "uint64_t"):
                 self.report(node, path, "SIR029", "enum class must have a fixed-width underlying type")
         if kind in ("FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl", "FunctionTemplateDecl"):

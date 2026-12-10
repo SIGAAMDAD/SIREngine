@@ -20,10 +20,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static void testCompilerSourceDiagnostics( void ) noexcept
 {
-	sirLangToken_t szTokens[64] = {};
-	sirLangSyntaxNode_t szNodes[64] = {};
-	sirLangParseDiagnostic_t szParse[8] = {};
-	sirLangCompileWorkspace_t workspace = {};
+	SIRLangToken szTokens[64] = {};
+	SIRLangSyntaxNode szNodes[64] = {};
+	SIRLangParseDiagnostic szParse[8] = {};
+	SIRLangCompileWorkspace workspace = {};
 	workspace.syntax.pTokens = szTokens;
 	workspace.syntax.nTokenCapacity = 64;
 	workspace.syntax.pNodes = szNodes;
@@ -35,20 +35,20 @@ static void testCompilerSourceDiagnostics( void ) noexcept
 	workspace.cir.nBindingDigest = 3;
 
 	static constexpr char szBroken[] = "function broken(u16 a returns u16 { return a; }";
-	const sirLangSourceView_t source = { ( const uint8_t * )szBroken, sizeof( szBroken ) - 1 };
+	const SIRLangSourceView source = { ( const uint8_t * )szBroken, sizeof( szBroken ) - 1 };
 	assert( !SIRLangCompileSource( source, &workspace ) );
-	assert( workspace.report.ePhase == SIR_LANG_COMPILE_PARSE );
+	assert( workspace.report.ePhase == LangCompileParse );
 
-	sirLangEditorDiagnostic_t diagnostic = {};
+	SIRLangEditorDiagnostic diagnostic = {};
 	assert( SIRLangGetCompileDiagnostic( &workspace, &diagnostic ) );
-	assert( diagnostic.ePhase == SIR_LANG_COMPILE_PARSE );
+	assert( diagnostic.ePhase == LangCompileParse );
 	assert( diagnostic.nCode != 0 );
 	assert( diagnostic.bHasSourceLocation );
 	assert( diagnostic.nOffset < sizeof( szBroken ) );
 
-	workspace.report = { SIR_LANG_COMPILE_COMPLETE, 0, UINT32_MAX };
+	workspace.report = { LangCompileComplete, 0, UINT32_MAX };
 	assert( !SIRLangGetCompileDiagnostic( &workspace, &diagnostic ) );
-	workspace.report = { SIR_LANG_COMPILE_INPUT, 1, UINT32_MAX };
+	workspace.report = { LangCompileInput, 1, UINT32_MAX };
 	assert( SIRLangGetCompileDiagnostic( &workspace, &diagnostic ) );
 	assert( !diagnostic.bHasSourceLocation );
 	assert( !SIRLangGetCompileDiagnostic( nullptr, &diagnostic ) );
@@ -57,10 +57,10 @@ static void testCompilerSourceDiagnostics( void ) noexcept
 
 static void testRecoveredDiagnostics( void ) noexcept
 {
-	sirLangToken_t szTokens[256] = {};
-	sirLangSyntaxNode_t szNodes[256] = {};
-	sirLangParseDiagnostic_t szParse[16] = {};
-	sirLangCompileWorkspace_t workspace = {};
+	SIRLangToken szTokens[256] = {};
+	SIRLangSyntaxNode szNodes[256] = {};
+	SIRLangParseDiagnostic szParse[16] = {};
+	SIRLangCompileWorkspace workspace = {};
 	workspace.syntax.pTokens = szTokens;
 	workspace.syntax.nTokenCapacity = 256;
 	workspace.syntax.pNodes = szNodes;
@@ -75,16 +75,16 @@ static void testRecoveredDiagnostics( void ) noexcept
 	                                   "    var missing = ;\n"
 	                                   "}\n"
 	                                   "function good(i32 x) returns i32 { return x; }\n";
-	const sirLangSourceView_t source = { ( const uint8_t * )szBroken, sizeof( szBroken ) - 1 };
+	const SIRLangSourceView source = { ( const uint8_t * )szBroken, sizeof( szBroken ) - 1 };
 	assert( !SIRLangCompileSource( source, &workspace ) );
-	assert( workspace.report.ePhase == SIR_LANG_COMPILE_PARSE );
+	assert( workspace.report.ePhase == LangCompileParse );
 	assert( workspace.syntax.nDiagnosticCount >= 2 );
 
-	sirLangEditorDiagnostic_t szCollected[4] = {};
+	SIRLangEditorDiagnostic szCollected[4] = {};
 	const uint32_t nCollected = SIRLangCollectCompileDiagnostics( &workspace, szCollected, 4 );
 	assert( nCollected >= 2 && nCollected <= 4 );
-	assert( szCollected[0].ePhase == SIR_LANG_COMPILE_PARSE );
-	assert( szCollected[1].ePhase == SIR_LANG_COMPILE_PARSE );
+	assert( szCollected[0].ePhase == LangCompileParse );
+	assert( szCollected[1].ePhase == LangCompileParse );
 	assert( szCollected[0].bHasSourceLocation && szCollected[1].bHasSourceLocation );
 	assert( szCollected[0].nOffset <= szCollected[1].nOffset );
 	assert( szCollected[0].nCode != 0 && szCollected[1].nCode != 0 );
@@ -98,22 +98,22 @@ static void testRecoveredDiagnostics( void ) noexcept
 static void testStageDiagnosticProjection( void ) noexcept
 {
 	static constexpr char szSource[] = "0123456789abcdef";
-	sirLangToken_t szTokens[2] = {};
+	SIRLangToken szTokens[2] = {};
 	szTokens[1].nOffset = 7;
 	szTokens[1].nLength = 4;
 	szTokens[1].nLine = 3;
 	szTokens[1].nColumn = 2;
-	sirLangSyntaxNode_t szNodes[2] = {};
+	SIRLangSyntaxNode szNodes[2] = {};
 	szNodes[1].nStartToken = 1;
 	szNodes[1].nEndToken = 2;
-	sirLangSemanticDiagnostic_t szSemantic[2] = {};
-	szSemantic[0] = { SIR_LANG_SEMANTIC_UNKNOWN_SYMBOL, 1, 8, 9, 10 };
-	szSemantic[1] = { SIR_LANG_SEMANTIC_UNKNOWN_TYPE, 9, 12, 11, 12 };
-	sirLangSignatureDiagnostic_t szSignatures[2] = {};
-	szSignatures[0] = { SIR_LANG_SIGNATURE_UNTYPED_CALLEE, 1, 8, 9, 10 };
-	szSignatures[1] = { SIR_LANG_SIGNATURE_RETURN_TYPE, 9, 12, 11, 12 };
+	SIRLangSemanticDiagnostic szSemantic[2] = {};
+	szSemantic[0] = { LangSemanticUnknownSymbol, 1, 8, 9, 10 };
+	szSemantic[1] = { LangSemanticUnknownType, 9, 12, 11, 12 };
+	SIRLangSignatureDiagnostic szSignatures[2] = {};
+	szSignatures[0] = { LangSignatureUntypedCallee, 1, 8, 9, 10 };
+	szSignatures[1] = { LangSignatureReturnType, 9, 12, 11, 12 };
 
-	sirLangCompileWorkspace_t workspace = {};
+	SIRLangCompileWorkspace workspace = {};
 	workspace.syntax.source = { ( const uint8_t * )szSource, sizeof( szSource ) - 1 };
 	workspace.syntax.pTokens = szTokens;
 	workspace.syntax.nTokenCount = 2;
@@ -124,46 +124,46 @@ static void testStageDiagnosticProjection( void ) noexcept
 	workspace.semantic.nDiagnosticCount = 2;
 	workspace.signatures.pDiagnostics = szSignatures;
 	workspace.signatures.nDiagnosticCount = 2;
-	sirLangEditorDiagnostic_t szCollected[3] = {};
+	SIRLangEditorDiagnostic szCollected[3] = {};
 
-	workspace.report = { SIR_LANG_COMPILE_SEMANTIC, SIR_LANG_SEMANTIC_UNKNOWN_SYMBOL, 1 };
+	workspace.report = { LangCompileSemantic, LangSemanticUnknownSymbol, 1 };
 	assert( SIRLangCollectCompileDiagnostics( &workspace, szCollected, 3 ) == 2 );
-	assert( szCollected[0].nCode == SIR_LANG_SEMANTIC_UNKNOWN_SYMBOL );
+	assert( szCollected[0].nCode == LangSemanticUnknownSymbol );
 	assert( szCollected[0].nOffset == 7 && szCollected[0].nLength == 4 );
 	assert( szCollected[0].nLine == 3 && szCollected[0].nColumn == 2 );
 	assert( szCollected[0].bHasSourceLocation );
-	assert( szCollected[1].nCode == SIR_LANG_SEMANTIC_UNKNOWN_TYPE );
+	assert( szCollected[1].nCode == LangSemanticUnknownType );
 	assert( szCollected[1].nOffset == 12 && szCollected[1].nLine == 11 );
 	assert( szCollected[1].bHasSourceLocation );
 	assert( SIRLangCollectCompileDiagnostics( &workspace, szCollected, 1 ) == 1 );
 
-	workspace.report = { SIR_LANG_COMPILE_SIGNATURES, SIR_LANG_SIGNATURE_RETURN_TYPE, 9 };
+	workspace.report = { LangCompileSignatures, LangSignatureReturnType, 9 };
 	assert( SIRLangCollectCompileDiagnostics( &workspace, szCollected, 3 ) == 2 );
 	assert( SIRLangCollectCompileDiagnostics( &workspace, szCollected, 1 ) == 1 );
-	assert( szCollected[0].nCode == SIR_LANG_SIGNATURE_UNTYPED_CALLEE );
+	assert( szCollected[0].nCode == LangSignatureUntypedCallee );
 	assert( szCollected[0].nOffset == 7 && szCollected[0].nLength == 4 );
-	assert( szCollected[1].nCode == SIR_LANG_SIGNATURE_RETURN_TYPE );
+	assert( szCollected[1].nCode == LangSignatureReturnType );
 	assert( szCollected[1].nOffset == 12 && szCollected[1].nLine == 11 );
 
 	// A missing parse-diagnostic buffer must fall back to the stage error.
-	workspace.report = { SIR_LANG_COMPILE_PARSE, SIR_LANG_PARSE_CAPACITY, 9 };
+	workspace.report = { LangCompileParse, LangParseCapacity, 9 };
 	assert( SIRLangCollectCompileDiagnostics( &workspace, szCollected, 3 ) == 1 );
-	assert( szCollected[0].nCode == SIR_LANG_PARSE_CAPACITY );
+	assert( szCollected[0].nCode == LangParseCapacity );
 	assert( !szCollected[0].bHasSourceLocation );
 
 	// An empty stage diagnostic array produces exactly one stage-level error.
 	workspace.semantic.pDiagnostics = nullptr;
-	workspace.report = { SIR_LANG_COMPILE_SEMANTIC, 97, 1 };
+	workspace.report = { LangCompileSemantic, 97, 1 };
 	assert( SIRLangCollectCompileDiagnostics( &workspace, szCollected, 3 ) == 1 );
 	assert( szCollected[0].nCode == 97 && szCollected[0].nOffset == 7 );
 	workspace.signatures.pDiagnostics = nullptr;
-	workspace.report = { SIR_LANG_COMPILE_SIGNATURES, 98, 9 };
+	workspace.report = { LangCompileSignatures, 98, 9 };
 	assert( SIRLangCollectCompileDiagnostics( &workspace, szCollected, 3 ) == 1 );
 	assert( szCollected[0].nCode == 98 && !szCollected[0].bHasSourceLocation );
 
 	// Report-only failure phases must not read diagnostic arrays.
-	const sirLangCompilePhase_t szPhases[] = { SIR_LANG_COMPILE_INPUT, SIR_LANG_COMPILE_HIR, SIR_LANG_COMPILE_CIR,
-	                                           SIR_LANG_COMPILE_EFFECTS };
+	const sirLangCompilePhase_t szPhases[] = { LangCompileInput, LangCompileHir, LangCompileCir,
+	                                           LangCompileEffects };
 	for ( sirLangCompilePhase_t ePhase : szPhases ) {
 		workspace.report = { ePhase, 99, 9 };
 		assert( SIRLangCollectCompileDiagnostics( &workspace, szCollected, 3 ) == 1 );
@@ -171,7 +171,7 @@ static void testStageDiagnosticProjection( void ) noexcept
 		assert( !szCollected[0].bHasSourceLocation );
 	}
 	workspace.syntax.nTokenCount = 0;
-	workspace.report = { SIR_LANG_COMPILE_CIR, 100, 1 };
+	workspace.report = { LangCompileCir, 100, 1 };
 	assert( SIRLangCollectCompileDiagnostics( &workspace, szCollected, 3 ) == 1 );
 	assert( !szCollected[0].bHasSourceLocation );
 }

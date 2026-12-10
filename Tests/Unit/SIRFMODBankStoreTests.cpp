@@ -16,7 +16,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Audio/FMOD/SIRFMODBankStore.h>
-#include <Core/Containers/SIRRawStorage.h>
+#include <Core/Containers/Detail/SIRRawStorage.h>
 #include <Audio/FMOD/SIRFMODAudioThread.h>
 #include <chrono>
 #include <atomic>
@@ -65,15 +65,14 @@ static void testBankFree( void *, void *pMemory, size_t, size_t ) noexcept
 	}
 }
 
-typedef struct sirFMODBankFixtureVoice_s
+struct SIRFMODBankFixtureVoice
 {
 	bool bUsed;
 	bool bStopped;
-} sirFMODBankFixtureVoice_t;
-
-typedef struct sirFMODBankFixture_s
+};
+struct SIRFMODBankFixture
 {
-	sirFMODBankFixtureVoice_t voice;
+	SIRFMODBankFixtureVoice voice;
 	uint32_t nLoads;
 	uint32_t nUnloads;
 	uint32_t nPreloads;
@@ -96,11 +95,10 @@ typedef struct sirFMODBankFixture_s
 	void *pDeviceOwner;
 	void ( *pfnDeviceSignal )( void * ) noexcept;
 	uint32_t nDeviceDriverSelections;
-} sirFMODBankFixture_t;
-
+};
 static int32_t testStudioCreate( void *pData, void **ppStudio ) noexcept
 {
-	sirFMODBankFixture_t *pFixture = ( sirFMODBankFixture_t * )pData;
+	SIRFMODBankFixture *pFixture = ( SIRFMODBankFixture * )pData;
 	pFixture->bStudio = true;
 	*ppStudio = pFixture;
 	return 0;
@@ -125,7 +123,7 @@ static std::atomic<uint32_t> s_nDriverEntered( 0 );
 
 static int32_t testStudioDriver( void *pUserData, void *, int32_t ) noexcept
 {
-	++( ( sirFMODBankFixture_t * )pUserData )->nDeviceDriverSelections;
+	++( ( SIRFMODBankFixture * )pUserData )->nDeviceDriverSelections;
 	if ( s_nDriverGate.load( std::memory_order_acquire ) != 0 ) {
 		s_nDriverEntered.store( 1, std::memory_order_release );
 		while ( s_nDriverGate.load( std::memory_order_acquire ) != 0 ) {
@@ -138,13 +136,13 @@ static int32_t testStudioNoSound( void *, void * ) noexcept
 {
 	return 0;
 }
-static int32_t testStudioInitialize( void *, void *, const sirFMODContextConfig_t * ) noexcept
+static int32_t testStudioInitialize( void *, void *, const SIRFMODContextConfig * ) noexcept
 {
 	return 0;
 }
 static int32_t testStudioUpdate( void *pUserData, void * ) noexcept
 {
-	sirFMODBankFixture_t *pFixture = ( sirFMODBankFixture_t * )pUserData;
+	SIRFMODBankFixture *pFixture = ( SIRFMODBankFixture * )pUserData;
 	if ( pFixture->bTriggerDeviceLost && pFixture->pfnDeviceSignal != nullptr ) {
 		pFixture->bTriggerDeviceLost = false;
 		pFixture->pfnDeviceSignal( pFixture->pDeviceOwner );
@@ -153,12 +151,12 @@ static int32_t testStudioUpdate( void *pUserData, void * ) noexcept
 }
 static int32_t testStudioRelease( void *pData, void * ) noexcept
 {
-	( ( sirFMODBankFixture_t * )pData )->bStudio = false;
+	( ( SIRFMODBankFixture * )pData )->bStudio = false;
 	return 0;
 }
 static int32_t testStudioDeviceLossCallback( void *pUserData, void *, void *pOwner, void ( *pfnSignal )( void * ) noexcept ) noexcept
 {
-	sirFMODBankFixture_t *pFixture = ( sirFMODBankFixture_t * )pUserData;
+	SIRFMODBankFixture *pFixture = ( SIRFMODBankFixture * )pUserData;
 	pFixture->pDeviceOwner = pOwner;
 	pFixture->pfnDeviceSignal = pfnSignal;
 	return 0;
@@ -172,7 +170,7 @@ static int32_t fakeQueryOutputDevice( void *pUserData, void *, int32_t *pDriver,
 	return 0;
 }
 
-static sirFMODNativeOps_t makeStudioOps( sirFMODBankFixture_t *pFixture ) noexcept
+static SIRFMODNativeOps makeStudioOps( SIRFMODBankFixture *pFixture ) noexcept
 {
 	return { 3,
 	         0x00020400,
@@ -200,7 +198,7 @@ static int32_t testVoiceResolve( void *pData, void *, const char *szPath, void *
 }
 static int32_t testVoiceCreate( void *pData, void *, void **ppInstance ) noexcept
 {
-	sirFMODBankFixture_t *pFixture = ( sirFMODBankFixture_t * )pData;
+	SIRFMODBankFixture *pFixture = ( SIRFMODBankFixture * )pData;
 	if ( pFixture->voice.bUsed ) {
 		return -31;
 	}
@@ -211,26 +209,26 @@ static int32_t testVoiceCreate( void *pData, void *, void **ppInstance ) noexcep
 }
 static int32_t testVoiceStart( void *pData, void * ) noexcept
 {
-	++( ( sirFMODBankFixture_t * )pData )->nStarts;
+	++( ( SIRFMODBankFixture * )pData )->nStarts;
 	return 0;
 }
 static int32_t testVoiceStop( void *, void *pInstance, sirAudioStopMode_t ) noexcept
 {
-	( ( sirFMODBankFixtureVoice_t * )pInstance )->bStopped = true;
+	( ( SIRFMODBankFixtureVoice * )pInstance )->bStopped = true;
 	return 0;
 }
 static int32_t testVoiceStopped( void *, void *pInstance, uint8_t *pbStopped ) noexcept
 {
-	*pbStopped = ( ( sirFMODBankFixtureVoice_t * )pInstance )->bStopped ? 1 : 0;
+	*pbStopped = ( ( SIRFMODBankFixtureVoice * )pInstance )->bStopped ? 1 : 0;
 	return 0;
 }
 static int32_t testVoiceRelease( void *pData, void *pInstance ) noexcept
 {
-	++( ( sirFMODBankFixture_t * )pData )->nReleases;
-	( ( sirFMODBankFixtureVoice_t * )pInstance )->bUsed = false;
+	++( ( SIRFMODBankFixture * )pData )->nReleases;
+	( ( SIRFMODBankFixtureVoice * )pInstance )->bUsed = false;
 	return 0;
 }
-static sirFMODVoiceNativeOps_t makeVoiceOps( sirFMODBankFixture_t *pFixture ) noexcept
+static SIRFMODVoiceNativeOps makeVoiceOps( SIRFMODBankFixture *pFixture ) noexcept
 {
 	return { 4,       pFixture, testVoiceResolve, testVoiceCreate, testVoiceStart, testVoiceStop, testVoiceStopped, testVoiceRelease,
 	         nullptr, nullptr,  nullptr,          nullptr,         nullptr,        nullptr,       nullptr,          nullptr,
@@ -239,7 +237,7 @@ static sirFMODVoiceNativeOps_t makeVoiceOps( sirFMODBankFixture_t *pFixture ) no
 
 static int32_t testLoadBank( void *pData, void *pStudio, const char *szPath, void **ppBank ) noexcept
 {
-	sirFMODBankFixture_t *pFixture = ( sirFMODBankFixture_t * )pData;
+	SIRFMODBankFixture *pFixture = ( SIRFMODBankFixture * )pData;
 	checkBank( pStudio == pFixture );
 	++pFixture->nLoads;
 	if ( pFixture->nFailLoadWithHandle != 0 ) {
@@ -276,7 +274,7 @@ static int32_t testLoadBank( void *pData, void *pStudio, const char *szPath, voi
 }
 static int32_t testUnloadBank( void *pData, void *pBank ) noexcept
 {
-	sirFMODBankFixture_t *pFixture = ( sirFMODBankFixture_t * )pData;
+	SIRFMODBankFixture *pFixture = ( SIRFMODBankFixture * )pData;
 	++pFixture->nUnloads;
 	if ( pFixture->nFailUnload != 0 ) {
 		--pFixture->nFailUnload;
@@ -287,7 +285,7 @@ static int32_t testUnloadBank( void *pData, void *pBank ) noexcept
 }
 static int32_t testPreloadBank( void *pData, void * ) noexcept
 {
-	sirFMODBankFixture_t *pFixture = ( sirFMODBankFixture_t * )pData;
+	SIRFMODBankFixture *pFixture = ( SIRFMODBankFixture * )pData;
 	++pFixture->nPreloads;
 	if ( pFixture->nFailPreload != 0 ) {
 		--pFixture->nFailPreload;
@@ -297,18 +295,18 @@ static int32_t testPreloadBank( void *pData, void * ) noexcept
 }
 static int32_t testSampleState( void *pData, void *, sirFMODSampleState_t *pState ) noexcept
 {
-	sirFMODBankFixture_t *pFixture = ( sirFMODBankFixture_t * )pData;
+	SIRFMODBankFixture *pFixture = ( SIRFMODBankFixture * )pData;
 	if ( pFixture->nFailSample != 0 ) {
 		--pFixture->nFailSample;
 		return -44;
 	}
-	*pState = SIR_FMOD_SAMPLE_LOADING;
+	*pState = FmodSampleLoading;
 	return 0;
 }
-static int32_t testContainsEvent( void *pData, void *pStudio, void *pBank, const char *szPath, const sirContainerAllocator_t *pAllocator,
+static int32_t testContainsEvent( void *pData, void *pStudio, void *pBank, const char *szPath, const SIRContainerAllocator *pAllocator,
                                   uint8_t *pbFound ) noexcept
 {
-	sirFMODBankFixture_t *pFixture = ( sirFMODBankFixture_t * )pData;
+	SIRFMODBankFixture *pFixture = ( SIRFMODBankFixture * )pData;
 	checkBank( pStudio == pFixture && pAllocator != nullptr );
 	++pFixture->nChecks;
 	if ( pFixture->nFailMembership != 0 ) {
@@ -319,9 +317,9 @@ static int32_t testContainsEvent( void *pData, void *pStudio, void *pBank, const
 	return 0;
 }
 static int32_t testContainsBankObject( void *pData, void *pStudio, void *pBank, sirFMODBankObjectKind_t eKind, const char *szPath,
-                                       const sirContainerAllocator_t *pAllocator, uint8_t *pbFound ) noexcept
+                                       const SIRContainerAllocator *pAllocator, uint8_t *pbFound ) noexcept
 {
-	sirFMODBankFixture_t *pFixture = ( sirFMODBankFixture_t * )pData;
+	SIRFMODBankFixture *pFixture = ( SIRFMODBankFixture * )pData;
 	checkBank( pStudio == pFixture && pAllocator != nullptr );
 	if ( pFixture->nFailMembership != 0 ) {
 		--pFixture->nFailMembership;
@@ -330,11 +328,11 @@ static int32_t testContainsBankObject( void *pData, void *pStudio, void *pBank, 
 	const bool bBankA = pBank == &pFixture->bBankA;
 	const bool bBankB = pBank == &pFixture->bBankB;
 	*pbFound = 0;
-	if ( eKind == SIR_FMOD_BANK_OBJECT_BUS && bBankA && strcmp( szPath, "bus:/Master" ) == 0 ) {
+	if ( eKind == FmodBankObjectBus && bBankA && strcmp( szPath, "bus:/Master" ) == 0 ) {
 		*pbFound = 1;
-	} else if ( eKind == SIR_FMOD_BANK_OBJECT_VCA && ( bBankA || bBankB ) && strcmp( szPath, "vca:/Music" ) == 0 ) {
+	} else if ( eKind == FmodBankObjectVca && ( bBankA || bBankB ) && strcmp( szPath, "vca:/Music" ) == 0 ) {
 		*pbFound = 1;
-	} else if ( eKind == SIR_FMOD_BANK_OBJECT_SNAPSHOT && bBankA && strcmp( szPath, "snapshot:/Storm" ) == 0 ) {
+	} else if ( eKind == FmodBankObjectSnapshot && bBankA && strcmp( szPath, "snapshot:/Storm" ) == 0 ) {
 		*pbFound = 1;
 	}
 	return 0;
@@ -347,17 +345,17 @@ static int32_t testLoadBankAsync( void *pData, void *pStudio, const char *szPath
 
 static int32_t testGetBankLoadingState( void *pData, void *, sirFMODSampleState_t *pState ) noexcept
 {
-	sirFMODBankFixture_t *pFixture = ( sirFMODBankFixture_t * )pData;
+	SIRFMODBankFixture *pFixture = ( SIRFMODBankFixture * )pData;
 	if ( pFixture->nAsyncPolls != 0 ) {
 		--pFixture->nAsyncPolls;
-		*pState = SIR_FMOD_SAMPLE_LOADING;
+		*pState = FmodSampleLoading;
 	} else {
-		*pState = SIR_FMOD_SAMPLE_READY;
+		*pState = FmodSampleReady;
 	}
 	return 0;
 }
 
-static sirFMODBankNativeOps_t makeBankOps( sirFMODBankFixture_t *pFixture ) noexcept
+static SIRFMODBankNativeOps makeBankOps( SIRFMODBankFixture *pFixture ) noexcept
 {
 	return { 3,
 	         pFixture,
@@ -411,260 +409,259 @@ static int32_t testPinnedSnapshotResolve( void *pData, void *pStudio, const char
 	return 0;
 }
 
-static void testBorrowedBankObjectPins( const sirContainerAllocator_t *pAllocator )
+static void testBorrowedBankObjectPins( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODBankFixture_t fixture = {};
+	SIRFMODBankFixture fixture = {};
 	SIRFMODContext context;
-	const sirFMODContextConfig_t config = { 16, -1, 1, 1, 0, 0 };
-	checkBank( context.initialize( config, makeStudioOps( &fixture ) ) == SIR_FMOD_OK );
+	const SIRFMODContextConfig config = { 16, -1, 1, 1, 0, 0 };
+	checkBank( context.initialize( config, makeStudioOps( &fixture ) ) == FmodOk );
 	SIRFMODVoiceBackend voices;
-	checkBank( voices.configure( &context, pAllocator, makeVoiceOps( &fixture ), 1 ) == SIR_AUDIO_OK );
+	checkBank( voices.configure( &context, pAllocator, makeVoiceOps( &fixture ), 1 ) == AudioOk );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t audioConfig = { 1, 0, 4, 2, 2, 0 };
-	checkBank( audio.initialize( audioConfig, pAllocator, SIRFMODVoiceBackend::getBackendOps(), &voices ) == SIR_AUDIO_OK );
+	const SIRAudioSystemConfig audioConfig = { 1, 0, 4, 2, 2, 0 };
+	checkBank( audio.initialize( audioConfig, pAllocator, SIRFMODVoiceBackend::getBackendOps(), &voices ) == AudioOk );
 	SIRFMODBankStore banks;
-	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 2, 1 ) == SIR_AUDIO_OK );
-	checkBank( banks.loadBank( 1, "A.bank" ) == SIR_AUDIO_OK );
+	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 2, 1 ) == AudioOk );
+	checkBank( banks.loadBank( 1, "A.bank" ) == AudioOk );
 
-	const sirFMODMixerNativeOps_t mixerOps = {
+	const SIRFMODMixerNativeOps mixerOps = {
 	    1, &fixture, testPinnedBusResolve, testPinnedVCAResolve, testPinnedSetVolume, testPinnedSetMute, testPinnedSetVolume };
 	SIRFMODMixerBackend mixer;
-	checkBank( mixer.configure( &context, pAllocator, mixerOps, 2 ) == SIR_AUDIO_OK );
-	checkBank( mixer.initialize() == SIR_AUDIO_OK );
-	checkBank( mixer.registerBus( 10, "bus:/Master" ) == SIR_AUDIO_OK );
-	checkBank( mixer.registerVCA( 20, "vca:/Music" ) == SIR_AUDIO_OK );
+	checkBank( mixer.configure( &context, pAllocator, mixerOps, 2 ) == AudioOk );
+	checkBank( mixer.initialize() == AudioOk );
+	checkBank( mixer.registerBus( 10, "bus:/Master" ) == AudioOk );
+	checkBank( mixer.registerVCA( 20, "vca:/Music" ) == AudioOk );
 	checkBank( context.getBorrowedBankObjectCount() == 2 );
 
-	const sirFMODSnapshotNativeOps_t snapshotOps = {
+	const SIRFMODSnapshotNativeOps snapshotOps = {
 	    1, &fixture, testPinnedSnapshotResolve, testVoiceCreate, testVoiceStart, testVoiceStop, testVoiceRelease };
 	SIRFMODSnapshotBackend snapshots;
-	checkBank( snapshots.configure( &context, pAllocator, snapshotOps, 1 ) == SIR_AUDIO_OK );
-	checkBank( snapshots.initialize() == SIR_AUDIO_OK );
-	checkBank( snapshots.registerSnapshot( 30, "snapshot:/Storm" ) == SIR_AUDIO_OK );
+	checkBank( snapshots.configure( &context, pAllocator, snapshotOps, 1 ) == AudioOk );
+	checkBank( snapshots.initialize() == AudioOk );
+	checkBank( snapshots.registerSnapshot( 30, "snapshot:/Storm" ) == AudioOk );
 	checkBank( context.getBorrowedBankObjectCount() == 3 );
-	checkBank( snapshots.startSnapshot( 30 ) == SIR_AUDIO_OK );
-	checkBank( snapshots.unregisterSnapshot( 30 ) == SIR_AUDIO_BUSY );
-	checkBank( banks.unloadBank( 1 ) == SIR_AUDIO_BUSY );
+	checkBank( snapshots.startSnapshot( 30 ) == AudioOk );
+	checkBank( snapshots.unregisterSnapshot( 30 ) == AudioBusy );
+	checkBank( banks.unloadBank( 1 ) == AudioBusy );
 	checkBank( fixture.nUnloads == 0 && banks.getLoadedBankCount() == 1 );
-	checkBank( banks.shutdown() == SIR_AUDIO_BUSY );
-	checkBank( context.shutdown() == SIR_FMOD_BAD_STATE );
+	checkBank( banks.shutdown() == AudioBusy );
+	checkBank( context.shutdown() == FmodBadState );
 	checkBank( context.isReady() && fixture.bStudio );
 
-	checkBank( snapshots.stopSnapshot( 30, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_OK );
-	checkBank( snapshots.unregisterSnapshot( 30 ) == SIR_AUDIO_OK );
+	checkBank( snapshots.stopSnapshot( 30, AudioStopImmediate ) == AudioOk );
+	checkBank( snapshots.unregisterSnapshot( 30 ) == AudioOk );
 	checkBank( context.getBorrowedBankObjectCount() == 2 );
-	checkBank( banks.unloadBank( 1 ) == SIR_AUDIO_BUSY );
-	checkBank( mixer.unregisterControl( 10 ) == SIR_AUDIO_OK );
+	checkBank( banks.unloadBank( 1 ) == AudioBusy );
+	checkBank( mixer.unregisterControl( 10 ) == AudioOk );
 	checkBank( context.getBorrowedBankObjectCount() == 1 );
 	mixer.shutdown();
 	checkBank( context.getBorrowedBankObjectCount() == 0 );
-	checkBank( banks.unloadBank( 1 ) == SIR_AUDIO_OK );
+	checkBank( banks.unloadBank( 1 ) == AudioOk );
 	checkBank( fixture.nUnloads == 1 && banks.getLoadedBankCount() == 0 );
-	checkBank( snapshots.shutdown() == SIR_AUDIO_OK );
-	checkBank( banks.shutdown() == SIR_AUDIO_OK );
+	checkBank( snapshots.shutdown() == AudioOk );
+	checkBank( banks.shutdown() == AudioOk );
 	audio.shutdown();
-	checkBank( context.shutdown() == SIR_FMOD_OK );
+	checkBank( context.shutdown() == FmodOk );
 }
 
-static void testScopedBankOwnership( const sirContainerAllocator_t *pAllocator )
+static void testScopedBankOwnership( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODBankFixture_t fixture = {};
+	SIRFMODBankFixture fixture = {};
 	SIRFMODContext context;
-	const sirFMODContextConfig_t config = { 16, -1, 1, 1, 0, 0 };
-	checkBank( context.initialize( config, makeStudioOps( &fixture ) ) == SIR_FMOD_OK );
+	const SIRFMODContextConfig config = { 16, -1, 1, 1, 0, 0 };
+	checkBank( context.initialize( config, makeStudioOps( &fixture ) ) == FmodOk );
 	SIRFMODVoiceBackend voices;
-	checkBank( voices.configure( &context, pAllocator, makeVoiceOps( &fixture ), 1 ) == SIR_AUDIO_OK );
+	checkBank( voices.configure( &context, pAllocator, makeVoiceOps( &fixture ), 1 ) == AudioOk );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t audioConfig = { 1, 0, 4, 2, 2, 0 };
-	checkBank( audio.initialize( audioConfig, pAllocator, SIRFMODVoiceBackend::getBackendOps(), &voices ) == SIR_AUDIO_OK );
+	const SIRAudioSystemConfig audioConfig = { 1, 0, 4, 2, 2, 0 };
+	checkBank( audio.initialize( audioConfig, pAllocator, SIRFMODVoiceBackend::getBackendOps(), &voices ) == AudioOk );
 	SIRFMODBankStore banks;
-	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 2, 1 ) == SIR_AUDIO_OK );
-	checkBank( banks.loadBank( 1, "A.bank" ) == SIR_AUDIO_OK );
-	checkBank( banks.loadBank( 2, "B.bank" ) == SIR_AUDIO_OK );
+	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 2, 1 ) == AudioOk );
+	checkBank( banks.loadBank( 1, "A.bank" ) == AudioOk );
+	checkBank( banks.loadBank( 2, "B.bank" ) == AudioOk );
 
-	const sirFMODMixerNativeOps_t mixerOps = {
+	const SIRFMODMixerNativeOps mixerOps = {
 	    1, &fixture, testPinnedBusResolve, testPinnedVCAResolve, testPinnedSetVolume, testPinnedSetMute, testPinnedSetVolume };
 	SIRFMODMixerBackend mixer;
-	checkBank( mixer.configure( &context, pAllocator, mixerOps, 2 ) == SIR_AUDIO_OK );
-	checkBank( mixer.initialize() == SIR_AUDIO_OK );
-	checkBank( mixer.registerBusFromBank( 10, 999, &banks, "bus:/Master" ) == SIR_AUDIO_INVALID_HANDLE );
-	checkBank( mixer.registerBusFromBank( 10, 2, &banks, "bus:/Master" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkBank( mixer.registerBusFromBank( 10, 1, &banks, "bus:/Master" ) == SIR_AUDIO_OK );
-	checkBank( mixer.registerVCAFromBank( 20, 2, &banks, "vca:/Music" ) == SIR_AUDIO_OK );
+	checkBank( mixer.configure( &context, pAllocator, mixerOps, 2 ) == AudioOk );
+	checkBank( mixer.initialize() == AudioOk );
+	checkBank( mixer.registerBusFromBank( 10, 999, &banks, "bus:/Master" ) == AudioInvalidHandle );
+	checkBank( mixer.registerBusFromBank( 10, 2, &banks, "bus:/Master" ) == AudioInvalidArgument );
+	checkBank( mixer.registerBusFromBank( 10, 1, &banks, "bus:/Master" ) == AudioOk );
+	checkBank( mixer.registerVCAFromBank( 20, 2, &banks, "vca:/Music" ) == AudioOk );
 
-	const sirFMODSnapshotNativeOps_t snapshotOps = {
+	const SIRFMODSnapshotNativeOps snapshotOps = {
 	    1, &fixture, testPinnedSnapshotResolve, testVoiceCreate, testVoiceStart, testVoiceStop, testVoiceRelease };
 	SIRFMODSnapshotBackend snapshots;
-	checkBank( snapshots.configure( &context, pAllocator, snapshotOps, 1 ) == SIR_AUDIO_OK );
-	checkBank( snapshots.initialize() == SIR_AUDIO_OK );
-	checkBank( snapshots.registerSnapshotFromBank( 30, 2, &banks, "snapshot:/Storm" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkBank( snapshots.registerSnapshotFromBank( 30, 1, &banks, "snapshot:/Storm" ) == SIR_AUDIO_OK );
+	checkBank( snapshots.configure( &context, pAllocator, snapshotOps, 1 ) == AudioOk );
+	checkBank( snapshots.initialize() == AudioOk );
+	checkBank( snapshots.registerSnapshotFromBank( 30, 2, &banks, "snapshot:/Storm" ) == AudioInvalidArgument );
+	checkBank( snapshots.registerSnapshotFromBank( 30, 1, &banks, "snapshot:/Storm" ) == AudioOk );
 	checkBank( banks.getBankObjectPinCount( 1 ) == 2 && banks.getBankObjectPinCount( 2 ) == 1 );
 	checkBank( context.getBorrowedBankObjectCount() == 3 && context.getUnscopedBankObjectCount() == 0 );
-	checkBank( banks.unloadBank( 1 ) == SIR_AUDIO_BUSY );
-	checkBank( banks.unloadBank( 2 ) == SIR_AUDIO_BUSY );
-	checkBank( mixer.unregisterControl( 20 ) == SIR_AUDIO_OK );
+	checkBank( banks.unloadBank( 1 ) == AudioBusy );
+	checkBank( banks.unloadBank( 2 ) == AudioBusy );
+	checkBank( mixer.unregisterControl( 20 ) == AudioOk );
 	checkBank( banks.getBankObjectPinCount( 2 ) == 0 );
-	checkBank( banks.unloadBank( 2 ) == SIR_AUDIO_OK );
+	checkBank( banks.unloadBank( 2 ) == AudioOk );
 	checkBank( banks.getLoadedBankCount() == 1 && fixture.bBankA && !fixture.bBankB );
-	checkBank( snapshots.unregisterSnapshot( 30 ) == SIR_AUDIO_OK );
+	checkBank( snapshots.unregisterSnapshot( 30 ) == AudioOk );
 	checkBank( banks.getBankObjectPinCount( 1 ) == 1 );
 	mixer.shutdown();
 	checkBank( banks.getBankObjectPinCount( 1 ) == 0 );
 	checkBank( context.getBorrowedBankObjectCount() == 0 );
-	checkBank( banks.unloadBank( 1 ) == SIR_AUDIO_OK );
-	checkBank( snapshots.shutdown() == SIR_AUDIO_OK );
-	checkBank( banks.shutdown() == SIR_AUDIO_OK );
+	checkBank( banks.unloadBank( 1 ) == AudioOk );
+	checkBank( snapshots.shutdown() == AudioOk );
+	checkBank( banks.shutdown() == AudioOk );
 	audio.shutdown();
-	checkBank( context.shutdown() == SIR_FMOD_OK );
+	checkBank( context.shutdown() == FmodOk );
 }
 
-static void testNonblockingBanks( const sirContainerAllocator_t *pAllocator )
+static void testNonblockingBanks( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODBankFixture_t fixture = {};
+	SIRFMODBankFixture fixture = {};
 	SIRFMODContext context;
-	const sirFMODContextConfig_t contextConfig = { 16, -1, 1, 1, 0, 0 };
-	checkBank( context.initialize( contextConfig, makeStudioOps( &fixture ) ) == SIR_FMOD_OK );
+	const SIRFMODContextConfig contextConfig = { 16, -1, 1, 1, 0, 0 };
+	checkBank( context.initialize( contextConfig, makeStudioOps( &fixture ) ) == FmodOk );
 	SIRFMODVoiceBackend voices;
-	checkBank( voices.configure( &context, pAllocator, makeVoiceOps( &fixture ), 1 ) == SIR_AUDIO_OK );
+	checkBank( voices.configure( &context, pAllocator, makeVoiceOps( &fixture ), 1 ) == AudioOk );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t audioConfig = { 1, 0, 4, 2, 2, 0 };
-	checkBank( audio.initialize( audioConfig, pAllocator, SIRFMODVoiceBackend::getBackendOps(), &voices ) == SIR_AUDIO_OK );
+	const SIRAudioSystemConfig audioConfig = { 1, 0, 4, 2, 2, 0 };
+	checkBank( audio.initialize( audioConfig, pAllocator, SIRFMODVoiceBackend::getBackendOps(), &voices ) == AudioOk );
 	SIRFMODBankStore banks;
-	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 1, 1 ) == SIR_AUDIO_OK );
+	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 1, 1 ) == AudioOk );
 	fixture.nAsyncPolls = 2;
-	checkBank( banks.beginLoadBank( 1, "A.bank" ) == SIR_AUDIO_PENDING );
+	checkBank( banks.beginLoadBank( 1, "A.bank" ) == AudioPending );
 	checkBank( !banks.hasLoadedBank( 1 ) );
-	checkBank( banks.pollBankLoad( 1 ) == SIR_AUDIO_PENDING );
-	checkBank( banks.pollBankLoad( 1 ) == SIR_AUDIO_PENDING );
-	checkBank( banks.pollBankLoad( 1 ) == SIR_AUDIO_OK );
-	checkBank( banks.hasLoadedBank( 1 ) && banks.preloadSamples( 1 ) == SIR_AUDIO_OK );
-	checkBank( banks.unloadBank( 1 ) == SIR_AUDIO_OK );
-	checkBank( banks.beginLoadBank( 1, "A.bank" ) == SIR_AUDIO_PENDING );
-	checkBank( banks.unloadBank( 1 ) == SIR_AUDIO_OK );
-	checkBank( banks.shutdown() == SIR_AUDIO_OK );
+	checkBank( banks.pollBankLoad( 1 ) == AudioPending );
+	checkBank( banks.pollBankLoad( 1 ) == AudioPending );
+	checkBank( banks.pollBankLoad( 1 ) == AudioOk );
+	checkBank( banks.hasLoadedBank( 1 ) && banks.preloadSamples( 1 ) == AudioOk );
+	checkBank( banks.unloadBank( 1 ) == AudioOk );
+	checkBank( banks.beginLoadBank( 1, "A.bank" ) == AudioPending );
+	checkBank( banks.unloadBank( 1 ) == AudioOk );
+	checkBank( banks.shutdown() == AudioOk );
 	audio.shutdown();
-	checkBank( context.shutdown() == SIR_FMOD_OK );
+	checkBank( context.shutdown() == FmodOk );
 }
 
-static void testBankLifecycle( const sirContainerAllocator_t *pAllocator )
+static void testBankLifecycle( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODBankFixture_t fixture = {};
+	SIRFMODBankFixture fixture = {};
 	SIRFMODContext context;
-	const sirFMODContextConfig_t contextConfig = { 16, -1, 1, 1, 0, 0 };
-	checkBank( context.initialize( contextConfig, makeStudioOps( &fixture ) ) == SIR_FMOD_OK );
+	const SIRFMODContextConfig contextConfig = { 16, -1, 1, 1, 0, 0 };
+	checkBank( context.initialize( contextConfig, makeStudioOps( &fixture ) ) == FmodOk );
 	SIRFMODVoiceBackend voices;
-	checkBank( voices.configure( &context, pAllocator, makeVoiceOps( &fixture ), 3 ) == SIR_AUDIO_OK );
+	checkBank( voices.configure( &context, pAllocator, makeVoiceOps( &fixture ), 3 ) == AudioOk );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t audioConfig = { 2, 0, 4, 2, 4, 0 };
-	checkBank( audio.initialize( audioConfig, pAllocator, SIRFMODVoiceBackend::getBackendOps(), &voices ) == SIR_AUDIO_OK );
+	const SIRAudioSystemConfig audioConfig = { 2, 0, 4, 2, 4, 0 };
+	checkBank( audio.initialize( audioConfig, pAllocator, SIRFMODVoiceBackend::getBackendOps(), &voices ) == AudioOk );
 	SIRFMODBankStore banks;
-	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 2, 2 ) == SIR_AUDIO_OK );
-	checkBank( banks.loadBank( 0, "A.bank" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkBank( banks.loadBank( 1, "A.bank" ) == SIR_AUDIO_OK );
-	checkBank( banks.loadBank( 1, "A.bank" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkBank( banks.loadBank( 2, "B.bank" ) == SIR_AUDIO_OK );
-	checkBank( banks.loadBank( 3, "B.bank" ) == SIR_AUDIO_CAPACITY );
+	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 2, 2 ) == AudioOk );
+	checkBank( banks.loadBank( 0, "A.bank" ) == AudioInvalidArgument );
+	checkBank( banks.loadBank( 1, "A.bank" ) == AudioOk );
+	checkBank( banks.loadBank( 1, "A.bank" ) == AudioInvalidArgument );
+	checkBank( banks.loadBank( 2, "B.bank" ) == AudioOk );
+	checkBank( banks.loadBank( 3, "B.bank" ) == AudioCapacity );
 	checkBank( banks.getLoadedBankCount() == 2 );
-	checkBank( banks.bindEvent( 2, 101, "event:/A" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkBank( banks.bindEvent( 1, 101, "event:/A" ) == SIR_AUDIO_OK );
-	checkBank( banks.bindEvent( 1, 101, "event:/A" ) == SIR_AUDIO_INVALID_ARGUMENT );
+	checkBank( banks.bindEvent( 2, 101, "event:/A" ) == AudioInvalidArgument );
+	checkBank( banks.bindEvent( 1, 101, "event:/A" ) == AudioOk );
+	checkBank( banks.bindEvent( 1, 101, "event:/A" ) == AudioInvalidArgument );
 	checkBank( banks.getBoundEventCount() == 1 );
-	checkBank( banks.bindEvent( 999, 102, "event:/A" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	sirFMODSampleState_t eSampleState = SIR_FMOD_SAMPLE_ERROR;
-	checkBank( banks.getSampleState( 1, eSampleState ) == SIR_AUDIO_OK && eSampleState == SIR_FMOD_SAMPLE_UNLOADED );
-	checkBank( banks.preloadSamples( 1 ) == SIR_AUDIO_OK );
-	checkBank( banks.preloadSamples( 1 ) == SIR_AUDIO_OK && fixture.nPreloads == 1 );
-	checkBank( banks.getSampleState( 1, eSampleState ) == SIR_AUDIO_OK && eSampleState == SIR_FMOD_SAMPLE_LOADING );
+	checkBank( banks.bindEvent( 999, 102, "event:/A" ) == AudioInvalidArgument );
+	sirFMODSampleState_t eSampleState = FmodSampleError;
+	checkBank( banks.getSampleState( 1, eSampleState ) == AudioOk && eSampleState == FmodSampleUnloaded );
+	checkBank( banks.preloadSamples( 1 ) == AudioOk );
+	checkBank( banks.preloadSamples( 1 ) == AudioOk && fixture.nPreloads == 1 );
+	checkBank( banks.getSampleState( 1, eSampleState ) == AudioOk && eSampleState == FmodSampleLoading );
 
-	sirAudioPlayingHandle_t hPlaying = {};
-	checkBank( audio.playEvent( 101, {}, hPlaying ) == SIR_AUDIO_PENDING );
+	SIRAudioPlayingHandle hPlaying = {};
+	checkBank( audio.playEvent( 101, {}, hPlaying ) == AudioPending );
 	checkBank( audio.update() == 1 );
-	checkBank( banks.unbindEvent( 1, 101 ) == SIR_AUDIO_BUSY );
-	checkBank( banks.unloadBank( 1 ) == SIR_AUDIO_BUSY );
-	checkBank( banks.shutdown() == SIR_AUDIO_BUSY );
+	checkBank( banks.unbindEvent( 1, 101 ) == AudioBusy );
+	checkBank( banks.unloadBank( 1 ) == AudioBusy );
+	checkBank( banks.shutdown() == AudioBusy );
 	checkBank( banks.getLoadedBankCount() == 2 );
 	checkBank( fixture.bBankA && fixture.nUnloads == 0 );
-	checkBank( audio.stopEvent( hPlaying, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_PENDING );
+	checkBank( audio.stopEvent( hPlaying, AudioStopImmediate ) == AudioPending );
 	checkBank( audio.update() == 1 );
 	checkBank( voices.getActiveVoiceCount() == 0 );
 	fixture.nFailUnload = 1;
-	checkBank( banks.unloadBank( 1 ) == SIR_AUDIO_BACKEND_ERROR );
+	checkBank( banks.unloadBank( 1 ) == AudioBackendError );
 	checkBank( fixture.bBankA && banks.getBoundEventCount() == 1 );
-	checkBank( banks.unloadBank( 1 ) == SIR_AUDIO_OK );
+	checkBank( banks.unloadBank( 1 ) == AudioOk );
 	checkBank( !fixture.bBankA && banks.getBoundEventCount() == 0 );
-	checkBank( banks.loadBank( 1, "A.bank" ) == SIR_AUDIO_OK );
-	checkBank( banks.bindEvent( 1, 101, "event:/A" ) == SIR_AUDIO_OK );
-	checkBank( banks.unbindEvent( 1, 101 ) == SIR_AUDIO_OK );
-	checkBank( banks.shutdown() == SIR_AUDIO_OK );
+	checkBank( banks.loadBank( 1, "A.bank" ) == AudioOk );
+	checkBank( banks.bindEvent( 1, 101, "event:/A" ) == AudioOk );
+	checkBank( banks.unbindEvent( 1, 101 ) == AudioOk );
+	checkBank( banks.shutdown() == AudioOk );
 	checkBank( banks.getLoadedBankCount() == 0 );
 	audio.shutdown();
-	checkBank( context.shutdown() == SIR_FMOD_OK );
+	checkBank( context.shutdown() == FmodOk );
 	checkBank( !fixture.bStudio && !fixture.bBankA && !fixture.bBankB );
 }
 
-static void testBankFailures( const sirContainerAllocator_t *pAllocator )
+static void testBankFailures( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODBankFixture_t fixture = {};
+	SIRFMODBankFixture fixture = {};
 	SIRFMODContext context;
-	const sirFMODContextConfig_t contextConfig = { 16, -1, 1, 1, 0, 0 };
-	checkBank( context.initialize( contextConfig, makeStudioOps( &fixture ) ) == SIR_FMOD_OK );
+	const SIRFMODContextConfig contextConfig = { 16, -1, 1, 1, 0, 0 };
+	checkBank( context.initialize( contextConfig, makeStudioOps( &fixture ) ) == FmodOk );
 	SIRFMODVoiceBackend voices;
-	checkBank( voices.configure( &context, pAllocator, makeVoiceOps( &fixture ), 2 ) == SIR_AUDIO_OK );
+	checkBank( voices.configure( &context, pAllocator, makeVoiceOps( &fixture ), 2 ) == AudioOk );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t audioConfig = { 1, 0, 4, 2, 2, 0 };
-	checkBank( audio.initialize( audioConfig, pAllocator, SIRFMODVoiceBackend::getBackendOps(), &voices ) == SIR_AUDIO_OK );
+	const SIRAudioSystemConfig audioConfig = { 1, 0, 4, 2, 2, 0 };
+	checkBank( audio.initialize( audioConfig, pAllocator, SIRFMODVoiceBackend::getBackendOps(), &voices ) == AudioOk );
 	SIRFMODBankStore banks;
 	const uint32_t nBefore = s_nAllocatedBlocks;
 	s_nFailAllocate = 1;
-	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 2, 2 ) == SIR_AUDIO_CAPACITY );
+	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 2, 2 ) == AudioCapacity );
 	checkBank( s_nAllocatedBlocks == nBefore );
-	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 2, 2 ) == SIR_AUDIO_OK );
+	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 2, 2 ) == AudioOk );
 	fixture.nFailLoad = 1;
-	checkBank( banks.loadBank( 1, "A.bank" ) == SIR_AUDIO_BACKEND_ERROR );
+	checkBank( banks.loadBank( 1, "A.bank" ) == AudioBackendError );
 	checkBank( banks.getLoadedBankCount() == 0 );
 	fixture.nFailLoadWithHandle = 1;
-	checkBank( banks.loadBank( 1, "A.bank" ) == SIR_AUDIO_BACKEND_ERROR );
+	checkBank( banks.loadBank( 1, "A.bank" ) == AudioBackendError );
 	checkBank( banks.getLoadedBankCount() == 1 );
-	checkBank( banks.bindEvent( 1, 2, "event:/A" ) == SIR_AUDIO_INVALID_ARGUMENT );
-	checkBank( banks.unloadBank( 1 ) == SIR_AUDIO_OK );
-	checkBank( banks.loadBank( 1, "A.bank" ) == SIR_AUDIO_OK );
+	checkBank( banks.bindEvent( 1, 2, "event:/A" ) == AudioInvalidArgument );
+	checkBank( banks.unloadBank( 1 ) == AudioOk );
+	checkBank( banks.loadBank( 1, "A.bank" ) == AudioOk );
 	fixture.nFailMembership = 1;
-	checkBank( banks.bindEvent( 1, 2, "event:/A" ) == SIR_AUDIO_BACKEND_ERROR );
+	checkBank( banks.bindEvent( 1, 2, "event:/A" ) == AudioBackendError );
 	checkBank( banks.getBoundEventCount() == 0 );
-	checkBank( banks.bindEvent( 1, 2, "event:/A" ) == SIR_AUDIO_OK );
+	checkBank( banks.bindEvent( 1, 2, "event:/A" ) == AudioOk );
 	fixture.nFailPreload = 1;
-	checkBank( banks.preloadSamples( 1 ) == SIR_AUDIO_BACKEND_ERROR );
-	checkBank( banks.preloadSamples( 1 ) == SIR_AUDIO_OK );
+	checkBank( banks.preloadSamples( 1 ) == AudioBackendError );
+	checkBank( banks.preloadSamples( 1 ) == AudioOk );
 	fixture.nFailSample = 1;
-	sirFMODSampleState_t eState = SIR_FMOD_SAMPLE_UNLOADED;
-	checkBank( banks.getSampleState( 1, eState ) == SIR_AUDIO_BACKEND_ERROR );
-	checkBank( banks.getSampleState( 1, eState ) == SIR_AUDIO_OK );
-	checkBank( banks.unloadBank( 1 ) == SIR_AUDIO_OK );
-	checkBank( banks.loadBank( 7, "A.bank" ) == SIR_AUDIO_OK );
-	checkBank( banks.bindEvent( 7, 3, "event:/A" ) == SIR_AUDIO_OK );
+	sirFMODSampleState_t eState = FmodSampleUnloaded;
+	checkBank( banks.getSampleState( 1, eState ) == AudioBackendError );
+	checkBank( banks.getSampleState( 1, eState ) == AudioOk );
+	checkBank( banks.unloadBank( 1 ) == AudioOk );
+	checkBank( banks.loadBank( 7, "A.bank" ) == AudioOk );
+	checkBank( banks.bindEvent( 7, 3, "event:/A" ) == AudioOk );
 	audio.shutdown();
-	checkBank( banks.shutdown() == SIR_AUDIO_OK );
-	checkBank( context.shutdown() == SIR_FMOD_OK );
+	checkBank( banks.shutdown() == AudioOk );
+	checkBank( context.shutdown() == FmodOk );
 }
 
-typedef struct sirFMODPackageTestManifest_s
+struct SIRFMODPackageTestManifest
 {
-	sirAudioManifestHeader_t header;
-	sirAudioPackageRecord_t packages[2];
+	SIRAudioManifestHeader header;
+	SIRAudioPackageRecord packages[2];
 	uint64_t dependencies[1];
-} sirFMODPackageTestManifest_t;
-
-static sirFMODPackageTestManifest_t makePackageManifest( void ) noexcept
+};
+static SIRFMODPackageTestManifest makePackageManifest( void ) noexcept
 {
-	sirFMODPackageTestManifest_t image = {};
+	SIRFMODPackageTestManifest image = {};
 	image.header.nMagic = SIR_AUDIO_MANIFEST_MAGIC;
 	image.header.nTotalBytes = sizeof( image );
 	image.header.nPackageCount = 2;
 	image.header.nDependencyCount = 1;
 	image.header.nVersion = SIR_AUDIO_MANIFEST_VERSION;
 	image.header.nHeaderBytes = sizeof( image.header );
-	image.header.eProvider = SIR_AUDIO_PROVIDER_FMOD;
+	image.header.eProvider = AudioProviderFmod;
 	image.header.nEndianness = SIR_AUDIO_MANIFEST_LITTLE_ENDIAN;
 	image.packages[0] = { 1, 101, 0, 0, 0 };
 	image.packages[1] = { 2, 102, 0, 0, 1 };
@@ -678,109 +675,108 @@ static sirAudioResult_t testResolvePackagePath( void *, uint64_t nPackageId, uin
 {
 	if ( nPackageId == 1 && nProviderKey == 101 ) {
 		*pszBankPath = "A.bank";
-		return SIR_AUDIO_OK;
+		return AudioOk;
 	}
 	if ( nPackageId == 2 && nProviderKey == 102 ) {
 		*pszBankPath = "B.bank";
-		return SIR_AUDIO_OK;
+		return AudioOk;
 	}
-	return SIR_AUDIO_INVALID_ARGUMENT;
+	return AudioInvalidArgument;
 }
 
-static void testManifestPackageLoading( const sirContainerAllocator_t *pAllocator )
+static void testManifestPackageLoading( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODBankFixture_t fixture = {};
+	SIRFMODBankFixture fixture = {};
 	SIRFMODContext context;
-	const sirFMODContextConfig_t contextConfig = { 16, -1, 1, 1, 0, 0 };
+	const SIRFMODContextConfig contextConfig = { 16, -1, 1, 1, 0, 0 };
 
-	checkBank( context.initialize( contextConfig, makeStudioOps( &fixture ) ) == SIR_FMOD_OK );
+	checkBank( context.initialize( contextConfig, makeStudioOps( &fixture ) ) == FmodOk );
 	SIRFMODVoiceBackend voices;
-	checkBank( voices.configure( &context, pAllocator, makeVoiceOps( &fixture ), 2 ) == SIR_AUDIO_OK );
+	checkBank( voices.configure( &context, pAllocator, makeVoiceOps( &fixture ), 2 ) == AudioOk );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t audioConfig = { 1, 0, 4, 2, 2, 0 };
-	checkBank( audio.initialize( audioConfig, pAllocator, SIRFMODVoiceBackend::getBackendOps(), &voices ) == SIR_AUDIO_OK );
+	const SIRAudioSystemConfig audioConfig = { 1, 0, 4, 2, 2, 0 };
+	checkBank( audio.initialize( audioConfig, pAllocator, SIRFMODVoiceBackend::getBackendOps(), &voices ) == AudioOk );
 	SIRFMODBankStore banks;
-	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 2, 1 ) == SIR_AUDIO_OK );
-	sirTestAudioManifestSource_t canonicalSource;
+	checkBank( banks.initialize( &context, &voices, pAllocator, makeBankOps( &fixture ), 2, 1 ) == AudioOk );
+	SIRTestAudioManifestSource canonicalSource;
 	SIRAudioResourceStore manifest;
-	sirFMODPackageTestManifest_t image = makePackageManifest();
-	checkBank( canonicalSource.load( manifest, &image, sizeof( image ), pAllocator ) == SIR_AUDIO_MANIFEST_OK );
+	SIRFMODPackageTestManifest image = makePackageManifest();
+	checkBank( canonicalSource.load( manifest, &image, sizeof( image ), pAllocator ) == AudioManifestOk );
 	checkBank( manifest.getPackageCount() == 2 );
-	sirAudioPackageRecord_t package = {};
+	SIRAudioPackageRecord package = {};
 	uint64_t nDependency = 0;
 	checkBank( manifest.getPackageAt( 1, package ) && package.nPackageId == 2 );
 	checkBank( manifest.getPackageDependency( 2, 0, nDependency ) && nDependency == 1 );
 	checkBank( !manifest.getPackageDependency( 2, 1, nDependency ) );
 	checkBank( !manifest.getPackageAt( 2, package ) );
 	SIRFMODPackageLoader loader;
-	checkBank( loader.initialize( &manifest, &banks, pAllocator, { nullptr, testResolvePackagePath } ) == SIR_AUDIO_OK );
-	checkBank( loader.loadPackage( 2, false ) == SIR_AUDIO_OK );
+	checkBank( loader.initialize( &manifest, &banks, pAllocator, { nullptr, testResolvePackagePath } ) == AudioOk );
+	checkBank( loader.loadPackage( 2, false ) == AudioOk );
 	checkBank( loader.getLoadedCount() == 2 && fixture.bBankA && fixture.bBankB );
-	checkBank( loader.loadPackage( 2, true ) == SIR_AUDIO_OK && fixture.nPreloads == 2 );
-	checkBank( loader.loadPackage( 2, true ) == SIR_AUDIO_OK && fixture.nPreloads == 2 );
-	checkBank( loader.loadPackage( 999, false ) == SIR_AUDIO_INVALID_HANDLE );
+	checkBank( loader.loadPackage( 2, true ) == AudioOk && fixture.nPreloads == 2 );
+	checkBank( loader.loadPackage( 2, true ) == AudioOk && fixture.nPreloads == 2 );
+	checkBank( loader.loadPackage( 999, false ) == AudioInvalidHandle );
 	uint32_t nReferences = 0;
 	uint32_t nRootReferences = 0;
 	checkBank( loader.getPackageReferences( 1, nReferences, nRootReferences ) && nReferences == 3 && nRootReferences == 0 );
 	checkBank( loader.getPackageReferences( 2, nReferences, nRootReferences ) && nReferences == 3 && nRootReferences == 3 );
-	checkBank( loader.loadPackage( 1, false ) == SIR_AUDIO_OK );
+	checkBank( loader.loadPackage( 1, false ) == AudioOk );
 	checkBank( loader.getPackageReferences( 1, nReferences, nRootReferences ) && nReferences == 4 && nRootReferences == 1 );
-	checkBank( loader.releasePackage( 2 ) == SIR_AUDIO_OK );
-	checkBank( loader.releasePackage( 2 ) == SIR_AUDIO_OK );
+	checkBank( loader.releasePackage( 2 ) == AudioOk );
+	checkBank( loader.releasePackage( 2 ) == AudioOk );
 	checkBank( loader.getLoadedCount() == 2 && fixture.bBankB );
-	checkBank( loader.releasePackage( 2 ) == SIR_AUDIO_OK );
+	checkBank( loader.releasePackage( 2 ) == AudioOk );
 	checkBank( loader.getLoadedCount() == 1 && fixture.bBankA && !fixture.bBankB );
-	checkBank( loader.releasePackage( 2 ) == SIR_AUDIO_INVALID_HANDLE );
+	checkBank( loader.releasePackage( 2 ) == AudioInvalidHandle );
 	checkBank( loader.getPackageReferences( 1, nReferences, nRootReferences ) && nReferences == 1 && nRootReferences == 1 );
-	checkBank( loader.releasePackage( 1 ) == SIR_AUDIO_OK );
+	checkBank( loader.releasePackage( 1 ) == AudioOk );
 	checkBank( loader.getLoadedCount() == 0 && !fixture.bBankA );
-	checkBank( loader.unloadAll() == SIR_AUDIO_OK );
+	checkBank( loader.unloadAll() == AudioOk );
 	checkBank( loader.getLoadedCount() == 0 && !fixture.bBankA && !fixture.bBankB );
 
 	fixture.nFailBankB = 1;
-	checkBank( loader.loadPackage( 2, false ) == SIR_AUDIO_BACKEND_ERROR );
+	checkBank( loader.loadPackage( 2, false ) == AudioBackendError );
 	checkBank( loader.getLastFailedPackageId() == 2 );
 	checkBank( loader.getLoadedCount() == 0 && banks.getLoadedBankCount() == 0 );
 	checkBank( !fixture.bBankA && !fixture.bBankB );
 	fixture.nFailBankBWithHandle = 1;
 	fixture.nFailUnload = 1;
-	checkBank( loader.loadPackage( 2, false ) == SIR_AUDIO_BACKEND_ERROR );
+	checkBank( loader.loadPackage( 2, false ) == AudioBackendError );
 	checkBank( loader.getLoadedCount() == 2 && banks.getLoadedBankCount() == 2 );
-	checkBank( loader.loadPackage( 2, false ) == SIR_AUDIO_BUSY );
-	checkBank( loader.unloadAll() == SIR_AUDIO_OK );
+	checkBank( loader.loadPackage( 2, false ) == AudioBusy );
+	checkBank( loader.unloadAll() == AudioOk );
 	checkBank( loader.getLoadedCount() == 0 && !fixture.bBankA && !fixture.bBankB );
-	checkBank( loader.loadPackage( 2, false ) == SIR_AUDIO_OK );
+	checkBank( loader.loadPackage( 2, false ) == AudioOk );
 	fixture.nFailUnload = 1;
-	checkBank( loader.releasePackage( 2 ) == SIR_AUDIO_BACKEND_ERROR );
+	checkBank( loader.releasePackage( 2 ) == AudioBackendError );
 	checkBank( loader.getLastFailedPackageId() == 2 && loader.getLoadedCount() == 2 );
 	checkBank( loader.getPackageReferences( 2, nReferences, nRootReferences ) && nReferences == 0 && nRootReferences == 0 );
-	checkBank( loader.releasePackage( 2 ) == SIR_AUDIO_INVALID_HANDLE );
-	checkBank( loader.collectUnused() == SIR_AUDIO_OK );
+	checkBank( loader.releasePackage( 2 ) == AudioInvalidHandle );
+	checkBank( loader.collectUnused() == AudioOk );
 	checkBank( loader.getLoadedCount() == 0 );
-	checkBank( loader.loadPackage( 2, false ) == SIR_AUDIO_OK );
+	checkBank( loader.loadPackage( 2, false ) == AudioOk );
 	image = makePackageManifest();
-	checkBank( canonicalSource.load( manifest, &image, sizeof( image ), pAllocator ) == SIR_AUDIO_MANIFEST_OK );
-	checkBank( loader.loadPackage( 2, false ) == SIR_AUDIO_NOT_INITIALIZED );
-	checkBank( loader.shutdown() == SIR_AUDIO_OK );
-	checkBank( banks.shutdown() == SIR_AUDIO_OK );
+	checkBank( canonicalSource.load( manifest, &image, sizeof( image ), pAllocator ) == AudioManifestOk );
+	checkBank( loader.loadPackage( 2, false ) == AudioNotInitialized );
+	checkBank( loader.shutdown() == AudioOk );
+	checkBank( banks.shutdown() == AudioOk );
 	manifest.shutdown();
 	audio.shutdown();
-	checkBank( context.shutdown() == SIR_FMOD_OK );
+	checkBank( context.shutdown() == FmodOk );
 	checkBank( !fixture.bStudio );
 }
 
-typedef struct sirFMODRuntimeTestManifest_s
+struct SIRFMODRuntimeTestManifest
 {
-	sirAudioManifestHeader_t header;
-	sirAudioPackageRecord_t packages[2];
-	sirAudioEventRecord_t events[1];
-	sirAudioControlRecord_t controls[1];
+	SIRAudioManifestHeader header;
+	SIRAudioPackageRecord packages[2];
+	SIRAudioEventRecord events[1];
+	SIRAudioControlRecord controls[1];
 	uint64_t dependencies[1];
-} sirFMODRuntimeTestManifest_t;
-
-static sirFMODRuntimeTestManifest_t makeRuntimeManifest( void ) noexcept
+};
+static SIRFMODRuntimeTestManifest makeRuntimeManifest( void ) noexcept
 {
-	sirFMODRuntimeTestManifest_t image = {};
+	SIRFMODRuntimeTestManifest image = {};
 	image.header.nMagic = SIR_AUDIO_MANIFEST_MAGIC;
 	image.header.nTotalBytes = sizeof( image );
 	image.header.nPackageCount = 2;
@@ -789,12 +785,12 @@ static sirFMODRuntimeTestManifest_t makeRuntimeManifest( void ) noexcept
 	image.header.nDependencyCount = 1;
 	image.header.nVersion = SIR_AUDIO_MANIFEST_VERSION;
 	image.header.nHeaderBytes = sizeof( image.header );
-	image.header.eProvider = SIR_AUDIO_PROVIDER_FMOD;
+	image.header.eProvider = AudioProviderFmod;
 	image.header.nEndianness = SIR_AUDIO_MANIFEST_LITTLE_ENDIAN;
 	image.packages[0] = { 1, 101, 0, 0, 0 };
 	image.packages[1] = { 2, 102, 0, 0, 1 };
 	image.events[0] = { 101, 1, 1001, 0 };
-	image.controls[0] = { 201, 2001, 0, 0.5f, 0.0f, 1.0f, SIR_AUDIO_CONTROL_PLAYING, SIR_AUDIO_CONTROL_FLOAT, SIR_AUDIO_BINDING_NATIVE, 0 };
+	image.controls[0] = { 201, 2001, 0, 0.5f, 0.0f, 1.0f, AudioControlPlaying, AudioControlFloat, AudioBindingNative, 0 };
 	image.dependencies[0] = 1;
 	image.header.nContentHash = SIRAudioResourceStore::hashPayload( ( const uint8_t * )&image + sizeof( image.header.nContentHash ),
 	                                                                sizeof( image ) - sizeof( image.header.nContentHash ) );
@@ -815,60 +811,60 @@ static int32_t testRuntimeGlobalParameter( void *, void *, uint64_t, float ) noe
 static sirAudioResult_t testResolveEventPath( void *, uint64_t nEventId, uint64_t nProviderKey, const char **pszPath ) noexcept
 {
 	if ( nEventId != 101 || nProviderKey != 1001 ) {
-		return SIR_AUDIO_INVALID_ARGUMENT;
+		return AudioInvalidArgument;
 	}
 	*pszPath = "event:/A";
-	return SIR_AUDIO_OK;
+	return AudioOk;
 }
 
 static sirAudioResult_t testResolveRuntimeObject( void *, sirFMODRuntimeObjectKind_t eKind, uint64_t nObjectId, uint64_t nProviderKey,
                                                   const char **pszPath ) noexcept
 {
-	if ( eKind == SIR_FMOD_RUNTIME_BUS && nObjectId == 10 && nProviderKey == 501 ) {
+	if ( eKind == FmodRuntimeBus && nObjectId == 10 && nProviderKey == 501 ) {
 		*pszPath = "bus:/Master";
-		return SIR_AUDIO_OK;
+		return AudioOk;
 	}
-	if ( eKind == SIR_FMOD_RUNTIME_VCA && nObjectId == 20 && nProviderKey == 502 ) {
+	if ( eKind == FmodRuntimeVca && nObjectId == 20 && nProviderKey == 502 ) {
 		*pszPath = "vca:/Music";
-		return SIR_AUDIO_OK;
+		return AudioOk;
 	}
-	if ( eKind == SIR_FMOD_RUNTIME_SNAPSHOT && nObjectId == 30 && nProviderKey == 503 ) {
+	if ( eKind == FmodRuntimeSnapshot && nObjectId == 30 && nProviderKey == 503 ) {
 		*pszPath = "snapshot:/Storm";
-		return SIR_AUDIO_OK;
+		return AudioOk;
 	}
-	return SIR_AUDIO_INVALID_ARGUMENT;
+	return AudioInvalidArgument;
 }
 
 static uint32_t s_nNativeMemoryInstallCalls = 0;
-static sirAudioResult_t testNativeMemoryInstall( const sirContainerAllocator_t *pAllocator, uint64_t nBudgetBytes ) noexcept
+static sirAudioResult_t testNativeMemoryInstall( const SIRContainerAllocator *pAllocator, uint64_t nBudgetBytes ) noexcept
 {
 	checkBank( SIRRawStorage::isValidAllocator( pAllocator ) );
 	checkBank( nBudgetBytes == 16 * 1024 * 1024 );
 	++s_nNativeMemoryInstallCalls;
-	return SIR_AUDIO_OK;
+	return AudioOk;
 }
-static sirFMODMemoryBudgetStats_t testNativeMemoryStats( void ) noexcept
+static SIRFMODMemoryBudgetStats testNativeMemoryStats( void ) noexcept
 {
 	return { 16 * 1024 * 1024, 4096, 8192, 4, 0 };
 }
 
-static void testRuntimeComposition( const sirContainerAllocator_t *pAllocator )
+static void testRuntimeComposition( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODBankFixture_t fixture = {};
-	sirTestAudioManifestSource_t canonicalSource;
+	SIRFMODBankFixture fixture = {};
+	SIRTestAudioManifestSource canonicalSource;
 	SIRAudioResourceStore manifest;
-	sirFMODRuntimeTestManifest_t image = makeRuntimeManifest();
-	checkBank( canonicalSource.load( manifest, &image, sizeof( image ), pAllocator ) == SIR_AUDIO_MANIFEST_OK );
+	SIRFMODRuntimeTestManifest image = makeRuntimeManifest();
+	checkBank( canonicalSource.load( manifest, &image, sizeof( image ), pAllocator ) == AudioManifestOk );
 	checkBank( manifest.getEventCount() == 1 && manifest.getControlCount() == 1 );
-	sirAudioEventRecord_t event = {};
-	sirAudioControlRecord_t control = {};
+	SIRAudioEventRecord event = {};
+	SIRAudioControlRecord control = {};
 	checkBank( manifest.getEventAt( 0, event ) && event.nEventId == 101 );
 	checkBank( manifest.getControlAt( 0, control ) && control.nControlId == 201 );
 	checkBank( !manifest.getEventAt( 1, event ) && !manifest.getControlAt( 1, control ) );
 
-	const sirFMODRuntimeObject_t objects[3] = {
-	    { 10, 1, 501, SIR_FMOD_RUNTIME_BUS, {} }, { 20, 1, 502, SIR_FMOD_RUNTIME_VCA, {} }, { 30, 1, 503, SIR_FMOD_RUNTIME_SNAPSHOT, {} } };
-	sirFMODRuntimeConfig_t config = {};
+	const SIRFMODRuntimeObject objects[3] = {
+	    { 10, 1, 501, FmodRuntimeBus, {} }, { 20, 1, 502, FmodRuntimeVca, {} }, { 30, 1, 503, FmodRuntimeSnapshot, {} } };
+	SIRFMODRuntimeConfig config = {};
 	config.context = { 16, -1, 1, 1, 0, 0 };
 	config.audio = { 1, 0, 8, 4, 4, 0 };
 	config.pAllocator = pAllocator;
@@ -886,7 +882,7 @@ static void testRuntimeComposition( const sirContainerAllocator_t *pAllocator )
 	config.nMaxMixerControls = 2;
 	config.nMaxSnapshots = 1;
 	config.nNativeMemoryBudgetBytes = 16 * 1024 * 1024;
-	sirFMODRuntimeNativeOps_t ops = {};
+	SIRFMODRuntimeNativeOps ops = {};
 	ops.context = makeStudioOps( &fixture );
 	ops.voice = makeVoiceOps( &fixture );
 	ops.voice.setInstanceParameter = testRuntimeInstanceParameter;
@@ -897,83 +893,83 @@ static void testRuntimeComposition( const sirContainerAllocator_t *pAllocator )
 	ops.memory = { 1, testNativeMemoryInstall, testNativeMemoryStats };
 
 	SIRFMODRuntime runtime;
-	checkBank( runtime.initialize( config, ops ) == SIR_AUDIO_OK );
+	checkBank( runtime.initialize( config, ops ) == AudioOk );
 	checkBank( s_nNativeMemoryInstallCalls == 1 );
 	checkBank( runtime.getNativeMemoryStats().nCurrentBytes == 4096 );
 	checkBank( runtime.isReady() );
 	checkBank( runtime.getMemoryStats().nCurrentBytes > 0 );
 	checkBank( runtime.getMemoryStats().nPeakBytes >= runtime.getMemoryStats().nCurrentBytes );
-	checkBank( runtime.beginLoadPackage( 2, true ) == SIR_AUDIO_PENDING );
+	checkBank( runtime.beginLoadPackage( 2, true ) == AudioPending );
 	checkBank( runtime.getPendingPackageId() == 2 );
-	checkBank( runtime.pollLoadPackage() == SIR_AUDIO_PENDING );
+	checkBank( runtime.pollLoadPackage() == AudioPending );
 	checkBank( runtime.getBanks().getLoadedBankCount() == 1 && !runtime.getBanks().hasLoadedBank( 1 ) );
-	checkBank( runtime.cancelLoadPackage() == SIR_AUDIO_CANCELLED );
+	checkBank( runtime.cancelLoadPackage() == AudioCancelled );
 	checkBank( runtime.getPendingPackageId() == 0 && runtime.getBanks().getLoadedBankCount() == 0 );
 	checkBank( runtime.getBanks().getBoundEventCount() == 0 );
 	fixture.nAsyncPolls = 1;
-	checkBank( runtime.beginLoadPackage( 2, true ) == SIR_AUDIO_PENDING );
-	checkBank( runtime.loadPackage( 2, false ) == SIR_AUDIO_BUSY );
-	sirAudioResult_t eAsyncResult = SIR_AUDIO_PENDING;
-	for ( uint32_t iAttempt = 0; iAttempt < 16 && eAsyncResult == SIR_AUDIO_PENDING; ++iAttempt ) {
+	checkBank( runtime.beginLoadPackage( 2, true ) == AudioPending );
+	checkBank( runtime.loadPackage( 2, false ) == AudioBusy );
+	sirAudioResult_t eAsyncResult = AudioPending;
+	for ( uint32_t iAttempt = 0; iAttempt < 16 && eAsyncResult == AudioPending; ++iAttempt ) {
 		runtime.update();
 		eAsyncResult = runtime.pollLoadPackage();
 	}
-	checkBank( eAsyncResult == SIR_AUDIO_OK );
+	checkBank( eAsyncResult == AudioOk );
 	checkBank( runtime.getPendingPackageId() == 0 && runtime.getBanks().getBoundEventCount() == 1 );
 	checkBank( runtime.getBanks().getLoadedBankCount() == 2 && fixture.nPreloads >= 2 );
-	checkBank( runtime.releasePackage( 2 ) == SIR_AUDIO_OK );
+	checkBank( runtime.releasePackage( 2 ) == AudioOk );
 	checkBank( runtime.getBanks().getLoadedBankCount() == 0 );
 
-	checkBank( runtime.loadPackage( 2, false ) == SIR_AUDIO_OK );
+	checkBank( runtime.loadPackage( 2, false ) == AudioOk );
 	checkBank( runtime.getBanks().getLoadedBankCount() == 2 && runtime.getBanks().getBoundEventCount() == 1 );
 	checkBank( runtime.getContext().getBorrowedBankObjectCount() == 3 );
-	checkBank( runtime.loadPackage( 2, false ) == SIR_AUDIO_OK );
+	checkBank( runtime.loadPackage( 2, false ) == AudioOk );
 	checkBank( runtime.getBanks().getBoundEventCount() == 1 );
-	checkBank( runtime.releasePackage( 2 ) == SIR_AUDIO_OK );
+	checkBank( runtime.releasePackage( 2 ) == AudioOk );
 	checkBank( runtime.getBanks().getLoadedBankCount() == 2 );
-	checkBank( runtime.getAudio().setBusVolume( 10, 0.25f ) == SIR_AUDIO_PENDING );
-	checkBank( runtime.getAudio().setVCAVolume( 20, 0.75f ) == SIR_AUDIO_PENDING );
+	checkBank( runtime.getAudio().setBusVolume( 10, 0.25f ) == AudioPending );
+	checkBank( runtime.getAudio().setVCAVolume( 20, 0.75f ) == AudioPending );
 	checkBank( runtime.update() == 2 );
-	sirAudioPlayingHandle_t playing = {};
-	checkBank( runtime.getAudio().playEvent( 101, {}, playing ) == SIR_AUDIO_PENDING );
+	SIRAudioPlayingHandle playing = {};
+	checkBank( runtime.getAudio().playEvent( 101, {}, playing ) == AudioPending );
 	checkBank( runtime.update() == 1 );
-	checkBank( runtime.getAudio().setParameter( playing, 201, 0.75f ) == SIR_AUDIO_PENDING );
+	checkBank( runtime.getAudio().setParameter( playing, 201, 0.75f ) == AudioPending );
 	checkBank( runtime.update() == 1 );
-	checkBank( runtime.releasePackage( 2 ) == SIR_AUDIO_BUSY );
+	checkBank( runtime.releasePackage( 2 ) == AudioBusy );
 	checkBank( runtime.getBanks().getLoadedBankCount() >= 1 );
-	checkBank( runtime.getAudio().stopEvent( playing, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_PENDING );
+	checkBank( runtime.getAudio().stopEvent( playing, AudioStopImmediate ) == AudioPending );
 	checkBank( runtime.update() == 1 );
-	checkBank( runtime.collectUnused() == SIR_AUDIO_OK );
+	checkBank( runtime.collectUnused() == AudioOk );
 	checkBank( runtime.getBanks().getLoadedBankCount() == 0 && runtime.getContext().getBorrowedBankObjectCount() == 0 );
-	checkBank( runtime.shutdown() == SIR_AUDIO_OK );
+	checkBank( runtime.shutdown() == AudioOk );
 	checkBank( runtime.getMemoryStats().nCurrentBytes == 0 );
 	checkBank( !runtime.isReady() && !fixture.bStudio );
 	manifest.shutdown();
 }
 
-static sirFMODThreadResult_t testWaitForTicket( SIRFMODAudioThread& thread, uint64_t nTicket )
+static SIRFMODThreadResult testWaitForTicket( SIRFMODAudioThread& thread, uint64_t nTicket )
 {
-	sirFMODThreadResult_t result = {};
+	SIRFMODThreadResult result = {};
 	for ( uint32_t iAttempt = 0; iAttempt < 10000; ++iAttempt ) {
 		const sirAudioResult_t eStatus = thread.poll( nTicket, result );
-		if ( eStatus == SIR_AUDIO_OK ) {
+		if ( eStatus == AudioOk ) {
 			checkBank( result.nTicket == nTicket );
 			return result;
 		}
-		checkBank( eStatus == SIR_AUDIO_PENDING );
+		checkBank( eStatus == AudioPending );
 		std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
 	}
 	abort();
 }
 
-static void testAudioOwnerThread( const sirContainerAllocator_t *pAllocator )
+static void testAudioOwnerThread( const SIRContainerAllocator *pAllocator )
 {
-	sirFMODBankFixture_t fixture = {};
-	sirTestAudioManifestSource_t canonicalSource;
+	SIRFMODBankFixture fixture = {};
+	SIRTestAudioManifestSource canonicalSource;
 	SIRAudioResourceStore manifest;
-	sirFMODRuntimeTestManifest_t image = makeRuntimeManifest();
-	checkBank( canonicalSource.load( manifest, &image, sizeof( image ), pAllocator ) == SIR_AUDIO_MANIFEST_OK );
-	sirFMODAudioThreadConfig_t config = {};
+	SIRFMODRuntimeTestManifest image = makeRuntimeManifest();
+	checkBank( canonicalSource.load( manifest, &image, sizeof( image ), pAllocator ) == AudioManifestOk );
+	SIRFMODAudioThreadConfig config = {};
 	config.runtime.context = { 16, -1, 0, 1, 0, 0 };
 	config.runtime.audio = { 4, 0, 64, 16, 16, 0 };
 	config.runtime.pAllocator = pAllocator;
@@ -1002,71 +998,71 @@ static void testAudioOwnerThread( const sirContainerAllocator_t *pAllocator )
 	config.nIdleSleepMilliseconds = 1;
 	SIRFMODAudioThread worker;
 	fixture.bTriggerDeviceLost = true;
-	checkBank( worker.start( config ) == SIR_AUDIO_OK && worker.isReady() );
+	checkBank( worker.start( config ) == AudioOk && worker.isReady() );
 	for ( uint32_t iAttempt = 0; iAttempt < 1000 && worker.getAutoRecoveryCount() == 0; ++iAttempt ) {
 		std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
 	}
 	checkBank( worker.getAutoRecoveryCount() == 1 );
 	checkBank( worker.getAutoRecoveryFailureCount() == 0 );
-	const sirFMODMemoryBudgetStats_t engineStats = worker.getEngineMemoryStats();
+	const SIRFMODMemoryBudgetStats engineStats = worker.getEngineMemoryStats();
 	checkBank( engineStats.nBudgetBytes == 1024 * 1024 && engineStats.nCurrentBytes > 0 );
 	checkBank( engineStats.nCurrentBytes <= engineStats.nPeakBytes );
-	const sirFMODMemoryBudgetStats_t nativeStats = worker.getNativeMemoryStats();
+	const SIRFMODMemoryBudgetStats nativeStats = worker.getNativeMemoryStats();
 	checkBank( nativeStats.nBudgetBytes == 16 * 1024 * 1024 && nativeStats.nCurrentBytes == 4096 );
 
 	// Hold an already-dispatched Core output call. It cannot be
 	// interrupted and therefore must reject cancellation with BUSY.
 	s_nDriverEntered.store( 0, std::memory_order_relaxed );
 	s_nDriverGate.store( 1, std::memory_order_release );
-	sirFMODThreadRequest_t recovery = {};
-	recovery.eOperation = SIR_FMOD_THREAD_RECOVER_OUTPUT;
+	SIRFMODThreadRequest recovery = {};
+	recovery.eOperation = FmodThreadRecoverOutput;
 	recovery.iDriver = 0;
 	recovery.bFlag = 1;
 	uint64_t nRecoveryTicket = 0;
-	checkBank( worker.submit( recovery, nRecoveryTicket ) == SIR_AUDIO_PENDING );
+	checkBank( worker.submit( recovery, nRecoveryTicket ) == AudioPending );
 	for ( uint32_t iAttempt = 0; iAttempt < 1000 && s_nDriverEntered.load( std::memory_order_acquire ) == 0; ++iAttempt ) {
 		std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
 	}
 	const bool bNativeEntered = s_nDriverEntered.load( std::memory_order_acquire ) != 0;
-	const sirAudioResult_t eCancelRecovery = bNativeEntered ? worker.cancel( nRecoveryTicket ) : SIR_AUDIO_INVALID_HANDLE;
+	const sirAudioResult_t eCancelRecovery = bNativeEntered ? worker.cancel( nRecoveryTicket ) : AudioInvalidHandle;
 	s_nDriverGate.store( 0, std::memory_order_release );
-	checkBank( bNativeEntered && eCancelRecovery == SIR_AUDIO_BUSY );
-	const sirFMODThreadResult_t recoveryResult = testWaitForTicket( worker, nRecoveryTicket );
-	checkBank( recoveryResult.eResult == SIR_AUDIO_OK );
+	checkBank( bNativeEntered && eCancelRecovery == AudioBusy );
+	const SIRFMODThreadResult recoveryResult = testWaitForTicket( worker, nRecoveryTicket );
+	checkBank( recoveryResult.eResult == AudioOk );
 
-	sirFMODThreadRequest_t request = {};
-	request.eOperation = SIR_FMOD_THREAD_LOAD_PACKAGE;
+	SIRFMODThreadRequest request = {};
+	request.eOperation = FmodThreadLoadPackage;
 	request.nId = 2;
 	request.bFlag = 1;
 	fixture.nAsyncPolls = 4;
 	uint64_t nLoadTicket = 0;
-	checkBank( worker.submit( request, nLoadTicket ) == SIR_AUDIO_PENDING && nLoadTicket != 0 );
-	sirFMODThreadResult_t result = testWaitForTicket( worker, nLoadTicket );
-	checkBank( result.eResult == SIR_AUDIO_OK );
-	checkBank( worker.poll( nLoadTicket, result ) == SIR_AUDIO_INVALID_HANDLE );
+	checkBank( worker.submit( request, nLoadTicket ) == AudioPending && nLoadTicket != 0 );
+	SIRFMODThreadResult result = testWaitForTicket( worker, nLoadTicket );
+	checkBank( result.eResult == AudioOk );
+	checkBank( worker.poll( nLoadTicket, result ) == AudioInvalidHandle );
 	std::atomic<uint32_t> nCompletedStress( 0 );
 	std::thread producers[4];
 	for ( uint32_t iProducer = 0; iProducer < 4; ++iProducer ) {
 		producers[iProducer] = std::thread( [&worker, &nCompletedStress]() {
 			uint64_t nPreviousTicket = 0;
 			for ( uint32_t iRequest = 0; iRequest < 128; ++iRequest ) {
-				sirFMODThreadRequest_t query = {};
-				query.eOperation = SIR_FMOD_THREAD_QUERY_PLAYBACK;
+				SIRFMODThreadRequest query = {};
+				query.eOperation = FmodThreadQueryPlayback;
 				uint64_t nTicket = 0;
-				sirAudioResult_t eSubmit = SIR_AUDIO_CAPACITY;
+				sirAudioResult_t eSubmit = AudioCapacity;
 				for ( uint32_t iTry = 0; iTry < 1000; ++iTry ) {
 					eSubmit = worker.submit( query, nTicket );
-					if ( eSubmit != SIR_AUDIO_CAPACITY ) {
+					if ( eSubmit != AudioCapacity ) {
 						break;
 					}
 					std::this_thread::yield();
 				}
-				checkBank( eSubmit == SIR_AUDIO_PENDING );
+				checkBank( eSubmit == AudioPending );
 				if ( nPreviousTicket != 0 ) {
-					checkBank( worker.cancel( nPreviousTicket ) == SIR_AUDIO_INVALID_HANDLE );
+					checkBank( worker.cancel( nPreviousTicket ) == AudioInvalidHandle );
 				}
-				const sirFMODThreadResult_t answer = testWaitForTicket( worker, nTicket );
-				checkBank( answer.eResult == SIR_AUDIO_INVALID_HANDLE );
+				const SIRFMODThreadResult answer = testWaitForTicket( worker, nTicket );
+				checkBank( answer.eResult == AudioInvalidHandle );
 				nPreviousTicket = nTicket;
 				++nCompletedStress;
 			}
@@ -1077,60 +1073,60 @@ static void testAudioOwnerThread( const sirContainerAllocator_t *pAllocator )
 	}
 	checkBank( nCompletedStress.load() == 512 );
 	request = {};
-	request.eOperation = SIR_FMOD_THREAD_PLAY_EVENT;
+	request.eOperation = FmodThreadPlayEvent;
 	request.nId = 101;
 	uint64_t nPlayTicket = 0;
-	checkBank( worker.submit( request, nPlayTicket ) == SIR_AUDIO_PENDING );
+	checkBank( worker.submit( request, nPlayTicket ) == AudioPending );
 	result = testWaitForTicket( worker, nPlayTicket );
-	checkBank( result.eResult == SIR_AUDIO_PENDING && result.hPlaying.nEpoch != 0 );
-	const sirAudioPlayingHandle_t hPlaying = result.hPlaying;
+	checkBank( result.eResult == AudioPending && result.hPlaying.nEpoch != 0 );
+	const SIRAudioPlayingHandle hPlaying = result.hPlaying;
 	request = {};
-	request.eOperation = SIR_FMOD_THREAD_STOP_EVENT;
+	request.eOperation = FmodThreadStopEvent;
 	request.hPlaying = hPlaying;
-	request.eStopMode = SIR_AUDIO_STOP_IMMEDIATE;
+	request.eStopMode = AudioStopImmediate;
 	uint64_t nStopTicket = 0;
-	checkBank( worker.submit( request, nStopTicket ) == SIR_AUDIO_PENDING );
+	checkBank( worker.submit( request, nStopTicket ) == AudioPending );
 	result = testWaitForTicket( worker, nStopTicket );
-	checkBank( result.eResult == SIR_AUDIO_PENDING );
+	checkBank( result.eResult == AudioPending );
 	request = {};
-	request.eOperation = SIR_FMOD_THREAD_RELEASE_PACKAGE;
+	request.eOperation = FmodThreadReleasePackage;
 	request.nId = 2;
-	result.eResult = SIR_AUDIO_BUSY;
-	for ( uint32_t iAttempt = 0; iAttempt < 100 && result.eResult == SIR_AUDIO_BUSY; ++iAttempt ) {
+	result.eResult = AudioBusy;
+	for ( uint32_t iAttempt = 0; iAttempt < 100 && result.eResult == AudioBusy; ++iAttempt ) {
 		uint64_t nReleaseTicket = 0;
-		checkBank( worker.submit( request, nReleaseTicket ) == SIR_AUDIO_PENDING );
+		checkBank( worker.submit( request, nReleaseTicket ) == AudioPending );
 		result = testWaitForTicket( worker, nReleaseTicket );
-		if ( result.eResult == SIR_AUDIO_BUSY ) {
+		if ( result.eResult == AudioBusy ) {
 			std::this_thread::sleep_for( std::chrono::milliseconds( 1 ) );
 		}
 	}
-	checkBank( result.eResult == SIR_AUDIO_OK );
+	checkBank( result.eResult == AudioOk );
 	request = {};
-	request.eOperation = SIR_FMOD_THREAD_LOAD_PACKAGE;
+	request.eOperation = FmodThreadLoadPackage;
 	request.nId = 2;
 	fixture.nAsyncPolls = 1000000;
 	uint64_t nCancelledTicket = 0;
-	checkBank( worker.submit( request, nCancelledTicket ) == SIR_AUDIO_PENDING );
+	checkBank( worker.submit( request, nCancelledTicket ) == AudioPending );
 	std::this_thread::sleep_for( std::chrono::milliseconds( 8 ) );
 	// A pending bank load must not block control/query traffic.
-	sirFMODThreadRequest_t query = {};
-	query.eOperation = SIR_FMOD_THREAD_QUERY_PLAYBACK;
+	SIRFMODThreadRequest query = {};
+	query.eOperation = FmodThreadQueryPlayback;
 	uint64_t nQueryTicket = 0;
-	checkBank( worker.submit( query, nQueryTicket ) == SIR_AUDIO_PENDING );
+	checkBank( worker.submit( query, nQueryTicket ) == AudioPending );
 	result = testWaitForTicket( worker, nQueryTicket );
-	checkBank( result.eResult == SIR_AUDIO_INVALID_HANDLE );
-	checkBank( worker.cancel( nQueryTicket ) == SIR_AUDIO_INVALID_HANDLE );
+	checkBank( result.eResult == AudioInvalidHandle );
+	checkBank( worker.cancel( nQueryTicket ) == AudioInvalidHandle );
 	// Competing root-load requests must fail without consuming the active
 	// transaction's completion ticket or blocking ordinary dispatch.
 	uint64_t nSecondLoadTicket = 0;
-	checkBank( worker.submit( request, nSecondLoadTicket ) == SIR_AUDIO_PENDING );
+	checkBank( worker.submit( request, nSecondLoadTicket ) == AudioPending );
 	result = testWaitForTicket( worker, nSecondLoadTicket );
-	checkBank( result.eResult == SIR_AUDIO_BUSY );
-	checkBank( worker.cancel( nCancelledTicket ) == SIR_AUDIO_OK );
+	checkBank( result.eResult == AudioBusy );
+	checkBank( worker.cancel( nCancelledTicket ) == AudioOk );
 	result = testWaitForTicket( worker, nCancelledTicket );
-	checkBank( result.eResult == SIR_AUDIO_CANCELLED );
+	checkBank( result.eResult == AudioCancelled );
 	checkBank( worker.getDroppedLifecycleCount() <= 2 );
-	checkBank( worker.shutdown() == SIR_AUDIO_OK );
+	checkBank( worker.shutdown() == AudioOk );
 	checkBank( !worker.isReady() );
 	checkBank( worker.getEngineMemoryStats().nCurrentBytes == 0 );
 	checkBank( worker.getNativeMemoryStats().nCurrentBytes == 0 );
@@ -1139,7 +1135,7 @@ static void testAudioOwnerThread( const sirContainerAllocator_t *pAllocator )
 
 int main( void )
 {
-	const sirContainerAllocator_t allocator = { nullptr, testBankAllocate, testBankFree, 0, 0 };
+	const SIRContainerAllocator allocator = { nullptr, testBankAllocate, testBankFree, 0, 0 };
 	testBankLifecycle( &allocator );
 	testNonblockingBanks( &allocator );
 	testBankFailures( &allocator );

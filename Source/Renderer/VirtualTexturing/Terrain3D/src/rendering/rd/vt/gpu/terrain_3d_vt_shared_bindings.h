@@ -13,10 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_VT_SHARED_BINDINGS_H__
+#define __SIR_TERRAIN_3D_VT_SHARED_BINDINGS_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
 
-#ifndef TERRAIN3D_VT_SHARED_BINDINGS_H
-#define TERRAIN3D_VT_SHARED_BINDINGS_H
 #include "Terrain3DConstants.h"
 
 #include "rendering/rd/vt/core/terrain_3d_vt_contract.h"
@@ -28,7 +37,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // unified-world, instances, previews, and companion World consumers; no
 // raster family owns this ABI.
 
-typedef struct t3dSharedVTBindings_s
+struct SIRSharedVTBindings
 {
 	godot::RID hAllocationTable;
 	godot::RID hPageTable;
@@ -44,20 +53,20 @@ typedef struct t3dSharedVTBindings_s
 	uint64_t nVTPageTableGeneration;
 	uint64_t nResourceGeneration;
 	uint64_t nBindingGeneration;
-} t3dSharedVTBindings_t;
-
+};
 // Acquisition status is returned with the published binding snapshot. Forward+
 // callbacks never create or replace VT resources to satisfy this request.
-enum class SIRVTAcquireStatus : uint8_t {
-	T3D_VT_ACQUIRE_READY = 0,
-	T3D_VT_ACQUIRE_UNPUBLISHED,
-	T3D_VT_ACQUIRE_RESOURCE_CLASS_MISMATCH,
-	T3D_VT_ACQUIRE_REBUILD_IN_PROGRESS,
-	T3D_VT_ACQUIRE_INVALID_BINDINGS,
-	T3D_VT_ACQUIRE_FAILED
+enum class SIRVTAcquireStatus : uint8_t
+{
+	T3dVtAcquireReady = 0,
+	T3dVtAcquireUnpublished,
+	T3dVtAcquireResourceClassMismatch,
+	T3dVtAcquireRebuildInProgress,
+	T3dVtAcquireInvalidBindings,
+	T3dVtAcquireFailed
 };
 
 // Transitional source compatibility for the World Stage-A bridge. New
-// cross-renderer consumers should use t3dSharedVTBindings_t directly.
+// cross-renderer consumers should use SIRSharedVTBindings directly.
 
-#endif // TERRAIN3D_VT_SHARED_BINDINGS_H
+#endif // __SIR_TERRAIN_3D_VT_SHARED_BINDINGS_H__

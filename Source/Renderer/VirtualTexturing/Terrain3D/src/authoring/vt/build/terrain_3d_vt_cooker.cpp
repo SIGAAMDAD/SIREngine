@@ -32,8 +32,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static bool t3d_vt_cooker_validate_quality_views( const t3dVTCookedSparsePackage_t& rPackage )
 {
-	if ( rPackage.m_pAllocations == NULL || rPackage.m_nAllocationCount == 0u || rPackage.m_pChannelAllocations == NULL ||
-	     rPackage.m_pQualityViews == NULL || rPackage.m_nQualityViewCount == 0u || rPackage.m_nFullySupportedProfileMask == 0u ) {
+	if ( rPackage.m_pAllocations == NULL || rPackage.m_nAllocationCount == 0u || rPackage.m_pChannelAllocations == NULL || rPackage.m_pQualityViews == NULL ||
+		 rPackage.m_nQualityViewCount == 0u || rPackage.m_nFullySupportedProfileMask == 0u ) {
 		return false;
 	}
 	uint32_t nExpectedViewCount = 0u;
@@ -52,31 +52,28 @@ static bool t3d_vt_cooker_validate_quality_views( const t3dVTCookedSparsePackage
 	uint32_t nViewCursor = 0u;
 	for ( uint32_t iAllocation = 0u; iAllocation < rPackage.m_nAllocationCount; ++iAllocation ) {
 		const t3dVTPackAllocationRecord_t& rAllocation = rPackage.m_pAllocations[iAllocation];
-		const t3dVTFixedProfile_t HighestProfile = static_cast<t3dVTFixedProfile_t>(rAllocation.m_nHighestAvailableProfile);
+		const t3dVTFixedProfile_t HighestProfile = static_cast<t3dVTFixedProfile_t>( rAllocation.m_nHighestAvailableProfile );
 		for ( uint32_t iProfile = 0u; iProfile <= rAllocation.m_nHighestAvailableProfile; ++iProfile ) {
-			const t3dVTFixedProfile_t ViewProfile = static_cast<t3dVTFixedProfile_t>(iProfile);
+			const t3dVTFixedProfile_t ViewProfile = static_cast<t3dVTFixedProfile_t>( iProfile );
 			const t3dVTPackQualityView_t& rView = rPackage.m_pQualityViews[nViewCursor++];
-			if ( rView.m_nAllocationId != iAllocation || rView.m_nProfile != iProfile ||
-			     ( rAllocation.m_nAvailableProfileMask & ( 1u << iProfile ) ) == 0u ) {
+			if ( rView.m_nAllocationId != iAllocation || rView.m_nProfile != iProfile || ( rAllocation.m_nAvailableProfileMask & ( 1u << iProfile ) ) == 0u ) {
 				return false;
 			}
 			uint32_t nExpectedChannelMask = 0u;
 			for ( uint32_t iChannel = 0u; iChannel < T3D_VT_LOGICAL_CHANNEL_COUNT; ++iChannel ) {
 				const uint32_t nBit = T3D_VT_LOGICAL_CHANNEL_BIT( iChannel );
-				const uint32_t nTargetExtent = t3d_vt_fixed_profile_channel_extent( ViewProfile, static_cast<t3dVTLogicalChannel_t>(iChannel) );
+				const uint32_t nTargetExtent = t3d_vt_fixed_profile_channel_extent( ViewProfile, static_cast<t3dVTLogicalChannel_t>( iChannel ) );
 				if ( ( rAllocation.m_nChannelMask & nBit ) != 0u && nTargetExtent != 0u ) {
 					nExpectedChannelMask |= nBit;
-					const t3dVTChannelAllocation_t& rChannelAllocation =
-					    rPackage.m_pChannelAllocations[iAllocation * T3D_VT_LOGICAL_CHANNEL_COUNT + iChannel];
+					const t3dVTChannelAllocation_t& rChannelAllocation = rPackage.m_pChannelAllocations[iAllocation * T3D_VT_LOGICAL_CHANNEL_COUNT + iChannel];
 					uint8_t nExpectedBaseMip = T3D_VT_PACK_INVALID_MIP;
-					if ( !t3d_vt_fixed_profile_quality_base_mip( HighestProfile, ViewProfile, static_cast<t3dVTLogicalChannel_t>(iChannel),
-					                                             rChannelAllocation.m_nMipCount, nExpectedBaseMip ) ||
-					     rView.m_nBaseMip[iChannel] != nExpectedBaseMip ||
-					     rView.m_nMaxMip[iChannel] != rChannelAllocation.m_nMipCount - 1u ) {
+					if ( !t3d_vt_fixed_profile_quality_base_mip(
+							 HighestProfile, ViewProfile, static_cast<t3dVTLogicalChannel_t>( iChannel ), rChannelAllocation.m_nMipCount, nExpectedBaseMip
+						 ) ||
+						 rView.m_nBaseMip[iChannel] != nExpectedBaseMip || rView.m_nMaxMip[iChannel] != rChannelAllocation.m_nMipCount - 1u ) {
 						return false;
 					}
-				} else if ( rView.m_nBaseMip[iChannel] != T3D_VT_PACK_INVALID_MIP ||
-				            rView.m_nMaxMip[iChannel] != T3D_VT_PACK_INVALID_MIP ) {
+				} else if ( rView.m_nBaseMip[iChannel] != T3D_VT_PACK_INVALID_MIP || rView.m_nMaxMip[iChannel] != T3D_VT_PACK_INVALID_MIP ) {
 					return false;
 				}
 			}
@@ -106,7 +103,7 @@ static uint32_t t3d_vt_cooker_next_power_of_two( uint32_t nValue )
 
 static uint32_t t3d_vt_cooker_fold_signature( const uint64_t nSignature )
 {
-	const uint32_t nFolded = t3dHashAvalanche32( static_cast<uint32_t>(nSignature) ^ static_cast<uint32_t>( nSignature >> 32u ) );
+	const uint32_t nFolded = t3dHashAvalanche32( static_cast<uint32_t>( nSignature ) ^ static_cast<uint32_t>( nSignature >> 32u ) );
 	return nFolded == T3D_VT_INVALID_PAGE ? nFolded - 1u : nFolded;
 }
 
@@ -122,7 +119,7 @@ static void *t3d_vt_cooker_allocate_zero( const t3dVTCookAllocator_t& rAllocator
 {
 	void *pMemory = t3d_vt_cooker_allocate( rAllocator, nBytes );
 	if ( pMemory != NULL ) {
-		memset( pMemory, 0, static_cast<size_t>(nBytes) );
+		memset( pMemory, 0, static_cast<size_t>( nBytes ) );
 	}
 	return pMemory;
 }
@@ -134,8 +131,12 @@ static void t3d_vt_cooker_free( const t3dVTCookAllocator_t& rAllocator, void *pM
 	}
 }
 
-bool t3d_vt_cooker_normalize_channel_to_profile( const t3dVTChannelNormalization_t& rRequest, const t3dVTCookAllocator_t& rAllocator,
-                                                 uint8_t *pDestination, const uint64_t nDestinationBytes )
+bool t3d_vt_cooker_normalize_channel_to_profile(
+	const SIRVTChannelNormalization& rRequest,
+	const t3dVTCookAllocator_t& rAllocator,
+	uint8_t *pDestination,
+	const uint64_t nDestinationBytes
+)
 {
 	const t3dVTCookImageView_t& rSource = rRequest.m_source;
 	const t3dVTLogicalChannel_t Channel = rRequest.m_channel;
@@ -144,12 +145,11 @@ bool t3d_vt_cooker_normalize_channel_to_profile( const t3dVTChannelNormalization
 	const bool bAlphaScissor = rRequest.m_bAlphaScissor;
 	const uint8_t nAlphaThreshold = rRequest.m_nAlphaThreshold;
 	const uint32_t nComponents = t3d_vt_page_builder_logical_channel_components( Channel );
-	if ( nComponents == 0u || nTargetExtent == 0u || nTargetExtent > T3D_VT_MAX_AUTHORED_EXTENT || pDestination == NULL ||
-	     rAllocator.m_pAllocate == NULL || rAllocator.m_pFree == NULL || rSource.m_pPixels == NULL || rSource.m_nWidth < nTargetExtent ||
-	     rSource.m_nHeight < nTargetExtent ) {
+	if ( nComponents == 0u || nTargetExtent == 0u || nTargetExtent > T3D_VT_MAX_AUTHORED_EXTENT || pDestination == NULL || rAllocator.m_pAllocate == NULL ||
+		 rAllocator.m_pFree == NULL || rSource.m_pPixels == NULL || rSource.m_nWidth < nTargetExtent || rSource.m_nHeight < nTargetExtent ) {
 		return false;
 	}
-	const uint64_t nTargetBytes = static_cast<uint64_t>(nTargetExtent) * nTargetExtent * nComponents;
+	const uint64_t nTargetBytes = static_cast<uint64_t>( nTargetExtent ) * nTargetExtent * nComponents;
 	if ( nDestinationBytes < nTargetBytes ) {
 		return false;
 	}
@@ -161,22 +161,24 @@ bool t3d_vt_cooker_normalize_channel_to_profile( const t3dVTChannelNormalization
 	}
 
 	if ( rSource.m_nWidth <= T3D_VT_MAX_AUTHORED_EXTENT && rSource.m_nHeight <= T3D_VT_MAX_AUTHORED_EXTENT ) {
-		return t3d_vt_page_builder_resample_logical_channel_u8( Channel, nSourceLayout, bAlphaScissor, nAlphaThreshold, rSource,
-		                                                        nTargetExtent, nTargetExtent, pDestination, nDestinationBytes );
+		return t3d_vt_page_builder_resample_logical_channel_u8(
+			Channel, nSourceLayout, bAlphaScissor, nAlphaThreshold, rSource, nTargetExtent, nTargetExtent, pDestination, nDestinationBytes
+		);
 	}
 
-	const uint64_t nCappedBytes = static_cast<uint64_t>(nCappedWidth) * nCappedHeight * nComponents;
-	uint8_t *const pCapped = static_cast<uint8_t *>(t3d_vt_cooker_allocate( rAllocator, nCappedBytes ));
+	const uint64_t nCappedBytes = static_cast<uint64_t>( nCappedWidth ) * nCappedHeight * nComponents;
+	uint8_t *const pCapped = static_cast<uint8_t *>( t3d_vt_cooker_allocate( rAllocator, nCappedBytes ) );
 	if ( pCapped == NULL ) {
 		return false;
 	}
-	if ( !t3d_vt_page_builder_resample_logical_channel_u8( Channel, nSourceLayout, bAlphaScissor, nAlphaThreshold, rSource, nCappedWidth,
-	                                                       nCappedHeight, pCapped, nCappedBytes ) ) {
+	if ( !t3d_vt_page_builder_resample_logical_channel_u8(
+			 Channel, nSourceLayout, bAlphaScissor, nAlphaThreshold, rSource, nCappedWidth, nCappedHeight, pCapped, nCappedBytes
+		 ) ) {
 		t3d_vt_cooker_free( rAllocator, pCapped );
 		return false;
 	}
 	if ( nCappedWidth == nTargetExtent && nCappedHeight == nTargetExtent ) {
-		memcpy( pDestination, pCapped, static_cast<size_t>(nTargetBytes) );
+		memcpy( pDestination, pCapped, static_cast<size_t>( nTargetBytes ) );
 		t3d_vt_cooker_free( rAllocator, pCapped );
 		return true;
 	}
@@ -187,12 +189,13 @@ bool t3d_vt_cooker_normalize_channel_to_profile( const t3dVTChannelNormalization
 	CappedView.m_nHeight = nCappedHeight;
 	CappedView.m_nComponents = nComponents;
 	CappedView.m_nRowBytes = nCappedWidth * nComponents;
-	const bool bResult =
-	    t3d_vt_page_builder_resample_logical_channel_u8( Channel, T3D_VT_SURFACE_SOURCE_ORM, bAlphaScissor, nAlphaThreshold, CappedView,
-		                                                 nTargetExtent, nTargetExtent, pDestination, nDestinationBytes );
+	const bool bResult = t3d_vt_page_builder_resample_logical_channel_u8(
+		Channel, T3D_VT_SURFACE_SOURCE_ORM, bAlphaScissor, nAlphaThreshold, CappedView, nTargetExtent, nTargetExtent, pDestination, nDestinationBytes
+	);
 	t3d_vt_cooker_free( rAllocator, pCapped );
 	return bResult;
 }
+
 static uint64_t t3d_vt_cooker_payload_signature( const uint32_t nFormat, const uint8_t *pBytes, const uint32_t nBytes )
 {
 	uint64_t nHash = t3d_vt_pack_hash64( pBytes, nBytes );
@@ -201,7 +204,7 @@ static uint64_t t3d_vt_cooker_payload_signature( const uint32_t nFormat, const u
 	return nHash;
 }
 
-typedef struct t3dVTCookPayloadTable_s
+struct SIRVTCookPayloadTable
 {
 	const t3dVTCookAllocator_t& m_allocator;
 	t3dVTCookStagedPayload_t *m_pPayloads;
@@ -209,17 +212,17 @@ typedef struct t3dVTCookPayloadTable_s
 	uint32_t& m_nCount;
 	uint32_t *m_pHashTable;
 	uint32_t m_nHashCapacity;
-} t3dVTCookPayloadTable_t;
+};
 
-typedef struct t3dVTCookPayloadBytes_s
+struct SIRVTCookPayloadBytes
 {
 	uint32_t m_nFormat;
 	uint32_t m_nFlags;
 	const uint8_t *m_pBytes;
 	uint32_t m_nBytes;
-} t3dVTCookPayloadBytes_t;
+};
 
-static bool t3d_vt_cooker_add_payload( t3dVTCookPayloadTable_t& rTable, const t3dVTCookPayloadBytes_t& rRequest, uint32_t& rPayloadId )
+static bool t3d_vt_cooker_add_payload( SIRVTCookPayloadTable& rTable, const SIRVTCookPayloadBytes& rRequest, uint32_t& rPayloadId )
 {
 	const t3dVTCookAllocator_t& rAllocator = rTable.m_allocator;
 	t3dVTCookStagedPayload_t *const pPayloads = rTable.m_pPayloads;
@@ -235,14 +238,14 @@ static bool t3d_vt_cooker_add_payload( t3dVTCookPayloadTable_t& rTable, const t3
 		return false;
 	}
 	const uint64_t nSignature = t3d_vt_cooker_payload_signature( nFormat, pBytes, nBytes );
-	uint32_t nSlot = static_cast<uint32_t>(  nSignature ^ ( nSignature >> 32u )  ) & ( nHashCapacity - 1u );
+	uint32_t nSlot = static_cast<uint32_t>( nSignature ^ ( nSignature >> 32u ) ) & ( nHashCapacity - 1u );
 	for ( uint32_t iProbe = 0u; iProbe < nHashCapacity; ++iProbe ) {
 		const uint32_t nEntry = pHashTable[nSlot];
 		if ( nEntry == 0u ) {
 			if ( rPayloadCount >= nPayloadCapacity ) {
 				return false;
 			}
-			uint8_t *pOwnedBytes = static_cast<uint8_t *>(t3d_vt_cooker_allocate( rAllocator, nBytes ));
+			uint8_t *pOwnedBytes = static_cast<uint8_t *>( t3d_vt_cooker_allocate( rAllocator, nBytes ) );
 			if ( pOwnedBytes == NULL ) {
 				return false;
 			}
@@ -263,7 +266,7 @@ static bool t3d_vt_cooker_add_payload( t3dVTCookPayloadTable_t& rTable, const t3
 		const uint32_t nPayloadId = nEntry - 1u;
 		const t3dVTCookStagedPayload_t& rPayload = pPayloads[nPayloadId];
 		if ( rPayload.m_nContentSignature == nSignature && rPayload.m_nFormat == nFormat && rPayload.m_nBytes == nBytes &&
-		     memcmp( rPayload.m_pBytes, pBytes, nBytes ) == 0 ) {
+			 memcmp( rPayload.m_pBytes, pBytes, nBytes ) == 0 ) {
 			pPayloads[nPayloadId].m_nFlags |= nFlags;
 			rPayloadId = nPayloadId;
 			return true;
@@ -289,6 +292,7 @@ static uint32_t t3d_vt_cooker_tail_first_mip( uint32_t nWidth, uint32_t nHeight,
 	}
 	return nMipCount - 1u;
 }
+
 void t3d_vt_cooker_default_settings( t3dVTCookerSettings_t& rSettings )
 {
 	memset( &rSettings, 0, sizeof( rSettings ) );
@@ -303,29 +307,28 @@ void t3d_vt_cooker_default_settings( t3dVTCookerSettings_t& rSettings )
 
 bool t3d_vt_cooker_validate_settings( const t3dVTCookerSettings_t& rSettings )
 {
-	return rSettings.m_nPageInterior == T3D_VT_PAGE_INTERIOR && rSettings.m_nPageGutter == T3D_VT_PAGE_GUTTER &&
-	       rSettings.m_nClusterTargetPages > 0u && rSettings.m_nClusterTargetBytes > 0u &&
-	       rSettings.m_nOuterCompression <= T3D_VT_OUTER_COMPRESSION_ZSTD && rSettings.m_nMipQuality <= 3u &&
-	       rSettings.m_nCompressionQuality <= 3u;
+	return rSettings.m_nPageInterior == T3D_VT_PAGE_INTERIOR && rSettings.m_nPageGutter == T3D_VT_PAGE_GUTTER && rSettings.m_nClusterTargetPages > 0u &&
+		   rSettings.m_nClusterTargetBytes > 0u && rSettings.m_nOuterCompression <= T3D_VT_OUTER_COMPRESSION_ZSTD && rSettings.m_nMipQuality <= 3u &&
+		   rSettings.m_nCompressionQuality <= 3u;
 }
+
 bool t3d_vt_cooker_encode_tile( const t3dVTEncoderInterface_t& rEncoder, const t3dVTEncodeTileRequest_t& rRequest, uint32_t& rWrittenBytes )
 {
 	rWrittenBytes = 0u;
 	if ( rRequest.m_nChannel >= T3D_VT_LOGICAL_CHANNEL_COUNT ) {
 		return false;
 	}
-	const t3dVTLogicalChannel_t Channel = static_cast<t3dVTLogicalChannel_t>(rRequest.m_nChannel);
+	const t3dVTLogicalChannel_t Channel = static_cast<t3dVTLogicalChannel_t>( rRequest.m_nChannel );
 	const uint32_t nExpectedFamily = rRequest.m_nFormat;
 	const uint32_t nExpectedBytes = t3d_vt_pack_expected_physical_tile_bytes( nExpectedFamily );
 	const uint32_t nExpectedComponents = t3d_vt_page_builder_logical_channel_components( Channel );
 	if ( rEncoder.m_pEncodeTile == NULL || rRequest.m_pSourcePixels == NULL || rRequest.m_pDestination == NULL ||
-	     rRequest.m_nContractVersion != T3D_VT_FILE_FORMAT_VERSION ||
-	     ( nExpectedFamily != static_cast<uint32_t>(t3d_vt_logical_channel_physical_family( Channel )) &&
-	       !( Channel == T3D_VT_LOGICAL_CHANNEL_ALBEDO && nExpectedFamily == T3D_VT_PHYSICAL_FORMAT_BC7_UNORM ) ) ||
-	     rRequest.m_nWidth != T3D_VT_PHYSICAL_TILE || rRequest.m_nHeight != T3D_VT_PHYSICAL_TILE ||
-	     rRequest.m_nComponents != nExpectedComponents || nExpectedComponents == 0u ||
-	     rRequest.m_nSourceBytes != T3D_VT_PHYSICAL_TILE * T3D_VT_PHYSICAL_TILE * nExpectedComponents ||
-	     rRequest.m_nDestinationCapacity < nExpectedBytes || nExpectedBytes == 0u ) {
+		 rRequest.m_nContractVersion != T3D_VT_FILE_FORMAT_VERSION ||
+		 ( nExpectedFamily != static_cast<uint32_t>( t3d_vt_logical_channel_physical_family( Channel ) ) &&
+			 !( Channel == T3D_VT_LOGICAL_CHANNEL_ALBEDO && nExpectedFamily == T3D_VT_PHYSICAL_FORMAT_BC7_UNORM ) ) ||
+		 rRequest.m_nWidth != T3D_VT_PHYSICAL_TILE || rRequest.m_nHeight != T3D_VT_PHYSICAL_TILE || rRequest.m_nComponents != nExpectedComponents ||
+		 nExpectedComponents == 0u || rRequest.m_nSourceBytes != T3D_VT_PHYSICAL_TILE * T3D_VT_PHYSICAL_TILE * nExpectedComponents ||
+		 rRequest.m_nDestinationCapacity < nExpectedBytes || nExpectedBytes == 0u ) {
 		return false;
 	}
 	uint32_t nWrittenBytes = 0u;
@@ -335,14 +338,15 @@ bool t3d_vt_cooker_encode_tile( const t3dVTEncoderInterface_t& rEncoder, const t
 	rWrittenBytes = nWrittenBytes;
 	return true;
 }
+
 bool t3d_vt_cooker_build_pack_source( const t3dVTCookedSparsePackage_t& rPackage, t3dVTSerializedPackSource_t& rSource )
 {
 	memset( &rSource, 0, sizeof( rSource ) );
-	if ( rPackage.m_pAllocations == NULL || rPackage.m_nAllocationCount == 0u || rPackage.m_pAllocationKeys == NULL ||
-	     rPackage.m_pChannelAllocations == NULL || rPackage.m_nChannelAllocationCount == 0u || rPackage.m_pPayloads == NULL ||
-	     rPackage.m_nPayloadCount == 0u || rPackage.m_pClusters == NULL || rPackage.m_nClusterCount == 0u || rPackage.m_pTails == NULL ||
-	     rPackage.m_nTailCount == 0u || rPackage.m_pQualityViews == NULL || rPackage.m_nQualityViewCount == 0u ||
-	     rPackage.m_pPayloadData == NULL || rPackage.m_nPayloadDataBytes == 0u || rPackage.m_nFullySupportedProfileMask == 0u ) {
+	if ( rPackage.m_pAllocations == NULL || rPackage.m_nAllocationCount == 0u || rPackage.m_pAllocationKeys == NULL || rPackage.m_pChannelAllocations == NULL ||
+		 rPackage.m_nChannelAllocationCount == 0u || rPackage.m_pPayloads == NULL || rPackage.m_nPayloadCount == 0u || rPackage.m_pClusters == NULL ||
+		 rPackage.m_nClusterCount == 0u || rPackage.m_pTails == NULL || rPackage.m_nTailCount == 0u || rPackage.m_pQualityViews == NULL ||
+		 rPackage.m_nQualityViewCount == 0u || rPackage.m_pPayloadData == NULL || rPackage.m_nPayloadDataBytes == 0u ||
+		 rPackage.m_nFullySupportedProfileMask == 0u ) {
 		return false;
 	}
 	rSource.m_pAllocations = rPackage.m_pAllocations;
@@ -374,8 +378,7 @@ bool t3d_vt_cooker_build_pack_source( const t3dVTCookedSparsePackage_t& rPackage
 
 // t3dVTCookRawTileCacheEntry_s centralized in Terrain3DTypes.h.
 
-static uint64_t t3d_vt_cooker_raw_hash( const uint8_t *pBytes, const uint32_t nBytes, const uint32_t nFamily, const uint32_t nChannel,
-                                        const uint64_t nSeed )
+static uint64_t t3d_vt_cooker_raw_hash( const uint8_t *pBytes, const uint32_t nBytes, const uint32_t nFamily, const uint32_t nChannel, const uint64_t nSeed )
 {
 	uint64_t nHash = t3dHashFnv1a64( pBytes, nBytes, nSeed );
 	nHash = t3dHashFnv1a64LittleU64( nHash, nFamily );
@@ -384,14 +387,21 @@ static uint64_t t3d_vt_cooker_raw_hash( const uint8_t *pBytes, const uint32_t nB
 	return nHash;
 }
 
-static bool t3d_vt_cooker_find_raw_tile( const t3dVTCookRawTileCacheEntry_t *pEntries, const uint32_t nCount, const uint64_t nHashA,
-                                         const uint64_t nHashB, const uint32_t nRawBytes, const uint32_t nFamily, const uint32_t nChannel,
-                                         uint32_t& rPayloadId )
+static bool t3d_vt_cooker_find_raw_tile(
+	const t3dVTCookRawTileCacheEntry_t *pEntries,
+	const uint32_t nCount,
+	const uint64_t nHashA,
+	const uint64_t nHashB,
+	const uint32_t nRawBytes,
+	const uint32_t nFamily,
+	const uint32_t nChannel,
+	uint32_t& rPayloadId
+)
 {
 	for ( uint32_t i = 0u; i < nCount; ++i ) {
 		const t3dVTCookRawTileCacheEntry_t& rEntry = pEntries[i];
 		if ( rEntry.m_nHashA == nHashA && rEntry.m_nHashB == nHashB && rEntry.m_nRawBytes == nRawBytes && rEntry.m_nFamily == nFamily &&
-		     rEntry.m_nChannel == nChannel ) {
+			 rEntry.m_nChannel == nChannel ) {
 			rPayloadId = rEntry.m_nPayloadId;
 			return true;
 		}
@@ -399,18 +409,18 @@ static bool t3d_vt_cooker_find_raw_tile( const t3dVTCookRawTileCacheEntry_t *pEn
 	return false;
 }
 
-typedef struct t3dVTCookTileTable_s
+struct SIRVTCookTileTable
 {
-	t3dVTCookPayloadTable_t m_payloads;
+	SIRVTCookPayloadTable m_payloads;
 	const t3dVTEncoderInterface_t& m_encoder;
 	t3dVTCookRawTileCacheEntry_t *m_pRawCache;
 	uint32_t m_nRawCacheCapacity;
 	uint32_t& m_nRawCacheCount;
 	uint8_t *m_pEncodedBytes;
 	t3dVTCookSparseStats_t& m_stats;
-} t3dVTCookTileTable_t;
+};
 
-typedef struct t3dVTCookTileRequest_s
+struct SIRVTCookTileRequest
 {
 	t3dVTLogicalChannel_t m_channel;
 	uint32_t m_nPayloadFlags;
@@ -418,10 +428,9 @@ typedef struct t3dVTCookTileRequest_s
 	uint8_t m_nAlphaThreshold;
 	uint32_t m_nCompressionQuality;
 	const uint8_t *m_pTileBytes;
-} t3dVTCookTileRequest_t;
+};
 
-static bool t3d_vt_cooker_encode_and_add_payload( t3dVTCookTileTable_t& rTable, const t3dVTCookTileRequest_t& rRequest,
-                                                  uint32_t& rPayloadId )
+static bool t3d_vt_cooker_encode_and_add_payload( SIRVTCookTileTable& rTable, const SIRVTCookTileRequest& rRequest, uint32_t& rPayloadId )
 {
 	const t3dVTEncoderInterface_t& rEncoder = rTable.m_encoder;
 	t3dVTCookStagedPayload_t *const pStagedPayloads = rTable.m_payloads.m_pPayloads;
@@ -436,14 +445,14 @@ static bool t3d_vt_cooker_encode_and_add_payload( t3dVTCookTileTable_t& rTable, 
 	const uint8_t *const pTileBytes = rRequest.m_pTileBytes;
 	const uint32_t nComponents = t3d_vt_page_builder_logical_channel_components( Channel );
 	const uint32_t nRawBytes = T3D_VT_PHYSICAL_TILE * T3D_VT_PHYSICAL_TILE * nComponents;
-	const uint32_t nFamily = static_cast<uint32_t>(t3d_vt_logical_channel_physical_family( Channel, rRequest.m_nAllocationFlags ));
-	const uint32_t nChannel = static_cast<uint32_t>(Channel);
+	const uint32_t nFamily = static_cast<uint32_t>( t3d_vt_logical_channel_physical_family( Channel, rRequest.m_nAllocationFlags ) );
+	const uint32_t nChannel = static_cast<uint32_t>( Channel );
 	// Compressed output also depends on alpha cutoff and encoder quality.
-	const uint64_t nEncoderIdentity = ( static_cast<uint64_t>(rRequest.m_nAlphaThreshold) << 32u ) | nCompressionQuality;
-	const uint64_t nHashA = t3d_vt_cooker_raw_hash( pTileBytes, nRawBytes, nFamily, nChannel,
-	                                                t3dHashFnv1a64LittleU64( 1469598103934665603ull, nEncoderIdentity ) );
-	const uint64_t nHashB = t3d_vt_cooker_raw_hash( pTileBytes, nRawBytes, nFamily, nChannel,
-	                                                t3dHashFnv1a64LittleU64( 7809847782465536322ull, nEncoderIdentity ) );
+	const uint64_t nEncoderIdentity = ( static_cast<uint64_t>( rRequest.m_nAlphaThreshold ) << 32u ) | nCompressionQuality;
+	const uint64_t nHashA =
+		t3d_vt_cooker_raw_hash( pTileBytes, nRawBytes, nFamily, nChannel, t3dHashFnv1a64LittleU64( 1469598103934665603ull, nEncoderIdentity ) );
+	const uint64_t nHashB =
+		t3d_vt_cooker_raw_hash( pTileBytes, nRawBytes, nFamily, nChannel, t3dHashFnv1a64LittleU64( 7809847782465536322ull, nEncoderIdentity ) );
 	if ( t3d_vt_cooker_find_raw_tile( pRawCache, rRawCacheCount, nHashA, nHashB, nRawBytes, nFamily, nChannel, rPayloadId ) ) {
 		pStagedPayloads[rPayloadId].m_nFlags |= nPayloadFlags;
 		++rStats.m_nRawDedupHits;
@@ -457,7 +466,7 @@ static bool t3d_vt_cooker_encode_and_add_payload( t3dVTCookTileTable_t& rTable, 
 	t3dClearTrivialObjectBytes( Request );
 	Request.m_pSourcePixels = pTileBytes;
 	Request.m_nSourceBytes = nRawBytes;
-	Request.m_nChannel = static_cast<uint32_t>(Channel);
+	Request.m_nChannel = static_cast<uint32_t>( Channel );
 	Request.m_nFormat = nFamily;
 	Request.m_nWidth = T3D_VT_PHYSICAL_TILE;
 	Request.m_nHeight = T3D_VT_PHYSICAL_TILE;
@@ -472,7 +481,7 @@ static bool t3d_vt_cooker_encode_and_add_payload( t3dVTCookTileTable_t& rTable, 
 		return false;
 	}
 	++rStats.m_nEncodeCalls;
-	t3dVTCookPayloadBytes_t Payload;
+	SIRVTCookPayloadBytes Payload;
 	Payload.m_nFormat = nFamily;
 	Payload.m_nFlags = nPayloadFlags;
 	Payload.m_pBytes = pEncodedBytes;
@@ -502,7 +511,7 @@ static uint32_t t3d_vt_cooker_sparse_enabled_mask( const t3dVTCookSparseSource_t
 	uint32_t nMask = 0u;
 	for ( uint32_t iChannel = 0u; iChannel < T3D_VT_LOGICAL_CHANNEL_COUNT; ++iChannel ) {
 		if ( ( rSource.m_nAuthoredChannelMask & T3D_VT_LOGICAL_CHANNEL_BIT( iChannel ) ) != 0u &&
-		     t3d_vt_fixed_profile_channel_extent( Profile, static_cast<t3dVTLogicalChannel_t>(iChannel) ) != 0u ) {
+			 t3d_vt_fixed_profile_channel_extent( Profile, static_cast<t3dVTLogicalChannel_t>( iChannel ) ) != 0u ) {
 			nMask |= T3D_VT_LOGICAL_CHANNEL_BIT( iChannel );
 		}
 	}
@@ -515,18 +524,17 @@ static uint32_t t3d_vt_cooker_regular_page_count( const uint32_t nExtent, const 
 	uint32_t nHeight = nExtent;
 	uint64_t nPages = 0u;
 	for ( uint32_t iMip = 0u; iMip < nTailFirstMip; ++iMip ) {
-		nPages += static_cast<uint64_t>(t3d_vt_page_builder_pages_wide( nWidth ) * t3d_vt_page_builder_pages_high( nHeight ));
+		nPages += static_cast<uint64_t>( t3d_vt_page_builder_pages_wide( nWidth ) * t3d_vt_page_builder_pages_high( nHeight ) );
 		nWidth = nWidth > 1u ? nWidth >> 1u : 1u;
 		nHeight = nHeight > 1u ? nHeight >> 1u : 1u;
 	}
-	return nPages > UINT32_MAX ? 0u : static_cast<uint32_t>(nPages);
+	return nPages > UINT32_MAX ? 0u : static_cast<uint32_t>( nPages );
 }
 
-static bool t3d_vt_cooker_validate_sparse_source( const t3dVTCookSparseSource_t& rSource, t3dVTFixedProfile_t& rProfile,
-                                                  uint32_t& rEnabledMask )
+static bool t3d_vt_cooker_validate_sparse_source( const t3dVTCookSparseSource_t& rSource, t3dVTFixedProfile_t& rProfile, uint32_t& rEnabledMask )
 {
 	if ( rSource.m_nStableKey == 0u || rSource.m_nConsumer > T3D_VT_CONSUMER_COMPOSED || rSource.m_nWrapMode > T3D_VT_COOK_WRAP_CLAMP ||
-	     rSource.m_nOrmSourceLayout > T3D_VT_SURFACE_SOURCE_ROUGHNESS_A ) {
+		 rSource.m_nOrmSourceLayout > T3D_VT_SURFACE_SOURCE_ROUGHNESS_A ) {
 		return false;
 	}
 	uint32_t SourceExtent[T3D_VT_LOGICAL_CHANNEL_COUNT];
@@ -537,24 +545,29 @@ static bool t3d_vt_cooker_validate_sparse_source( const t3dVTCookSparseSource_t&
 		}
 		const t3dVTCookImageView_t& rView = rSource.m_Channels[iChannel];
 		if ( rView.m_pPixels == NULL || rView.m_nWidth == 0u || rView.m_nHeight == 0u || rView.m_nComponents == 0u ||
-		     rView.m_nRowBytes < rView.m_nWidth * rView.m_nComponents ) {
+			 rView.m_nRowBytes < rView.m_nWidth * rView.m_nComponents ) {
 			return false;
 		}
 		SourceExtent[iChannel] = t3d_vt_cooker_source_extent( rView );
 	}
-	rProfile =
-	    t3d_vt_fixed_profile_highest_supported( static_cast<t3dVTConsumer_t>(rSource.m_nConsumer), rSource.m_nAuthoredChannelMask, SourceExtent );
+	rProfile = t3d_vt_fixed_profile_highest_supported( static_cast<t3dVTConsumer_t>( rSource.m_nConsumer ), rSource.m_nAuthoredChannelMask, SourceExtent );
 	if ( rProfile == T3D_VT_FIXED_PROFILE_INVALID ) {
 		return false;
 	}
 	rEnabledMask = t3d_vt_cooker_sparse_enabled_mask( rSource, rProfile );
-	const uint32_t nRequiredMask = t3d_vt_consumer_required_maskstatic_cast<t3dVTConsumer_t>(rSource.m_nConsumer);
+	const uint32_t nRequiredMask = t3d_vt_consumer_required_maskstatic_cast<t3dVTConsumer_t>( rSource.m_nConsumer );
 	return ( rEnabledMask & nRequiredMask ) == nRequiredMask;
 }
 
-bool t3d_vt_cooker_build_channel_pyramid( const t3dVTCookAllocator_t& rAllocator, const t3dVTCookSparseSource_t& rSource,
-                                          const t3dVTFixedProfile_t Profile, const t3dVTLogicalChannel_t Channel, uint8_t *& rpMipBytes,
-                                          t3dVTMipChainLayout_t& rLayout, const uint32_t nMipQuality )
+bool t3d_vt_cooker_build_channel_pyramid(
+	const t3dVTCookAllocator_t& rAllocator,
+	const t3dVTCookSparseSource_t& rSource,
+	const t3dVTFixedProfile_t Profile,
+	const t3dVTLogicalChannel_t Channel,
+	uint8_t *& rpMipBytes,
+	t3dVTMipChainLayout_t& rLayout,
+	const uint32_t nMipQuality
+)
 {
 	rpMipBytes = NULL;
 	memset( &rLayout, 0, sizeof( rLayout ) );
@@ -563,9 +576,9 @@ bool t3d_vt_cooker_build_channel_pyramid( const t3dVTCookAllocator_t& rAllocator
 	if ( nExtent == 0u || nComponents == 0u || !t3d_vt_page_builder_layout_mips( nExtent, nExtent, nComponents, rLayout ) ) {
 		return false;
 	}
-	const t3dVTCookPreparedChannel_t& rPrepared = rSource.m_PreparedChannels[static_cast<uint32_t>(Channel)];
+	const t3dVTCookPreparedChannel_t& rPrepared = rSource.m_PreparedChannels[static_cast<uint32_t>( Channel )];
 	if ( rPrepared.m_pMipBytes != NULL && rPrepared.m_nTargetExtent == nExtent && rPrepared.m_Layout.m_nMipCount == rLayout.m_nMipCount &&
-	     rPrepared.m_Layout.m_nComponents == rLayout.m_nComponents && rPrepared.m_Layout.m_nTotalBytes == rLayout.m_nTotalBytes ) {
+		 rPrepared.m_Layout.m_nComponents == rLayout.m_nComponents && rPrepared.m_Layout.m_nTotalBytes == rLayout.m_nTotalBytes ) {
 		for ( uint32_t iMip = 0u; iMip < rLayout.m_nMipCount; ++iMip ) {
 			const t3dVTMipLevelLayout_t& a = rPrepared.m_Layout.m_Levels[iMip];
 			const t3dVTMipLevelLayout_t& b = rLayout.m_Levels[iMip];
@@ -573,29 +586,29 @@ bool t3d_vt_cooker_build_channel_pyramid( const t3dVTCookAllocator_t& rAllocator
 				return false;
 			}
 		}
-		rpMipBytes = static_cast<uint8_t *>(t3d_vt_cooker_allocate( rAllocator, rLayout.m_nTotalBytes ));
+		rpMipBytes = static_cast<uint8_t *>( t3d_vt_cooker_allocate( rAllocator, rLayout.m_nTotalBytes ) );
 		if ( rpMipBytes == NULL ) {
 			return false;
 		}
-		memcpy( rpMipBytes, rPrepared.m_pMipBytes, static_cast<size_t>(rLayout.m_nTotalBytes) );
+		memcpy( rpMipBytes, rPrepared.m_pMipBytes, static_cast<size_t>( rLayout.m_nTotalBytes ) );
 		return true;
 	}
-	rpMipBytes = static_cast<uint8_t *>(t3d_vt_cooker_allocate( rAllocator, rLayout.m_nTotalBytes ));
+	rpMipBytes = static_cast<uint8_t *>( t3d_vt_cooker_allocate( rAllocator, rLayout.m_nTotalBytes ) );
 	if ( rpMipBytes == NULL ) {
 		return false;
 	}
 	const bool bAlphaScissor = Channel == T3D_VT_LOGICAL_CHANNEL_ALBEDO && rSource.m_bAlphaScissor != 0u;
-	t3dVTChannelNormalization_t Normalization;
-	Normalization.m_source = rSource.m_Channels[static_cast<uint32_t>(Channel)];
+	SIRVTChannelNormalization Normalization;
+	Normalization.m_source = rSource.m_Channels[static_cast<uint32_t>( Channel )];
 	Normalization.m_channel = Channel;
 	Normalization.m_nSourceLayout = rSource.m_nOrmSourceLayout;
 	Normalization.m_nTargetExtent = nExtent;
 	Normalization.m_bAlphaScissor = bAlphaScissor;
 	Normalization.m_nAlphaThreshold = rSource.m_nAlphaThreshold;
-	if ( !t3d_vt_cooker_normalize_channel_to_profile( Normalization, rAllocator, rpMipBytes + rLayout.m_Levels[0].m_nOffset,
-	                                                  rLayout.m_Levels[0].m_nBytes ) ||
-	     !t3d_vt_page_builder_build_logical_channel_mips_u8( Channel, bAlphaScissor, rSource.m_nAlphaThreshold, rpMipBytes,
-	                                                         rLayout.m_nTotalBytes, rLayout, nMipQuality ) ) {
+	if ( !t3d_vt_cooker_normalize_channel_to_profile( Normalization, rAllocator, rpMipBytes + rLayout.m_Levels[0].m_nOffset, rLayout.m_Levels[0].m_nBytes ) ||
+		 !t3d_vt_page_builder_build_logical_channel_mips_u8(
+			 Channel, bAlphaScissor, rSource.m_nAlphaThreshold, rpMipBytes, rLayout.m_nTotalBytes, rLayout, nMipQuality
+		 ) ) {
 		t3d_vt_cooker_free( rAllocator, rpMipBytes );
 		rpMipBytes = NULL;
 		return false;
@@ -603,9 +616,14 @@ bool t3d_vt_cooker_build_channel_pyramid( const t3dVTCookAllocator_t& rAllocator
 	return true;
 }
 
-static bool t3d_vt_cooker_finalize_sparse_payloads( const t3dVTCookerSettings_t& rSettings, const t3dVTCookAllocator_t& rAllocator,
-                                                    const t3dVTCookClusterCodec_t *pClusterCodec, t3dVTCookStagedPayload_t *pStaged,
-                                                    const uint32_t nPayloadCount, t3dVTCookedSparsePackage_t& rPackage )
+static bool t3d_vt_cooker_finalize_sparse_payloads(
+	const t3dVTCookerSettings_t& rSettings,
+	const t3dVTCookAllocator_t& rAllocator,
+	const t3dVTCookClusterCodec_t *pClusterCodec,
+	t3dVTCookStagedPayload_t *pStaged,
+	const uint32_t nPayloadCount,
+	t3dVTCookedSparsePackage_t& rPackage
+)
 {
 	if ( pStaged == NULL || nPayloadCount == 0u ) {
 		return false;
@@ -617,11 +635,12 @@ static bool t3d_vt_cooker_finalize_sparse_payloads( const t3dVTCookerSettings_t&
 			return false;
 		}
 	}
-	const uint32_t nDecodedBytes = static_cast<uint32_t>(nDecodedBytes64);
-	rPackage.m_pPayloads = static_cast<t3dVTPackPayloadRecord_t *>(t3d_vt_cooker_allocate_zero( rAllocator, static_cast<uint64_t>(nPayloadCount)) *
-	                                                                                                  sizeof( t3dVTPackPayloadRecord_t ) );
-	rPackage.m_pClusters = static_cast<t3dVTPackClusterRecord_t *>(t3d_vt_cooker_allocate_zero( rAllocator, sizeof( t3dVTPackClusterRecord_t ) ));
-	uint8_t *pDecoded = static_cast<uint8_t *>(t3d_vt_cooker_allocate( rAllocator, nDecodedBytes ));
+	const uint32_t nDecodedBytes = static_cast<uint32_t>( nDecodedBytes64 );
+	rPackage.m_pPayloads = static_cast<t3dVTPackPayloadRecord_t *>(
+		t3d_vt_cooker_allocate_zero( rAllocator, static_cast<uint64_t>( nPayloadCount ) ) * sizeof( t3dVTPackPayloadRecord_t )
+	);
+	rPackage.m_pClusters = static_cast<t3dVTPackClusterRecord_t *>( t3d_vt_cooker_allocate_zero( rAllocator, sizeof( t3dVTPackClusterRecord_t ) ) );
+	uint8_t *pDecoded = static_cast<uint8_t *>( t3d_vt_cooker_allocate( rAllocator, nDecodedBytes ) );
 	if ( rPackage.m_pPayloads == NULL || rPackage.m_pClusters == NULL || pDecoded == NULL ) {
 		t3d_vt_cooker_free( rAllocator, pDecoded );
 		return false;
@@ -659,7 +678,7 @@ static bool t3d_vt_cooker_finalize_sparse_payloads( const t3dVTCookerSettings_t&
 			return false;
 		}
 	}
-	rPackage.m_pPayloadData = static_cast<uint8_t *>(t3d_vt_cooker_allocate( rAllocator, nCapacity ));
+	rPackage.m_pPayloadData = static_cast<uint8_t *>( t3d_vt_cooker_allocate( rAllocator, nCapacity ) );
 	if ( rPackage.m_pPayloadData == NULL ) {
 		t3d_vt_cooker_free( rAllocator, pDecoded );
 		return false;
@@ -668,9 +687,10 @@ static bool t3d_vt_cooker_finalize_sparse_payloads( const t3dVTCookerSettings_t&
 	uint32_t nCodec = T3D_VT_PACK_CODEC_NONE;
 	if ( rSettings.m_nOuterCompression == T3D_VT_OUTER_COMPRESSION_ZSTD ) {
 		nCodec = T3D_VT_PACK_CODEC_ZSTD;
-		if ( !pClusterCodec->m_pEncode( pClusterCodec->m_pUser, nCodec, pDecoded, nDecodedBytes, rPackage.m_pPayloadData,
-		                                static_cast<uint32_t>(nCapacity), nStoredBytes ) ||
-		     nStoredBytes == 0u || nStoredBytes > nCapacity ) {
+		if ( !pClusterCodec->m_pEncode(
+				 pClusterCodec->m_pUser, nCodec, pDecoded, nDecodedBytes, rPackage.m_pPayloadData, static_cast<uint32_t>( nCapacity ), nStoredBytes
+			 ) ||
+			 nStoredBytes == 0u || nStoredBytes > nCapacity ) {
 			t3d_vt_cooker_free( rAllocator, pDecoded );
 			return false;
 		}
@@ -696,12 +716,16 @@ static bool t3d_vt_cooker_finalize_sparse_payloads( const t3dVTCookerSettings_t&
 	return true;
 }
 
-static bool t3d_vt_cooker_build_quality_views( const t3dVTCookSparseSource_t *pSources, const uint32_t *pOrder,
-                                               const t3dVTFixedProfile_t *pProfiles, const uint32_t nSourceCount,
-                                               t3dVTCookedSparsePackage_t& rPackage )
+static bool t3d_vt_cooker_build_quality_views(
+	const t3dVTCookSparseSource_t *pSources,
+	const uint32_t *pOrder,
+	const t3dVTFixedProfile_t *pProfiles,
+	const uint32_t nSourceCount,
+	t3dVTCookedSparsePackage_t& rPackage
+)
 {
 	if ( pSources == NULL || pOrder == NULL || pProfiles == NULL || nSourceCount == 0u || rPackage.m_pAllocations == NULL ||
-	     rPackage.m_pChannelAllocations == NULL || rPackage.m_pQualityViews == NULL ) {
+		 rPackage.m_pChannelAllocations == NULL || rPackage.m_pQualityViews == NULL ) {
 		return false;
 	}
 	uint32_t nViewCursor = 0u;
@@ -712,11 +736,11 @@ static bool t3d_vt_cooker_build_quality_views( const t3dVTCookSparseSource_t *pS
 		const t3dVTFixedProfile_t HighestProfile = pProfiles[iSource];
 		const t3dVTPackAllocationRecord_t& rAllocation = rPackage.m_pAllocations[iAllocation];
 		nFullySupportedMask &= rAllocation.m_nAvailableProfileMask;
-		for ( uint32_t iProfile = 0u; iProfile <= static_cast<uint32_t>(HighestProfile); ++iProfile ) {
+		for ( uint32_t iProfile = 0u; iProfile <= static_cast<uint32_t>( HighestProfile ); ++iProfile ) {
 			if ( nViewCursor >= rPackage.m_nQualityViewCount ) {
 				return false;
 			}
-			const t3dVTFixedProfile_t ViewProfile = static_cast<t3dVTFixedProfile_t>(iProfile);
+			const t3dVTFixedProfile_t ViewProfile = static_cast<t3dVTFixedProfile_t>( iProfile );
 			uint32_t SourceExtent[T3D_VT_LOGICAL_CHANNEL_COUNT];
 			memset( SourceExtent, 0, sizeof( SourceExtent ) );
 			for ( uint32_t iChannel = 0u; iChannel < T3D_VT_LOGICAL_CHANNEL_COUNT; ++iChannel ) {
@@ -724,15 +748,16 @@ static bool t3d_vt_cooker_build_quality_views( const t3dVTCookSparseSource_t *pS
 					SourceExtent[iChannel] = t3d_vt_cooker_source_extent( rSource.m_Channels[iChannel] );
 				}
 			}
-			if ( !t3d_vt_fixed_profile_source_supports( ViewProfile, static_cast<t3dVTConsumer_t>(rSource.m_nConsumer), rSource.m_nAuthoredChannelMask,
-			                                            SourceExtent ) ) {
+			if ( !t3d_vt_fixed_profile_source_supports(
+					 ViewProfile, static_cast<t3dVTConsumer_t>( rSource.m_nConsumer ), rSource.m_nAuthoredChannelMask, SourceExtent
+				 ) ) {
 				return false;
 			}
 			t3dVTPackQualityView_t& rView = rPackage.m_pQualityViews[nViewCursor++];
 			memset( &rView, 0xff, sizeof( rView ) );
 			rView.m_nAllocationId = iAllocation;
-			rView.m_nProfile = static_cast<uint8_t>(ViewProfile);
-			rView.m_nChannelMask = static_cast<uint8_t>(t3d_vt_cooker_sparse_enabled_mask( rSource, ViewProfile ));
+			rView.m_nProfile = static_cast<uint8_t>( ViewProfile );
+			rView.m_nChannelMask = static_cast<uint8_t>( t3d_vt_cooker_sparse_enabled_mask( rSource, ViewProfile ) );
 			if ( ( rView.m_nChannelMask & ~rAllocation.m_nChannelMask ) != 0u ) {
 				return false;
 			}
@@ -742,11 +767,11 @@ static bool t3d_vt_cooker_build_quality_views( const t3dVTCookSparseSource_t *pS
 					rView.m_nMaxMip[iChannel] = T3D_VT_PACK_INVALID_MIP;
 					continue;
 				}
-				const t3dVTChannelAllocation_t& rChannelAllocation =
-				    rPackage.m_pChannelAllocations[iAllocation * T3D_VT_LOGICAL_CHANNEL_COUNT + iChannel];
+				const t3dVTChannelAllocation_t& rChannelAllocation = rPackage.m_pChannelAllocations[iAllocation * T3D_VT_LOGICAL_CHANNEL_COUNT + iChannel];
 				uint8_t nBaseMip = T3D_VT_PACK_INVALID_MIP;
-				if ( !t3d_vt_fixed_profile_quality_base_mip( HighestProfile, ViewProfile, static_cast<t3dVTLogicalChannel_t>(iChannel),
-				                                             rChannelAllocation.m_nMipCount, nBaseMip ) ) {
+				if ( !t3d_vt_fixed_profile_quality_base_mip(
+						 HighestProfile, ViewProfile, static_cast<t3dVTLogicalChannel_t>( iChannel ), rChannelAllocation.m_nMipCount, nBaseMip
+					 ) ) {
 					return false;
 				}
 				rView.m_nBaseMip[iChannel] = nBaseMip;
@@ -781,15 +806,18 @@ void t3d_vt_cooker_release_sparse_package( t3dVTCookedSparsePackage_t& rPackage 
 class Terrain3DVTCookSourcePlan
 {
 public:
-	explicit Terrain3DVTCookSourcePlan( const t3dVTCookAllocator_t& rAllocator ) : m_allocator( rAllocator )
+	explicit Terrain3DVTCookSourcePlan( const t3dVTCookAllocator_t& rAllocator )
+		: m_allocator( rAllocator )
 	{
 	}
+
 	~Terrain3DVTCookSourcePlan( void )
 	{
 		t3d_vt_cooker_free( m_allocator, pOrder );
 		t3d_vt_cooker_free( m_allocator, pProfiles );
 		t3d_vt_cooker_free( m_allocator, pEnabledMask );
 	}
+
 	Terrain3DVTCookSourcePlan( const Terrain3DVTCookSourcePlan& ) = delete;
 	Terrain3DVTCookSourcePlan& operator=( const Terrain3DVTCookSourcePlan& ) = delete;
 	uint32_t *pOrder = NULL;
@@ -800,12 +828,14 @@ public:
 	uint32_t nTotalQualityViews = 0u;
 	uint32_t nPayloadCapacity = 0u;
 	uint32_t nHashCapacity = 0u;
+
 	bool prepare( const t3dVTCookSparseSource_t *pSources, const uint32_t nSourceCount )
 	{
 		const t3dVTCookAllocator_t& rAllocator = m_allocator;
-		pOrder = static_cast<uint32_t *>(t3d_vt_cooker_allocate( rAllocator, static_cast<uint64_t>(nSourceCount * sizeof(  uint32_t  )) ));
-		pProfiles = static_cast<t3dVTFixedProfile_t *>(t3d_vt_cooker_allocate( rAllocator, static_cast<uint64_t>(nSourceCount * sizeof(  t3dVTFixedProfile_t  )) ));
-		pEnabledMask = static_cast<uint32_t *>(t3d_vt_cooker_allocate( rAllocator, static_cast<uint64_t>(nSourceCount * sizeof(  uint32_t  )) ));
+		pOrder = static_cast<uint32_t *>( t3d_vt_cooker_allocate( rAllocator, static_cast<uint64_t>( nSourceCount * sizeof( uint32_t ) ) ) );
+		pProfiles =
+			static_cast<t3dVTFixedProfile_t *>( t3d_vt_cooker_allocate( rAllocator, static_cast<uint64_t>( nSourceCount * sizeof( t3dVTFixedProfile_t ) ) ) );
+		pEnabledMask = static_cast<uint32_t *>( t3d_vt_cooker_allocate( rAllocator, static_cast<uint64_t>( nSourceCount * sizeof( uint32_t ) ) ) );
 		if ( pOrder == NULL || pProfiles == NULL || pEnabledMask == NULL ) {
 			return false;
 		}
@@ -835,7 +865,7 @@ public:
 		uint64_t nTotalQualityViews64 = 0u;
 		for ( uint32_t iOutput = 0u; iOutput < nSourceCount; ++iOutput ) {
 			const uint32_t iSource = pOrder[iOutput];
-			nTotalQualityViews64 += static_cast<uint32_t>(pProfiles[iSource]) + 1u;
+			nTotalQualityViews64 += static_cast<uint32_t>( pProfiles[iSource] ) + 1u;
 			if ( nTotalQualityViews64 > UINT32_MAX ) {
 				return false;
 			}
@@ -843,10 +873,10 @@ public:
 				if ( ( pEnabledMask[iSource] & T3D_VT_LOGICAL_CHANNEL_BIT( iChannel ) ) == 0u ) {
 					continue;
 				}
-				const uint32_t nExtent = t3d_vt_fixed_profile_channel_extent( pProfiles[iSource], static_cast<t3dVTLogicalChannel_t>(iChannel) );
+				const uint32_t nExtent = t3d_vt_fixed_profile_channel_extent( pProfiles[iSource], static_cast<t3dVTLogicalChannel_t>( iChannel ) );
 				const uint32_t nMipCount = t3d_vt_page_builder_mip_count( nExtent, nExtent );
 				const uint32_t nTailFirstMip =
-				    t3d_vt_cooker_tail_first_mip( nExtent, nExtent, nMipCount, static_cast<t3dVTConsumer_t>(pSources)[iSource].m_nConsumer );
+					t3d_vt_cooker_tail_first_mip( nExtent, nExtent, nMipCount, static_cast<t3dVTConsumer_t>( pSources )[iSource].m_nConsumer );
 				const uint32_t nPages = t3d_vt_cooker_regular_page_count( nExtent, nTailFirstMip );
 				nTotalPages64 += nPages;
 				++nTotalTails64;
@@ -855,9 +885,9 @@ public:
 				}
 			}
 		}
-		nTotalPages = static_cast<uint32_t>(nTotalPages64);
-		nTotalTails = static_cast<uint32_t>(nTotalTails64);
-		nTotalQualityViews = static_cast<uint32_t>(nTotalQualityViews64);
+		nTotalPages = static_cast<uint32_t>( nTotalPages64 );
+		nTotalTails = static_cast<uint32_t>( nTotalTails64 );
+		nTotalQualityViews = static_cast<uint32_t>( nTotalQualityViews64 );
 		if ( nTotalPages64 + nTotalTails64 > UINT32_MAX ) {
 			return false;
 		}
@@ -876,14 +906,19 @@ private:
 	const t3dVTCookAllocator_t& m_allocator;
 };
 
-bool t3d_vt_cooker_cook_sparse_pages( const t3dVTCookerSettings_t& rSettings, const t3dVTCookSparseSource_t *pSources,
-                                      const uint32_t nSourceCount, const t3dVTEncoderInterface_t& rEncoder,
-                                      const t3dVTCookAllocator_t& rAllocator, const t3dVTCookClusterCodec_t *pClusterCodec,
-                                      t3dVTCookedSparsePackage_t& rPackage )
+bool t3d_vt_cooker_cook_sparse_pages(
+	const t3dVTCookerSettings_t& rSettings,
+	const t3dVTCookSparseSource_t *pSources,
+	const uint32_t nSourceCount,
+	const t3dVTEncoderInterface_t& rEncoder,
+	const t3dVTCookAllocator_t& rAllocator,
+	const t3dVTCookClusterCodec_t *pClusterCodec,
+	t3dVTCookedSparsePackage_t& rPackage
+)
 {
 	memset( &rPackage, 0, sizeof( rPackage ) );
 	if ( !t3d_vt_cooker_validate_settings( rSettings ) || pSources == NULL || nSourceCount == 0u || rEncoder.m_pEncodeTile == NULL ||
-	     rAllocator.m_pAllocate == NULL || rAllocator.m_pFree == NULL ) {
+		 rAllocator.m_pAllocate == NULL || rAllocator.m_pFree == NULL ) {
 		return false;
 	}
 	rPackage.m_Allocator = rAllocator;
@@ -901,30 +936,38 @@ bool t3d_vt_cooker_cook_sparse_pages( const t3dVTCookerSettings_t& rSettings, co
 	const uint32_t nPayloadCapacity = Plan.nPayloadCapacity;
 	const uint32_t nHashCapacity = Plan.nHashCapacity;
 
-	rPackage.m_pAllocations = static_cast<t3dVTPackAllocationRecord_t *>(t3d_vt_cooker_allocate_zero)(
-	    rAllocator, static_cast<uint64_t>(nSourceCount * sizeof(  t3dVTPackAllocationRecord_t  )) );
-	rPackage.m_pAllocationKeys = static_cast<t3dVTPackAllocationKeyRecord_t *>(t3d_vt_cooker_allocate_zero)(
-	    rAllocator, static_cast<uint64_t>(nSourceCount * sizeof(  t3dVTPackAllocationKeyRecord_t  )) );
-	rPackage.m_pChannelAllocations = static_cast<t3dVTChannelAllocation_t *>(t3d_vt_cooker_allocate_zero)(
-	    rAllocator, static_cast<uint64_t>(nSourceCount) * T3D_VT_LOGICAL_CHANNEL_COUNT * sizeof( t3dVTChannelAllocation_t ) );
+	rPackage.m_pAllocations = static_cast<t3dVTPackAllocationRecord_t *>( t3d_vt_cooker_allocate_zero )(
+		rAllocator, static_cast<uint64_t>( nSourceCount * sizeof( t3dVTPackAllocationRecord_t ) )
+	);
+	rPackage.m_pAllocationKeys = static_cast<t3dVTPackAllocationKeyRecord_t *>( t3d_vt_cooker_allocate_zero )(
+		rAllocator, static_cast<uint64_t>( nSourceCount * sizeof( t3dVTPackAllocationKeyRecord_t ) )
+	);
+	rPackage.m_pChannelAllocations = static_cast<t3dVTChannelAllocation_t *>( t3d_vt_cooker_allocate_zero )(
+		rAllocator, static_cast<uint64_t>( nSourceCount ) * T3D_VT_LOGICAL_CHANNEL_COUNT * sizeof( t3dVTChannelAllocation_t )
+	);
 	rPackage.m_pPages = nTotalPages == 0u ? NULL
-	                                      : static_cast<t3dVTPackPageRecord_t *>(t3d_vt_cooker_allocate_zero)(
-	                                            rAllocator, static_cast<uint64_t>(nTotalPages * sizeof(  t3dVTPackPageRecord_t  )) );
-	rPackage.m_pTails =
-	    static_cast<t3dVTPackTailRecord_t *>(t3d_vt_cooker_allocate_zero( rAllocator, static_cast<uint64_t>(nTotalTails * sizeof(  t3dVTPackTailRecord_t  )) ));
-	rPackage.m_pQualityViews = static_cast<t3dVTPackQualityView_t *>(t3d_vt_cooker_allocate_zero( rAllocator, static_cast<uint64_t>(nTotalQualityViews)) *
-	                                                                                                    sizeof( t3dVTPackQualityView_t ) );
-	t3dVTCookStagedPayload_t *pStaged = static_cast<t3dVTCookStagedPayload_t *>(t3d_vt_cooker_allocate_zero)(
-	    rAllocator, static_cast<uint64_t>(nPayloadCapacity * sizeof(  t3dVTCookStagedPayload_t  )) );
-	uint32_t *pEncodedHash = static_cast<uint32_t *>(t3d_vt_cooker_allocate_zero( rAllocator, static_cast<uint64_t>(nHashCapacity * sizeof(  uint32_t  )) ));
-	t3dVTCookRawTileCacheEntry_t *pRawCache = static_cast<t3dVTCookRawTileCacheEntry_t *>(t3d_vt_cooker_allocate_zero)(
-	    rAllocator, static_cast<uint64_t>(nPayloadCapacity * sizeof(  t3dVTCookRawTileCacheEntry_t  )) );
-	uint8_t *pTileBytes = static_cast<uint8_t *>(t3d_vt_cooker_allocate( rAllocator, T3D_VT_COOK_MAX_RAW_TILE_BYTES ));
-	uint8_t *pEncodedBytes = static_cast<uint8_t *>(t3d_vt_cooker_allocate( rAllocator, T3D_VT_COOK_MAX_ENCODED_TILE_BYTES ));
+										  : static_cast<t3dVTPackPageRecord_t *>( t3d_vt_cooker_allocate_zero )(
+												rAllocator, static_cast<uint64_t>( nTotalPages * sizeof( t3dVTPackPageRecord_t ) )
+											);
+	rPackage.m_pTails = static_cast<t3dVTPackTailRecord_t *>(
+		t3d_vt_cooker_allocate_zero( rAllocator, static_cast<uint64_t>( nTotalTails * sizeof( t3dVTPackTailRecord_t ) ) )
+	);
+	rPackage.m_pQualityViews = static_cast<t3dVTPackQualityView_t *>(
+		t3d_vt_cooker_allocate_zero( rAllocator, static_cast<uint64_t>( nTotalQualityViews ) ) * sizeof( t3dVTPackQualityView_t )
+	);
+	t3dVTCookStagedPayload_t *pStaged = static_cast<t3dVTCookStagedPayload_t *>( t3d_vt_cooker_allocate_zero )(
+		rAllocator, static_cast<uint64_t>( nPayloadCapacity * sizeof( t3dVTCookStagedPayload_t ) )
+	);
+	uint32_t *pEncodedHash = static_cast<uint32_t *>( t3d_vt_cooker_allocate_zero( rAllocator, static_cast<uint64_t>( nHashCapacity * sizeof( uint32_t ) ) ) );
+	t3dVTCookRawTileCacheEntry_t *pRawCache = static_cast<t3dVTCookRawTileCacheEntry_t *>( t3d_vt_cooker_allocate_zero )(
+		rAllocator, static_cast<uint64_t>( nPayloadCapacity * sizeof( t3dVTCookRawTileCacheEntry_t ) )
+	);
+	uint8_t *pTileBytes = static_cast<uint8_t *>( t3d_vt_cooker_allocate( rAllocator, T3D_VT_COOK_MAX_RAW_TILE_BYTES ) );
+	uint8_t *pEncodedBytes = static_cast<uint8_t *>( t3d_vt_cooker_allocate( rAllocator, T3D_VT_COOK_MAX_ENCODED_TILE_BYTES ) );
 	if ( rPackage.m_pAllocations == NULL || rPackage.m_pAllocationKeys == NULL || rPackage.m_pChannelAllocations == NULL ||
-	     ( nTotalPages != 0u && rPackage.m_pPages == NULL ) || rPackage.m_pTails == NULL || rPackage.m_pQualityViews == NULL ||
-	     pStaged == NULL || pEncodedHash == NULL || pRawCache == NULL || pTileBytes == NULL || pEncodedBytes == NULL ||
-	     !t3d_vt_pack_init_format_family_records( rPackage.m_FormatFamilies, T3D_VT_LOGICAL_CHANNEL_COUNT ) ) {
+		 ( nTotalPages != 0u && rPackage.m_pPages == NULL ) || rPackage.m_pTails == NULL || rPackage.m_pQualityViews == NULL || pStaged == NULL ||
+		 pEncodedHash == NULL || pRawCache == NULL || pTileBytes == NULL || pEncodedBytes == NULL ||
+		 !t3d_vt_pack_init_format_family_records( rPackage.m_FormatFamilies, T3D_VT_LOGICAL_CHANNEL_COUNT ) ) {
 		t3d_vt_cooker_free( rAllocator, pStaged );
 		t3d_vt_cooker_free( rAllocator, pEncodedHash );
 		t3d_vt_cooker_free( rAllocator, pRawCache );
@@ -947,13 +990,13 @@ bool t3d_vt_cooker_cook_sparse_pages( const t3dVTCookerSettings_t& rSettings, co
 	uint32_t nTailCursor = 0u;
 	uint32_t nStagedCount = 0u;
 	uint32_t nRawCacheCount = 0u;
-	t3dVTCookTileTable_t TileTable{ { rAllocator, pStaged, nPayloadCapacity, nStagedCount, pEncodedHash, nHashCapacity },
-	                                rEncoder,
-	                                pRawCache,
-	                                nPayloadCapacity,
-	                                nRawCacheCount,
-	                                pEncodedBytes,
-	                                rPackage.m_Stats };
+	SIRVTCookTileTable TileTable{ { rAllocator, pStaged, nPayloadCapacity, nStagedCount, pEncodedHash, nHashCapacity },
+		rEncoder,
+		pRawCache,
+		nPayloadCapacity,
+		nRawCacheCount,
+		pEncodedBytes,
+		rPackage.m_Stats };
 	uint64_t nPackageSignature = 1469598103934665603ull;
 	bool bOk = true;
 
@@ -965,40 +1008,38 @@ bool t3d_vt_cooker_cook_sparse_pages( const t3dVTCookerSettings_t& rSettings, co
 		t3dVTPackAllocationRecord_t& rAllocation = rPackage.m_pAllocations[iAllocation];
 		memset( &rAllocation, 0, sizeof( rAllocation ) );
 		rAllocation.m_nFlags = rSource.m_nAllocationFlags;
-		rAllocation.m_nChannelMask = static_cast<uint16_t>(nChannelMask);
-		rAllocation.m_nHighestAvailableProfile = static_cast<uint8_t>(Profile);
-		rAllocation.m_nAvailableProfileMask = ( uint8_t )( ( 1u << ( static_cast<uint32_t>(Profile) + 1u ) ) - 1u );
-		rAllocation.m_nConsumer = static_cast<uint8_t>(rSource.m_nConsumer);
+		rAllocation.m_nChannelMask = static_cast<uint16_t>( nChannelMask );
+		rAllocation.m_nHighestAvailableProfile = static_cast<uint8_t>( Profile );
+		rAllocation.m_nAvailableProfileMask = ( uint8_t )( ( 1u << ( static_cast<uint32_t>( Profile ) + 1u ) ) - 1u );
+		rAllocation.m_nConsumer = static_cast<uint8_t>( rSource.m_nConsumer );
 		rPackage.m_pAllocationKeys[iAllocation].m_nStableKey = rSource.m_nStableKey;
 		rPackage.m_pAllocationKeys[iAllocation].m_nAllocationId = iAllocation;
 		uint64_t nAllocationSignature = t3dHashFnv1a64LittleU64( 1469598103934665603ull, rSource.m_nStableKey );
 
 		for ( uint32_t iChannel = 0u; iChannel < T3D_VT_LOGICAL_CHANNEL_COUNT && bOk; ++iChannel ) {
-			t3dVTChannelAllocation_t& rChannelAllocation =
-			    rPackage.m_pChannelAllocations[iAllocation * T3D_VT_LOGICAL_CHANNEL_COUNT + iChannel];
+			t3dVTChannelAllocation_t& rChannelAllocation = rPackage.m_pChannelAllocations[iAllocation * T3D_VT_LOGICAL_CHANNEL_COUNT + iChannel];
 			memset( &rChannelAllocation, 0, sizeof( rChannelAllocation ) );
 			rChannelAllocation.m_nTailIndex = T3D_VT_INVALID_TAIL;
 			if ( ( nChannelMask & T3D_VT_LOGICAL_CHANNEL_BIT( iChannel ) ) == 0u ) {
 				continue;
 			}
-			const t3dVTLogicalChannel_t Channel = static_cast<t3dVTLogicalChannel_t>(iChannel);
+			const t3dVTLogicalChannel_t Channel = static_cast<t3dVTLogicalChannel_t>( iChannel );
 			const uint32_t nExtent = t3d_vt_fixed_profile_channel_extent( Profile, Channel );
 			uint8_t *pMipBytes = NULL;
 			t3dVTMipChainLayout_t Layout;
-			if ( !t3d_vt_cooker_build_channel_pyramid( rAllocator, rSource, Profile, Channel, pMipBytes, Layout,
-			                                           rSettings.m_nMipQuality ) ) {
+			if ( !t3d_vt_cooker_build_channel_pyramid( rAllocator, rSource, Profile, Channel, pMipBytes, Layout, rSettings.m_nMipQuality ) ) {
 				bOk = false;
 				break;
 			}
 			const uint32_t nTailFirstMip =
-			    t3d_vt_cooker_tail_first_mip( nExtent, nExtent, Layout.m_nMipCount, static_cast<t3dVTConsumer_t>(rSource.m_nConsumer) );
+				t3d_vt_cooker_tail_first_mip( nExtent, nExtent, Layout.m_nMipCount, static_cast<t3dVTConsumer_t>( rSource.m_nConsumer ) );
 			const uint32_t nRegularPages = t3d_vt_cooker_regular_page_count( nExtent, nTailFirstMip );
 			rChannelAllocation.m_nBaseVirtualPage = nPageCursor;
 			rChannelAllocation.m_nPageCount = nRegularPages;
 			rChannelAllocation.m_nTailIndex = nTailCursor;
-			rChannelAllocation.m_nMip0WidthPages = static_cast<uint16_t>(t3d_vt_page_builder_pages_wide( nExtent ));
-			rChannelAllocation.m_nMip0HeightPages = static_cast<uint16_t>(t3d_vt_page_builder_pages_high( nExtent ));
-			rChannelAllocation.m_nMipCount = static_cast<uint16_t>(Layout.m_nMipCount);
+			rChannelAllocation.m_nMip0WidthPages = static_cast<uint16_t>( t3d_vt_page_builder_pages_wide( nExtent ) );
+			rChannelAllocation.m_nMip0HeightPages = static_cast<uint16_t>( t3d_vt_page_builder_pages_high( nExtent ) );
+			rChannelAllocation.m_nMipCount = static_cast<uint16_t>( Layout.m_nMipCount );
 			rChannelAllocation.m_nFlags = rSource.m_nAllocationFlags;
 
 			uint32_t MipBase[T3D_VT_MAX_MIPS];
@@ -1019,25 +1060,34 @@ bool t3d_vt_cooker_cook_sparse_pages( const t3dVTCookerSettings_t& rSettings, co
 				const t3dVTMipLevelLayout_t& rMip = Layout.m_Levels[iMip];
 				const uint32_t nPagesWide = t3d_vt_page_builder_pages_wide( rMip.m_nWidth );
 				const uint32_t nPagesHigh = t3d_vt_page_builder_pages_high( rMip.m_nHeight );
-				const uint32_t nNextPagesWide =
-				    iMip + 1u < nTailFirstMip ? t3d_vt_page_builder_pages_wide( Layout.m_Levels[iMip + 1u].m_nWidth ) : 0u;
+				const uint32_t nNextPagesWide = iMip + 1u < nTailFirstMip ? t3d_vt_page_builder_pages_wide( Layout.m_Levels[iMip + 1u].m_nWidth ) : 0u;
 				for ( uint32_t y = 0u; y < nPagesHigh && bOk; ++y ) {
 					for ( uint32_t x = 0u; x < nPagesWide; ++x ) {
-						if ( !t3d_vt_page_builder_build_tile_u8( pMipBytes + rMip.m_nOffset, rMip.m_nWidth, rMip.m_nHeight,
-						                                         Layout.m_nComponents, x, y, static_cast<t3dVTCookWrapMode_t>(rSource.m_nWrapMode),
-						                                         pTileBytes, T3D_VT_COOK_MAX_RAW_TILE_BYTES ) ) {
+						if ( !t3d_vt_page_builder_build_tile_u8(
+								 pMipBytes + rMip.m_nOffset,
+								 rMip.m_nWidth,
+								 rMip.m_nHeight,
+								 Layout.m_nComponents,
+								 x,
+								 y,
+								 static_cast<t3dVTCookWrapMode_t>( rSource.m_nWrapMode ),
+								 pTileBytes,
+								 T3D_VT_COOK_MAX_RAW_TILE_BYTES
+							 ) ) {
 							bOk = false;
 							break;
 						}
 						uint32_t nPayloadId = 0u;
 						if ( !t3d_vt_cooker_encode_and_add_payload(
-						         TileTable,
-						         t3dVTCookTileRequest_t{ Channel, 0u, rSource.m_nAllocationFlags,
-								                         ( uint8_t )( Channel == T3D_VT_LOGICAL_CHANNEL_ALBEDO && rSource.m_bAlphaScissor
-						                                                  ? rSource.m_nAlphaThreshold
-																		  : 0u ),
-								                         rSettings.m_nCompressionQuality, pTileBytes },
-						         nPayloadId ) ) {
+								 TileTable,
+								 SIRVTCookTileRequest{ Channel,
+									 0u,
+									 rSource.m_nAllocationFlags,
+									 ( uint8_t )( Channel == T3D_VT_LOGICAL_CHANNEL_ALBEDO && rSource.m_bAlphaScissor ? rSource.m_nAlphaThreshold : 0u ),
+									 rSettings.m_nCompressionQuality,
+									 pTileBytes },
+								 nPayloadId
+							 ) ) {
 							bOk = false;
 							break;
 						}
@@ -1047,11 +1097,11 @@ bool t3d_vt_cooker_cook_sparse_pages( const t3dVTCookerSettings_t& rSettings, co
 						rPage.m_nVirtualPage = nPage;
 						rPage.m_nAllocationId = iAllocation;
 						rPage.m_nPayloadId = nPayloadId;
-						rPage.m_nMip = static_cast<uint16_t>(iMip);
+						rPage.m_nMip = static_cast<uint16_t>( iMip );
 						rPage.m_nFlags = T3D_VT_PAGE_VALID;
-						rPage.m_nPageX = static_cast<uint16_t>(x);
-						rPage.m_nPageY = static_cast<uint16_t>(y);
-						rPage.m_nChannel = static_cast<uint16_t>(iChannel);
+						rPage.m_nPageX = static_cast<uint16_t>( x );
+						rPage.m_nPageY = static_cast<uint16_t>( y );
+						rPage.m_nChannel = static_cast<uint16_t>( iChannel );
 						if ( iMip + 1u < nTailFirstMip ) {
 							rPage.m_nParentPage = nPageCursor + MipBase[iMip + 1u] + ( y >> 1u ) * nNextPagesWide + ( x >> 1u );
 						} else {
@@ -1065,8 +1115,9 @@ bool t3d_vt_cooker_cook_sparse_pages( const t3dVTCookerSettings_t& rSettings, co
 			}
 
 			if ( bOk ) {
-				if ( !t3d_vt_page_builder_fill_logical_neutral( Channel, T3D_VT_PHYSICAL_TILE, T3D_VT_PHYSICAL_TILE, pTileBytes,
-				                                                T3D_VT_COOK_MAX_RAW_TILE_BYTES ) ) {
+				if ( !t3d_vt_page_builder_fill_logical_neutral(
+						 Channel, T3D_VT_PHYSICAL_TILE, T3D_VT_PHYSICAL_TILE, pTileBytes, T3D_VT_COOK_MAX_RAW_TILE_BYTES
+					 ) ) {
 					bOk = false;
 				} else {
 					uint32_t nAtlasX = T3D_VT_PAGE_GUTTER;
@@ -1075,16 +1126,15 @@ bool t3d_vt_cooker_cook_sparse_pages( const t3dVTCookerSettings_t& rSettings, co
 					for ( uint32_t iMip = nTailFirstMip; iMip < Layout.m_nMipCount && bOk; ++iMip ) {
 						const t3dVTMipLevelLayout_t& rMip = Layout.m_Levels[iMip];
 						if ( nAtlasX + rMip.m_nWidth > T3D_VT_PAGE_GUTTER + T3D_VT_PAGE_INTERIOR ||
-						     T3D_VT_PAGE_GUTTER + rMip.m_nHeight > T3D_VT_PAGE_GUTTER + T3D_VT_PAGE_INTERIOR ) {
+							 T3D_VT_PAGE_GUTTER + rMip.m_nHeight > T3D_VT_PAGE_GUTTER + T3D_VT_PAGE_INTERIOR ) {
 							bOk = false;
 							break;
 						}
 						for ( uint32_t y = 0u; y < rMip.m_nHeight; ++y ) {
 							uint8_t *pDestination =
-							    pTileBytes +
-							    ( static_cast<uint64_t>( T3D_VT_PAGE_GUTTER + y ) * T3D_VT_PHYSICAL_TILE + nAtlasX ) * Layout.m_nComponents;
-							const uint8_t *pSource = pMipBytes + rMip.m_nOffset + static_cast<uint64_t>(y) * rMip.m_nWidth * Layout.m_nComponents;
-							memcpy( pDestination, pSource, static_cast<size_t>(rMip.m_nWidth) * Layout.m_nComponents );
+								pTileBytes + ( static_cast<uint64_t>( T3D_VT_PAGE_GUTTER + y ) * T3D_VT_PHYSICAL_TILE + nAtlasX ) * Layout.m_nComponents;
+							const uint8_t *pSource = pMipBytes + rMip.m_nOffset + static_cast<uint64_t>( y ) * rMip.m_nWidth * Layout.m_nComponents;
+							memcpy( pDestination, pSource, static_cast<size_t>( rMip.m_nWidth ) * Layout.m_nComponents );
 						}
 						nAtlasX += rMip.m_nWidth;
 						nAtlasWidth += rMip.m_nWidth;
@@ -1093,29 +1143,30 @@ bool t3d_vt_cooker_cook_sparse_pages( const t3dVTCookerSettings_t& rSettings, co
 					if ( bOk ) {
 						uint32_t nTailPayload = 0u;
 						if ( !t3d_vt_cooker_encode_and_add_payload(
-						         TileTable,
-						         t3dVTCookTileRequest_t{ Channel, T3D_VT_PACK_PAYLOAD_FLAG_TAIL, rSource.m_nAllocationFlags,
-								                         ( uint8_t )( Channel == T3D_VT_LOGICAL_CHANNEL_ALBEDO && rSource.m_bAlphaScissor
-						                                                  ? rSource.m_nAlphaThreshold
-																		  : 0u ),
-								                         rSettings.m_nCompressionQuality, pTileBytes },
-						         nTailPayload ) ) {
+								 TileTable,
+								 SIRVTCookTileRequest{ Channel,
+									 T3D_VT_PACK_PAYLOAD_FLAG_TAIL,
+									 rSource.m_nAllocationFlags,
+									 ( uint8_t )( Channel == T3D_VT_LOGICAL_CHANNEL_ALBEDO && rSource.m_bAlphaScissor ? rSource.m_nAlphaThreshold : 0u ),
+									 rSettings.m_nCompressionQuality,
+									 pTileBytes },
+								 nTailPayload
+							 ) ) {
 							bOk = false;
 						} else {
 							t3dVTPackTailRecord_t& rTail = rPackage.m_pTails[nTailCursor];
 							memset( &rTail, 0, sizeof( rTail ) );
 							rTail.m_nCanonicalAllocationId = iAllocation;
 							rTail.m_nPayloadId = nTailPayload;
-							rTail.m_nFirstMip = static_cast<uint16_t>(nTailFirstMip);
+							rTail.m_nFirstMip = static_cast<uint16_t>( nTailFirstMip );
 							rTail.m_nMipCount = static_cast<uint16_t>( Layout.m_nMipCount - nTailFirstMip );
-							rTail.m_nFirstMipWidth = static_cast<uint16_t>(Layout.m_Levels[nTailFirstMip].m_nWidth);
-							rTail.m_nFirstMipHeight = static_cast<uint16_t>(Layout.m_Levels[nTailFirstMip].m_nHeight);
-							rTail.m_nAtlasInteriorWidth = static_cast<uint16_t>(nAtlasWidth);
-							rTail.m_nAtlasInteriorHeight = static_cast<uint16_t>(nAtlasHeight);
-							rTail.m_nChannel = static_cast<uint16_t>(iChannel);
+							rTail.m_nFirstMipWidth = static_cast<uint16_t>( Layout.m_Levels[nTailFirstMip].m_nWidth );
+							rTail.m_nFirstMipHeight = static_cast<uint16_t>( Layout.m_Levels[nTailFirstMip].m_nHeight );
+							rTail.m_nAtlasInteriorWidth = static_cast<uint16_t>( nAtlasWidth );
+							rTail.m_nAtlasInteriorHeight = static_cast<uint16_t>( nAtlasHeight );
+							rTail.m_nChannel = static_cast<uint16_t>( iChannel );
 							rTail.m_nLayout = T3D_VT_PACK_TAIL_LAYOUT_HORIZONTAL;
-							rTail.m_nContentSignature =
-							    t3dHashFnv1a64LittleU64( pStaged[nTailPayload].m_nContentSignature, static_cast<uint64_t>(iChannel) );
+							rTail.m_nContentSignature = t3dHashFnv1a64LittleU64( pStaged[nTailPayload].m_nContentSignature, static_cast<uint64_t>( iChannel ) );
 							nAllocationSignature = t3dHashFnv1a64LittleU64( nAllocationSignature, rTail.m_nContentSignature );
 							++nTailCursor;
 						}
@@ -1131,9 +1182,8 @@ bool t3d_vt_cooker_cook_sparse_pages( const t3dVTCookerSettings_t& rSettings, co
 			break;
 		}
 		const uint32_t nContentId = t3d_vt_cooker_fold_signature( nAllocationSignature );
-		const uint32_t nGeneration = rSource.m_nGenerationSeed != 0u
-		                                 ? rSource.m_nGenerationSeed
-		                                 : t3d_vt_cooker_fold_signature( rSource.m_nStableKey ^ nAllocationSignature );
+		const uint32_t nGeneration =
+			rSource.m_nGenerationSeed != 0u ? rSource.m_nGenerationSeed : t3d_vt_cooker_fold_signature( rSource.m_nStableKey ^ nAllocationSignature );
 		rAllocation.m_nContentId = nContentId;
 		rAllocation.m_nGeneration = nGeneration;
 		rPackage.m_pAllocationKeys[iAllocation].m_nContentId = nContentId;
@@ -1156,8 +1206,7 @@ bool t3d_vt_cooker_cook_sparse_pages( const t3dVTCookerSettings_t& rSettings, co
 		bOk = false;
 	}
 	if ( bOk ) {
-		bOk = t3d_vt_cooker_build_quality_views( pSources, pOrder, pProfiles, nSourceCount, rPackage ) &&
-		      t3d_vt_cooker_validate_quality_views( rPackage );
+		bOk = t3d_vt_cooker_build_quality_views( pSources, pOrder, pProfiles, nSourceCount, rPackage ) && t3d_vt_cooker_validate_quality_views( rPackage );
 	}
 	if ( bOk ) {
 		bOk = t3d_vt_cooker_finalize_sparse_payloads( rSettings, rAllocator, pClusterCodec, pStaged, nStagedCount, rPackage );

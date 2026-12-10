@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ANIMATIONSYSTEM_H__
-#define __SIR_ANIMATIONSYSTEM_H__
+#ifndef __SIR_ANIMATION_SYSTEM_H__
+#define __SIR_ANIMATION_SYSTEM_H__
 
 #include <Core/SIRPCH.h>
 
@@ -36,7 +36,7 @@ class SIRTaskGraph;
 
 // These pointers are borrowed engine dependencies, not subsystem-owned
 // schedulers, resource catalogs, native devices or memory allocators.
-typedef struct sirAnimationSystemConfig_s
+struct SIRAnimationSystemConfig
 {
 	SIRMemoryManager *pMemory;
 	SIRResourceGraph *pResources;
@@ -51,25 +51,25 @@ typedef struct sirAnimationSystemConfig_s
 	uint32_t nMaximumBonesPerInstance;
 	uint32_t nMaximumPublishedPoseSlots;
 	uint64_t nCpuScratchBudgetBytes;
-} sirAnimationSystemConfig_t;
+};
 
-typedef struct sirAnimationTickRequest_s
+struct SIRAnimationTickRequest
 {
-	sirAnimationTick_t tick;
-	sirAnimationBudgetGrant_t admittedBudget;
+	SIRAnimationTick tick;
+	SIRAnimationBudgetGrant admittedBudget;
 	uint32_t nMaximumScheduledInstances;
 	uint32_t nMandatoryPhysicsBoneCount;
-} sirAnimationTickRequest_t;
+};
 
 // An accepted tick schedules work through existing Core Jobs. The task handle
 // proves only CPU/provider task completion, not native graphics fence retirement.
-typedef struct sirAnimationTickReceipt_s
+struct SIRAnimationTickReceipt
 {
-	sirTaskHandle_t completionTask;
-	sirAnimationTick_t tick;
+	SIRTaskHandle completionTask;
+	SIRAnimationTick tick;
 	uint32_t nScheduledInstances;
 	uint32_t nRejectedInstances;
-} sirAnimationTickReceipt_t;
+};
 
 // Public subsystem entry point. Concrete service implementation owns the
 // private SoA registry and pose buffers; interfaces above describe cross-owner
@@ -83,8 +83,8 @@ public:
 	virtual SIRAnimationResult getPosePublisher( SIRAnimationPosePublisher **ppPublisher ) noexcept = 0;
 	virtual SIRAnimationResult getInstanceRegistry( SIRAnimationInstanceRegistry **ppRegistry ) noexcept = 0;
 
-	virtual SIRAnimationResult initialize( const sirAnimationSystemConfig_t& config ) noexcept = 0;
-	virtual SIRAnimationResult scheduleTick( const sirAnimationTickRequest_t& request, sirAnimationTickReceipt_t *pReceipt ) noexcept = 0;
+	virtual SIRAnimationResult initialize( const SIRAnimationSystemConfig& config ) noexcept = 0;
+	virtual SIRAnimationResult scheduleTick( const SIRAnimationTickRequest& request, SIRAnimationTickReceipt *pReceipt ) noexcept = 0;
 	virtual SIRAnimationResult cancelWorldEpoch( uint64_t nWorldEpoch, uint32_t nCancellationGeneration ) noexcept = 0;
 	virtual SIRAnimationResult shutdown( void ) noexcept = 0;
 
@@ -92,4 +92,4 @@ protected:
 private:
 };
 
-#endif // __SIR_ANIMATIONSYSTEM_H__
+#endif // __SIR_ANIMATION_SYSTEM_H__

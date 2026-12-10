@@ -18,12 +18,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <assert.h>
 #include <stdint.h>
 
-typedef struct sirEditorStressModel_s
+struct SIREditorStressModel
 {
 	uint64_t nValue[4][3];
 	bool bPresent[4][3];
-} sirEditorStressModel_t;
-
+};
 static uint32_t sirEditorStressNext( uint32_t *pSeed ) noexcept
 {
 	uint32_t nValue = *pSeed;
@@ -34,39 +33,39 @@ static uint32_t sirEditorStressNext( uint32_t *pSeed ) noexcept
 	return nValue;
 }
 
-static sirEditorProperty_t sirEditorStressProperty( uint32_t iNode, uint32_t iProperty, uint64_t nValue ) noexcept
+static SIREditorProperty sirEditorStressProperty( uint32_t iNode, uint32_t iProperty, uint64_t nValue ) noexcept
 {
-	sirEditorProperty_t property = {};
+	SIREditorProperty property = {};
 	property.nNodeId = iNode + 1;
 	property.nPropertyId = iProperty + 1;
-	property.value.eKind = SIR_PROPERTY_UINT64;
+	property.value.eKind = PropertyUint64;
 	property.value.nPayload = nValue;
 	return property;
 }
 
-static void sirEditorStressCheck( const SIREditorSceneDocument& document, const sirEditorStressModel_t& model ) noexcept
+static void sirEditorStressCheck( const SIREditorSceneDocument& document, const SIREditorStressModel& model ) noexcept
 {
-	sirEditorProperty_t szSnapshot[16] = {};
+	SIREditorProperty szSnapshot[16] = {};
 	uint32_t nActual = 0;
 	uint32_t nExpected = 0;
-	assert( document.copyPropertySnapshot( szSnapshot, 16, &nActual ) == SIR_EDITOR_OK );
+	assert( document.copyPropertySnapshot( szSnapshot, 16, &nActual ) == EditorOk );
 	for ( uint32_t iNode = 0; iNode < 4; ++iNode ) {
 		for ( uint32_t iProperty = 0; iProperty < 3; ++iProperty ) {
-			sirPropertyValue_t value = {};
+			SIRPropertyValue value = {};
 			const sirEditorResult_t eFind = document.findProperty( iNode + 1, iProperty + 1, &value );
 			if ( model.bPresent[iNode][iProperty] ) {
 				++nExpected;
-				assert( eFind == SIR_EDITOR_OK );
-				assert( value.eKind == SIR_PROPERTY_UINT64 );
+				assert( eFind == EditorOk );
+				assert( value.eKind == PropertyUint64 );
 				assert( value.nPayload == model.nValue[iNode][iProperty] );
 			} else {
-				assert( eFind == SIR_EDITOR_NOT_FOUND );
+				assert( eFind == EditorNotFound );
 			}
 		}
 	}
 	assert( nActual == nExpected );
 	for ( uint32_t iSlot = 0; iSlot < nActual; ++iSlot ) {
-		const sirEditorProperty_t& item = szSnapshot[iSlot];
+		const SIREditorProperty& item = szSnapshot[iSlot];
 		assert( item.nNodeId >= 1 && item.nNodeId <= 4 );
 		assert( item.nPropertyId >= 1 && item.nPropertyId <= 3 );
 		assert( model.bPresent[item.nNodeId - 1][item.nPropertyId - 1] );
@@ -76,29 +75,29 @@ static void sirEditorStressCheck( const SIREditorSceneDocument& document, const 
 
 int main( void )
 {
-	sirObjectTypeDescriptor_t szTypes[1] = {};
-	sirObjectPropertyDescriptor_t szDescriptors[3] = {};
+	SIRObjectTypeDescriptor szTypes[1] = {};
+	SIRObjectPropertyDescriptor szDescriptors[3] = {};
 	SIRObjectRegistry registry;
-	assert( registry.initialize( szTypes, 1, szDescriptors, 3 ) == SIR_OBJECT_OK );
-	assert( registry.registerType( { 1, 0, 100 } ) == SIR_OBJECT_OK );
+	assert( registry.initialize( szTypes, 1, szDescriptors, 3 ) == ObjectOk );
+	assert( registry.registerType( { 1, 0, 100 } ) == ObjectOk );
 	for ( uint32_t iProperty = 1; iProperty <= 3; ++iProperty ) {
-		assert( registry.registerProperty( { iProperty, 1, iProperty + 100, SIR_PROPERTY_UINT64, {} } ) == SIR_OBJECT_OK );
+		assert( registry.registerProperty( { iProperty, 1, iProperty + 100, PropertyUint64, {} } ) == ObjectOk );
 	}
-	assert( registry.seal() == SIR_OBJECT_OK );
+	assert( registry.seal() == ObjectOk );
 
-	sirEditorNode_t szNodes[8] = {};
-	sirEditorNode_t szStaging[8] = {};
-	sirEditorMutation_t szPending[8] = {};
-	sirEditorDelta_t szPendingDeltas[8] = {};
-	sirEditorDelta_t szHistoryDeltas[64] = {};
-	sirEditorHistoryFrame_t szFrames[8] = {};
-	sirEditorIndexEntry_t szIndex[16] = {};
-	sirEditorProperty_t szProperties[16] = {};
-	sirEditorProperty_t szPropertyStaging[16] = {};
-	sirEditorPropertyMutation_t szPendingProperties[16] = {};
-	sirEditorPropertyDelta_t szPendingPropertyDeltas[32] = {};
-	sirEditorPropertyDelta_t szHistoryPropertyDeltas[128] = {};
-	sirEditorDocumentStorage_t storage = {};
+	SIREditorNode szNodes[8] = {};
+	SIREditorNode szStaging[8] = {};
+	SIREditorMutation szPending[8] = {};
+	SIREditorDelta szPendingDeltas[8] = {};
+	SIREditorDelta szHistoryDeltas[64] = {};
+	SIREditorHistoryFrame szFrames[8] = {};
+	SIREditorIndexEntry szIndex[16] = {};
+	SIREditorProperty szProperties[16] = {};
+	SIREditorProperty szPropertyStaging[16] = {};
+	SIREditorPropertyMutation szPendingProperties[16] = {};
+	SIREditorPropertyDelta szPendingPropertyDeltas[32] = {};
+	SIREditorPropertyDelta szHistoryPropertyDeltas[128] = {};
+	SIREditorDocumentStorage storage = {};
 	storage.pNodes = szNodes;
 	storage.pStaging = szStaging;
 	storage.pPending = szPending;
@@ -121,18 +120,18 @@ int main( void )
 	storage.nPropertyDeltaCapacity = 128;
 
 	SIREditorSceneDocument document;
-	assert( document.initialize( storage ) == SIR_EDITOR_OK );
-	assert( document.setPropertyRegistry( &registry ) == SIR_EDITOR_OK );
-	assert( document.beginEdit( document.getRevision() ) == SIR_EDITOR_OK );
+	assert( document.initialize( storage ) == EditorOk );
+	assert( document.setPropertyRegistry( &registry ) == EditorOk );
+	assert( document.beginEdit( document.getRevision() ) == EditorOk );
 	for ( uint64_t nId = 1; nId <= 4; ++nId ) {
-		sirEditorNode_t node = {};
+		SIREditorNode node = {};
 		node.nId = nId;
 		node.nTypeId = 1;
-		assert( document.queueUpsert( node ) == SIR_EDITOR_OK );
+		assert( document.queueUpsert( node ) == EditorOk );
 	}
-	assert( document.commitEdit() == SIR_EDITOR_OK );
+	assert( document.commitEdit() == EditorOk );
 
-	sirEditorStressModel_t model = {};
+	SIREditorStressModel model = {};
 	uint32_t nSeed = 0x91352fcd;
 	for ( uint32_t iTrial = 0; iTrial < 2500; ++iTrial ) {
 		const uint32_t iNode = sirEditorStressNext( &nSeed ) % 4;
@@ -140,50 +139,50 @@ int main( void )
 		const uint64_t nValue = ( ( uint64_t )sirEditorStressNext( &nSeed ) << 32 ) | sirEditorStressNext( &nSeed );
 		const bool bFailure = iTrial % 11 == 0 || iTrial % 13 == 0;
 		const bool bRemove = iTrial % 7 == 0 && model.bPresent[iNode][iProperty];
-		const sirEditorStressModel_t previous = model;
+		const SIREditorStressModel previous = model;
 		const uint64_t nPreviousRevision = document.getRevision();
 
-		assert( document.beginEdit( nPreviousRevision ) == SIR_EDITOR_OK );
+		assert( document.beginEdit( nPreviousRevision ) == EditorOk );
 		if ( iTrial % 11 == 0 ) {
-			sirEditorProperty_t invalid = sirEditorStressProperty( iNode, iProperty, nValue );
-			invalid.value.eKind = SIR_PROPERTY_BOOL;
-			assert( document.queueSetProperty( invalid ) == SIR_EDITOR_OK );
-			assert( document.commitEdit() == SIR_EDITOR_INVALID_PROPERTY );
+			SIREditorProperty invalid = sirEditorStressProperty( iNode, iProperty, nValue );
+			invalid.value.eKind = PropertyBool;
+			assert( document.queueSetProperty( invalid ) == EditorOk );
+			assert( document.commitEdit() == EditorInvalidProperty );
 		} else if ( iTrial % 13 == 0 ) {
-			sirEditorProperty_t invalid = sirEditorStressProperty( iNode, iProperty, nValue );
+			SIREditorProperty invalid = sirEditorStressProperty( iNode, iProperty, nValue );
 			invalid.nNodeId = 999;
-			assert( document.queueSetProperty( invalid ) == SIR_EDITOR_OK );
-			assert( document.commitEdit() == SIR_EDITOR_NOT_FOUND );
+			assert( document.queueSetProperty( invalid ) == EditorOk );
+			assert( document.commitEdit() == EditorNotFound );
 		} else {
 			if ( bRemove ) {
-				assert( document.queueRemoveProperty( iNode + 1, iProperty + 1 ) == SIR_EDITOR_OK );
+				assert( document.queueRemoveProperty( iNode + 1, iProperty + 1 ) == EditorOk );
 				model.bPresent[iNode][iProperty] = false;
 			} else {
-				assert( document.queueSetProperty( sirEditorStressProperty( iNode, iProperty, nValue ) ) == SIR_EDITOR_OK );
+				assert( document.queueSetProperty( sirEditorStressProperty( iNode, iProperty, nValue ) ) == EditorOk );
 				model.bPresent[iNode][iProperty] = true;
 				model.nValue[iNode][iProperty] = nValue;
 			}
 			if ( iTrial % 5 == 0 && !bRemove ) {
 				const uint64_t nSecondValue = nValue ^ UINT64_C( 0xfedcba9876543210 );
-				assert( document.queueSetProperty( sirEditorStressProperty( iNode, iProperty, nSecondValue ) ) == SIR_EDITOR_OK );
+				assert( document.queueSetProperty( sirEditorStressProperty( iNode, iProperty, nSecondValue ) ) == EditorOk );
 				model.nValue[iNode][iProperty] = nSecondValue;
 			}
-			assert( document.commitEdit() == SIR_EDITOR_OK );
+			assert( document.commitEdit() == EditorOk );
 		}
 
 		if ( bFailure ) {
 			assert( document.getRevision() == nPreviousRevision );
-			assert( document.cancelEdit() == SIR_EDITOR_OK );
+			assert( document.cancelEdit() == EditorOk );
 			sirEditorStressCheck( document, previous );
 		} else {
 			sirEditorStressCheck( document, model );
-			assert( document.undo() == SIR_EDITOR_OK );
+			assert( document.undo() == EditorOk );
 			sirEditorStressCheck( document, previous );
-			assert( document.redo() == SIR_EDITOR_OK );
+			assert( document.redo() == EditorOk );
 			sirEditorStressCheck( document, model );
 		}
 		if ( iTrial % 17 == 0 ) {
-			assert( document.beginEdit( document.getRevision() - 1 ) == SIR_EDITOR_STALE_REVISION );
+			assert( document.beginEdit( document.getRevision() - 1 ) == EditorStaleRevision );
 		}
 	}
 	document.shutdown();

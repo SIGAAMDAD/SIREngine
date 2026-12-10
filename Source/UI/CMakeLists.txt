@@ -12,9 +12,12 @@
 # ===========================================================================
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../Build/CMake/SIRBuildTreeGuard.cmake")
+include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRSourceDiscovery.cmake")
 # SIREngine-owned retained UI tree; platform window and draw implementation
 # are connected via the normal platform and rendering ownership contracts.
-add_library(SIRUI STATIC SIRControlTree.cpp)
+sir_discover_cpp(_sir_ui_sources ROOT "${CMAKE_CURRENT_SOURCE_DIR}"
+    EXCLUDE_REGEX "/[^/]*ImGui[^/]*\\.cpp$")
+add_library(SIRUI STATIC ${_sir_ui_sources})
 add_library(SIR::UI ALIAS SIRUI)
 target_include_directories(SIRUI PUBLIC
     "${PROJECT_SOURCE_DIR}/Source"
@@ -28,18 +31,19 @@ if(SIR_WITH_IMGUI_VULKAN)
         message(FATAL_ERROR "SIR_WITH_IMGUI_VULKAN requires SIR_WITH_VULKAN=ON")
     endif()
     set(SIR_IMGUI_ROOT "${PROJECT_SOURCE_DIR}/ThirdParty/imgui")
-    if(NOT EXISTS "${SIR_IMGUI_ROOT}/imgui.h" OR
-       NOT EXISTS "${SIR_IMGUI_ROOT}/backends/imgui_impl_vulkan.cpp")
+    if(NOT EXISTS "${SIR_IMGUI_ROOT}/imgui.h")
         message(FATAL_ERROR "Missing pinned Dear ImGui; run git submodule update --init ThirdParty/imgui")
     endif()
 
+    sir_discover_cpp(_sir_imgui_bridge ROOT "${CMAKE_CURRENT_SOURCE_DIR}"
+        INCLUDE_REGEX "/[^/]*ImGui[^/]*\\.cpp$")
+    sir_discover_cpp(_sir_imgui_core ROOT "${SIR_IMGUI_ROOT}"
+        INCLUDE_REGEX "/imgui[^/]*\\.cpp$"
+        EXCLUDE_REGEX "/imgui_demo\\.cpp$")
+    sir_discover_cpp(_sir_imgui_backend ROOT "${SIR_IMGUI_ROOT}/backends"
+        INCLUDE_REGEX "/[^/]*vulkan[^/]*\\.cpp$")
     add_library(SIRImGuiVulkan STATIC
-        "${SIR_IMGUI_ROOT}/imgui.cpp"
-        "${SIR_IMGUI_ROOT}/imgui_draw.cpp"
-        "${SIR_IMGUI_ROOT}/imgui_tables.cpp"
-        "${SIR_IMGUI_ROOT}/imgui_widgets.cpp"
-        "${SIR_IMGUI_ROOT}/backends/imgui_impl_vulkan.cpp"
-        SIRImGuiWindowBridge.cpp)
+        ${_sir_imgui_core} ${_sir_imgui_backend} ${_sir_imgui_bridge})
     add_library(SIR::ImGuiVulkan ALIAS SIRImGuiVulkan)
     target_include_directories(SIRImGuiVulkan PUBLIC
         "${PROJECT_SOURCE_DIR}/Source"
@@ -57,17 +61,18 @@ if(SIR_WITH_IMGUI_OPENGL)
         message(FATAL_ERROR "SIR_WITH_IMGUI_OPENGL requires SIR_WITH_OPENGL=ON")
     endif()
     set(SIR_IMGUI_ROOT "${PROJECT_SOURCE_DIR}/ThirdParty/imgui")
-    if(NOT EXISTS "${SIR_IMGUI_ROOT}/imgui.h" OR
-       NOT EXISTS "${SIR_IMGUI_ROOT}/backends/imgui_impl_opengl3.cpp")
+    if(NOT EXISTS "${SIR_IMGUI_ROOT}/imgui.h")
         message(FATAL_ERROR "Missing pinned Dear ImGui; run git submodule update --init ThirdParty/imgui")
     endif()
+    sir_discover_cpp(_sir_imgui_bridge ROOT "${CMAKE_CURRENT_SOURCE_DIR}"
+        INCLUDE_REGEX "/[^/]*ImGui[^/]*\\.cpp$")
+    sir_discover_cpp(_sir_imgui_core ROOT "${SIR_IMGUI_ROOT}"
+        INCLUDE_REGEX "/imgui[^/]*\\.cpp$"
+        EXCLUDE_REGEX "/imgui_demo\\.cpp$")
+    sir_discover_cpp(_sir_imgui_backend ROOT "${SIR_IMGUI_ROOT}/backends"
+        INCLUDE_REGEX "/[^/]*opengl3[^/]*\\.cpp$")
     add_library(SIRImGuiOpenGL STATIC
-        "${SIR_IMGUI_ROOT}/imgui.cpp"
-        "${SIR_IMGUI_ROOT}/imgui_draw.cpp"
-        "${SIR_IMGUI_ROOT}/imgui_tables.cpp"
-        "${SIR_IMGUI_ROOT}/imgui_widgets.cpp"
-        "${SIR_IMGUI_ROOT}/backends/imgui_impl_opengl3.cpp"
-        SIRImGuiWindowBridge.cpp)
+        ${_sir_imgui_core} ${_sir_imgui_backend} ${_sir_imgui_bridge})
     add_library(SIR::ImGuiOpenGL ALIAS SIRImGuiOpenGL)
     target_include_directories(SIRImGuiOpenGL PUBLIC
         "${PROJECT_SOURCE_DIR}/Source"
@@ -76,3 +81,13 @@ if(SIR_WITH_IMGUI_OPENGL)
     target_link_libraries(SIRImGuiOpenGL PUBLIC SIR::Core SIR::GLProgrammableRHI)
     target_compile_features(SIRImGuiOpenGL PUBLIC cxx_std_17)
 endif()
+
+if(TARGET SIRImGuiVulkan)
+    sir_configure_owned_target(SIRImGuiVulkan)
+    set_target_properties(SIRImGuiVulkan PROPERTIES FOLDER "SIREngine/UI")
+endif()
+if(TARGET SIRImGuiOpenGL)
+    sir_configure_owned_target(SIRImGuiOpenGL)
+    set_target_properties(SIRImGuiOpenGL PROPERTIES FOLDER "SIREngine/UI")
+endif()
+set_target_properties(SIRUI PROPERTIES FOLDER "SIREngine/UI")

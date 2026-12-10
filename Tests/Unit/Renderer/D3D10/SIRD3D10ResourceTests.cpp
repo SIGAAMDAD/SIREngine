@@ -13,9 +13,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D10/SIRD3D10Resources.h>
+#include <Renderer/Drivers/D3d10/SIRD3D10Resources.h>
 #include <Renderer/SIRGraphicsTypes.h>
-#include <Renderer/Drivers/D3D10/SIRD3D10Formats.h>
+#include <Renderer/Drivers/D3d10/SIRD3D10Formats.h>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -34,10 +34,10 @@ static void sirD3D10Require( bool bCondition, const char *pszMsg ) noexcept
 
 int main( void )
 {
-	// These tests require a native D3D10 device - in CI/headless they will be skipped
+	// These tests require a native D3d10 device - in CI/headless they will be skipped
 	// For now, we test the validation logic with mock devices
 
-	std::printf( "D3D10 Resource validation tests (CPU mock)\n" );
+	std::printf( "D3d10 Resource validation tests (CPU mock)\n" );
 
 	// Test buffer handle validation with invalid generation
 	{
@@ -142,7 +142,7 @@ int main( void )
 		desc.nArrayLayers = 1;
 		desc.nMipLevels = 1;
 		desc.nSampleCount = 1;
-		desc.nUsage = SIR_GRAPHICS_USAGE_STORAGE; // Not supported in D3D10
+		desc.nUsage = SIR_GRAPHICS_USAGE_STORAGE; // Not supported in D3d10
 		desc.eDimension = SIR_GRAPHICS_TEXTURE_2D;
 		desc.eFormat = SIR_GRAPHICS_FORMAT_RGBA8_UNORM;
 		desc.eMemory = SIR_GRAPHICS_MEMORY_GPU_LOCAL;
@@ -158,6 +158,6 @@ int main( void )
 		sirD3D10Require( eResult == SIR_GRAPHICS_UNSUPPORTED, "unsupported usage rejected" );
 	}
 
-	std::printf( "\nAll D3D10 Resource validation tests passed!\n" );
+	std::printf( "\nAll D3d10 Resource validation tests passed!\n" );
 	return 0;
 }

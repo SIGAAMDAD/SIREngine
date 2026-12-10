@@ -45,10 +45,10 @@ extern "C" int __wrap_pthread_create( pthread_t *pThread, const pthread_attr_t *
 	return __real_pthread_create( pThread, pAttrs, pfnStart, pContext );
 }
 
-static sirTaskResult_t runCounter( void *pContext, sirTaskHandle_t ) noexcept
+static sirTaskResult_t runCounter( void *pContext, SIRTaskHandle ) noexcept
 {
 	( ( std::atomic<uint32_t> * )pContext )->fetch_add( 1, std::memory_order_relaxed );
-	return SIR_TASK_RESULT_SUCCESS;
+	return TaskResultSuccess;
 }
 
 int main( void )
@@ -56,9 +56,9 @@ int main( void )
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
 	SIR_THREAD_CHECK( nPage != 0 );
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t memoryConfig = { nPage * 128, nPage * 32, nPage * 8, 8 };
+	const SIRMemoryConfig memoryConfig = { nPage * 128, nPage * 32, nPage * 8, 8 };
 	SIR_THREAD_CHECK( memory.init( memoryConfig ) );
-	const sirTaskSchedulerConfig_t taskConfig = { 8, 2, 16 };
+	const SIRTaskSchedulerConfig taskConfig = { 8, 2, 16 };
 	for ( uint32_t nFail = 1; nFail <= 2; ++nFail ) {
 		SIRTaskScheduler scheduler;
 		s_nCreateCalls.store( 0, std::memory_order_relaxed );
@@ -73,19 +73,19 @@ int main( void )
 	SIR_THREAD_CHECK( scheduler.init( &memory, taskConfig ) );
 	SIR_THREAD_CHECK( s_nCreateCalls.load( std::memory_order_relaxed ) == taskConfig.nWorkerCount );
 	std::atomic<uint32_t> nCompleted( 0 );
-	sirTaskHandle_t task = {};
-	SIR_THREAD_CHECK( scheduler.submit( { runCounter, &nCompleted, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU }, &task ) );
+	SIRTaskHandle task = {};
+	SIR_THREAD_CHECK( scheduler.submit( { runCounter, &nCompleted, TaskPriorityNormal, TaskExecCpu }, &task ) );
 	SIR_THREAD_CHECK( scheduler.waitTask( task ) );
 	SIR_THREAD_CHECK( nCompleted.load( std::memory_order_relaxed ) == 1 );
 	SIR_THREAD_CHECK( scheduler.releaseTask( task ) );
 	SIR_THREAD_CHECK( scheduler.shutdown() );
 	// After shutdown, a released handle must never be resurrected and
 	// no late producer or provider acknowledgement may execute a callback.
-	sirTaskHandle_t rejected = { 17, 42 };
-	SIR_THREAD_CHECK( !scheduler.submit( { runCounter, &nCompleted, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU }, &rejected ) );
+	SIRTaskHandle rejected = { 17, 42 };
+	SIR_THREAD_CHECK( !scheduler.submit( { runCounter, &nCompleted, TaskPriorityNormal, TaskExecCpu }, &rejected ) );
 	SIR_THREAD_CHECK( rejected.nSlot == UINT32_MAX && rejected.nGeneration == 0 );
-	SIR_THREAD_CHECK( !scheduler.completeProvider( task, SIR_TASK_RESULT_SUCCESS ) );
-	SIR_THREAD_CHECK( scheduler.getState( task ) == SIR_TASK_INVALID );
+	SIR_THREAD_CHECK( !scheduler.completeProvider( task, TaskResultSuccess ) );
+	SIR_THREAD_CHECK( scheduler.getState( task ) == TaskInvalid );
 	SIR_THREAD_CHECK( nCompleted.load( std::memory_order_relaxed ) == 1 );
 	memory.shutdown();
 	puts( "PASS: task scheduler recovers from first and second native worker creation failures" );

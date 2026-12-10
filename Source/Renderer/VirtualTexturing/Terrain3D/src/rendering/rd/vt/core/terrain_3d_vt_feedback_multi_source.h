@@ -13,9 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_VT_FEEDBACK_MULTI_SOURCE_H__
+#define __SIR_TERRAIN_3D_VT_FEEDBACK_MULTI_SOURCE_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Copyright (c) 2023-2026 Terrain3D contributors.
-#ifndef TERRAIN3D_VT_FEEDBACK_MULTI_SOURCE_H
-#define TERRAIN3D_VT_FEEDBACK_MULTI_SOURCE_H
 
 #include "rendering/rd/vt/core/terrain_3d_vt_feedback_multi.h"
 #include <stdint.h>
@@ -28,7 +37,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define T3D_VT_MULTI_SOURCE_TRANSPARENT ( 1u << 3u )
 #define T3D_VT_MULTI_SOURCE_ALL ( ( 1u << 4u ) - 1u )
 
-struct t3dVTFeedbackMultiSourceProof_t
+struct SIRVTFeedbackMultiSourceProof
 {
 	uint64_t m_nViewport = 0u;
 	uint32_t m_nFrame = 0u;
@@ -45,20 +54,25 @@ struct t3dVTFeedbackMultiSourceProof_t
 	bool m_bSamplerInputsPublished = false;
 };
 
-inline bool t3d_vt_feedback_multi_source_complete( const t3dVTFeedbackMultiSourceProof_t& rProof, const t3dVTFeedbackMultiParams_t& rParams,
-                                                   const uint32_t nEpoch, const uint32_t nDatabase, const uint32_t nDevice,
-                                                   const uint64_t nViewport )
+inline bool t3d_vt_feedback_multi_source_complete(
+	const SIRVTFeedbackMultiSourceProof& rProof,
+	const SIRVTFeedbackMultiParams& rParams,
+	const uint32_t nEpoch,
+	const uint32_t nDatabase,
+	const uint32_t nDevice,
+	const uint64_t nViewport
+)
 {
 	return rProof.m_nViewport == nViewport && nViewport != 0u && rProof.m_nFeedbackEpoch == nEpoch && nEpoch != 0u &&
-	       rProof.m_nDatabaseGeneration == nDatabase && rProof.m_nDeviceGeneration == nDevice && nDevice != 0u &&
-	       rProof.m_nViewportWidth == rParams.m_nViewportWidth && rProof.m_nViewportHeight == rParams.m_nViewportHeight &&
-	       rProof.m_nLayerCount == rParams.m_nSourceLayers &&
-	       ( rProof.m_nRequiredFamilies & ( T3D_VT_MULTI_SOURCE_TERRAIN | T3D_VT_MULTI_SOURCE_WORLD | T3D_VT_MULTI_SOURCE_INSTANCES ) ) ==
-	           ( T3D_VT_MULTI_SOURCE_TERRAIN | T3D_VT_MULTI_SOURCE_WORLD | T3D_VT_MULTI_SOURCE_INSTANCES ) &&
-	       ( rProof.m_nRequiredFamilies & ~T3D_VT_MULTI_SOURCE_ALL ) == 0u &&
-	       ( rProof.m_nPublishedFamilies & rProof.m_nRequiredFamilies ) == rProof.m_nRequiredFamilies &&
-	       ( rProof.m_nPublishedFamilies & ~T3D_VT_MULTI_SOURCE_ALL ) == 0u && rProof.m_bDepthTested && rProof.m_bVisibilityComplete &&
-	       rProof.m_bSamplerInputsPublished;
+		   rProof.m_nDatabaseGeneration == nDatabase && rProof.m_nDeviceGeneration == nDevice && nDevice != 0u &&
+		   rProof.m_nViewportWidth == rParams.m_nViewportWidth && rProof.m_nViewportHeight == rParams.m_nViewportHeight &&
+		   rProof.m_nLayerCount == rParams.m_nSourceLayers &&
+		   ( rProof.m_nRequiredFamilies & ( T3D_VT_MULTI_SOURCE_TERRAIN | T3D_VT_MULTI_SOURCE_WORLD | T3D_VT_MULTI_SOURCE_INSTANCES ) ) ==
+			   ( T3D_VT_MULTI_SOURCE_TERRAIN | T3D_VT_MULTI_SOURCE_WORLD | T3D_VT_MULTI_SOURCE_INSTANCES ) &&
+		   ( rProof.m_nRequiredFamilies & ~T3D_VT_MULTI_SOURCE_ALL ) == 0u &&
+		   ( rProof.m_nPublishedFamilies & rProof.m_nRequiredFamilies ) == rProof.m_nRequiredFamilies &&
+		   ( rProof.m_nPublishedFamilies & ~T3D_VT_MULTI_SOURCE_ALL ) == 0u && rProof.m_bDepthTested && rProof.m_bVisibilityComplete &&
+		   rProof.m_bSamplerInputsPublished;
 }
 
-#endif // TERRAIN3D_VT_FEEDBACK_MULTI_SOURCE_H
+#endif // __SIR_TERRAIN_3D_VT_FEEDBACK_MULTI_SOURCE_H__

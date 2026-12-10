@@ -15,7 +15,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Audio/FMOD/SIRFMODMemoryBudget.h>
 #include <Audio/SIRAudioQueue.h>
-#include <Core/Containers/SIRRawStorage.h>
+#include <Core/Containers/Detail/SIRRawStorage.h>
 #include <benchmark/benchmark.h>
 #include <stdlib.h>
 
@@ -29,16 +29,16 @@ static void benchmarkAudioDeallocate( void *, void *pData, size_t, size_t ) noex
 	free( pData );
 }
 
-static void SIRBenchmarkAudioCommandQueue( benchmark::State& state )
+static void SIRBenchmarkAudioCommandQueue( benchmark::SIRState& state )
 {
-	const sirContainerAllocator_t allocator = { nullptr, benchmarkAudioAllocate, benchmarkAudioDeallocate, 0, 0 };
-	SIRAudioQueue<sirAudioCommand_t> queue;
+	const SIRContainerAllocator allocator = { nullptr, benchmarkAudioAllocate, benchmarkAudioDeallocate, 0, 0 };
+	SIRAudioQueue<SIRAudioCommand> queue;
 	if ( !queue.initialize( &allocator, ( uint32_t )state.range( 0 ) ) ) {
 		state.SkipWithError( "Audio command queue allocation failed" );
 		return;
 	}
-	sirAudioCommand_t command = {};
-	sirAudioCommand_t returned = {};
+	SIRAudioCommand command = {};
+	SIRAudioCommand returned = {};
 	uint64_t nSequence = 1;
 	for ( auto _ : state ) {
 		( void )_;
@@ -53,27 +53,27 @@ static void SIRBenchmarkAudioCommandQueue( benchmark::State& state )
 	state.SetItemsProcessed( state.iterations() );
 }
 
-static void SIRBenchmarkFMODMemoryDomain( benchmark::State& state )
+static void SIRBenchmarkFMODMemoryDomain( benchmark::SIRState& state )
 {
-	const sirContainerAllocator_t allocator = { nullptr, benchmarkAudioAllocate, benchmarkAudioDeallocate, 0, 0 };
+	const SIRContainerAllocator allocator = { nullptr, benchmarkAudioAllocate, benchmarkAudioDeallocate, 0, 0 };
 	SIRFMODMemoryBudget budget;
-	if ( budget.configure( &allocator, 2 * 1024 * 1024 ) != SIR_AUDIO_OK ) {
+	if ( budget.configure( &allocator, 2 * 1024 * 1024 ) != AudioOk ) {
 		state.SkipWithError( "Audio memory domain initialization failed" );
 		return;
 	}
-	const sirContainerAllocator_t *pDomain = budget.getAllocator();
+	const SIRContainerAllocator *pDomain = budget.getAllocator();
 	for ( auto _ : state ) {
 		( void )_;
 		void *pMemory = nullptr;
 		const sirContainerResult_t eResult = SIRRawStorage::tryAllocate( pDomain, ( size_t )state.range( 0 ), 16, &pMemory );
-		if ( eResult != SIR_CONTAINER_OK ) {
+		if ( eResult != ContainerOk ) {
 			state.SkipWithError( "Budgeted allocation failed" );
 			break;
 		}
 		benchmark::DoNotOptimize( pMemory );
 		SIRRawStorage::deallocate( pDomain, pMemory, ( size_t )state.range( 0 ), 16 );
 	}
-	if ( budget.shutdown() != SIR_AUDIO_OK ) {
+	if ( budget.shutdown() != AudioOk ) {
 		state.SkipWithError( "Audio domain leaked allocations" );
 	}
 	state.SetItemsProcessed( state.iterations() );

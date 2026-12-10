@@ -16,8 +16,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_BUFFER_H__
 #define __SIR_BUFFER_H__
 
-#include "Core/Platform/SIRCompiler.h"
-#include "Core/Systems/SIREngineSystem.h"
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -26,7 +24,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/SIRSpan.h>
+#include "Core/Platform/SIRCompiler.h"
+#include "Core/Systems/SIREngineSystem.h"
+
+#include <Core/Containers/Views/SIRSpan.h>
 
 class SIRBuffer
 {
@@ -46,7 +47,7 @@ public:
 	void assign( size_t nOffset, const SIRBuffer& buffer ) noexcept;
 
 private:
-	SIRSpan<uint8_t> m_Storage;
+	SIRSpan<uint8_t> m_Storage{};
 	size_t m_nSize;
 };
 

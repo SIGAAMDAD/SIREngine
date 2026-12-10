@@ -77,16 +77,16 @@ static void sirGeometryWriteOct( std::vector<uint8_t>& out, const float *pVec )
 	sirGeometryWrite16( out, ( uint16_t )sirGeometrySnorm16( y ) );
 }
 
-struct sirGeometryCookContext_t
+struct SIRGeometryCookContext
 {
-	const sirGeometryCookInput_t& input;
+	const SIRGeometryCookInput& input;
 	float szMin[3];
 	float szMax[3];
 	std::vector<float> normals;
 	std::vector<float> tangents;
 };
 
-struct sirGeometryBuildRange_t
+struct SIRGeometryBuildRange
 {
 	const uint32_t *pIndices;
 	uint32_t nIndices;
@@ -94,20 +94,20 @@ struct sirGeometryBuildRange_t
 	float fError;
 };
 
-struct sirGeometryMeshletPlacement_t
+struct SIRGeometryMeshletPlacement
 {
 	uint32_t iMeshlet;
 	uint32_t nGroup;
 	uint32_t nPage;
 };
 
-struct sirGeometryMeshletOutput_t
+struct SIRGeometryMeshletOutput
 {
 	std::vector<uint8_t>& payload;
-	std::vector<sirMeshPackCluster_t>& clusters;
+	std::vector<SIRMeshPackCluster>& clusters;
 };
 
-struct sirGeometryMeshletData_t
+struct SIRGeometryMeshletData
 {
 	std::vector<meshopt_Meshlet> meshlets;
 	std::vector<unsigned int> vertices;
@@ -121,9 +121,9 @@ struct sirGeometryMeshletData_t
 
 // Tangent frame is generated once from source topology, before any meshlet
 // split. Every page sees identical vertex attributes at shared boundaries.
-static bool sirGeometryBuildTangentFrame( sirGeometryCookContext_t *pCtx )
+static bool sirGeometryBuildTangentFrame( SIRGeometryCookContext *pCtx )
 {
-	const sirGeometryCookInput_t& in = pCtx->input;
+	const SIRGeometryCookInput& in = pCtx->input;
 	pCtx->normals.assign( ( size_t )in.nVertexCount * 3, 0.0f );
 	pCtx->tangents.assign( ( size_t )in.nVertexCount * 4, 0.0f );
 	std::vector<float> bitangents( ( size_t )in.nVertexCount * 3, 0.0f );
@@ -201,8 +201,8 @@ static bool sirGeometryBuildTangentFrame( sirGeometryCookContext_t *pCtx )
 	return true;
 }
 
-static bool sirGeometryBuildMeshlets( const sirGeometryCookInput_t& in, const sirGeometryBuildRange_t& range,
-                                      sirGeometryMeshletData_t *pOut )
+static bool sirGeometryBuildMeshlets( const SIRGeometryCookInput& in, const SIRGeometryBuildRange& range,
+                                      SIRGeometryMeshletData *pOut )
 {
 	const uint32_t *pIndices = range.pIndices;
 	const uint32_t nIndices = range.nIndices;
@@ -249,10 +249,10 @@ static bool sirGeometryBuildMeshlets( const sirGeometryCookInput_t& in, const si
 	return true;
 }
 
-static bool sirGeometryEncodeMeshlet( const sirGeometryCookContext_t& ctx, const sirGeometryMeshletData_t& data, const meshopt_Meshlet& m,
+static bool sirGeometryEncodeMeshlet( const SIRGeometryCookContext& ctx, const SIRGeometryMeshletData& data, const meshopt_Meshlet& m,
                                       std::vector<uint8_t>& page )
 {
-	const sirGeometryCookInput_t& in = ctx.input;
+	const SIRGeometryCookInput& in = ctx.input;
 	for ( uint32_t v = 0; v < m.vertex_count; ++v ) {
 		if ( data.vertices[m.vertex_offset + v] >= data.originalVertices.size() )
 			return false;
@@ -284,7 +284,7 @@ static bool sirGeometryEncodeMeshlet( const sirGeometryCookContext_t& ctx, const
 	return true;
 }
 
-static bool sirGeometryValidateInput( const sirGeometryCookInput_t& in ) noexcept
+static bool sirGeometryValidateInput( const SIRGeometryCookInput& in ) noexcept
 {
 	if ( in.key.nAssetId == 0 || in.key.nRevision == 0 || in.key.nReserved != 0 || in.nResourceTypeId == 0 || in.nPackageId == 0 ||
 	     in.nGeneration == 0 || in.pPositionsXYZ == nullptr || in.pIndices == nullptr || in.nVertexCount < 3 || in.nIndexCount < 3 ||
@@ -311,7 +311,7 @@ static bool sirGeometryValidateInput( const sirGeometryCookInput_t& in ) noexcep
 	uint32_t nEnd = 0;
 	uint32_t nPriorMaterial = 0;
 	for ( uint32_t i = 0; i < in.nMaterialCount; ++i ) {
-		const sirGeometryCookMaterial_t& mat = in.pMaterials[i];
+		const SIRGeometryCookMaterial& mat = in.pMaterials[i];
 		if ( mat.nMaterialId == 0xffffffffU || mat.nFirstIndex != nEnd || mat.nIndexCount == 0 || mat.nIndexCount % 3 ||
 		     mat.nIndexCount > in.nIndexCount - nEnd || ( i && mat.nMaterialId <= nPriorMaterial ) )
 			return false;
@@ -321,14 +321,14 @@ static bool sirGeometryValidateInput( const sirGeometryCookInput_t& in ) noexcep
 	return nEnd == in.nIndexCount;
 }
 
-static bool sirGeometryAppendCluster( const sirGeometryCookContext_t& ctx, const sirGeometryMeshletData_t& data,
-                                      const sirGeometryMeshletPlacement_t& placement, sirGeometryMeshletOutput_t output )
+static bool sirGeometryAppendCluster( const SIRGeometryCookContext& ctx, const SIRGeometryMeshletData& data,
+                                      const SIRGeometryMeshletPlacement& placement, SIRGeometryMeshletOutput output )
 {
 	const meshopt_Meshlet& m = data.meshlets[placement.iMeshlet];
 	const uint64_t nStart = output.payload.size();
 	if ( !sirGeometryEncodeMeshlet( ctx, data, m, output.payload ) )
 		return false;
-	sirMeshPackCluster_t cluster = {};
+	SIRMeshPackCluster cluster = {};
 	cluster.nGroup = placement.nGroup;
 	cluster.nPage = placement.nPage;
 	cluster.nVertexCount = m.vertex_count;
@@ -343,19 +343,19 @@ static bool sirGeometryAppendCluster( const sirGeometryCookContext_t& ctx, const
 // Root -> per-material middle -> complete leaf meshlet groups. Each page
 // depends on its ancestor page, keeping fallback chains acyclic. The global
 // quantization range preserves shared vertex positions across page boundaries.
-sirPackResult_t SIRGeometryCooker::cook( const sirGeometryCookInput_t& in, sirGeometryCookOutput_t *pOutput ) noexcept
+sirPackResult_t SIRGeometryCooker::cook( const SIRGeometryCookInput& in, SIRGeometryCookOutput *pOutput ) noexcept
 {
-	const sirPackShippingPolicy_t policy = {};
+	const SIRPackShippingPolicy policy = {};
 	return cookShipping( in, policy, pOutput );
 }
 
-sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& in, const sirPackShippingPolicy_s& policy,
-                                                 sirGeometryCookOutput_t *pOutput ) noexcept
+sirPackResult_t SIRGeometryCooker::cookShipping( const SIRGeometryCookInput& in, const SIRPackShippingPolicy& policy,
+                                                 SIRGeometryCookOutput *pOutput ) noexcept
 {
 	if ( pOutput == nullptr || !sirGeometryValidateInput( in ) )
-		return SIR_PACK_INVALID_ARGUMENT;
+		return PackInvalidArgument;
 	try {
-		sirGeometryCookContext_t ctx = { in, {}, {}, {}, {} };
+		SIRGeometryCookContext ctx = { in, {}, {}, {}, {} };
 		for ( uint32_t k = 0; k < 3; ++k ) {
 			ctx.szMin[k] = std::numeric_limits<float>::max();
 			ctx.szMax[k] = -std::numeric_limits<float>::max();
@@ -368,26 +368,26 @@ sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& i
 		}
 		for ( uint32_t k = 0; k < 3; ++k ) {
 			if ( ( double )ctx.szMax[k] - ( double )ctx.szMin[k] > std::numeric_limits<float>::max() )
-				return SIR_PACK_INVALID_FORMAT;
+				return PackInvalidFormat;
 		}
 		if ( !sirGeometryBuildTangentFrame( &ctx ) )
-			return SIR_PACK_INVALID_FORMAT;
-		std::vector<sirGeometryMeshletData_t> root;
-		std::vector<sirGeometryMeshletData_t> middle;
-		std::vector<sirGeometryMeshletData_t> leaves;
+			return PackInvalidFormat;
+		std::vector<SIRGeometryMeshletData> root;
+		std::vector<SIRGeometryMeshletData> middle;
+		std::vector<SIRGeometryMeshletData> leaves;
 		root.reserve( in.nMaterialCount );
 		middle.reserve( in.nMaterialCount );
 		leaves.reserve( in.nMaterialCount );
 		float fMaxRootError = 0;
 		uint32_t nLeafMeshlets = 0;
 		for ( uint32_t i = 0; i < in.nMaterialCount; ++i ) {
-			const sirGeometryCookMaterial_t& mat = in.pMaterials[i];
+			const SIRGeometryCookMaterial& mat = in.pMaterials[i];
 			const uint32_t *pMaterialIndices = in.pIndices + mat.nFirstIndex;
-			sirGeometryMeshletData_t full;
+			SIRGeometryMeshletData full;
 			if ( !sirGeometryBuildMeshlets( in, { pMaterialIndices, mat.nIndexCount, mat.nMaterialId, 0 }, &full ) )
-				return SIR_PACK_INVALID_FORMAT;
+				return PackInvalidFormat;
 			if ( full.meshlets.size() > SIR_MESH_PACK_MAX_RECORDS - nLeafMeshlets )
-				return SIR_PACK_OUT_OF_CAPACITY;
+				return PackOutOfCapacity;
 			nLeafMeshlets += ( uint32_t )full.meshlets.size();
 			leaves.push_back( std::move( full ) );
 			std::vector<uint32_t> simplified( mat.nIndexCount );
@@ -403,10 +403,10 @@ sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& i
 				fError = 0;
 			}
 			if ( !std::isfinite( fError ) || fError < 0.0f )
-				return SIR_PACK_INVALID_FORMAT;
-			sirGeometryMeshletData_t coarse;
+				return PackInvalidFormat;
+			SIRGeometryMeshletData coarse;
 			if ( !sirGeometryBuildMeshlets( in, { simplified.data(), ( uint32_t )nSimplified, mat.nMaterialId, fError }, &coarse ) )
-				return SIR_PACK_INVALID_FORMAT;
+				return PackInvalidFormat;
 			fMaxRootError = std::max( fMaxRootError, fError );
 			root.push_back( std::move( coarse ) );
 			const uint32_t nMidTarget = std::min( mat.nIndexCount, std::max( ( uint32_t )nSimplified * 2, ( mat.nIndexCount / 12 ) * 3 ) );
@@ -420,24 +420,24 @@ sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& i
 				fMidError = 0;
 			}
 			if ( !std::isfinite( fMidError ) || fMidError < 0.0f )
-				return SIR_PACK_INVALID_FORMAT;
-			sirGeometryMeshletData_t middleData;
+				return PackInvalidFormat;
+			SIRGeometryMeshletData middleData;
 			if ( !sirGeometryBuildMeshlets( in, { simplified.data(), ( uint32_t )nMid, mat.nMaterialId, fMidError }, &middleData ) )
-				return SIR_PACK_INVALID_FORMAT;
+				return PackInvalidFormat;
 			fMaxRootError = std::max( fMaxRootError, fMidError );
 			middle.push_back( std::move( middleData ) );
 		}
 		if ( nLeafMeshlets == 0 || ( uint64_t )nLeafMeshlets + in.nMaterialCount + 1 > SIR_MESH_PACK_MAX_RECORDS )
-			return SIR_PACK_OUT_OF_CAPACITY;
-		std::vector<sirMeshPackGroup_t> groups;
-		std::vector<sirMeshPackCluster_t> clusters;
-		std::vector<sirMeshPackPage_t> pages;
+			return PackOutOfCapacity;
+		std::vector<SIRMeshPackGroup> groups;
+		std::vector<SIRMeshPackCluster> clusters;
+		std::vector<SIRMeshPackPage> pages;
 		std::vector<std::vector<uint8_t>> payloads;
 		groups.reserve( ( size_t )nLeafMeshlets + in.nMaterialCount + 1 );
 		clusters.reserve( ( size_t )nLeafMeshlets * 3 );
 		payloads.emplace_back();
 		sirGeometryWrite32( payloads[0], 0 );
-		sirMeshPackGroup_t coarseGroup = {};
+		SIRMeshPackGroup coarseGroup = {};
 		coarseGroup.nParent = SIR_MESH_PACK_NO_PARENT;
 		coarseGroup.nFirstChild = 1;
 		coarseGroup.nChildCount = in.nMaterialCount;
@@ -445,15 +445,15 @@ sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& i
 		coarseGroup.nLevel = 2;
 		coarseGroup.fError = std::max( 0.000001f, fMaxRootError );
 		groups.push_back( coarseGroup );
-		for ( const sirGeometryMeshletData_t& data : root ) {
+		for ( const SIRGeometryMeshletData& data : root ) {
 			for ( uint32_t m = 0; m < data.meshlets.size(); ++m ) {
 				if ( !sirGeometryAppendCluster( ctx, data, { m, 0, 0 }, { payloads[0], clusters } ) )
-					return SIR_PACK_INVALID_FORMAT;
+					return PackInvalidFormat;
 			}
 		}
 		groups[0].nClusterCount = ( uint32_t )clusters.size();
 		sirPackWrite32( payloads[0].data(), groups[0].nClusterCount );
-		sirMeshPackPage_t rootPage = {};
+		SIRMeshPackPage rootPage = {};
 		rootPage.nParent = SIR_MESH_PACK_NO_PARENT;
 		rootPage.nClusterCount = groups[0].nClusterCount;
 		rootPage.nChunkId = 1;
@@ -461,10 +461,10 @@ sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& i
 		pages.push_back( rootPage );
 		uint32_t nLeafGroupCursor = 1 + in.nMaterialCount;
 		for ( uint32_t i = 0; i < middle.size(); ++i ) {
-			const sirGeometryMeshletData_t& data = middle[i];
+			const SIRGeometryMeshletData& data = middle[i];
 			const uint32_t nGroup = ( uint32_t )groups.size();
 			const uint32_t nPage = ( uint32_t )pages.size();
-			sirMeshPackGroup_t g = {};
+			SIRMeshPackGroup g = {};
 			g.nParent = 0;
 			g.nFirstCluster = ( uint32_t )clusters.size();
 			g.nClusterCount = ( uint32_t )data.meshlets.size();
@@ -479,9 +479,9 @@ sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& i
 			sirGeometryWrite32( payloads.back(), g.nClusterCount );
 			for ( uint32_t m = 0; m < data.meshlets.size(); ++m ) {
 				if ( !sirGeometryAppendCluster( ctx, data, { m, nGroup, nPage }, { payloads.back(), clusters } ) )
-					return SIR_PACK_INVALID_FORMAT;
+					return PackInvalidFormat;
 			}
-			sirMeshPackPage_t page = {};
+			SIRMeshPackPage page = {};
 			page.nParent = 0;
 			page.nFirstCluster = g.nFirstCluster;
 			page.nClusterCount = g.nClusterCount;
@@ -495,25 +495,25 @@ sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& i
 		// separately addressable complete group in the universal frame plan.
 		static constexpr uint64_t SIR_GEOMETRY_LEAF_PAGE_TARGET_BYTES = 64ULL * 1024;
 		for ( uint32_t material = 0; material < leaves.size(); ++material ) {
-			const sirGeometryMeshletData_t& data = leaves[material];
+			const SIRGeometryMeshletData& data = leaves[material];
 			uint32_t nPage = SIR_MESH_PACK_NO_PARENT;
 			for ( uint32_t m = 0; m < data.meshlets.size(); ++m ) {
 				const meshopt_Meshlet& meshlet = data.meshlets[m];
 				const uint64_t nClusterBytes = 32ULL + 24ULL * meshlet.vertex_count + 3ULL * meshlet.triangle_count;
 				if ( nPage == SIR_MESH_PACK_NO_PARENT || payloads[nPage].size() + nClusterBytes > SIR_GEOMETRY_LEAF_PAGE_TARGET_BYTES ) {
 					if ( pages.size() >= SIR_MESH_PACK_MAX_RECORDS )
-						return SIR_PACK_OUT_OF_CAPACITY;
+						return PackOutOfCapacity;
 					nPage = ( uint32_t )pages.size();
 					payloads.emplace_back();
 					sirGeometryWrite32( payloads.back(), 0 );
-					sirMeshPackPage_t page = {};
+					SIRMeshPackPage page = {};
 					page.nParent = material + 1;
 					page.nFirstCluster = ( uint32_t )clusters.size();
 					page.nChunkId = nPage + 1;
 					pages.push_back( page );
 				}
 				const uint32_t nGroup = ( uint32_t )groups.size();
-				sirMeshPackGroup_t g = {};
+				SIRMeshPackGroup g = {};
 				g.nParent = material + 1;
 				g.nFirstCluster = ( uint32_t )clusters.size();
 				g.nClusterCount = 1;
@@ -522,21 +522,21 @@ sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& i
 				g.fError = 0;
 				groups.push_back( g );
 				if ( !sirGeometryAppendCluster( ctx, data, { m, nGroup, nPage }, { payloads[nPage], clusters } ) )
-					return SIR_PACK_INVALID_FORMAT;
+					return PackInvalidFormat;
 				++pages[nPage].nClusterCount;
 				pages[nPage].nByteCount = payloads[nPage].size();
 				sirPackWrite32( payloads[nPage].data(), pages[nPage].nClusterCount );
 			}
 		}
 		if ( pages.size() > SIR_MESH_PACK_MAX_RECORDS || clusters.size() > SIR_MESH_PACK_MAX_RECORDS )
-			return SIR_PACK_OUT_OF_CAPACITY;
+			return PackOutOfCapacity;
 		for ( uint32_t i = 0; i < pages.size(); ++i ) {
 			uint8_t digest[32] = {};
 			sirPackSha256( payloads[i].data(), payloads[i].size(), digest );
 			memcpy( pages[i].szDigest, digest, 16 );
 		}
 		std::vector<uint8_t> collision;
-		sirMeshPackCollision_t collisionRecord = {};
+		SIRMeshPackCollision collisionRecord = {};
 		if ( in.bCookCollision ) {
 			// Portable source in meters with CCW winding and per-triangle
 			// material attribution. No backend-dependent BVH or native shape.
@@ -549,7 +549,7 @@ sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& i
 			for ( uint32_t i = 0; i < in.nIndexCount; ++i )
 				sirGeometryWrite32( collision, in.pIndices[i] );
 			for ( uint32_t m = 0; m < in.nMaterialCount; ++m ) {
-				const sirGeometryCookMaterial_t& mat = in.pMaterials[m];
+				const SIRGeometryCookMaterial& mat = in.pMaterials[m];
 				for ( uint32_t i = 0; i < mat.nIndexCount / 3; ++i )
 					sirGeometryWrite32( collision, mat.nMaterialId );
 			}
@@ -560,7 +560,7 @@ sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& i
 			collisionRecord.nChunkId = ( uint32_t )pages.size() + 1;
 			collisionRecord.nRevision = in.key.nRevision;
 		}
-		sirMeshPackDesc_t desc = {};
+		SIRMeshPackDesc desc = {};
 		desc.key = in.key;
 		desc.pGroups = groups.data();
 		desc.pClusters = clusters.data();
@@ -574,35 +574,35 @@ sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& i
 		desc.nTriangleCount = in.nIndexCount / 3;
 		std::vector<uint8_t> manifest( ( size_t )SIRMeshPackSchema::requiredBytes( desc ) );
 		if ( manifest.empty() || SIRMeshPackSchema::write( desc, manifest.data(), manifest.size() ) != SIR_MESH_PACK_OK )
-			return SIR_PACK_INVALID_FORMAT;
+			return PackInvalidFormat;
 		SIRMeshPackSchema view;
 		if ( view.open( manifest.data(), manifest.size() ) != SIR_MESH_PACK_OK )
-			return SIR_PACK_INVALID_FORMAT;
+			return PackInvalidFormat;
 		// SIRPack chunk 0 contains the manifest, chunks 1..N correspond to
 		// stable page ids, and the optional final chunk carries collision.
-		std::vector<sirPackCookChunk_t> chunks;
+		std::vector<SIRPackCookChunk> chunks;
 		chunks.reserve( payloads.size() + 2 );
 		chunks.push_back( { 0, 0, manifest.data(), manifest.size(), 16 } );
 		for ( uint32_t i = 0; i < payloads.size(); ++i )
 			chunks.push_back( { i + 1, 0, payloads[i].data(), payloads[i].size(), 16 } );
 		if ( in.bCookCollision )
 			chunks.push_back( { ( uint32_t )chunks.size(), 0, collision.data(), collision.size(), 16 } );
-		sirPackCookResource_t resource = {};
+		SIRPackCookResource resource = {};
 		resource.key = { in.key.nAssetId, in.nResourceTypeId, in.key.nVariant };
 		resource.nRevision = in.key.nRevision;
 		resource.nFormatId = SIR_MESH_PACK_FORMAT_ID;
 		resource.nChunkCount = ( uint32_t )chunks.size();
 		resource.nSchemaVersion = SIR_MESH_PACK_VERSION;
-		resource.nKind = SIR_RESOURCE_KIND_GEOMETRY;
+		resource.nKind = ResourceKindGeometry;
 		std::vector<uint8_t> shard;
 		uint64_t nShardCapacity = SIR_PACK_SHARD_HEADER_BYTES;
-		for ( const sirPackCookChunk_t& c : chunks ) {
+		for ( const SIRPackCookChunk& c : chunks ) {
 			nShardCapacity = ( nShardCapacity + 15 ) & ~15ULL;
 			nShardCapacity += c.nBytes;
 		}
 		shard.resize( ( size_t )nShardCapacity );
-		sirPackCookShard_t shardDesc = { shard.data(), shard.size() };
-		sirPackCookDesc_t pack = {};
+		SIRPackCookShard shardDesc = { shard.data(), shard.size() };
+		SIRPackCookDesc pack = {};
 		pack.nPackageId = in.nPackageId;
 		pack.nGeneration = in.nGeneration;
 		pack.pResources = &resource;
@@ -616,30 +616,30 @@ sirPackResult_t SIRGeometryCooker::cookShipping( const sirGeometryCookInput_t& i
 		pack.pScratch = scratch.data();
 		pack.nScratchBytes = scratch.size();
 		const sirPackResult_t result = SIRPackShippingGuard::build( pack, policy, catalog.data(), catalog.size() );
-		if ( result != SIR_PACK_OK )
+		if ( result != PackOk )
 			return result;
 		pOutput->catalog.swap( catalog );
 		pOutput->shard.swap( shard );
 		pOutput->manifest.swap( manifest );
 		pOutput->pages.swap( payloads );
-		return SIR_PACK_OK;
+		return PackOk;
 	} catch ( const std::bad_alloc& ) {
-		return SIR_PACK_OUT_OF_CAPACITY;
+		return PackOutOfCapacity;
 	} catch ( ... ) {
-		return SIR_PACK_INVALID_FORMAT;
+		return PackInvalidFormat;
 	}
 }
 
-sirPackResult_t SIRGeometryCooker::cookDisplaced( const sirGeometryCookInput_t& input, const sirDisplacementImage_s& image,
-                                                  const sirDisplacementRecipe_s& recipe, sirGeometryCookOutput_t *pOutput ) noexcept
+sirPackResult_t SIRGeometryCooker::cookDisplaced( const SIRGeometryCookInput& input, const SIRDisplacementImage& image,
+                                                  const SIRDisplacementRecipe& recipe, SIRGeometryCookOutput *pOutput ) noexcept
 {
 	if ( pOutput == nullptr )
-		return SIR_PACK_INVALID_ARGUMENT;
-	sirDisplacementBakeResult_t baked = {};
+		return PackInvalidArgument;
+	SIRDisplacementBakeResult baked = {};
 	const sirPackResult_t result = SIRDisplacementCooker::bake( input, image, recipe, &baked );
-	if ( result != SIR_PACK_OK )
+	if ( result != PackOk )
 		return result;
-	sirGeometryCookInput_t finalInput = input;
+	SIRGeometryCookInput finalInput = input;
 	finalInput.key.nRevision = baked.nRevision;
 	finalInput.pPositionsXYZ = baked.positionsXYZ.data();
 	finalInput.nVertexCount = ( uint32_t )( baked.positionsXYZ.size() / 3 );

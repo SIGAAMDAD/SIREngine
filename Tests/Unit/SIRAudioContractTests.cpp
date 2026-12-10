@@ -47,12 +47,12 @@ static void testFree( void *, void *pData, size_t, size_t ) noexcept
 	}
 }
 
-static void testQueue( const sirContainerAllocator_t *pAllocator )
+static void testQueue( const SIRContainerAllocator *pAllocator )
 {
-	SIRAudioQueue<sirAudioCommand_t> queue;
+	SIRAudioQueue<SIRAudioCommand> queue;
 	testCheck( !queue.initialize( pAllocator, 3 ) );
 	testCheck( queue.initialize( pAllocator, 4 ) );
-	sirAudioCommand_t command = {};
+	SIRAudioCommand command = {};
 	command.nSequence = 1;
 	for ( uint64_t iIndex = 1; iIndex <= 4; ++iIndex ) {
 		command.nSequence = iIndex;
@@ -67,15 +67,15 @@ static void testQueue( const sirContainerAllocator_t *pAllocator )
 	queue.shutdown();
 }
 
-static void testConcurrentQueue( const sirContainerAllocator_t *pAllocator )
+static void testConcurrentQueue( const SIRContainerAllocator *pAllocator )
 {
-	SIRAudioQueue<sirAudioCommand_t> queue;
+	SIRAudioQueue<SIRAudioCommand> queue;
 	testCheck( queue.initialize( pAllocator, 256 ) );
 	constexpr uint32_t N_PER_PRODUCER = 2000;
 	std::thread producers[4];
 	for ( uint32_t iProducer = 0; iProducer < 4; ++iProducer ) {
 		producers[iProducer] = std::thread( [&, iProducer]() {
-			sirAudioCommand_t command = {};
+			SIRAudioCommand command = {};
 			for ( uint32_t iIndex = 0; iIndex < N_PER_PRODUCER; ++iIndex ) {
 				command.nSequence = ( uint64_t )iProducer * N_PER_PRODUCER + iIndex + 1;
 				while ( !queue.tryPush( command ) ) {
@@ -86,7 +86,7 @@ static void testConcurrentQueue( const sirContainerAllocator_t *pAllocator )
 	}
 	uint8_t seen[N_PER_PRODUCER * 4] = {};
 	uint32_t nReceived = 0;
-	sirAudioCommand_t command = {};
+	SIRAudioCommand command = {};
 	while ( nReceived < N_PER_PRODUCER * 4 ) {
 		if ( !queue.tryPop( command ) ) {
 			std::this_thread::yield();
@@ -103,37 +103,37 @@ static void testConcurrentQueue( const sirContainerAllocator_t *pAllocator )
 	queue.shutdown();
 }
 
-static void testLifecycle( const sirContainerAllocator_t *pAllocator )
+static void testLifecycle( const SIRContainerAllocator *pAllocator )
 {
 	SIRAudioMockBackend backend( pAllocator );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t config = { 2, 0, 4, 2, 8, 0 };
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	sirAudioPlayingHandle_t first = {};
-	testCheck( audio.playEvent( 100, {}, first ) == SIR_AUDIO_PENDING );
+	const SIRAudioSystemConfig config = { 2, 0, 4, 2, 8, 0 };
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	SIRAudioPlayingHandle first = {};
+	testCheck( audio.playEvent( 100, {}, first ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	sirAudioPlaybackState_t eState = SIR_AUDIO_PLAYBACK_FREE;
-	testCheck( audio.getPlaybackState( first, eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_PLAYING );
-	testCheck( audio.stopEvent( first, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_PENDING );
+	sirAudioPlaybackState_t eState = AudioPlaybackFree;
+	testCheck( audio.getPlaybackState( first, eState ) == AudioOk && eState == AudioPlaybackPlaying );
+	testCheck( audio.stopEvent( first, AudioStopImmediate ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.getPlaybackState( first, eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_FINISHED );
-	sirAudioPlayingHandle_t second = {};
-	testCheck( audio.playEvent( 101, {}, second ) == SIR_AUDIO_PENDING );
+	testCheck( audio.getPlaybackState( first, eState ) == AudioOk && eState == AudioPlaybackFinished );
+	SIRAudioPlayingHandle second = {};
+	testCheck( audio.playEvent( 101, {}, second ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.stopEvent( first, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_INVALID_HANDLE );
-	testCheck( audio.setParameter( second, 99, 0.5f ) == SIR_AUDIO_PENDING );
+	testCheck( audio.stopEvent( first, AudioStopImmediate ) == AudioInvalidHandle );
+	testCheck( audio.setParameter( second, 99, 0.5f ) == AudioPending );
 	testCheck( audio.update() == 1 );
 	backend.failNextPlay();
-	testCheck( audio.playEvent( 102, {}, first ) == SIR_AUDIO_PENDING );
+	testCheck( audio.playEvent( 102, {}, first ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.getPlaybackState( first, eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_FAILED );
+	testCheck( audio.getPlaybackState( first, eState ) == AudioOk && eState == AudioPlaybackFailed );
 	audio.shutdown();
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	testCheck( audio.stopEvent( second, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_INVALID_HANDLE );
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	testCheck( audio.stopEvent( second, AudioStopImmediate ) == AudioInvalidHandle );
 	audio.shutdown();
 }
 
-typedef struct sirAudioLifecycleFixture_s
+struct SIRAudioLifecycleFixture
 {
 	uint32_t nNotifications;
 	uint32_t nStarted;
@@ -141,66 +141,65 @@ typedef struct sirAudioLifecycleFixture_s
 	uint32_t nFinished;
 	uint32_t nFailed;
 	uint64_t nLastSequence;
-} sirAudioLifecycleFixture_t;
-
-static void testLifecycleNotify( void *pData, const sirAudioCompletion_t *pCompletion ) noexcept
+};
+static void testLifecycleNotify( void *pData, const SIRAudioCompletion *pCompletion ) noexcept
 {
-	sirAudioLifecycleFixture_t *pFixture = ( sirAudioLifecycleFixture_t * )pData;
+	SIRAudioLifecycleFixture *pFixture = ( SIRAudioLifecycleFixture * )pData;
 	testCheck( pCompletion != nullptr );
 	++pFixture->nNotifications;
 	pFixture->nLastSequence = pCompletion->nSequence;
-	if ( pCompletion->eType == SIR_AUDIO_COMPLETION_STARTED ) {
+	if ( pCompletion->eType == AudioCompletionStarted ) {
 		++pFixture->nStarted;
-	} else if ( pCompletion->eType == SIR_AUDIO_COMPLETION_STOPPED ) {
+	} else if ( pCompletion->eType == AudioCompletionStopped ) {
 		++pFixture->nStopped;
-	} else if ( pCompletion->eType == SIR_AUDIO_COMPLETION_FINISHED ) {
+	} else if ( pCompletion->eType == AudioCompletionFinished ) {
 		++pFixture->nFinished;
-	} else if ( pCompletion->eType == SIR_AUDIO_COMPLETION_FAILED ) {
+	} else if ( pCompletion->eType == AudioCompletionFailed ) {
 		++pFixture->nFailed;
 	}
 }
 
-static void testLifecycleNotifications( const sirContainerAllocator_t *pAllocator )
+static void testLifecycleNotifications( const SIRContainerAllocator *pAllocator )
 {
 	SIRAudioMockBackend backend( pAllocator );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t config = { 1, 0, 8, 4, 4, 0 };
-	const sirAudioLifecycleCallback_t callback = { nullptr, nullptr };
+	const SIRAudioSystemConfig config = { 1, 0, 8, 4, 4, 0 };
+	const SIRAudioLifecycleCallback callback = { nullptr, nullptr };
 	audio.setLifecycleCallback( callback );
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	sirAudioLifecycleFixture_t fixture = {};
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	SIRAudioLifecycleFixture fixture = {};
 	audio.setLifecycleCallback( { &fixture, testLifecycleNotify } );
-	sirAudioPlayingHandle_t first = {};
-	testCheck( audio.playEvent( 100, {}, first ) == SIR_AUDIO_PENDING );
+	SIRAudioPlayingHandle first = {};
+	testCheck( audio.playEvent( 100, {}, first ) == AudioPending );
 	testCheck( audio.update() == 1 );
 	testCheck( fixture.nNotifications == 1 && fixture.nStarted == 1 );
 	const uint64_t nStartSequence = fixture.nLastSequence;
-	sirAudioCompletion_t stale = {};
-	stale.eType = SIR_AUDIO_COMPLETION_STARTED;
+	SIRAudioCompletion stale = {};
+	stale.eType = AudioCompletionStarted;
 	stale.hPlaying = first;
 	stale.nSequence = nStartSequence + 123;
 	testCheck( backend.injectCompletion( stale ) );
 	audio.update();
 	testCheck( fixture.nNotifications == 1 );
-	testCheck( audio.stopEvent( first, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_PENDING );
+	testCheck( audio.stopEvent( first, AudioStopImmediate ) == AudioPending );
 	testCheck( audio.update() == 1 && fixture.nStopped == 1 && fixture.nNotifications == 2 );
 	backend.failNextPlay();
-	sirAudioPlayingHandle_t second = {};
-	testCheck( audio.playEvent( 101, {}, second ) == SIR_AUDIO_PENDING );
+	SIRAudioPlayingHandle second = {};
+	testCheck( audio.playEvent( 101, {}, second ) == AudioPending );
 	testCheck( audio.update() == 1 );
 	testCheck( fixture.nFailed == 1 && fixture.nNotifications == 3 );
-	stale.eType = SIR_AUDIO_COMPLETION_FINISHED;
+	stale.eType = AudioCompletionFinished;
 	stale.hPlaying = first;
 	stale.nSequence = nStartSequence;
 	testCheck( backend.injectCompletion( stale ) );
 	audio.update();
 	testCheck( fixture.nNotifications == 3 );
-	sirAudioPlayingHandle_t third = {};
-	testCheck( audio.playEvent( 102, {}, third ) == SIR_AUDIO_PENDING );
+	SIRAudioPlayingHandle third = {};
+	testCheck( audio.playEvent( 102, {}, third ) == AudioPending );
 	testCheck( audio.update() == 1 );
 	testCheck( fixture.nStarted == 2 && fixture.nNotifications == 4 );
-	sirAudioCompletion_t done = {};
-	done.eType = SIR_AUDIO_COMPLETION_FINISHED;
+	SIRAudioCompletion done = {};
+	done.eType = AudioCompletionFinished;
 	done.hPlaying = third;
 	done.nSequence = fixture.nLastSequence;
 	testCheck( backend.injectCompletion( done ) );
@@ -208,23 +207,23 @@ static void testLifecycleNotifications( const sirContainerAllocator_t *pAllocato
 	testCheck( fixture.nFinished == 1 && fixture.nNotifications == 5 );
 	audio.setLifecycleCallback( {} );
 	audio.shutdown();
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	sirAudioPlayingHandle_t fourth = {};
-	testCheck( audio.playEvent( 103, {}, fourth ) == SIR_AUDIO_PENDING );
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	SIRAudioPlayingHandle fourth = {};
+	testCheck( audio.playEvent( 103, {}, fourth ) == AudioPending );
 	audio.update();
 	testCheck( fixture.nNotifications == 5 );
 	audio.shutdown();
 }
 
-static void testQueueBoundaries( const sirContainerAllocator_t *pAllocator )
+static void testQueueBoundaries( const SIRContainerAllocator *pAllocator )
 {
-	SIRAudioQueue<sirAudioCompletion_t> queue;
+	SIRAudioQueue<SIRAudioCompletion> queue;
 	testCheck( !queue.initialize( nullptr, 4 ) );
 	testCheck( !queue.initialize( pAllocator, 1 ) );
 	testCheck( !queue.initialize( pAllocator, 5 ) );
 	testCheck( queue.initialize( pAllocator, 2 ) );
 	testCheck( !queue.initialize( pAllocator, 2 ) );
-	sirAudioCompletion_t item = {};
+	SIRAudioCompletion item = {};
 	testCheck( queue.tryPush( item ) );
 	testCheck( queue.tryPush( item ) );
 	testCheck( !queue.tryPush( item ) );
@@ -236,77 +235,77 @@ static void testQueueBoundaries( const sirContainerAllocator_t *pAllocator )
 	testCheck( !queue.tryPop( item ) );
 }
 
-static void testFailureAndCapacity( const sirContainerAllocator_t *pAllocator )
+static void testFailureAndCapacity( const SIRContainerAllocator *pAllocator )
 {
 	SIRAudioMockBackend backend( pAllocator );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t config = { 4, 0, 2, 2, 2, 0 };
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	sirAudioPlayingHandle_t handles[4] = {};
-	testCheck( audio.playEvent( 100, {}, handles[0] ) == SIR_AUDIO_PENDING );
-	testCheck( audio.playEvent( 101, {}, handles[1] ) == SIR_AUDIO_PENDING );
-	testCheck( audio.playEvent( 102, {}, handles[2] ) == SIR_AUDIO_CAPACITY );
+	const SIRAudioSystemConfig config = { 4, 0, 2, 2, 2, 0 };
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	SIRAudioPlayingHandle handles[4] = {};
+	testCheck( audio.playEvent( 100, {}, handles[0] ) == AudioPending );
+	testCheck( audio.playEvent( 101, {}, handles[1] ) == AudioPending );
+	testCheck( audio.playEvent( 102, {}, handles[2] ) == AudioCapacity );
 	testCheck( handles[2].nEpoch == 0 );
 	testCheck( audio.update() == 2 );
-	sirAudioPlaybackState_t eState = SIR_AUDIO_PLAYBACK_FREE;
-	testCheck( audio.getPlaybackState( handles[0], eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_PLAYING );
-	testCheck( audio.getPlaybackState( handles[1], eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_PLAYING );
-	testCheck( audio.stopEvent( handles[0], SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_PENDING );
-	testCheck( audio.stopEvent( handles[0], SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_INVALID_HANDLE );
+	sirAudioPlaybackState_t eState = AudioPlaybackFree;
+	testCheck( audio.getPlaybackState( handles[0], eState ) == AudioOk && eState == AudioPlaybackPlaying );
+	testCheck( audio.getPlaybackState( handles[1], eState ) == AudioOk && eState == AudioPlaybackPlaying );
+	testCheck( audio.stopEvent( handles[0], AudioStopImmediate ) == AudioPending );
+	testCheck( audio.stopEvent( handles[0], AudioStopImmediate ) == AudioInvalidHandle );
 	backend.failNextStop();
 	testCheck( audio.update() == 1 );
-	testCheck( audio.getPlaybackState( handles[0], eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_PLAYING );
-	testCheck( audio.stopEvent( handles[0], SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_PENDING );
-	testCheck( audio.stopEvent( handles[1], SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_PENDING );
+	testCheck( audio.getPlaybackState( handles[0], eState ) == AudioOk && eState == AudioPlaybackPlaying );
+	testCheck( audio.stopEvent( handles[0], AudioStopImmediate ) == AudioPending );
+	testCheck( audio.stopEvent( handles[1], AudioStopImmediate ) == AudioPending );
 	testCheck( audio.update() == 2 );
-	testCheck( audio.getPlaybackState( handles[0], eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_FINISHED );
-	testCheck( audio.getPlaybackState( handles[1], eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_FINISHED );
+	testCheck( audio.getPlaybackState( handles[0], eState ) == AudioOk && eState == AudioPlaybackFinished );
+	testCheck( audio.getPlaybackState( handles[1], eState ) == AudioOk && eState == AudioPlaybackFinished );
 	audio.shutdown();
 }
 
-static void testStaleAfterReuse( const sirContainerAllocator_t *pAllocator )
+static void testStaleAfterReuse( const SIRContainerAllocator *pAllocator )
 {
 	SIRAudioMockBackend backend( pAllocator );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t config = { 1, 0, 2, 2, 2, 0 };
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	sirAudioPlayingHandle_t first = {};
-	testCheck( audio.playEvent( 200, {}, first ) == SIR_AUDIO_PENDING );
+	const SIRAudioSystemConfig config = { 1, 0, 2, 2, 2, 0 };
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	SIRAudioPlayingHandle first = {};
+	testCheck( audio.playEvent( 200, {}, first ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.stopEvent( first, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_PENDING );
+	testCheck( audio.stopEvent( first, AudioStopImmediate ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	sirAudioPlayingHandle_t second = {};
-	testCheck( audio.playEvent( 201, {}, second ) == SIR_AUDIO_PENDING );
+	SIRAudioPlayingHandle second = {};
+	testCheck( audio.playEvent( 201, {}, second ) == AudioPending );
 	testCheck( first.nSlot == second.nSlot && first.nGeneration != second.nGeneration );
-	testCheck( audio.stopEvent( first, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_INVALID_HANDLE );
+	testCheck( audio.stopEvent( first, AudioStopImmediate ) == AudioInvalidHandle );
 	testCheck( audio.update() == 1 );
-	sirAudioPlaybackState_t eState = SIR_AUDIO_PLAYBACK_FREE;
-	const sirAudioCompletion_t late = { first, 1, SIR_AUDIO_BACKEND_ERROR, SIR_AUDIO_COMPLETION_FAILED, {} };
+	sirAudioPlaybackState_t eState = AudioPlaybackFree;
+	const SIRAudioCompletion late = { first, 1, AudioBackendError, AudioCompletionFailed, {} };
 	testCheck( backend.injectCompletion( late ) );
 	testCheck( audio.update() == 0 );
-	testCheck( audio.getPlaybackState( second, eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_PLAYING );
+	testCheck( audio.getPlaybackState( second, eState ) == AudioOk && eState == AudioPlaybackPlaying );
 	audio.shutdown();
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	testCheck( audio.stopEvent( second, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_INVALID_HANDLE );
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	testCheck( audio.stopEvent( second, AudioStopImmediate ) == AudioInvalidHandle );
 	audio.shutdown();
 }
 
-static void testLateParameterFailure( const sirContainerAllocator_t *pAllocator )
+static void testLateParameterFailure( const SIRContainerAllocator *pAllocator )
 {
 	SIRAudioMockBackend backend( pAllocator );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t config = { 1, 0, 4, 2, 2, 0 };
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	sirAudioPlayingHandle_t playing = {};
-	testCheck( audio.playEvent( 300, {}, playing ) == SIR_AUDIO_PENDING );
+	const SIRAudioSystemConfig config = { 1, 0, 4, 2, 2, 0 };
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	SIRAudioPlayingHandle playing = {};
+	testCheck( audio.playEvent( 300, {}, playing ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.setParameter( playing, 55, 0.75f ) == SIR_AUDIO_PENDING );
+	testCheck( audio.setParameter( playing, 55, 0.75f ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	const sirAudioCompletion_t failedControl = { playing, 2, SIR_AUDIO_UNSUPPORTED, SIR_AUDIO_COMPLETION_FAILED, {} };
+	const SIRAudioCompletion failedControl = { playing, 2, AudioUnsupported, AudioCompletionFailed, {} };
 	testCheck( backend.injectCompletion( failedControl ) );
 	testCheck( audio.update() == 0 );
-	sirAudioPlaybackState_t eState = SIR_AUDIO_PLAYBACK_FREE;
-	testCheck( audio.getPlaybackState( playing, eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_PLAYING );
+	sirAudioPlaybackState_t eState = AudioPlaybackFree;
+	testCheck( audio.getPlaybackState( playing, eState ) == AudioOk && eState == AudioPlaybackPlaying );
 	audio.shutdown();
 }
 
@@ -315,160 +314,160 @@ static void *testRejectAllocation( void *, size_t, size_t ) noexcept
 	return nullptr;
 }
 
-static void testInitializationRollback( const sirContainerAllocator_t *pAllocator )
+static void testInitializationRollback( const SIRContainerAllocator *pAllocator )
 {
 	SIRAudioMockBackend backend( pAllocator );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t valid = { 2, 0, 4, 2, 2, 0 };
-	sirAudioBackendOps_t ops = SIRAudioMockBackend::getOps();
+	const SIRAudioSystemConfig valid = { 2, 0, 4, 2, 2, 0 };
+	SIRAudioBackendOps ops = SIRAudioMockBackend::getOps();
 	ops.nAbiVersion = 999;
-	testCheck( audio.initialize( valid, pAllocator, ops, &backend ) == SIR_AUDIO_INVALID_ARGUMENT );
-	const sirContainerAllocator_t rejecting = { nullptr, testRejectAllocation, testFree, 0, 0 };
-	testCheck( audio.initialize( valid, &rejecting, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_CAPACITY );
+	testCheck( audio.initialize( valid, pAllocator, ops, &backend ) == AudioInvalidArgument );
+	const SIRContainerAllocator rejecting = { nullptr, testRejectAllocation, testFree, 0, 0 };
+	testCheck( audio.initialize( valid, &rejecting, SIRAudioMockBackend::getOps(), &backend ) == AudioCapacity );
 	const uint32_t nBefore = s_nLiveAllocations.load();
-	const sirAudioSystemConfig_t invalidMock = { 2, 0, 4, 2, 3, 0 };
-	testCheck( audio.initialize( invalidMock, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_CAPACITY );
+	const SIRAudioSystemConfig invalidMock = { 2, 0, 4, 2, 3, 0 };
+	testCheck( audio.initialize( invalidMock, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioCapacity );
 	testCheck( s_nLiveAllocations.load() == nBefore );
-	testCheck( audio.initialize( valid, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
+	testCheck( audio.initialize( valid, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
 	testCheck( audio.platformContext().nProcessId != 0 );
 	audio.shutdown();
 	testCheck( audio.platformContext().nProcessId == 0 );
 }
 
-static void testStopReservedQueue( const sirContainerAllocator_t *pAllocator )
+static void testStopReservedQueue( const SIRContainerAllocator *pAllocator )
 {
 	SIRAudioMockBackend backend( pAllocator );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t config = { 4, 0, 4, 2, 2, 0 };
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	sirAudioPlayingHandle_t handles[3] = {};
+	const SIRAudioSystemConfig config = { 4, 0, 4, 2, 2, 0 };
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	SIRAudioPlayingHandle handles[3] = {};
 	for ( uint32_t iIndex = 0; iIndex < 3; ++iIndex ) {
-		testCheck( audio.playEvent( 400 + iIndex, {}, handles[iIndex] ) == SIR_AUDIO_PENDING );
+		testCheck( audio.playEvent( 400 + iIndex, {}, handles[iIndex] ) == AudioPending );
 	}
 	testCheck( audio.update() == 3 );
-	testCheck( audio.stopEvent( handles[0], SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_PENDING );
-	testCheck( audio.stopEvent( handles[1], SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_PENDING );
-	testCheck( audio.stopEvent( handles[2], SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_CAPACITY );
-	sirAudioPlaybackState_t eState = SIR_AUDIO_PLAYBACK_FREE;
-	testCheck( audio.getPlaybackState( handles[2], eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_PLAYING );
+	testCheck( audio.stopEvent( handles[0], AudioStopImmediate ) == AudioPending );
+	testCheck( audio.stopEvent( handles[1], AudioStopImmediate ) == AudioPending );
+	testCheck( audio.stopEvent( handles[2], AudioStopImmediate ) == AudioCapacity );
+	sirAudioPlaybackState_t eState = AudioPlaybackFree;
+	testCheck( audio.getPlaybackState( handles[2], eState ) == AudioOk && eState == AudioPlaybackPlaying );
 	testCheck( audio.update() == 2 );
-	testCheck( audio.stopEvent( handles[2], SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_PENDING );
+	testCheck( audio.stopEvent( handles[2], AudioStopImmediate ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.getPlaybackState( handles[2], eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_FINISHED );
+	testCheck( audio.getPlaybackState( handles[2], eState ) == AudioOk && eState == AudioPlaybackFinished );
 	audio.shutdown();
 }
 
-static void testNaturalFinish( const sirContainerAllocator_t *pAllocator )
+static void testNaturalFinish( const SIRContainerAllocator *pAllocator )
 {
 	SIRAudioMockBackend backend( pAllocator );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t config = { 1, 0, 4, 2, 2, 0 };
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	sirAudioPlayingHandle_t first = {};
-	testCheck( audio.playEvent( 500, {}, first ) == SIR_AUDIO_PENDING );
+	const SIRAudioSystemConfig config = { 1, 0, 4, 2, 2, 0 };
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	SIRAudioPlayingHandle first = {};
+	testCheck( audio.playEvent( 500, {}, first ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	const sirAudioCompletion_t natural = { first, 1, SIR_AUDIO_OK, SIR_AUDIO_COMPLETION_FINISHED, {} };
+	const SIRAudioCompletion natural = { first, 1, AudioOk, AudioCompletionFinished, {} };
 	testCheck( backend.injectCompletion( natural ) );
 	testCheck( audio.update() == 0 );
-	sirAudioPlaybackState_t eState = SIR_AUDIO_PLAYBACK_FREE;
-	testCheck( audio.getPlaybackState( first, eState ) == SIR_AUDIO_OK && eState == SIR_AUDIO_PLAYBACK_FINISHED );
-	sirAudioPlayingHandle_t second = {};
-	testCheck( audio.playEvent( 501, {}, second ) == SIR_AUDIO_PENDING );
+	sirAudioPlaybackState_t eState = AudioPlaybackFree;
+	testCheck( audio.getPlaybackState( first, eState ) == AudioOk && eState == AudioPlaybackFinished );
+	SIRAudioPlayingHandle second = {};
+	testCheck( audio.playEvent( 501, {}, second ) == AudioPending );
 	testCheck( second.nGeneration != first.nGeneration );
 	audio.shutdown();
 }
 
-static void testSpatialLifetime( const sirContainerAllocator_t *pAllocator )
+static void testSpatialLifetime( const SIRContainerAllocator *pAllocator )
 {
 	SIRAudioMockBackend backend( pAllocator );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t config = { 2, 1, 8, 2, 4, 1 };
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	sirAudioEmitterHandle_t emitter = {};
-	sirAudioEmitterHandle_t overflow = {};
-	testCheck( audio.registerEmitter( emitter ) == SIR_AUDIO_OK );
-	testCheck( audio.registerEmitter( overflow ) == SIR_AUDIO_CAPACITY );
-	sirAudioListenerHandle_t listener = {};
-	testCheck( audio.registerListener( listener ) == SIR_AUDIO_OK );
-	sirAudioListenerHandle_t otherListener = {};
-	testCheck( audio.registerListener( otherListener ) == SIR_AUDIO_CAPACITY );
-	sirAudioAttributes_t attributes = {};
+	const SIRAudioSystemConfig config = { 2, 1, 8, 2, 4, 1 };
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	SIRAudioEmitterHandle emitter = {};
+	SIRAudioEmitterHandle overflow = {};
+	testCheck( audio.registerEmitter( emitter ) == AudioOk );
+	testCheck( audio.registerEmitter( overflow ) == AudioCapacity );
+	SIRAudioListenerHandle listener = {};
+	testCheck( audio.registerListener( listener ) == AudioOk );
+	SIRAudioListenerHandle otherListener = {};
+	testCheck( audio.registerListener( otherListener ) == AudioCapacity );
+	SIRAudioAttributes attributes = {};
 	attributes.fPosition[0] = 3.25f;
 	attributes.fForward[2] = -1.0f;
 	attributes.fUp[1] = 1.0f;
-	testCheck( audio.setEmitterAttributes( emitter, attributes ) == SIR_AUDIO_PENDING );
-	testCheck( audio.setListenerAttributes( listener, attributes ) == SIR_AUDIO_PENDING );
+	testCheck( audio.setEmitterAttributes( emitter, attributes ) == AudioPending );
+	testCheck( audio.setListenerAttributes( listener, attributes ) == AudioPending );
 	attributes.fPosition[0] = 15.0f;
-	testCheck( audio.setEmitterAttributes( emitter, attributes ) == SIR_AUDIO_PENDING );
+	testCheck( audio.setEmitterAttributes( emitter, attributes ) == AudioPending );
 	testCheck( audio.update() == 3 );
 	testCheck( backend.getSpatialUpdateCount() == 3 );
-	testCheck( backend.getLastSpatialType() == SIR_AUDIO_COMMAND_SET_ATTRIBUTES );
+	testCheck( backend.getLastSpatialType() == AudioCommandSetAttributes );
 	testCheck( backend.getLastAttributes().fPosition[0] == 15.0f );
-	sirAudioPlayingHandle_t playing = {};
-	testCheck( audio.playEvent( 701, emitter, playing ) == SIR_AUDIO_PENDING );
-	testCheck( audio.releaseEmitter( emitter ) == SIR_AUDIO_BUSY );
+	SIRAudioPlayingHandle playing = {};
+	testCheck( audio.playEvent( 701, emitter, playing ) == AudioPending );
+	testCheck( audio.releaseEmitter( emitter ) == AudioBusy );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.releaseEmitter( emitter ) == SIR_AUDIO_BUSY );
-	testCheck( audio.stopEvent( playing, SIR_AUDIO_STOP_IMMEDIATE ) == SIR_AUDIO_PENDING );
+	testCheck( audio.releaseEmitter( emitter ) == AudioBusy );
+	testCheck( audio.stopEvent( playing, AudioStopImmediate ) == AudioPending );
 	testCheck( audio.update() == 1 );
 	backend.failNextRelease();
-	testCheck( audio.releaseEmitter( emitter ) == SIR_AUDIO_PENDING );
-	testCheck( audio.setEmitterAttributes( emitter, attributes ) == SIR_AUDIO_INVALID_HANDLE );
+	testCheck( audio.releaseEmitter( emitter ) == AudioPending );
+	testCheck( audio.setEmitterAttributes( emitter, attributes ) == AudioInvalidHandle );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.setEmitterAttributes( emitter, attributes ) == SIR_AUDIO_PENDING );
+	testCheck( audio.setEmitterAttributes( emitter, attributes ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.releaseEmitter( emitter ) == SIR_AUDIO_PENDING );
-	testCheck( audio.releaseEmitter( emitter ) == SIR_AUDIO_INVALID_HANDLE );
+	testCheck( audio.releaseEmitter( emitter ) == AudioPending );
+	testCheck( audio.releaseEmitter( emitter ) == AudioInvalidHandle );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.setEmitterParameter( emitter, 12, 1.0f ) == SIR_AUDIO_INVALID_HANDLE );
-	sirAudioEmitterHandle_t recycled = {};
-	testCheck( audio.registerEmitter( recycled ) == SIR_AUDIO_OK );
+	testCheck( audio.setEmitterParameter( emitter, 12, 1.0f ) == AudioInvalidHandle );
+	SIRAudioEmitterHandle recycled = {};
+	testCheck( audio.registerEmitter( recycled ) == AudioOk );
 	testCheck( recycled.nGeneration != emitter.nGeneration );
-	testCheck( audio.playEvent( 702, emitter, playing ) == SIR_AUDIO_INVALID_HANDLE );
-	testCheck( audio.releaseListener( listener ) == SIR_AUDIO_PENDING );
-	testCheck( audio.setListenerAttributes( listener, attributes ) == SIR_AUDIO_INVALID_HANDLE );
+	testCheck( audio.playEvent( 702, emitter, playing ) == AudioInvalidHandle );
+	testCheck( audio.releaseListener( listener ) == AudioPending );
+	testCheck( audio.setListenerAttributes( listener, attributes ) == AudioInvalidHandle );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.registerListener( otherListener ) == SIR_AUDIO_OK );
+	testCheck( audio.registerListener( otherListener ) == AudioOk );
 	testCheck( otherListener.nGeneration != listener.nGeneration );
 	audio.shutdown();
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	testCheck( audio.releaseEmitter( recycled ) == SIR_AUDIO_INVALID_HANDLE );
-	testCheck( audio.releaseListener( otherListener ) == SIR_AUDIO_INVALID_HANDLE );
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	testCheck( audio.releaseEmitter( recycled ) == AudioInvalidHandle );
+	testCheck( audio.releaseListener( otherListener ) == AudioInvalidHandle );
 	audio.shutdown();
 }
 
-static void testSpatialNegative( const sirContainerAllocator_t *pAllocator )
+static void testSpatialNegative( const SIRContainerAllocator *pAllocator )
 {
 	SIRAudioMockBackend backend( pAllocator );
 	SIRAudioSystem audio;
-	const sirAudioSystemConfig_t config = { 1, 1, 2, 2, 2, 1 };
-	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == SIR_AUDIO_OK );
-	sirAudioEmitterHandle_t emitter = {};
-	sirAudioListenerHandle_t listener = {};
-	testCheck( audio.registerEmitter( emitter ) == SIR_AUDIO_OK );
-	testCheck( audio.registerListener( listener ) == SIR_AUDIO_OK );
-	sirAudioAttributes_t attributes = {};
+	const SIRAudioSystemConfig config = { 1, 1, 2, 2, 2, 1 };
+	testCheck( audio.initialize( config, pAllocator, SIRAudioMockBackend::getOps(), &backend ) == AudioOk );
+	SIRAudioEmitterHandle emitter = {};
+	SIRAudioListenerHandle listener = {};
+	testCheck( audio.registerEmitter( emitter ) == AudioOk );
+	testCheck( audio.registerListener( listener ) == AudioOk );
+	SIRAudioAttributes attributes = {};
 	attributes.fPosition[0] = 1.0f;
-	testCheck( audio.setEmitterAttributes( emitter, attributes ) == SIR_AUDIO_PENDING );
-	testCheck( audio.setListenerAttributes( listener, attributes ) == SIR_AUDIO_PENDING );
-	testCheck( audio.setEmitterAttributes( emitter, attributes ) == SIR_AUDIO_CAPACITY );
+	testCheck( audio.setEmitterAttributes( emitter, attributes ) == AudioPending );
+	testCheck( audio.setListenerAttributes( listener, attributes ) == AudioPending );
+	testCheck( audio.setEmitterAttributes( emitter, attributes ) == AudioCapacity );
 	attributes.fPosition[0] = std::numeric_limits<float>::quiet_NaN();
-	testCheck( audio.setEmitterAttributes( emitter, attributes ) == SIR_AUDIO_INVALID_ARGUMENT );
+	testCheck( audio.setEmitterAttributes( emitter, attributes ) == AudioInvalidArgument );
 	attributes.fPosition[0] = 3.0f;
 	testCheck( audio.update() == 2 );
 	backend.failNextRelease();
-	testCheck( audio.releaseListener( listener ) == SIR_AUDIO_PENDING );
+	testCheck( audio.releaseListener( listener ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.setListenerAttributes( listener, attributes ) == SIR_AUDIO_PENDING );
+	testCheck( audio.setListenerAttributes( listener, attributes ) == AudioPending );
 	testCheck( audio.update() == 1 );
-	testCheck( audio.releaseListener( listener ) == SIR_AUDIO_PENDING );
+	testCheck( audio.releaseListener( listener ) == AudioPending );
 	testCheck( audio.update() == 1 );
 	audio.shutdown();
 }
 
 int main( void )
 {
-	const sirContainerAllocator_t allocator = { nullptr, testAllocate, testFree, 0, 0 };
+	const SIRContainerAllocator allocator = { nullptr, testAllocate, testFree, 0, 0 };
 	testQueue( &allocator );
 	testConcurrentQueue( &allocator );
 	testQueueBoundaries( &allocator );

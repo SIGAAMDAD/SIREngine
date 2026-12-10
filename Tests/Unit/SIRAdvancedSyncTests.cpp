@@ -33,16 +33,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( false )
 
-typedef struct sirTicketTest_s
+struct SIRTicketTest
 {
 	SIRTicketLock *pLock;
 	uint32_t *pCount;
 	uint32_t nIterations;
-} sirTicketTest_t;
-
+};
 static void ticketWorker( void *pUserData )
 {
-	sirTicketTest_t *pTest = ( sirTicketTest_t * )pUserData;
+	SIRTicketTest *pTest = ( SIRTicketTest * )pUserData;
 	for ( uint32_t iIteration = 0; iIteration < pTest->nIterations; ++iIteration ) {
 		SIRScopedLock<SIRTicketLock> guard( *pTest->pLock );
 		++*pTest->pCount;
@@ -56,7 +55,7 @@ static void testTicketLock( void )
 	SIRTicketLock lock;
 	SIRThread workers[N_THREADS];
 	uint32_t nCount = 0;
-	sirTicketTest_t context = { &lock, &nCount, N_ITERATIONS };
+	SIRTicketTest context = { &lock, &nCount, N_ITERATIONS };
 
 	SIR_TEST( lock.tryLock() );
 	SIR_TEST( !lock.tryLock() );
@@ -71,17 +70,16 @@ static void testTicketLock( void )
 	SIR_TEST( nCount == N_THREADS * N_ITERATIONS );
 }
 
-typedef struct sirMCSTest_s
+struct SIRMCSTest
 {
 	SIRMCSLock *pLock;
 	uint32_t *pCount;
 	uint32_t nIterations;
-} sirMCSTest_t;
-
+};
 static void mcsWorker( void *pUserData )
 {
-	sirMCSTest_t *pTest = ( sirMCSTest_t * )pUserData;
-	sirMCSNode_t node;
+	SIRMCSTest *pTest = ( SIRMCSTest * )pUserData;
+	SIRMCSNode node;
 	for ( uint32_t iIteration = 0; iIteration < pTest->nIterations; ++iIteration ) {
 		pTest->pLock->lock( node );
 		++*pTest->pCount;
@@ -95,10 +93,10 @@ static void testMCSLock( void )
 	constexpr uint32_t N_ITERATIONS = 5000;
 	SIRMCSLock lock;
 	SIRThread workers[N_THREADS];
-	sirMCSNode_t owner;
-	sirMCSNode_t contender;
+	SIRMCSNode owner;
+	SIRMCSNode contender;
 	uint32_t nCount = 0;
-	sirMCSTest_t context = { &lock, &nCount, N_ITERATIONS };
+	SIRMCSTest context = { &lock, &nCount, N_ITERATIONS };
 
 	SIR_TEST( lock.tryLock( owner ) );
 	SIR_TEST( !lock.tryLock( contender ) );
@@ -115,18 +113,17 @@ static void testMCSLock( void )
 	lock.unlock( contender );
 }
 
-typedef struct sirMCSOrderTest_s
+struct SIRMCSOrderTest
 {
 	SIRMCSLock *pLock;
-	sirMCSNode_t node;
+	SIRMCSNode node;
 	std::atomic<uint32_t> *pNextOutput;
 	uint32_t *pOutput;
 	uint32_t nIdentity;
-} sirMCSOrderTest_t;
-
+};
 static void orderedMCSWorker( void *pUserData )
 {
-	sirMCSOrderTest_t *pTest = ( sirMCSOrderTest_t * )pUserData;
+	SIRMCSOrderTest *pTest = ( SIRMCSOrderTest * )pUserData;
 	pTest->pLock->lock( pTest->node );
 	const uint32_t iOutput = pTest->pNextOutput->fetch_add( 1 );
 	pTest->pOutput[iOutput] = pTest->nIdentity;
@@ -136,11 +133,11 @@ static void orderedMCSWorker( void *pUserData )
 static void testMCSOrderedHandoff( void )
 {
 	SIRMCSLock lock;
-	sirMCSNode_t owner;
+	SIRMCSNode owner;
 	std::atomic<uint32_t> nextOutput( 0 );
 	uint32_t output[2] = {};
-	sirMCSOrderTest_t first;
-	sirMCSOrderTest_t second;
+	SIRMCSOrderTest first;
+	SIRMCSOrderTest second;
 	SIRThread firstThread;
 	SIRThread secondThread;
 
@@ -171,17 +168,16 @@ static void testMCSOrderedHandoff( void )
 	SIR_TEST( output[1] == 2 );
 }
 
-typedef struct sirAdaptiveTest_s
+struct SIRAdaptiveTest
 {
 	SIRAdaptiveMutex *pMutex;
 	std::atomic<uint32_t> *pStarted;
 	uint32_t *pCount;
 	uint32_t nIterations;
-} sirAdaptiveTest_t;
-
+};
 static void adaptiveWorker( void *pUserData )
 {
-	sirAdaptiveTest_t *pTest = ( sirAdaptiveTest_t * )pUserData;
+	SIRAdaptiveTest *pTest = ( SIRAdaptiveTest * )pUserData;
 	pTest->pStarted->fetch_add( 1, std::memory_order_release );
 
 	for ( uint32_t iIteration = 0; iIteration < pTest->nIterations; ++iIteration ) {
@@ -198,7 +194,7 @@ static void testAdaptiveMutex( void )
 	std::atomic<uint32_t> started( 0 );
 	SIRThread workers[N_THREADS];
 	uint32_t nCount = 0;
-	sirAdaptiveTest_t context = { &mutex, &started, &nCount, N_ITERATIONS };
+	SIRAdaptiveTest context = { &mutex, &started, &nCount, N_ITERATIONS };
 
 	mutex.lock();
 	SIR_TEST( !mutex.tryLock() );
@@ -219,18 +215,17 @@ static void testAdaptiveMutex( void )
 	mutex.unlock();
 }
 
-typedef struct sirReadWriteTest_s
+struct SIRReadWriteTest
 {
 	SIRReadWriteMutex lock;
 	std::atomic<uint32_t> activeReaders;
 	std::atomic<uint32_t> activeWriters;
 	std::atomic<uint32_t> errors;
 	uint32_t nValue = 0;
-} sirReadWriteTest_t;
-
+};
 static void readerWorker( void *pUserData )
 {
-	sirReadWriteTest_t *pTest = ( sirReadWriteTest_t * )pUserData;
+	SIRReadWriteTest *pTest = ( SIRReadWriteTest * )pUserData;
 	for ( uint32_t iIteration = 0; iIteration < 4000; ++iIteration ) {
 		SIRReadScopedLock guard( pTest->lock );
 		pTest->activeReaders.fetch_add( 1, std::memory_order_seq_cst );
@@ -243,7 +238,7 @@ static void readerWorker( void *pUserData )
 
 static void writerWorker( void *pUserData )
 {
-	sirReadWriteTest_t *pTest = ( sirReadWriteTest_t * )pUserData;
+	SIRReadWriteTest *pTest = ( SIRReadWriteTest * )pUserData;
 	for ( uint32_t iIteration = 0; iIteration < 4000; ++iIteration ) {
 		SIRScopedLock<SIRReadWriteMutex> guard( pTest->lock );
 		pTest->activeWriters.fetch_add( 1, std::memory_order_seq_cst );
@@ -259,7 +254,7 @@ static void testReadWriteMutex( void )
 {
 	constexpr uint32_t N_READERS = 4;
 	constexpr uint32_t N_WRITERS = 2;
-	sirReadWriteTest_t context;
+	SIRReadWriteTest context;
 	SIRThread readers[N_READERS];
 	SIRThread writers[N_WRITERS];
 
@@ -290,16 +285,15 @@ static void testReadWriteMutex( void )
 
 // Regression: a writer must wake readers already asleep in lockRead().
 // A previous fast-unlock experiment omitted this wakeup and deadlocked.
-typedef struct sirBlockedReaderTest_s
+struct SIRBlockedReaderTest
 {
 	SIRReadWriteMutex *pLock;
 	std::atomic<uint32_t> *pStarted;
 	std::atomic<uint32_t> *pCompleted;
-} sirBlockedReaderTest_t;
-
+};
 static void blockedReaderWorker( void *pUserData )
 {
-	sirBlockedReaderTest_t *pTest = ( sirBlockedReaderTest_t * )pUserData;
+	SIRBlockedReaderTest *pTest = ( SIRBlockedReaderTest * )pUserData;
 	pTest->pStarted->fetch_add( 1, std::memory_order_release );
 	pTest->pLock->lockRead();
 	pTest->pCompleted->fetch_add( 1, std::memory_order_release );
@@ -316,7 +310,7 @@ static void testReadWriteSleepingReaders( void )
 		std::atomic<uint32_t> started( 0 );
 		std::atomic<uint32_t> completed( 0 );
 		SIRThread readers[N_READERS];
-		sirBlockedReaderTest_t test = { &lock, &started, &completed };
+		SIRBlockedReaderTest test = { &lock, &started, &completed };
 
 		lock.lock();
 		for ( uint32_t iReader = 0; iReader < N_READERS; ++iReader ) {
@@ -336,16 +330,15 @@ static void testReadWriteSleepingReaders( void )
 	}
 }
 
-typedef struct sirWriterPreferenceTest_s
+struct SIRWriterPreferenceTest
 {
 	SIRReadWriteMutex *pLock;
 	std::atomic<bool> *pStarted;
 	std::atomic<bool> *pAcquired;
-} sirWriterPreferenceTest_t;
-
+};
 static void writerPreferenceWorker( void *pUserData )
 {
-	sirWriterPreferenceTest_t *pTest = ( sirWriterPreferenceTest_t * )pUserData;
+	SIRWriterPreferenceTest *pTest = ( SIRWriterPreferenceTest * )pUserData;
 	pTest->pStarted->store( true, std::memory_order_release );
 	pTest->pLock->lock();
 	pTest->pAcquired->store( true, std::memory_order_release );
@@ -358,7 +351,7 @@ static void testReadWriteWriterPreference( void )
 	std::atomic<bool> started( false );
 	std::atomic<bool> acquired( false );
 	SIRThread writer;
-	sirWriterPreferenceTest_t context = { &lock, &started, &acquired };
+	SIRWriterPreferenceTest context = { &lock, &started, &acquired };
 	lock.lockRead();
 	SIR_TEST( writer.start( writerPreferenceWorker, &context ) );
 	while ( !started.load( std::memory_order_acquire ) ) {
@@ -384,18 +377,17 @@ static void testReadWriteWriterPreference( void )
 	SIR_TEST( acquired.load( std::memory_order_acquire ) );
 }
 
-typedef struct sirReadMostlyTest_s
+struct SIRReadMostlyTest
 {
 	SIRReadMostlyMutex lock;
 	std::atomic<uint32_t> activeReaders;
 	std::atomic<uint32_t> activeWriters;
 	std::atomic<uint32_t> errors;
 	uint32_t nValue = 0;
-} sirReadMostlyTest_t;
-
+};
 static void readMostlyReaderWorker( void *pUserData )
 {
-	sirReadMostlyTest_t *pTest = ( sirReadMostlyTest_t * )pUserData;
+	SIRReadMostlyTest *pTest = ( SIRReadMostlyTest * )pUserData;
 	for ( uint32_t iIteration = 0; iIteration < 5000; ++iIteration ) {
 		SIRReadMostlyScopedLock guard( pTest->lock );
 		pTest->activeReaders.fetch_add( 1 );
@@ -408,7 +400,7 @@ static void readMostlyReaderWorker( void *pUserData )
 
 static void readMostlyWriterWorker( void *pUserData )
 {
-	sirReadMostlyTest_t *pTest = ( sirReadMostlyTest_t * )pUserData;
+	SIRReadMostlyTest *pTest = ( SIRReadMostlyTest * )pUserData;
 	for ( uint32_t iIteration = 0; iIteration < 5000; ++iIteration ) {
 		SIRScopedLock<SIRReadMostlyMutex> guard( pTest->lock );
 		pTest->activeWriters.fetch_add( 1 );
@@ -424,7 +416,7 @@ static void testReadMostlyMutex( void )
 {
 	constexpr uint32_t N_READERS = 4;
 	constexpr uint32_t N_WRITERS = 2;
-	sirReadMostlyTest_t context;
+	SIRReadMostlyTest context;
 	SIRThread readers[N_READERS];
 	SIRThread writers[N_WRITERS];
 
@@ -453,16 +445,15 @@ static void testReadMostlyMutex( void )
 	SIR_TEST( context.nValue == 10000 );
 }
 
-typedef struct sirReadMostlyBlockTest_s
+struct SIRReadMostlyBlockTest
 {
 	SIRReadMostlyMutex *pLock;
 	std::atomic<uint32_t> *pStarted;
 	std::atomic<uint32_t> *pCompleted;
-} sirReadMostlyBlockTest_t;
-
+};
 static void readMostlyBlockedWorker( void *pUserData )
 {
-	sirReadMostlyBlockTest_t *pTest = ( sirReadMostlyBlockTest_t * )pUserData;
+	SIRReadMostlyBlockTest *pTest = ( SIRReadMostlyBlockTest * )pUserData;
 	pTest->pStarted->fetch_add( 1, std::memory_order_release );
 	pTest->pLock->lockRead();
 	pTest->pCompleted->fetch_add( 1 );
@@ -479,7 +470,7 @@ static void testReadMostlyBlockedWakeup( void )
 		std::atomic<uint32_t> started( 0 );
 		std::atomic<uint32_t> completed( 0 );
 		SIRThread readers[N_READERS];
-		sirReadMostlyBlockTest_t context = { &lock, &started, &completed };
+		SIRReadMostlyBlockTest context = { &lock, &started, &completed };
 
 		lock.lock();
 		for ( uint32_t iReader = 0; iReader < N_READERS; ++iReader ) {
@@ -499,16 +490,15 @@ static void testReadMostlyBlockedWakeup( void )
 	}
 }
 
-typedef struct sirReadMostlyWriterPreference_s
+struct SIRReadMostlyWriterPreference
 {
 	SIRReadMostlyMutex *pLock;
 	std::atomic<bool> *pStarted;
 	std::atomic<bool> *pAcquired;
-} sirReadMostlyWriterPreference_t;
-
+};
 static void readMostlyPreferenceWorker( void *pUserData )
 {
-	sirReadMostlyWriterPreference_t *pTest = ( sirReadMostlyWriterPreference_t * )pUserData;
+	SIRReadMostlyWriterPreference *pTest = ( SIRReadMostlyWriterPreference * )pUserData;
 	pTest->pStarted->store( true, std::memory_order_release );
 	pTest->pLock->lock();
 	pTest->pAcquired->store( true, std::memory_order_release );
@@ -521,7 +511,7 @@ static void testReadMostlyWriterPreference( void )
 	std::atomic<bool> started( false );
 	std::atomic<bool> acquired( false );
 	SIRThread writer;
-	sirReadMostlyWriterPreference_t context = { &lock, &started, &acquired };
+	SIRReadMostlyWriterPreference context = { &lock, &started, &acquired };
 	lock.lockRead();
 	SIR_TEST( writer.start( readMostlyPreferenceWorker, &context ) );
 	while ( !started.load( std::memory_order_acquire ) ) {
@@ -544,16 +534,15 @@ static void testReadMostlyWriterPreference( void )
 	SIR_TEST( acquired.load( std::memory_order_acquire ) );
 }
 
-typedef struct sirEventTest_s
+struct SIREventTest
 {
 	SIRCountDownEvent *pEvent;
 	std::atomic<bool> *pStart;
 	std::atomic<uint32_t> *pAwakened;
-} sirEventTest_t;
-
+};
 static void eventProducer( void *pUserData )
 {
-	sirEventTest_t *pTest = ( sirEventTest_t * )pUserData;
+	SIREventTest *pTest = ( SIREventTest * )pUserData;
 	while ( !pTest->pStart->load( std::memory_order_acquire ) ) {
 		SIRThread::cpuRelax();
 	}
@@ -562,7 +551,7 @@ static void eventProducer( void *pUserData )
 
 static void eventWaiter( void *pUserData )
 {
-	sirEventTest_t *pTest = ( sirEventTest_t * )pUserData;
+	SIREventTest *pTest = ( SIREventTest * )pUserData;
 	pTest->pEvent->wait();
 	pTest->pAwakened->fetch_add( 1 );
 }
@@ -575,7 +564,7 @@ static void testCountDownEvent( void )
 	std::atomic<uint32_t> awakened( 0 );
 	SIRThread producers[N_PRODUCERS];
 	SIRThread waiters[3];
-	sirEventTest_t context = { &event, &start, &awakened };
+	SIREventTest context = { &event, &start, &awakened };
 
 	SIR_TEST( !event.isComplete() );
 	for ( uint32_t iWaiter = 0; iWaiter < 3; ++iWaiter ) {
@@ -604,24 +593,23 @@ static void testCountDownEvent( void )
 
 // Multiple producers must publish their writes before any waiter observes
 // completion. Repeated rounds exercise final-decrement / sleep races.
-typedef struct sirEventPublicationTest_s
+struct SIREventPublicationTest
 {
 	SIRCountDownEvent *pEvent;
 	uint32_t *pValues;
 	std::atomic<uint32_t> *pErrors;
 	uint32_t iProducer;
-} sirEventPublicationTest_t;
-
+};
 static void eventPublicationProducer( void *pUserData )
 {
-	sirEventPublicationTest_t *pTest = ( sirEventPublicationTest_t * )pUserData;
+	SIREventPublicationTest *pTest = ( SIREventPublicationTest * )pUserData;
 	pTest->pValues[pTest->iProducer] = pTest->iProducer + 100;
 	pTest->pEvent->countDown();
 }
 
 static void eventPublicationWaiter( void *pUserData )
 {
-	sirEventPublicationTest_t *pTest = ( sirEventPublicationTest_t * )pUserData;
+	SIREventPublicationTest *pTest = ( SIREventPublicationTest * )pUserData;
 	pTest->pEvent->wait();
 	if ( !pTest->pEvent->isComplete() ) {
 		pTest->pErrors->fetch_add( 1 );
@@ -645,7 +633,7 @@ static void testCountDownEventPublication( void )
 		uint32_t values[N_PRODUCERS] = {};
 		SIRThread producers[N_PRODUCERS];
 		SIRThread waiters[N_WAITERS];
-		sirEventPublicationTest_t contexts[N_PRODUCERS];
+		SIREventPublicationTest contexts[N_PRODUCERS];
 		for ( uint32_t iProducer = 0; iProducer < N_PRODUCERS; ++iProducer ) {
 			contexts[iProducer] = { &event, values, &errors, iProducer };
 		}
@@ -678,7 +666,7 @@ static void testCountDownEventPublication( void )
 	saturated.countDown();
 }
 
-typedef struct sirBarrierTest_s
+struct SIRBarrierTest
 {
 	SIRBarrier *pBarrier;
 	std::atomic<uint32_t> *pCounts;
@@ -686,11 +674,10 @@ typedef struct sirBarrierTest_s
 	std::atomic<uint32_t> *pErrors;
 	uint32_t nThreads;
 	uint32_t nRounds;
-} sirBarrierTest_t;
-
+};
 static void barrierWorker( void *pUserData )
 {
-	sirBarrierTest_t *pTest = ( sirBarrierTest_t * )pUserData;
+	SIRBarrierTest *pTest = ( SIRBarrierTest * )pUserData;
 	for ( uint32_t iRound = 0; iRound < pTest->nRounds; ++iRound ) {
 		pTest->pCounts[iRound].fetch_add( 1, std::memory_order_seq_cst );
 		if ( pTest->pBarrier->arriveAndWait() ) {
@@ -714,7 +701,7 @@ static void testBarrier( void )
 	std::atomic<uint32_t> leaders( 0 );
 	std::atomic<uint32_t> errors( 0 );
 	SIRThread workers[N_THREADS];
-	sirBarrierTest_t context = { &barrier, counts, &leaders, &errors, N_THREADS, N_ROUNDS };
+	SIRBarrierTest context = { &barrier, counts, &leaders, &errors, N_THREADS, N_ROUNDS };
 
 	for ( uint32_t iThread = 0; iThread < N_THREADS; ++iThread ) {
 		SIR_TEST( workers[iThread].start( barrierWorker, &context ) );
@@ -732,16 +719,15 @@ static void testBarrier( void )
 	SIR_TEST( single.arriveAndWait() );
 }
 
-typedef struct sirShortMetadataTest_s
+struct SIRShortMetadataTest
 {
 	SIRShortMetadataMutex *pMutex;
 	uint32_t *pValue;
 	uint32_t nIterations;
-} sirShortMetadataTest_t;
-
+};
 static void shortMetadataWorker( void *pUserData )
 {
-	sirShortMetadataTest_t *pTest = ( sirShortMetadataTest_t * )pUserData;
+	SIRShortMetadataTest *pTest = ( SIRShortMetadataTest * )pUserData;
 	for ( uint32_t iIteration = 0; iIteration < pTest->nIterations; ++iIteration ) {
 		SIRScopedLock<SIRShortMetadataMutex> guard( *pTest->pMutex );
 		++*pTest->pValue;
@@ -755,7 +741,7 @@ static void testShortMetadataMutex( void )
 	SIRShortMetadataMutex mutex;
 	SIRThread workers[N_THREADS];
 	uint32_t nValue = 0;
-	sirShortMetadataTest_t context = { &mutex, &nValue, N_ITERATIONS };
+	SIRShortMetadataTest context = { &mutex, &nValue, N_ITERATIONS };
 	SIR_TEST( mutex.tryLock() );
 	SIR_TEST( !mutex.tryLock() );
 	mutex.unlock();
@@ -768,18 +754,17 @@ static void testShortMetadataMutex( void )
 	SIR_TEST( nValue == N_THREADS * N_ITERATIONS );
 }
 
-typedef struct sirSingleWriterTest_s
+struct SIRSingleWriterTest
 {
 	SIRSingleWriterReadMostlyMutex *pMutex;
 	std::atomic<uint32_t> *pActiveReaders;
 	std::atomic<uint32_t> *pWriterActive;
 	std::atomic<uint32_t> *pErrors;
 	uint32_t nIterations;
-} sirSingleWriterTest_t;
-
+};
 static void singleWriterReadWorker( void *pUserData )
 {
-	sirSingleWriterTest_t *pTest = ( sirSingleWriterTest_t * )pUserData;
+	SIRSingleWriterTest *pTest = ( SIRSingleWriterTest * )pUserData;
 	for ( uint32_t iIteration = 0; iIteration < pTest->nIterations; ++iIteration ) {
 		pTest->pMutex->lockRead();
 		pTest->pActiveReaders->fetch_add( 1, std::memory_order_seq_cst );
@@ -794,7 +779,7 @@ static void singleWriterReadWorker( void *pUserData )
 
 static void singleWriterWriteWorker( void *pUserData )
 {
-	sirSingleWriterTest_t *pTest = ( sirSingleWriterTest_t * )pUserData;
+	SIRSingleWriterTest *pTest = ( SIRSingleWriterTest * )pUserData;
 	for ( uint32_t iIteration = 0; iIteration < pTest->nIterations; ++iIteration ) {
 		pTest->pMutex->lock();
 		pTest->pWriterActive->store( 1, std::memory_order_seq_cst );
@@ -815,7 +800,7 @@ static void testSingleWriterReadMostlyMutex( void )
 	std::atomic<uint32_t> nReaders( 0 );
 	std::atomic<uint32_t> nWriterActive( 0 );
 	std::atomic<uint32_t> nErrors( 0 );
-	sirSingleWriterTest_t context = { &mutex, &nReaders, &nWriterActive, &nErrors, N_ROUNDS };
+	SIRSingleWriterTest context = { &mutex, &nReaders, &nWriterActive, &nErrors, N_ROUNDS };
 	SIRThread readers[N_READERS];
 	SIRThread writer;
 

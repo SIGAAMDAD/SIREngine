@@ -28,48 +28,47 @@ static void sirCheckThreadControl( bool bCondition, const char *pszMessage )
 	}
 }
 
-typedef struct sirPlatformThreadWorkerContext_s
+struct SIRPlatformThreadWorkerContext
 {
 	uint64_t nThreadId;
-	sirThreadControlResult ePriority;
-} sirPlatformThreadWorkerContext_t;
-
+	SIRThreadControlResult ePriority;
+};
 static void sirPlatformThreadWorker( void *pUserData )
 {
-	sirPlatformThreadWorkerContext_t *pContext = ( sirPlatformThreadWorkerContext_t * )pUserData;
+	SIRPlatformThreadWorkerContext *pContext = ( SIRPlatformThreadWorkerContext * )pUserData;
 	pContext->nThreadId = SIRPlatformThreadControl::getCurrentThreadId();
-	pContext->ePriority = SIRPlatformThreadControl::setCurrentPriority( sirThreadPriority::SIR_THREAD_PRIORITY_BACKGROUND );
+	pContext->ePriority = SIRPlatformThreadControl::setCurrentPriority( SIRThreadPriority::ThreadPriorityBackground );
 }
 
 int main( void )
 {
-	sirCheckThreadControl( SIRPlatformThreadControl::setCurrentName( nullptr ) == sirThreadControlResult::SIR_THREAD_CONTROL_INVALID_ARGUMENT, "null name" );
-	sirCheckThreadControl( SIRPlatformThreadControl::setCurrentName( "sir-thread-test" ) == sirThreadControlResult::SIR_THREAD_CONTROL_OK, "set name" );
+	sirCheckThreadControl( SIRPlatformThreadControl::setCurrentName( nullptr ) == SIRThreadControlResult::ThreadControlInvalidArgument, "null name" );
+	sirCheckThreadControl( SIRPlatformThreadControl::setCurrentName( "sir-thread-test" ) == SIRThreadControlResult::ThreadControlOk, "set name" );
 	char szName[256] = {};
-	sirCheckThreadControl( SIRPlatformThreadControl::getCurrentName( szName, sizeof( szName ) ) == sirThreadControlResult::SIR_THREAD_CONTROL_OK &&
+	sirCheckThreadControl( SIRPlatformThreadControl::getCurrentName( szName, sizeof( szName ) ) == SIRThreadControlResult::ThreadControlOk &&
 	                           std::strcmp( szName, "sir-thread-test" ) == 0,
 	                       "read name" );
-	sirThreadAffinity_t affinity{};
-	const sirThreadControlResult eAffinity = SIRPlatformThreadControl::getCurrentAffinity( &affinity );
-	if ( eAffinity == sirThreadControlResult::SIR_THREAD_CONTROL_OK ) {
+	SIRThreadAffinity affinity{};
+	const SIRThreadControlResult eAffinity = SIRPlatformThreadControl::getCurrentAffinity( &affinity );
+	if ( eAffinity == SIRThreadControlResult::ThreadControlOk ) {
 		sirCheckThreadControl( affinity.nMask != 0, "affinity nonzero" );
-		sirCheckThreadControl( SIRPlatformThreadControl::setCurrentAffinity( affinity ) == sirThreadControlResult::SIR_THREAD_CONTROL_OK, "restore affinity" );
+		sirCheckThreadControl( SIRPlatformThreadControl::setCurrentAffinity( affinity ) == SIRThreadControlResult::ThreadControlOk, "restore affinity" );
 	} else {
-		sirCheckThreadControl( eAffinity == sirThreadControlResult::SIR_THREAD_CONTROL_UNSUPPORTED, "affinity unsupported contract" );
+		sirCheckThreadControl( eAffinity == SIRThreadControlResult::ThreadControlUnsupported, "affinity unsupported contract" );
 	}
-	sirThreadAffinity_t empty{};
-	sirCheckThreadControl( SIRPlatformThreadControl::setCurrentAffinity( empty ) == sirThreadControlResult::SIR_THREAD_CONTROL_INVALID_ARGUMENT,
+	SIRThreadAffinity empty{};
+	sirCheckThreadControl( SIRPlatformThreadControl::setCurrentAffinity( empty ) == SIRThreadControlResult::ThreadControlInvalidArgument,
 	                       "reject zero affinity" );
-	sirCheckThreadControl( SIRPlatformThreadControl::setCurrentPriority( static_cast<sirThreadPriority>( 255 ) ) ==
-	                           sirThreadControlResult::SIR_THREAD_CONTROL_INVALID_ARGUMENT,
+	sirCheckThreadControl( SIRPlatformThreadControl::setCurrentPriority( static_cast<SIRThreadPriority>( 255 ) ) ==
+	                           SIRThreadControlResult::ThreadControlInvalidArgument,
 	                       "reject invalid priority" );
 	const uint64_t nMainThreadId = SIRPlatformThreadControl::getCurrentThreadId();
 	sirCheckThreadControl( nMainThreadId != 0 && nMainThreadId == SIRPlatformThreadControl::getCurrentThreadId(),
 	                       "stable nonzero thread identity" );
-	sirPlatformThreadWorkerContext_t workerContext = {};
+	SIRPlatformThreadWorkerContext workerContext = {};
 	SIRThread worker;
 	sirCheckThreadControl( worker.start( sirPlatformThreadWorker, &workerContext ) && worker.join(), "start/join engine thread" );
-	sirCheckThreadControl( workerContext.ePriority == sirThreadControlResult::SIR_THREAD_CONTROL_OK, "set background worker priority" );
+	sirCheckThreadControl( workerContext.ePriority == SIRThreadControlResult::ThreadControlOk, "set background worker priority" );
 	sirCheckThreadControl( workerContext.nThreadId != 0 && workerContext.nThreadId != nMainThreadId, "distinct worker thread identity" );
 	return 0;
 }

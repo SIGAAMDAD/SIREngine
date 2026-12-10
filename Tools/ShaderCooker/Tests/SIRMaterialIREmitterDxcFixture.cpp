@@ -18,9 +18,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdio.h>
 #include <string.h>
 
-static sirMaterialIRNode_t sirEmitterFixtureNode( sirMaterialIROp_t eOp, sirMaterialIRType_t eType ) noexcept
+static SIRMaterialIRNode sirEmitterFixtureNode( SIRMaterialIROp eOp, SIRMaterialIRType eType ) noexcept
 {
-	sirMaterialIRNode_t node = {};
+	SIRMaterialIRNode node = {};
 	node.eOp = eOp;
 	node.eType = eType;
 	node.iA = SIR_MATERIAL_IR_NO_INPUT;
@@ -49,19 +49,19 @@ static bool sirEmitterFixtureWrite( const char *pszDirectory, const char *pszNam
 
 static bool sirEmitterFixtureSwitch( const char *pszDirectory, uint32_t nMask, const char *pszName ) noexcept
 {
-	sirMaterialIRNode_t szNodes[4] = {};
-	szNodes[0] = sirEmitterFixtureNode( SIR_MATERIAL_IR_PARAMETER, SIR_MATERIAL_IR_FLOAT4 );
-	szNodes[1] = sirEmitterFixtureNode( SIR_MATERIAL_IR_PARAMETER, SIR_MATERIAL_IR_FLOAT4 );
-	szNodes[2] = sirEmitterFixtureNode( SIR_MATERIAL_IR_STATIC_SWITCH, SIR_MATERIAL_IR_FLOAT4 );
+	SIRMaterialIRNode szNodes[4] = {};
+	szNodes[0] = sirEmitterFixtureNode( SIRMaterialIROp::Parameter, SIRMaterialIRType::Float4 );
+	szNodes[1] = sirEmitterFixtureNode( SIRMaterialIROp::Parameter, SIRMaterialIRType::Float4 );
+	szNodes[2] = sirEmitterFixtureNode( SIRMaterialIROp::StaticSwitch, SIRMaterialIRType::Float4 );
 	szNodes[2].iA = 0;
 	szNodes[2].iB = 1;
 	szNodes[2].nSwitchBit = 1;
-	szNodes[3] = sirEmitterFixtureNode( SIR_MATERIAL_IR_OUTPUT, SIR_MATERIAL_IR_FLOAT4 );
+	szNodes[3] = sirEmitterFixtureNode( SIRMaterialIROp::Output, SIRMaterialIRType::Float4 );
 	szNodes[3].iA = 2;
-	sirMaterialIRSwitch_t choice = {};
+	SIRMaterialIRSwitch choice = {};
 	choice.nBit = 1;
-	sirMaterialIRPass_t pass = { SIR_SHADER_PASS_COLOR, 3, SIR_GRAPHICS_STAGE_FRAGMENT, SIR_GRAPHICS_FEATURE_GRAPHICS };
-	sirMaterialIRGraph_t graph = {};
+	SIRMaterialIRPass pass = { ShaderPassColor, 3, SIR_GRAPHICS_STAGE_FRAGMENT, SIR_GRAPHICS_FEATURE_GRAPHICS };
+	SIRMaterialIRGraph graph = {};
 	graph.nAssetId = 301;
 	graph.nSourceHash = 11;
 	graph.pNodes = szNodes;
@@ -71,10 +71,10 @@ static bool sirEmitterFixtureSwitch( const char *pszDirectory, uint32_t nMask, c
 	graph.pPasses = &pass;
 	graph.nPassCount = 1;
 	const char *szSymbols[4] = { "ColorA", "ColorB", nullptr, nullptr };
-	sirMaterialIREmitRequest_t request = { &graph, szSymbols, 4, nMask, SIR_GRAPHICS_FEATURE_GRAPHICS, SIR_SHADER_PASS_COLOR, nullptr };
+	SIRMaterialIREmitRequest request = { &graph, szSymbols, 4, nMask, SIR_GRAPHICS_FEATURE_GRAPHICS, ShaderPassColor, nullptr };
 	char szHLSL[2048] = {};
-	sirMaterialIREmitOutput_t output = { szHLSL, sizeof( szHLSL ), 0 };
-	if ( sirMaterialIREmitHLSL( request, &output ) != SIR_SHADER_COOK_OK ) {
+	SIRMaterialIREmitOutput output = { szHLSL, sizeof( szHLSL ), 0 };
+	if ( sirMaterialIREmitHLSL( request, &output ) != SIRShaderCookResult::Ok ) {
 		return false;
 	}
 	constexpr const char *PRELUDE = "cbuffer MaterialParams : register(b0)\n{\n\tfloat4 ColorA;\n\tfloat4 ColorB;\n};";
@@ -83,16 +83,16 @@ static bool sirEmitterFixtureSwitch( const char *pszDirectory, uint32_t nMask, c
 
 static bool sirEmitterFixtureTexture( const char *pszDirectory ) noexcept
 {
-	sirMaterialIRNode_t szNodes[4] = {};
-	szNodes[0] = sirEmitterFixtureNode( SIR_MATERIAL_IR_PARAMETER, SIR_MATERIAL_IR_TEXTURE2D );
-	szNodes[1] = sirEmitterFixtureNode( SIR_MATERIAL_IR_PARAMETER, SIR_MATERIAL_IR_FLOAT2 );
-	szNodes[2] = sirEmitterFixtureNode( SIR_MATERIAL_IR_SAMPLE_2D, SIR_MATERIAL_IR_FLOAT4 );
+	SIRMaterialIRNode szNodes[4] = {};
+	szNodes[0] = sirEmitterFixtureNode( SIRMaterialIROp::Parameter, SIRMaterialIRType::Texture2D );
+	szNodes[1] = sirEmitterFixtureNode( SIRMaterialIROp::Parameter, SIRMaterialIRType::Float2 );
+	szNodes[2] = sirEmitterFixtureNode( SIRMaterialIROp::Sample2D, SIRMaterialIRType::Float4 );
 	szNodes[2].iA = 0;
 	szNodes[2].iB = 1;
-	szNodes[3] = sirEmitterFixtureNode( SIR_MATERIAL_IR_OUTPUT, SIR_MATERIAL_IR_FLOAT4 );
+	szNodes[3] = sirEmitterFixtureNode( SIRMaterialIROp::Output, SIRMaterialIRType::Float4 );
 	szNodes[3].iA = 2;
-	sirMaterialIRPass_t pass = { SIR_SHADER_PASS_COLOR, 3, SIR_GRAPHICS_STAGE_FRAGMENT, SIR_GRAPHICS_FEATURE_GRAPHICS };
-	sirMaterialIRGraph_t graph = {};
+	SIRMaterialIRPass pass = { ShaderPassColor, 3, SIR_GRAPHICS_STAGE_FRAGMENT, SIR_GRAPHICS_FEATURE_GRAPHICS };
+	SIRMaterialIRGraph graph = {};
 	graph.nAssetId = 302;
 	graph.nSourceHash = 12;
 	graph.pNodes = szNodes;
@@ -100,10 +100,10 @@ static bool sirEmitterFixtureTexture( const char *pszDirectory ) noexcept
 	graph.pPasses = &pass;
 	graph.nPassCount = 1;
 	const char *szSymbols[4] = { "AlbedoTexture", "SurfaceUV", nullptr, nullptr };
-	sirMaterialIREmitRequest_t request = { &graph, szSymbols, 4, 0, SIR_GRAPHICS_FEATURE_GRAPHICS, SIR_SHADER_PASS_COLOR, "LinearSampler" };
+	SIRMaterialIREmitRequest request = { &graph, szSymbols, 4, 0, SIR_GRAPHICS_FEATURE_GRAPHICS, ShaderPassColor, "LinearSampler" };
 	char szHLSL[2048] = {};
-	sirMaterialIREmitOutput_t output = { szHLSL, sizeof( szHLSL ), 0 };
-	if ( sirMaterialIREmitHLSL( request, &output ) != SIR_SHADER_COOK_OK ) {
+	SIRMaterialIREmitOutput output = { szHLSL, sizeof( szHLSL ), 0 };
+	if ( sirMaterialIREmitHLSL( request, &output ) != SIRShaderCookResult::Ok ) {
 		return false;
 	}
 	constexpr const char *PRELUDE = "Texture2D<float4> AlbedoTexture : register(t0);\n"

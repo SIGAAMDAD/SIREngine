@@ -42,7 +42,7 @@ uint16_t t3d_vt_scheduler_priority_bucket_reference_debug( const uint16_t pPrior
 	return T3D_VT_PRIORITY_BACKGROUND;
 }
 
-static uint32_t t3d_vt_stream_find_free_lane( const t3dVTStreamingState_t& pState )
+static uint32_t t3d_vt_stream_find_free_lane( const SIRVTStreamingState& pState )
 {
 	for ( uint32_t iLane = 0u; iLane < pState.Buffers.nScratchLaneCount; ++iLane ) {
 		if ( pState.Buffers.pScratchLaneOwner[iLane] == T3D_VT_INVALID_ID ) {
@@ -52,7 +52,7 @@ static uint32_t t3d_vt_stream_find_free_lane( const t3dVTStreamingState_t& pStat
 	return T3D_VT_INVALID_ID;
 }
 
-static bool t3d_vt_stream_queue_insert( t3dVTStreamingState_t& rState, const uint32_t pJobIndex )
+static bool t3d_vt_stream_queue_insert( SIRVTStreamingState& rState, const uint32_t pJobIndex )
 {
 	if ( pJobIndex >= rState.Buffers.nJobCapacity ) {
 		return false;
@@ -67,11 +67,11 @@ static bool t3d_vt_stream_queue_insert( t3dVTStreamingState_t& rState, const uin
 	rState.Buffers.pQueuedJobs[pJobIndex] = T3D_VT_INVALID_JOB16;
 	rState.Buffers.pJobQueuePosition[pJobIndex] = nTail;
 	if ( nTail == T3D_VT_INVALID_JOB16 ) {
-		rState.nPriorityBucketHead[nBucket] = static_cast<uint16_t>(pJobIndex);
+		rState.nPriorityBucketHead[nBucket] = static_cast<uint16_t>( pJobIndex );
 	} else {
-		rState.Buffers.pQueuedJobs[nTail] = static_cast<uint16_t>(pJobIndex);
+		rState.Buffers.pQueuedJobs[nTail] = static_cast<uint16_t>( pJobIndex );
 	}
-	rState.nPriorityBucketTail[nBucket] = static_cast<uint16_t>(pJobIndex);
+	rState.nPriorityBucketTail[nBucket] = static_cast<uint16_t>( pJobIndex );
 	++rState.nPriorityBucketCount[nBucket];
 	++rState.nQueuedJobCount;
 	if ( rState.nPriorityBucketCount[nBucket] > rState.Stats.nPriorityBucketHighWater[nBucket] ) {
@@ -80,7 +80,7 @@ static bool t3d_vt_stream_queue_insert( t3dVTStreamingState_t& rState, const uin
 	return true;
 }
 
-static void t3d_vt_stream_queue_remove( t3dVTStreamingState_t& rState, const uint32_t pJobIndex )
+static void t3d_vt_stream_queue_remove( SIRVTStreamingState& rState, const uint32_t pJobIndex )
 {
 	if ( pJobIndex >= rState.Buffers.nJobCapacity ) {
 		return;
@@ -114,16 +114,16 @@ static void t3d_vt_stream_queue_remove( t3dVTStreamingState_t& rState, const uin
 	--rState.nQueuedJobCount;
 }
 
-static uint32_t t3d_vt_stream_find_existing( const t3dVTStreamingState_t& pState, const uint32_t pVirtualPage )
+static uint32_t t3d_vt_stream_find_existing( const SIRVTStreamingState& pState, const uint32_t pVirtualPage )
 {
 	if ( pVirtualPage >= pState.Buffers.nPageToJobCapacity ) {
 		return T3D_VT_INVALID_ID;
 	}
 	const uint16_t nJob = pState.Buffers.pPageToJob[pVirtualPage];
-	return nJob == T3D_VT_INVALID_JOB16 ? T3D_VT_INVALID_ID : static_cast<uint32_t>(nJob);
+	return nJob == T3D_VT_INVALID_JOB16 ? T3D_VT_INVALID_ID : static_cast<uint32_t>( nJob );
 }
 
-static uint32_t t3d_vt_stream_pop_free_job( t3dVTStreamingState_t& rState )
+static uint32_t t3d_vt_stream_pop_free_job( SIRVTStreamingState& rState )
 {
 	if ( rState.nFreeJobCount == 0u ) {
 		return T3D_VT_INVALID_ID;
@@ -131,13 +131,13 @@ static uint32_t t3d_vt_stream_pop_free_job( t3dVTStreamingState_t& rState )
 	return rState.Buffers.pFreeJobs[--rState.nFreeJobCount];
 }
 
-static uint32_t t3d_vt_stream_find_replaceable( const t3dVTStreamingState_t& pState, const uint16_t pPriority )
+static uint32_t t3d_vt_stream_find_replaceable( const SIRVTStreamingState& pState, const uint16_t pPriority )
 {
 	if ( pState.nQueuedJobCount == 0u ) {
 		return T3D_VT_INVALID_ID;
 	}
 	const uint16_t nIncomingBucket = t3d_vt_scheduler_priority_bucket_reference_debug( pPriority );
-	for ( int32_t nBucket = static_cast<int32_t>(T3D_VT_PRIORITY_BACKGROUND); nBucket > static_cast<int32_t>(nIncomingBucket); --nBucket ) {
+	for ( int32_t nBucket = static_cast<int32_t>( T3D_VT_PRIORITY_BACKGROUND ); nBucket > static_cast<int32_t>( nIncomingBucket ); --nBucket ) {
 		const uint16_t nJob = pState.nPriorityBucketTail[nBucket];
 		if ( nJob != T3D_VT_INVALID_JOB16 ) {
 			return nJob;
@@ -146,19 +146,22 @@ static uint32_t t3d_vt_stream_find_replaceable( const t3dVTStreamingState_t& pSt
 	return T3D_VT_INVALID_ID;
 }
 
-static void t3d_vt_stream_ready_remove( t3dVTStreamingState_t& rState, const uint32_t pReadyIndex )
+static void t3d_vt_stream_ready_remove( SIRVTStreamingState& rState, const uint32_t pReadyIndex )
 {
 	if ( pReadyIndex >= rState.nReadyJobCount ) {
 		return;
 	}
 	if ( pReadyIndex + 1u < rState.nReadyJobCount ) {
-		memmove( rState.Buffers.pReadyJobs + pReadyIndex, rState.Buffers.pReadyJobs + pReadyIndex + 1u,
-		         ( rState.nReadyJobCount - pReadyIndex - 1u ) * sizeof( uint16_t ) );
+		memmove(
+			rState.Buffers.pReadyJobs + pReadyIndex,
+			rState.Buffers.pReadyJobs + pReadyIndex + 1u,
+			( rState.nReadyJobCount - pReadyIndex - 1u ) * sizeof( uint16_t )
+		);
 	}
 	--rState.nReadyJobCount;
 }
 
-static void t3d_vt_stream_free_job( t3dVTStreamingState_t& rState, const uint32_t pJobIndex )
+static void t3d_vt_stream_free_job( SIRVTStreamingState& rState, const uint32_t pJobIndex )
 {
 	if ( pJobIndex >= rState.Buffers.nJobCapacity ) {
 		return;
@@ -182,33 +185,36 @@ static void t3d_vt_stream_free_job( t3dVTStreamingState_t& rState, const uint32_
 	rState.Buffers.pMergedWantedMip[pJobIndex] = 0xffffu;
 	rState.Buffers.pMergedPriority[pJobIndex] = 0u;
 	if ( rState.nFreeJobCount < rState.Buffers.nJobCapacity ) {
-		rState.Buffers.pFreeJobs[rState.nFreeJobCount++] = static_cast<uint16_t>(pJobIndex);
+		rState.Buffers.pFreeJobs[rState.nFreeJobCount++] = static_cast<uint16_t>( pJobIndex );
 	}
 	if ( rState.Stats.nActiveJobCount != 0u ) {
 		--rState.Stats.nActiveJobCount;
 	}
 }
 
-static bool t3d_vt_stream_has_required_storage( const t3dVTResidencyState_t& rResidency, const t3dVTStreamingBuffers_t& pBuffers )
+static bool t3d_vt_stream_has_required_storage( const t3dVTResidencyState_t& rResidency, const SIRVTStreamingBuffers& pBuffers )
 {
 	return rResidency.bInitialized && rResidency.pDatabase != NULL && rResidency.pDatabase->pHeader != NULL && pBuffers.pJobs != NULL &&
-	       pBuffers.nJobCapacity != 0u && pBuffers.nJobCapacity <= 0xffffu && pBuffers.pScratchBytes != NULL &&
-	       pBuffers.pScratchLaneOwner != NULL && pBuffers.pScratchLaneCompletion != NULL && pBuffers.pPageToJob != NULL &&
-	       pBuffers.nPageToJobCapacity >= rResidency.pDatabase->pHeader->nPageCount && pBuffers.pFreeJobs != NULL &&
-	       pBuffers.pQueuedJobs != NULL && pBuffers.pJobQueuePosition != NULL && pBuffers.pReadyJobs != NULL &&
-	       pBuffers.pMergedWantedMip != NULL && pBuffers.pMergedPriority != NULL && pBuffers.nScratchLaneCount != 0u &&
-	       pBuffers.nScratchLaneCount <= T3D_VT_MAX_STREAM_SCRATCH_LANES && pBuffers.nScratchLaneBytes != 0u;
+		   pBuffers.nJobCapacity != 0u && pBuffers.nJobCapacity <= 0xffffu && pBuffers.pScratchBytes != NULL && pBuffers.pScratchLaneOwner != NULL &&
+		   pBuffers.pScratchLaneCompletion != NULL && pBuffers.pPageToJob != NULL && pBuffers.nPageToJobCapacity >= rResidency.pDatabase->pHeader->nPageCount &&
+		   pBuffers.pFreeJobs != NULL && pBuffers.pQueuedJobs != NULL && pBuffers.pJobQueuePosition != NULL && pBuffers.pReadyJobs != NULL &&
+		   pBuffers.pMergedWantedMip != NULL && pBuffers.pMergedPriority != NULL && pBuffers.nScratchLaneCount != 0u &&
+		   pBuffers.nScratchLaneCount <= T3D_VT_MAX_STREAM_SCRATCH_LANES && pBuffers.nScratchLaneBytes != 0u;
 }
 
-static bool t3d_vt_stream_has_valid_limits( const t3dVTStreamingBuffers_t& pBuffers, const t3dVTStreamingLimits_t& pLimits )
+static bool t3d_vt_stream_has_valid_limits( const SIRVTStreamingBuffers& pBuffers, const t3dVTStreamingLimits_t& pLimits )
 {
 	return pLimits.nMaxUploadBytesPerFrame != 0u && pLimits.nMaxPageSetsPerFrame != 0u && pLimits.nMaxInFlightIoJobs != 0u &&
-	       pLimits.nMaxInFlightIoJobs <= pBuffers.nScratchLaneCount && pLimits.nMaxAdmittedRequestsPerFrame != 0u &&
-	       pLimits.nMaxAdmittedRequestsPerFrame <= pBuffers.nJobCapacity;
+		   pLimits.nMaxInFlightIoJobs <= pBuffers.nScratchLaneCount && pLimits.nMaxAdmittedRequestsPerFrame != 0u &&
+		   pLimits.nMaxAdmittedRequestsPerFrame <= pBuffers.nJobCapacity;
 }
 
-bool t3d_vt_streaming_initialize_cold( t3dVTResidencyState_t& rResidency, const t3dVTStreamingBuffers_t& pBuffers,
-                                       const t3dVTStreamingLimits_t& pLimits, t3dVTStreamingState_t& rState )
+bool t3d_vt_streaming_initialize_cold(
+	t3dVTResidencyState_t& rResidency,
+	const SIRVTStreamingBuffers& pBuffers,
+	const t3dVTStreamingLimits_t& pLimits,
+	SIRVTStreamingState& rState
+)
 {
 	memset( &rState, 0, sizeof( rState ) );
 	if ( !t3d_vt_stream_has_required_storage( rResidency, pBuffers ) ) {
@@ -248,10 +254,14 @@ bool t3d_vt_streaming_initialize_cold( t3dVTResidencyState_t& rResidency, const 
 	return true;
 }
 
-bool t3d_vt_streaming_initialize_cold( t3dVTResidencyState_t& rResidency, const t3dVTStreamingBuffers_t& pBuffers,
-                                       const uint64_t pUploadBudgetBytesPerFrame, t3dVTStreamingState_t& rState )
+bool t3d_vt_streaming_initialize_cold(
+	t3dVTResidencyState_t& rResidency,
+	const SIRVTStreamingBuffers& pBuffers,
+	const uint64_t pUploadBudgetBytesPerFrame,
+	SIRVTStreamingState& rState
+)
 {
-	t3dVTStreamingLimits_t Limits {};
+	t3dVTStreamingLimits_t Limits{};
 	Limits.nMaxUploadBytesPerFrame = pUploadBudgetBytesPerFrame;
 	Limits.nMaxPageSetsPerFrame = pBuffers.nJobCapacity;
 	Limits.nMaxInFlightIoJobs = pBuffers.nScratchLaneCount;
@@ -259,7 +269,7 @@ bool t3d_vt_streaming_initialize_cold( t3dVTResidencyState_t& rResidency, const 
 	return t3d_vt_streaming_initialize_cold( rResidency, pBuffers, Limits, rState );
 }
 
-static void t3d_vt_stream_begin_admission_frame( t3dVTStreamingState_t& rState, const uint32_t pFrameId )
+static void t3d_vt_stream_begin_admission_frame( SIRVTStreamingState& rState, const uint32_t pFrameId )
 {
 	if ( rState.nAdmissionFrame != pFrameId ) {
 		rState.nAdmissionFrame = pFrameId;
@@ -267,12 +277,16 @@ static void t3d_vt_stream_begin_admission_frame( t3dVTStreamingState_t& rState, 
 	}
 }
 
-static bool t3d_vt_stream_prepare_job_identity( t3dVTStreamingState_t& rState, const t3dVTRuntimeRequest_t& pRequest,
-                                                const uint32_t pFrameId, t3dVTStreamJob_t& rJob )
+static bool t3d_vt_stream_prepare_job_identity(
+	SIRVTStreamingState& rState,
+	const t3dVTRuntimeRequest_t& pRequest,
+	const uint32_t pFrameId,
+	t3dVTStreamJob_t& rJob
+)
 {
 	const t3dVTDatabaseView_t *const pDatabase = rState.pResidency->pDatabase;
 	if ( pDatabase == NULL || pDatabase->pHeader == NULL || pDatabase->pPages == NULL || pDatabase->pPayloads == NULL ||
-	     pRequest.nVirtualPage >= pDatabase->pHeader->nPageCount ) {
+		 pRequest.nVirtualPage >= pDatabase->pHeader->nPageCount ) {
 		return false;
 	}
 	const t3dVTPageFileRecord_t& Page = pDatabase->pPages[pRequest.nVirtualPage];
@@ -281,12 +295,12 @@ static bool t3d_vt_stream_prepare_job_identity( t3dVTStreamingState_t& rState, c
 	}
 	const t3dVTPayloadRecord_t& Payload = pDatabase->pPayloads[Page.nPayloadId];
 	if ( Payload.nCompressedBytes == 0u || Payload.nDecodedBytes == 0u || Payload.nCompressedBytes > rState.Buffers.nScratchLaneBytes ||
-	     Payload.nDecodedBytes > rState.Buffers.nScratchLaneBytes || Payload.nOffset > pDatabase->pHeader->nPayloadDataBytes ||
-	     Payload.nCompressedBytes > pDatabase->pHeader->nPayloadDataBytes - Payload.nOffset ) {
+		 Payload.nDecodedBytes > rState.Buffers.nScratchLaneBytes || Payload.nOffset > pDatabase->pHeader->nPayloadDataBytes ||
+		 Payload.nCompressedBytes > pDatabase->pHeader->nPayloadDataBytes - Payload.nOffset ) {
 		++rState.Stats.nOversizedReadCount;
 		return false;
 	}
-	const t3dVTPageTableEntry_t& Entry = rState.pResidency->Buffers.pPageTable[pRequest.nVirtualPage];
+	const t3dVTPageTableEntry_t& SIREntry = rState.pResidency->Buffers.pPageTable[pRequest.nVirtualPage];
 	memset( &rJob, 0, sizeof( rJob ) );
 	rJob.nReadOffset = Payload.nOffset;
 	rJob.nReadBytes = Payload.nCompressedBytes;
@@ -295,7 +309,7 @@ static bool t3d_vt_stream_prepare_job_identity( t3dVTStreamingState_t& rState, c
 	rJob.nAllocationId = Page.nAllocationId;
 	rJob.nPayloadId = Page.nPayloadId;
 	rJob.nContentId = Page.nPayloadId;
-	rJob.nPageGeneration = Entry.nGeneration;
+	rJob.nPageGeneration = SIREntry.nGeneration;
 	rJob.nAllocationGeneration = Page.nGeneration;
 	rJob.nDatabaseGeneration = rState.pResidency->nDatabaseGeneration;
 	rJob.nRequestFrame = pFrameId;
@@ -309,28 +323,27 @@ static bool t3d_vt_stream_prepare_job_identity( t3dVTStreamingState_t& rState, c
 	return true;
 }
 
-static void t3d_vt_stream_record_admission_status( t3dVTStreamingState_t& rState, const t3dVTAdmissionStatus_t pStatus )
+static void t3d_vt_stream_record_admission_status( SIRVTStreamingState& rState, const t3dVTAdmissionStatus_t pStatus )
 {
 	if ( pStatus < T3D_VT_ADMISSION_STATUS_COUNT ) {
 		++rState.Stats.nAdmissionStatusCount[pStatus];
 	}
 }
 
-t3dVTAdmissionStatus_t t3d_vt_streaming_admit_request_hot( t3dVTStreamingState_t& rState, const t3dVTRuntimeRequest_t& pRequest,
-                                                           const uint32_t pFrameId )
+t3dVTAdmissionStatus_t t3d_vt_streaming_admit_request_hot( SIRVTStreamingState& rState, const t3dVTRuntimeRequest_t& pRequest, const uint32_t pFrameId )
 {
 	if ( rState.bQuiescing ) {
 		return T3D_VT_ADMISSION_DEFERRED_FRAME_BUDGET;
 	}
-	if ( !rState.bInitialized || rState.pResidency == NULL || rState.pResidency->pDatabase == NULL ||
-	     rState.pResidency->pDatabase->pHeader == NULL || pRequest.nVirtualPage >= rState.pResidency->pDatabase->pHeader->nPageCount ) {
+	if ( !rState.bInitialized || rState.pResidency == NULL || rState.pResidency->pDatabase == NULL || rState.pResidency->pDatabase->pHeader == NULL ||
+		 pRequest.nVirtualPage >= rState.pResidency->pDatabase->pHeader->nPageCount ) {
 		++rState.Stats.nDroppedRequestCount;
 		t3d_vt_stream_record_admission_status( rState, T3D_VT_ADMISSION_INVALID_PAGE );
 		return T3D_VT_ADMISSION_INVALID_PAGE;
 	}
 	t3d_vt_stream_begin_admission_frame( rState, pFrameId );
-	const t3dVTPageTableEntry_t& Entry = rState.pResidency->Buffers.pPageTable[pRequest.nVirtualPage];
-	if ( ( Entry.nFlags & T3D_VT_PAGE_RESIDENT ) != 0u ) {
+	const t3dVTPageTableEntry_t& SIREntry = rState.pResidency->Buffers.pPageTable[pRequest.nVirtualPage];
+	if ( ( SIREntry.nFlags & T3D_VT_PAGE_RESIDENT ) != 0u ) {
 		t3d_vt_touch_page_hot( *rState.pResidency, pRequest.nVirtualPage, pFrameId );
 		++rState.Stats.nPageHitCount;
 		++rState.Stats.nResidentRequestCount;
@@ -395,7 +408,7 @@ t3dVTAdmissionStatus_t t3d_vt_streaming_admit_request_hot( t3dVTStreamingState_t
 		Job.nScratchLane = T3D_VT_INVALID_ID;
 		Job.nPriorityBucket = T3D_VT_PRIORITY_BACKGROUND;
 		Job.nState = T3D_VT_STREAM_FREE;
-		rState.Buffers.pFreeJobs[rState.nFreeJobCount++] = static_cast<uint16_t>(nJob);
+		rState.Buffers.pFreeJobs[rState.nFreeJobCount++] = static_cast<uint16_t>( nJob );
 		++rState.Stats.nDroppedRequestCount;
 		t3d_vt_stream_record_admission_status( rState, T3D_VT_ADMISSION_INVALID_PAYLOAD );
 		return T3D_VT_ADMISSION_INVALID_PAYLOAD;
@@ -406,7 +419,7 @@ t3dVTAdmissionStatus_t t3d_vt_streaming_admit_request_hot( t3dVTStreamingState_t
 	if ( rState.Stats.nActiveJobCount > rState.Stats.nQueueHighWater ) {
 		rState.Stats.nQueueHighWater = rState.Stats.nActiveJobCount;
 	}
-	rState.Buffers.pPageToJob[pRequest.nVirtualPage] = static_cast<uint16_t>(nJob);
+	rState.Buffers.pPageToJob[pRequest.nVirtualPage] = static_cast<uint16_t>( nJob );
 	if ( !t3d_vt_stream_queue_insert( rState, nJob ) ) {
 		t3d_vt_stream_free_job( rState, nJob );
 		++rState.Stats.nDroppedRequestCount;
@@ -419,8 +432,12 @@ t3dVTAdmissionStatus_t t3d_vt_streaming_admit_request_hot( t3dVTStreamingState_t
 	return T3D_VT_ADMISSION_ACCEPTED_NEW;
 }
 
-uint32_t t3d_vt_streaming_ingest_requests_hot( t3dVTStreamingState_t& rState, const t3dVTRuntimeRequest_t *pRequests,
-                                               const uint32_t pRequestCount, const uint32_t pFrameId )
+uint32_t t3d_vt_streaming_ingest_requests_hot(
+	SIRVTStreamingState& rState,
+	const t3dVTRuntimeRequest_t *pRequests,
+	const uint32_t pRequestCount,
+	const uint32_t pFrameId
+)
 {
 	if ( !rState.bInitialized || pRequests == NULL ) {
 		return 0u;
@@ -435,15 +452,19 @@ uint32_t t3d_vt_streaming_ingest_requests_hot( t3dVTStreamingState_t& rState, co
 	return nAccepted;
 }
 
-t3dVTReadbackConsumeStatus_t t3d_vt_streaming_ingest_readback_owner_hot( t3dVTStreamingState_t& rState,
-                                                                         const t3dVTReadbackSlotHeader_t& pHeader,
-                                                                         const uint8_t *pReadbackBytes, const uint32_t pReadbackByteCount,
-                                                                         t3dVTGpuCounters_t& rCounters, uint32_t& rAcceptedRequestCount )
+t3dVTReadbackConsumeStatus_t t3d_vt_streaming_ingest_readback_owner_hot(
+	SIRVTStreamingState& rState,
+	const t3dVTReadbackSlotHeader_t& pHeader,
+	const uint8_t *pReadbackBytes,
+	const uint32_t pReadbackByteCount,
+	t3dVTGpuCounters_t& rCounters,
+	uint32_t& rAcceptedRequestCount
+)
 {
 	memset( &rCounters, 0, sizeof( rCounters ) );
 	rAcceptedRequestCount = 0u;
-	if ( !rState.bInitialized || rState.pResidency == NULL || pReadbackBytes == NULL || pHeader.nRequestCapacity == 0u ||
-	     pHeader.nReadbackBytes == 0u || pHeader.nReadbackBytes != pReadbackByteCount ) {
+	if ( !rState.bInitialized || rState.pResidency == NULL || pReadbackBytes == NULL || pHeader.nRequestCapacity == 0u || pHeader.nReadbackBytes == 0u ||
+		 pHeader.nReadbackBytes != pReadbackByteCount ) {
 		++rState.Stats.nInvalidReadbackCount;
 		return T3D_VT_READBACK_INVALID;
 	}
@@ -453,17 +474,16 @@ t3dVTReadbackConsumeStatus_t t3d_vt_streaming_ingest_readback_owner_hot( t3dVTSt
 	}
 	uint32_t nRequestOffset = 0u;
 	uint32_t nRequestCount = 0u;
-	if ( !t3d_vt_decode_readback_reference_debug( pReadbackBytes, pReadbackByteCount, pHeader.nRequestCapacity, rCounters, nRequestOffset,
-	                                              nRequestCount ) ) {
+	if ( !t3d_vt_decode_readback_reference_debug( pReadbackBytes, pReadbackByteCount, pHeader.nRequestCapacity, rCounters, nRequestOffset, nRequestCount ) ) {
 		++rState.Stats.nInvalidReadbackCount;
 		return T3D_VT_READBACK_INVALID;
 	}
 	t3d_vt_stream_begin_admission_frame( rState, pHeader.nFrameId );
 	rAcceptedRequestCount = 0u;
 	for ( uint32_t iRequest = 0u; iRequest < nRequestCount; ++iRequest ) {
-		t3dVTRuntimeRequest_t Request{};
-		memcpy( &Request, pReadbackBytes + nRequestOffset + static_cast<size_t>(iRequest * sizeof(  Request  )), sizeof( Request ) );
-		const t3dVTAdmissionStatus_t Status = t3d_vt_streaming_admit_request_hot( rState, Request, pHeader.nFrameId );
+		t3dVTRuntimeRequest_t SIRRequest{};
+		memcpy( &SIRRequest, pReadbackBytes + nRequestOffset + static_cast<size_t>( iRequest * sizeof( SIRRequest ) ), sizeof( SIRRequest ) );
+		const t3dVTAdmissionStatus_t Status = t3d_vt_streaming_admit_request_hot( rState, SIRRequest, pHeader.nFrameId );
 		if ( Status == T3D_VT_ADMISSION_ACCEPTED_NEW ) {
 			++rAcceptedRequestCount;
 		}
@@ -471,23 +491,28 @@ t3dVTReadbackConsumeStatus_t t3d_vt_streaming_ingest_readback_owner_hot( t3dVTSt
 	return T3D_VT_READBACK_CONSUMED;
 }
 
-uint32_t t3d_vt_streaming_ingest_readback_owner_hot( t3dVTStreamingState_t& rState, const uint8_t *pReadbackBytes,
-                                                     const uint32_t pReadbackByteCount, const uint32_t pRequestCapacity,
-                                                     const uint32_t pFrameId, t3dVTGpuCounters_t& rCounters )
+uint32_t t3d_vt_streaming_ingest_readback_owner_hot(
+	SIRVTStreamingState& rState,
+	const uint8_t *pReadbackBytes,
+	const uint32_t pReadbackByteCount,
+	const uint32_t pRequestCapacity,
+	const uint32_t pFrameId,
+	t3dVTGpuCounters_t& rCounters
+)
 {
-	t3dVTReadbackSlotHeader_t Header {};
+	t3dVTReadbackSlotHeader_t Header{};
 	Header.nFrameId = pFrameId;
 	Header.nDatabaseGeneration = rState.pResidency != NULL ? rState.pResidency->nDatabaseGeneration : 0u;
 	Header.nRequestCapacity = pRequestCapacity;
 	Header.nReadbackBytes = pReadbackByteCount;
 	uint32_t nAcceptedRequestCount = 0u;
-	return t3d_vt_streaming_ingest_readback_owner_hot( rState, Header, pReadbackBytes, pReadbackByteCount, rCounters,
-	                                                   nAcceptedRequestCount ) == T3D_VT_READBACK_CONSUMED
-	           ? nAcceptedRequestCount
+	return t3d_vt_streaming_ingest_readback_owner_hot( rState, Header, pReadbackBytes, pReadbackByteCount, rCounters, nAcceptedRequestCount ) ==
+				   T3D_VT_READBACK_CONSUMED
+			   ? nAcceptedRequestCount
 			   : 0u;
 }
 
-uint32_t t3d_vt_streaming_invalidate_queued_demand_hot( t3dVTStreamingState_t& rState )
+uint32_t t3d_vt_streaming_invalidate_queued_demand_hot( SIRVTStreamingState& rState )
 {
 	if ( !rState.bInitialized ) {
 		return 0u;
@@ -505,7 +530,7 @@ uint32_t t3d_vt_streaming_invalidate_queued_demand_hot( t3dVTStreamingState_t& r
 	return nCancelled;
 }
 
-bool t3d_vt_streaming_claim_job_owner_hot( t3dVTStreamingState_t& rState, uint32_t& rJobIndex )
+bool t3d_vt_streaming_claim_job_owner_hot( SIRVTStreamingState& rState, uint32_t& rJobIndex )
 {
 	rJobIndex = T3D_VT_INVALID_ID;
 	if ( !rState.bInitialized || rState.bQuiescing || rState.nQueuedJobCount == 0u ) {
@@ -548,14 +573,14 @@ bool t3d_vt_streaming_claim_job_owner_hot( t3dVTStreamingState_t& rState, uint32
 	return true;
 }
 
-bool t3d_vt_streaming_cancel_claim_owner_hot( t3dVTStreamingState_t& rState, const uint32_t pJobIndex )
+bool t3d_vt_streaming_cancel_claim_owner_hot( SIRVTStreamingState& rState, const uint32_t pJobIndex )
 {
 	if ( !rState.bInitialized || pJobIndex >= rState.Buffers.nJobCapacity ) {
 		return false;
 	}
 	t3dVTStreamJob_t& Job = rState.Buffers.pJobs[pJobIndex];
 	if ( Job.nState != T3D_VT_STREAM_WORKING || Job.nScratchLane >= rState.Buffers.nScratchLaneCount ||
-	     rState.Buffers.pScratchLaneOwner[Job.nScratchLane] != pJobIndex ) {
+		 rState.Buffers.pScratchLaneOwner[Job.nScratchLane] != pJobIndex ) {
 		return false;
 	}
 	rState.Buffers.pScratchLaneOwner[Job.nScratchLane] = T3D_VT_INVALID_ID;
@@ -570,19 +595,18 @@ bool t3d_vt_streaming_cancel_claim_owner_hot( t3dVTStreamingState_t& rState, con
 	return t3d_vt_stream_queue_insert( rState, pJobIndex );
 }
 
-bool t3d_vt_streaming_execute_job_async( t3dVTStreamingState_t& rState, const uint32_t pJobIndex, t3dVTStreamReadDecodeFn_t pReadDecode,
-                                         void *pUser )
+bool t3d_vt_streaming_execute_job_async( SIRVTStreamingState& rState, const uint32_t pJobIndex, t3dVTStreamReadDecodeFn_t pReadDecode, void *pUser )
 {
 	if ( !rState.bInitialized || pReadDecode == NULL || pJobIndex >= rState.Buffers.nJobCapacity ) {
 		return false;
 	}
 	t3dVTStreamJob_t& Job = rState.Buffers.pJobs[pJobIndex];
 	if ( Job.nState != T3D_VT_STREAM_WORKING || Job.nScratchLane >= rState.Buffers.nScratchLaneCount || Job.nReadBytes == 0u ||
-	     Job.nExpectedDecodedBytes == 0u || Job.nReadBytes > rState.Buffers.nScratchLaneBytes ||
-	     Job.nExpectedDecodedBytes > rState.Buffers.nScratchLaneBytes ) {
+		 Job.nExpectedDecodedBytes == 0u || Job.nReadBytes > rState.Buffers.nScratchLaneBytes ||
+		 Job.nExpectedDecodedBytes > rState.Buffers.nScratchLaneBytes ) {
 		return false;
 	}
-	uint8_t *pScratch = rState.Buffers.pScratchBytes + static_cast<uint64_t>(Job.nScratchLane) * rState.Buffers.nScratchLaneBytes;
+	uint8_t *pScratch = rState.Buffers.pScratchBytes + static_cast<uint64_t>( Job.nScratchLane ) * rState.Buffers.nScratchLaneBytes;
 	uint32_t nDecodedBytes = 0u;
 	const bool bOk = pReadDecode( *rState.pResidency->pDatabase, Job, pScratch, rState.Buffers.nScratchLaneBytes, nDecodedBytes, pUser );
 	if ( !bOk || nDecodedBytes == 0u || nDecodedBytes > rState.Buffers.nScratchLaneBytes ) {
@@ -603,7 +627,7 @@ bool t3d_vt_streaming_execute_job_async( t3dVTStreamingState_t& rState, const ui
 	return true;
 }
 
-static void t3d_vt_stream_collect_completions_owner_hot( t3dVTStreamingState_t& rState )
+static void t3d_vt_stream_collect_completions_owner_hot( SIRVTStreamingState& rState )
 {
 	for ( uint32_t iLane = 0u; iLane < rState.Buffers.nScratchLaneCount; ++iLane ) {
 		const uint32_t nJob = rState.Buffers.pScratchLaneOwner[iLane];
@@ -626,20 +650,19 @@ static void t3d_vt_stream_collect_completions_owner_hot( t3dVTStreamingState_t& 
 		if ( Job.nState == T3D_VT_STREAM_READY ) {
 			++rState.Stats.nCompletedCount;
 			const t3dVTDatabaseView_t *const pDatabase = rState.pResidency != NULL ? rState.pResidency->pDatabase : NULL;
-			if ( pDatabase != NULL && pDatabase->pHeader != NULL && pDatabase->pPayloads != NULL &&
-			     Job.nPayloadId < pDatabase->pHeader->nPayloadCount ) {
+			if ( pDatabase != NULL && pDatabase->pHeader != NULL && pDatabase->pPayloads != NULL && Job.nPayloadId < pDatabase->pHeader->nPayloadCount ) {
 				rState.Stats.nIoBytesTotal += pDatabase->pPayloads[Job.nPayloadId].nCompressedBytes;
 			}
 		} else {
 			++rState.Stats.nDecodeFailureCount;
 		}
 		if ( rState.nReadyJobCount < rState.Buffers.nJobCapacity ) {
-			rState.Buffers.pReadyJobs[rState.nReadyJobCount++] = static_cast<uint16_t>(nJob);
+			rState.Buffers.pReadyJobs[rState.nReadyJobCount++] = static_cast<uint16_t>( nJob );
 		}
 	}
 }
 
-static void t3d_vt_stream_begin_upload_frame( t3dVTStreamingState_t& rState, const uint32_t pFrameId )
+static void t3d_vt_stream_begin_upload_frame( SIRVTStreamingState& rState, const uint32_t pFrameId )
 {
 	if ( rState.nUploadFrame != pFrameId ) {
 		rState.nUploadFrame = pFrameId;
@@ -648,13 +671,13 @@ static void t3d_vt_stream_begin_upload_frame( t3dVTStreamingState_t& rState, con
 	}
 }
 
-bool t3d_vt_streaming_quiesce_package_warm( t3dVTStreamingState_t& rState )
+bool t3d_vt_streaming_quiesce_package_warm( SIRVTStreamingState& rState )
 {
 	if ( !rState.bInitialized ) {
 		return false;
 	}
 	rState.bQuiescing = true;
-	static_cast<void>(t3d_vt_streaming_invalidate_queued_demand_hot( rState ));
+	static_cast<void>( t3d_vt_streaming_invalidate_queued_demand_hot( rState ) );
 	t3d_vt_stream_collect_completions_owner_hot( rState );
 	if ( rState.nInFlightIoJobCount != 0u ) {
 		return false;
@@ -665,38 +688,37 @@ bool t3d_vt_streaming_quiesce_package_warm( t3dVTStreamingState_t& rState )
 	rState.nReadyJobCount = 0u;
 	for ( uint32_t i = 0u; i < rState.Buffers.nScratchLaneCount; ++i ) {
 		if ( rState.Buffers.pScratchLaneOwner[i] != T3D_VT_INVALID_ID ||
-		     rState.Buffers.pScratchLaneCompletion[i].load( T3D_MEMORY_ORDER_ACQUIRE ) != T3D_VT_STREAM_COMPLETION_IDLE ) {
+			 rState.Buffers.pScratchLaneCompletion[i].load( T3D_MEMORY_ORDER_ACQUIRE ) != T3D_VT_STREAM_COMPLETION_IDLE ) {
 			return false;
 		}
 	}
 	return true;
 }
 
-void t3d_vt_streaming_resume_package_warm( t3dVTStreamingState_t& rState )
+void t3d_vt_streaming_resume_package_warm( SIRVTStreamingState& rState )
 {
 	rState.bQuiescing = false;
 }
 
-static uint32_t t3d_vt_stream_validate_completion_identity( const t3dVTStreamingState_t& pState, const t3dVTStreamJob_t& pJob )
+static uint32_t t3d_vt_stream_validate_completion_identity( const SIRVTStreamingState& pState, const t3dVTStreamJob_t& pJob )
 {
 	if ( pState.pResidency == NULL || pState.pResidency->pDatabase == NULL || pState.pResidency->pDatabase->pHeader == NULL ||
-	     pJob.nDatabaseGeneration != pState.pResidency->nDatabaseGeneration ) {
+		 pJob.nDatabaseGeneration != pState.pResidency->nDatabaseGeneration ) {
 		return T3D_VT_STREAM_RESULT_STALE_DATABASE;
 	}
 	const t3dVTDatabaseView_t& Database = *pState.pResidency->pDatabase;
 	if ( pJob.nVirtualPage >= Database.pHeader->nPageCount || pJob.nVirtualPage >= pState.pResidency->Buffers.nPageTableCapacity ||
-	     pJob.nPageGeneration != pState.pResidency->Buffers.pPageTable[pJob.nVirtualPage].nGeneration ) {
+		 pJob.nPageGeneration != pState.pResidency->Buffers.pPageTable[pJob.nVirtualPage].nGeneration ) {
 		return T3D_VT_STREAM_RESULT_STALE_PAGE;
 	}
 	const t3dVTPageFileRecord_t& Page = Database.pPages[pJob.nVirtualPage];
-	if ( Page.nAllocationId != pJob.nAllocationId || Page.nPayloadId != pJob.nPayloadId ||
-	     Page.nGeneration != pJob.nAllocationGeneration ) {
+	if ( Page.nAllocationId != pJob.nAllocationId || Page.nPayloadId != pJob.nPayloadId || Page.nGeneration != pJob.nAllocationGeneration ) {
 		return T3D_VT_STREAM_RESULT_STALE_ALLOCATION;
 	}
 	return T3D_VT_STREAM_RESULT_OK;
 }
 
-static bool t3d_vt_stream_ready_before( const t3dVTStreamingState_t& pState, const uint32_t pJobA, const uint32_t pJobB )
+static bool t3d_vt_stream_ready_before( const SIRVTStreamingState& pState, const uint32_t pJobA, const uint32_t pJobB )
 {
 	const uint16_t nPriorityA = pState.Buffers.pMergedPriority[pJobA];
 	const uint16_t nPriorityB = pState.Buffers.pMergedPriority[pJobB];
@@ -711,7 +733,7 @@ static bool t3d_vt_stream_ready_before( const t3dVTStreamingState_t& pState, con
 	return pState.Buffers.pJobs[pJobA].nRequestFrame < pState.Buffers.pJobs[pJobB].nRequestFrame;
 }
 
-static uint32_t t3d_vt_stream_best_ready_index( const t3dVTStreamingState_t& pState, const uint32_t pStartIndex )
+static uint32_t t3d_vt_stream_best_ready_index( const SIRVTStreamingState& pState, const uint32_t pStartIndex )
 {
 	uint32_t nBestIndex = pStartIndex;
 	for ( uint32_t iReady = pStartIndex + 1u; iReady < pState.nReadyJobCount; ++iReady ) {
@@ -722,9 +744,14 @@ static uint32_t t3d_vt_stream_best_ready_index( const t3dVTStreamingState_t& pSt
 	return nBestIndex;
 }
 
-uint64_t t3d_vt_streaming_service_uploads_batched_hot( t3dVTStreamingState_t& rState, const uint32_t pFrameId,
-                                                       t3dVTUploadBatchBeginFn_t pBatchBegin, t3dVTUploadCommitFn_t pUploadStage,
-                                                       t3dVTUploadBatchEndFn_t pBatchEnd, void *pUser )
+uint64_t t3d_vt_streaming_service_uploads_batched_hot(
+	SIRVTStreamingState& rState,
+	const uint32_t pFrameId,
+	t3dVTUploadBatchBeginFn_t pBatchBegin,
+	t3dVTUploadCommitFn_t pUploadStage,
+	t3dVTUploadBatchEndFn_t pBatchEnd,
+	void *pUser
+)
 {
 	if ( !rState.bInitialized || rState.bQuiescing || pUploadStage == NULL || ( pBatchBegin == NULL ) != ( pBatchEnd == NULL ) ) {
 		return 0u;
@@ -758,8 +785,7 @@ uint64_t t3d_vt_streaming_service_uploads_batched_hot( t3dVTStreamingState_t& rS
 			continue;
 		}
 		const uint32_t nIdentityResult = t3d_vt_stream_validate_completion_identity( rState, Job );
-		if ( nIdentityResult != T3D_VT_STREAM_RESULT_OK ||
-		     ( rState.pResidency->Buffers.pPageTable[Job.nVirtualPage].nFlags & T3D_VT_PAGE_RESIDENT ) != 0u ) {
+		if ( nIdentityResult != T3D_VT_STREAM_RESULT_OK || ( rState.pResidency->Buffers.pPageTable[Job.nVirtualPage].nFlags & T3D_VT_PAGE_RESIDENT ) != 0u ) {
 			Job.nResultCode = nIdentityResult;
 			++rState.Stats.nStaleCompletionCount;
 			t3d_vt_stream_ready_remove( rState, iReady );
@@ -773,8 +799,7 @@ uint64_t t3d_vt_streaming_service_uploads_batched_hot( t3dVTStreamingState_t& rS
 			continue;
 		}
 		const uint64_t nFrameBytes = rState.nUploadedBytesThisFrame + nStagedBytes;
-		if ( nFrameBytes >= rState.Limits.nMaxUploadBytesPerFrame ||
-		     Job.nDecodedBytes > rState.Limits.nMaxUploadBytesPerFrame - nFrameBytes ) {
+		if ( nFrameBytes >= rState.Limits.nMaxUploadBytesPerFrame || Job.nDecodedBytes > rState.Limits.nMaxUploadBytesPerFrame - nFrameBytes ) {
 			++rState.Stats.nUploadByteBudgetDeferredCount;
 			++rState.Stats.nBudgetDeferredCount;
 			++iReady;
@@ -783,22 +808,22 @@ uint64_t t3d_vt_streaming_service_uploads_batched_hot( t3dVTStreamingState_t& rS
 		// One admission for the complete physical tile and page-table update.
 		// Denial leaves the ready job and its scratch lane intact for a later frame.
 		t3dGpuTransferTicket_t transfer_ticket;
-		if ( !Terrain3DGpuTransferBudget::get().reserve( T3D_GPU_TRANSFER_VT, static_cast<uint64_t>(Job.nDecodedBytes) + 64u, 2u, transfer_ticket ) ) {
+		if ( !Terrain3DGpuTransferBudget::get().reserve( T3D_GPU_TRANSFER_VT, static_cast<uint64_t>( Job.nDecodedBytes ) + 64u, 2u, transfer_ticket ) ) {
 			++rState.Stats.nBudgetDeferredCount;
 			++iReady;
 			continue;
 		}
-		t3dVTUploadReservation_t Reservation {};
+		t3dVTUploadReservation_t SIRReservation{};
 		const uint16_t nMergedWantedMip = rState.Buffers.pMergedWantedMip[nJob];
-		if ( !t3d_vt_reserve_upload_hot( *rState.pResidency, Job.nVirtualPage, nMergedWantedMip, pFrameId, Reservation ) ) {
+		if ( !t3d_vt_reserve_upload_hot( *rState.pResidency, Job.nVirtualPage, nMergedWantedMip, pFrameId, SIRReservation ) ) {
 			Terrain3DGpuTransferBudget::get().refund( transfer_ticket, transfer_ticket.bytes(), transfer_ticket.calls() );
 			++iReady;
 			continue;
 		}
-		const uint8_t *pScratch = rState.Buffers.pScratchBytes + static_cast<uint64_t>(Job.nScratchLane) * rState.Buffers.nScratchLaneBytes;
-		if ( !pUploadStage( *rState.pResidency, Reservation, pScratch, Job.nDecodedBytes, pFrameId, pUser ) ) {
+		const uint8_t *pScratch = rState.Buffers.pScratchBytes + static_cast<uint64_t>( Job.nScratchLane ) * rState.Buffers.nScratchLaneBytes;
+		if ( !pUploadStage( *rState.pResidency, SIRReservation, pScratch, Job.nDecodedBytes, pFrameId, pUser ) ) {
 			// Failed GPU commit can have submitted a partial copy: charge its full estimate.
-			t3d_vt_abort_upload_hot( *rState.pResidency, Reservation );
+			t3d_vt_abort_upload_hot( *rState.pResidency, SIRReservation );
 			break;
 		}
 		if ( bBatched ) {
@@ -844,15 +869,19 @@ uint64_t t3d_vt_streaming_service_uploads_batched_hot( t3dVTStreamingState_t& rS
 	return rState.nUploadedBytesThisFrame - nUploadedBefore;
 }
 
-uint64_t t3d_vt_streaming_service_uploads_hot( t3dVTStreamingState_t& rState, const uint32_t pFrameId, t3dVTUploadCommitFn_t pUploadCommit,
-                                               void *pUser )
+uint64_t t3d_vt_streaming_service_uploads_hot( SIRVTStreamingState& rState, const uint32_t pFrameId, t3dVTUploadCommitFn_t pUploadCommit, void *pUser )
 {
 	return t3d_vt_streaming_service_uploads_batched_hot( rState, pFrameId, NULL, pUploadCommit, NULL, pUser );
 }
 
-bool t3d_vt_decode_readback_reference_debug( const uint8_t *pReadbackBytes, const uint32_t pReadbackByteCount,
-                                             const uint32_t pRequestCapacity, t3dVTGpuCounters_t& rCounters, uint32_t& rRequestsByteOffset,
-                                             uint32_t& rRequestCount )
+bool t3d_vt_decode_readback_reference_debug(
+	const uint8_t *pReadbackBytes,
+	const uint32_t pReadbackByteCount,
+	const uint32_t pRequestCapacity,
+	t3dVTGpuCounters_t& rCounters,
+	uint32_t& rRequestsByteOffset,
+	uint32_t& rRequestCount
+)
 {
 	memset( &rCounters, 0, sizeof( rCounters ) );
 	rRequestsByteOffset = 0u;
@@ -862,7 +891,7 @@ bool t3d_vt_decode_readback_reference_debug( const uint8_t *pReadbackBytes, cons
 	}
 	memcpy( &rCounters, pReadbackBytes, sizeof( rCounters ) );
 	rRequestCount = rCounters.nRequestCount < pRequestCapacity ? rCounters.nRequestCount : pRequestCapacity;
-	const uint64_t nRequired = sizeof( t3dVTGpuCounters_t ) + static_cast<uint64_t>(rRequestCount * sizeof(  t3dVTRuntimeRequest_t  ));
+	const uint64_t nRequired = sizeof( t3dVTGpuCounters_t ) + static_cast<uint64_t>( rRequestCount * sizeof( t3dVTRuntimeRequest_t ) );
 	if ( nRequired > pReadbackByteCount ) {
 		return false;
 	}

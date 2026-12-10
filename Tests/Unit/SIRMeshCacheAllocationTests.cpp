@@ -25,7 +25,7 @@ static bool s_bMeasureAllocations = false;
 static uint32_t s_nAllocationCalls = 0;
 
 // Catch both C++ allocations and direct C heap usage made by the cache.
-// --wrap is enabled for this test on ELF/Linux; C++ hooks remain portable.
+// --wrap is SIREnabled for this test on ELF/Linux; C++ hooks remain portable.
 #if defined( __linux__ )
 extern "C" void *__real_malloc( size_t nBytes ) noexcept;
 extern "C" void *__real_calloc( size_t nCount, size_t nBytes ) noexcept;
@@ -102,20 +102,19 @@ void operator delete[]( void *pStorage, size_t ) noexcept
 	s_pFreeMemory( pStorage );
 }
 
-typedef struct sirMeshAllocationPin_s
+struct SIRMeshAllocationPin
 {
 	uint32_t nReleaseCount;
-} sirMeshAllocationPin_t;
-
+};
 static void onSourcePinRelease( void *pSourcePin ) noexcept
 {
-	++( ( sirMeshAllocationPin_t * )pSourcePin )->nReleaseCount;
+	++( ( SIRMeshAllocationPin * )pSourcePin )->nReleaseCount;
 }
 
 static void checkMeshAllocation( bool bCondition, const char *pszDescription ) noexcept
 {
 	if ( !bCondition ) {
-		fprintf( stderr, "mesh allocation FAILED: %s\n", pszDescription );
+		fprintf( stderr, "mesh allocation Failed: %s\n", pszDescription );
 		abort();
 	}
 }
@@ -145,15 +144,15 @@ int main( void )
 	alignas( 64 ) uint8_t szStorage[4096] = {};
 	const float szVertices[9] = { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
 	const uint32_t szIndices[3] = { 0, 1, 2 };
-	sirMeshAllocationPin_t szPins[3] = {};
-	sirMeshGeometrySource_t first = { { 42, 1, 0, 0 }, szVertices, szIndices, 3, 3, &szPins[0], onSourcePinRelease };
-	sirMeshGeometrySource_t second = { { 43, 1, 0, 0 }, szVertices, szIndices, 3, 3, &szPins[1], onSourcePinRelease };
-	sirMeshGeometrySource_t third = { { 44, 1, 0, 0 }, szVertices, szIndices, 3, 3, &szPins[2], onSourcePinRelease };
+	SIRMeshAllocationPin szPins[3] = {};
+	SIRMeshGeometrySource first = { { 42, 1, 0, 0 }, szVertices, szIndices, 3, 3, &szPins[0], onSourcePinRelease };
+	SIRMeshGeometrySource second = { { 43, 1, 0, 0 }, szVertices, szIndices, 3, 3, &szPins[1], onSourcePinRelease };
+	SIRMeshGeometrySource third = { { 44, 1, 0, 0 }, szVertices, szIndices, 3, 3, &szPins[2], onSourcePinRelease };
 	SIRMeshCache cache;
-	sirMeshHandle_t firstHandle = {};
-	sirMeshHandle_t secondHandle = {};
-	sirMeshHandle_t unusedHandle = {};
-	sirMeshGeometryRead_t read = {};
+	SIRMeshHandle firstHandle = {};
+	SIRMeshHandle secondHandle = {};
+	SIRMeshHandle unusedHandle = {};
+	SIRMeshGeometryRead read = {};
 
 	beginAllocationMeasurement();
 	const sirMeshResult_t eInit = cache.initialize( szStorage, sizeof( szStorage ), 2 );

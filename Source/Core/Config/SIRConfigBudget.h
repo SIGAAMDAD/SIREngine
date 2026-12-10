@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONFIGBUDGET_H__
-#define __SIR_CONFIGBUDGET_H__
+#ifndef __SIR_CONFIG_BUDGET_H__
+#define __SIR_CONFIG_BUDGET_H__
 
 #include <Core/SIRPCH.h>
 
@@ -35,9 +35,9 @@ public:
 	SIRConfigBudget& operator=( const SIRConfigBudget& ) = delete;
 	~SIRConfigBudget( void ) noexcept;
 
-	bool init( const sirContainerAllocator_t *pBacking, uint64_t nHardLimitBytes ) noexcept;
+	bool init( const SIRContainerAllocator *pBacking, uint64_t nHardLimitBytes ) noexcept;
 	bool shutdown( void ) noexcept;
-	const sirContainerAllocator_t *getAllocator( void ) const noexcept;
+	const SIRContainerAllocator *getAllocator( void ) const noexcept;
 	uint64_t getLiveBytes( void ) const noexcept;
 	uint64_t getPeakBytes( void ) const noexcept;
 	uint64_t getAllocations( void ) const noexcept;
@@ -47,8 +47,8 @@ private:
 	static void *allocate( void *pContext, size_t nBytes, size_t nAlignment ) noexcept;
 	static void deallocate( void *pContext, void *pMemory, size_t nBytes, size_t nAlignment ) noexcept;
 
-	const sirContainerAllocator_t *m_pBacking;
-	sirContainerAllocator_t m_Allocator;
+	const SIRContainerAllocator *m_pBacking;
+	SIRContainerAllocator m_Allocator;
 	uint64_t m_nLimit;
 	uint64_t m_nLive;
 	uint64_t m_nPeak;
@@ -56,4 +56,4 @@ private:
 	uint64_t m_nRejected;
 };
 
-#endif // __SIR_CONFIGBUDGET_H__
+#endif // __SIR_CONFIG_BUDGET_H__

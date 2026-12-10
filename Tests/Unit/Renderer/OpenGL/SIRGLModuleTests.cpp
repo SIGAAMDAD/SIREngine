@@ -94,7 +94,7 @@ static void sirGLTestWindowPresentation( sirGraphicsABIDriver_t *pDriver, const 
 		                                              SIR_GRAPHICS_PRESENT_FIFO, 0,   0 };
 		sirGraphicsHandle_t hSurface = {};
 		const uint32_t nSurface = device.pCreateSurface( device.pDevice, &native, &present, &hSurface );
-		sirGLTestCheck( nSurface == SIR_GRAPHICS_SUCCESS, "real EGL-X11 drawable created" );
+		sirGLTestCheck( nSurface == SIR_GRAPHICS_SUCCESS, "real Egl-X11 drawable created" );
 		if ( nSurface == SIR_GRAPHICS_SUCCESS ) {
 			sirGraphicsSurfaceImage_t acquired = {};
 			sirGLTestCheck( device.pAcquireSurfaceImage( device.pDevice, hSurface, &acquired ) == SIR_GRAPHICS_SUCCESS &&
@@ -131,7 +131,7 @@ static void sirGLTestWindowPresentation( sirGraphicsABIDriver_t *pDriver, const 
 					                "native glFinish direct submission" );
 					if ( done.nValue != 0 ) {
 						sirGLTestCheck( device.pPresent( device.pDevice, &acquired, &done ) == SIR_GRAPHICS_SUCCESS,
-						                "real EGL swap presentation" );
+						                "real Egl swap presentation" );
 						sirGLTestCheck( device.pPresent( device.pDevice, &acquired, &done ) == SIR_GRAPHICS_INVALID_HANDLE,
 						                "double present rejected" );
 					}
@@ -143,9 +143,9 @@ static void sirGLTestWindowPresentation( sirGraphicsABIDriver_t *pDriver, const 
 			sirGLTestCheck( device.pResizeSurface( device.pDevice, hSurface, &native, &resized ) == SIR_GRAPHICS_SUCCESS,
 			                "native GL drawable resize" );
 			sirGLTestCheck( device.pRetireResource( device.pDevice, hSurface, nullptr ) == SIR_GRAPHICS_SUCCESS,
-			                "native EGL surface and image retired" );
+			                "native Egl surface and image retired" );
 			sirGLTestCheck( device.pRetireResource( device.pDevice, hSurface, nullptr ) == SIR_GRAPHICS_INVALID_HANDLE,
-			                "stale EGL surface rejected" );
+			                "stale Egl surface rejected" );
 		}
 		sirGLTestCheck( pDriver->pDestroyDevice( pDriver->pDriver, &device ) == SIR_GRAPHICS_SUCCESS,
 		                "GL device destroyed after native present" );

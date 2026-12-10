@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ANIMATIONCONTRACTVALIDATION_H__
-#define __SIR_ANIMATIONCONTRACTVALIDATION_H__
+#ifndef __SIR_ANIMATION_CONTRACT_VALIDATION_H__
+#define __SIR_ANIMATION_CONTRACT_VALIDATION_H__
 
 #include <Core/SIRPCH.h>
 
@@ -35,27 +35,25 @@ class SIRAnimationContractValidation
 public:
 	SIRAnimationContractValidation( void ) noexcept = delete;
 
-	static SIRAnimationResult validateVersion( const sirAnimationContractVersion_t& requested ) noexcept;
-	static SIRAnimationResult validateCapacity( const sirAnimationCapacityContract_t& capacity ) noexcept;
-	static SIRAnimationResult validateAsset( const sirAnimationAssetRef_t& asset, SIRAnimationAssetKind eExpectedKind,
-	                                           uint64_t nExpectedRevision ) noexcept;
-	static SIRAnimationResult validateInstance( const sirAnimationInstance_t& instance ) noexcept;
-	static SIRAnimationResult validateBoneSelection( const sirAnimationBoneSelection_t& bones, uint32_t nMaximumBones ) noexcept;
-	static SIRAnimationResult validateStateAdvance( const sirAnimationStateSnapshot_t& current,
-	                                                  const sirAnimationStateSnapshot_t& next ) noexcept;
-	static SIRAnimationResult validatePublication( const sirAnimationPosePublication_t& pose, uint32_t nMaximumBones ) noexcept;
-	static SIRAnimationResult validateGraphScratch( const sirAnimationGraphRequest_t& request,
-	                                                  const sirAnimationGraphScratch_t& scratch ) noexcept;
+	static SIRAnimationResult validateVersion( const SIRAnimationContractVersion& requested ) noexcept;
+	static SIRAnimationResult validateCapacity( const SIRAnimationCapacityContract& capacity ) noexcept;
+	static SIRAnimationResult validateAsset( const SIRAnimationAssetRef& asset, SIRAnimationAssetKind eExpectedKind, uint64_t nExpectedRevision ) noexcept;
+	static SIRAnimationResult validateInstance( const SIRAnimationInstance& instance ) noexcept;
+	static SIRAnimationResult validateBoneSelection( const SIRAnimationBoneSelection& bones, uint32_t nMaximumBones ) noexcept;
+	static SIRAnimationResult validateStateAdvance( const SIRAnimationStateSnapshot& current, const SIRAnimationStateSnapshot& next ) noexcept;
+	static SIRAnimationResult validatePublication( const SIRAnimationPosePublication& pose, uint32_t nMaximumBones ) noexcept;
+	static SIRAnimationResult validateGraphScratch( const SIRAnimationGraphRequest& request, const SIRAnimationGraphScratch& scratch ) noexcept;
 	static SIRAnimationResult validateBufferRange( uint64_t nOffset, uint64_t nStride, uint64_t nCount, uint64_t nCapacity ) noexcept;
-	static SIRAnimationResult validateAuthorityAck( const sirAnimationAuthorityRequest_t& request,
-	                                                  const sirAnimationAuthorityAck_t& acknowledgement ) noexcept;
-	static SIRAnimationResult validateGraphicsCompletion( const sirGraphicsCompletionSet_t& completion,
-	                                                        uint32_t nExpectedDeviceGeneration ) noexcept;
-	static SIRAnimationResult selectDeformation( const sirGraphicsCapabilities_t& graphics, SIRAnimationDeformationMode ePreferred,
-	                                               SIRAnimationDeformationMode *pSelected ) noexcept;
+	static SIRAnimationResult validateAuthorityAck( const SIRAnimationAuthorityRequest& request, const SIRAnimationAuthorityAck& acknowledgement ) noexcept;
+	static SIRAnimationResult validateGraphicsCompletion( const sirGraphicsCompletionSet_t& completion, uint32_t nExpectedDeviceGeneration ) noexcept;
+	static SIRAnimationResult selectDeformation(
+		const sirGraphicsCapabilities_t& graphics,
+		SIRAnimationDeformationMode ePreferred,
+		SIRAnimationDeformationMode *pSelected
+	) noexcept;
 
 protected:
 private:
 };
 
-#endif // __SIR_ANIMATIONCONTRACTVALIDATION_H__
+#endif // __SIR_ANIMATION_CONTRACT_VALIDATION_H__

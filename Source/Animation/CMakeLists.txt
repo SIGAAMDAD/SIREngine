@@ -12,14 +12,12 @@
 # ===========================================================================
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../Build/CMake/SIRBuildTreeGuard.cmake")
+include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRSourceDiscovery.cmake")
 
-add_library(SIRAnimation STATIC
-    Contracts/SIRAnimationContractValidation.cpp
-    Contracts/SIRAnimationContractLeasePool.cpp
-    Cooked/SIRAnimationCooked.cpp
-    Runtime/SIRAnimationSampler.cpp
-    Runtime/SIRAnimationSIMD.cpp
-    Runtime/SIRAnimationSamplingJobs.cpp)
+sir_discover_cpp(_sir_anm_contract ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Contracts")
+sir_discover_cpp(_sir_anm_cooked ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Cooked")
+sir_discover_cpp(_sir_anm_runtime ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Runtime")
+add_library(SIRAnimation STATIC ${_sir_anm_contract} ${_sir_anm_cooked} ${_sir_anm_runtime})
 add_library(SIR::Animation ALIAS SIRAnimation)
 target_link_libraries(SIRAnimation PUBLIC SIR::Core SIR::Resources)
 target_include_directories(SIRAnimation PUBLIC
@@ -27,3 +25,5 @@ target_include_directories(SIRAnimation PUBLIC
     "${PROJECT_SOURCE_DIR}/Build/CMake")
 target_compile_features(SIRAnimation PUBLIC cxx_std_17)
 sir_configure_owned_target(SIRAnimation)
+
+set_target_properties(SIRAnimation PROPERTIES FOLDER "SIREngine/Animation")

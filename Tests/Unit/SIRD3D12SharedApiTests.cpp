@@ -13,13 +13,13 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D12/SIRD3D12Driver.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Driver.h>
 #include <Renderer/SIRGraphicsABIOperations.h>
 #include <Renderer/SIRGraphicsRegistry.h>
 #include <stdio.h>
 #include <string.h>
 
-static_assert( sizeof( sirGraphicsDeviceCreateDesc_t ) == 48, "D3D12 requires the shared 48-byte descriptor ABI" );
+static_assert( sizeof( sirGraphicsDeviceCreateDesc_t ) == 48, "D3d12 requires the shared 48-byte descriptor ABI" );
 static_assert( sizeof( sirGraphicsHandle_t ) == 16, "Graphics handles must stay 16 bytes" );
 static_assert( sizeof( sirGraphicsCompletion_t ) == 16, "Graphics completion tokens must stay 16 bytes" );
 
@@ -83,7 +83,7 @@ int main( void )
 	if ( driver.createDevice( config, &pDevice ) != SIR_GRAPHICS_SUCCESS || pDevice == nullptr ) {
 		return 6;
 	}
-	sirD3D12AdapterInfo_t active = {};
+	SIRD3D12AdapterInfo active = {};
 	sirGraphicsAdapterInfo_t expected = {};
 	if ( driver.queryAdapter( nSoftwareIndex, &expected ) != SIR_GRAPHICS_SUCCESS ||
 	     static_cast<SIRD3D12RenderingDevice *>( pDevice )->queryNativeAdapterInfo( &active ) != SIR_GRAPHICS_SUCCESS ||
@@ -427,7 +427,7 @@ int main( void )
 		if ( driver.createDevice( config, &pDevice ) != SIR_GRAPHICS_SUCCESS || pDevice == nullptr ) {
 			return 30;
 		}
-		sirD3D12AdapterInfo_t native = {};
+		SIRD3D12AdapterInfo native = {};
 		const bool bMatch = static_cast<SIRD3D12RenderingDevice *>( pDevice )->queryNativeAdapterInfo( &native ) == SIR_GRAPHICS_SUCCESS &&
 		                    ( uint64_t )native.nAdapterLuid == reported.nAdapterLuid && !native.bSoftware;
 		if ( driver.destroyDevice( pDevice ) != SIR_GRAPHICS_SUCCESS || !bMatch ) {

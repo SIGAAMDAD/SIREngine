@@ -67,7 +67,7 @@ TEST( SIRAllocatorLifetime, JobScratchRejectsStaleTokensAndReusesSlot )
 	ASSERT_NE( segments[1], nullptr );
 	SIRJobScratchAllocator allocator;
 	ASSERT_TRUE( allocator.init( segments, 2 ) );
-	const sirJobScratchToken_t first = allocator.beginJob( 0 );
+	const SIRJobScratchToken first = allocator.beginJob( 0 );
 	ASSERT_NE( allocator.alloc( first, 700, 64 ), nullptr );
 	const uint64_t nMark = allocator.mark( first );
 	ASSERT_NE( allocator.alloc( first, 200, 16 ), nullptr );
@@ -75,7 +75,7 @@ TEST( SIRAllocatorLifetime, JobScratchRejectsStaleTokensAndReusesSlot )
 	ASSERT_TRUE( allocator.completeJob( first, true ) );
 	EXPECT_EQ( allocator.alloc( first, 64, 16 ), nullptr );
 	EXPECT_FALSE( allocator.completeJob( first ) );
-	const sirJobScratchToken_t second = allocator.beginJob( 0 );
+	const SIRJobScratchToken second = allocator.beginJob( 0 );
 	EXPECT_NE( allocator.alloc( second, 64, 16 ), nullptr );
 	ASSERT_TRUE( allocator.completeJobRetaining( second, memory.page() ) );
 	EXPECT_TRUE( allocator.shutdown() );
@@ -88,7 +88,7 @@ TEST( SIRAllocatorLifetime, VirtualStackNestedBookmarksAndDecommit )
 	SIRMemorySegment *pSegment = memory.segment( "stack", 16 );
 	ASSERT_NE( pSegment, nullptr );
 	SIRVirtualStackAllocator allocator;
-	ASSERT_TRUE( allocator.init( pSegment, SIR_STACK_DECOMMIT_ON_EMPTY ) );
+	ASSERT_TRUE( allocator.init( pSegment, StackDecommitOnEmpty ) );
 	{
 		auto outer = allocator.createScopedBookmark();
 		void *pA = allocator.alloc( 65, 64 );
@@ -144,7 +144,7 @@ TEST( SIRAllocatorLifetime, HandlePinGenerationAndCompactionIntegrity )
 	ASSERT_NE( pSegment, nullptr );
 	SIRHandleHeap allocator;
 	ASSERT_TRUE( allocator.init( pSegment, 64 ) );
-	sirMemoryHandle_t handles[12] = {};
+	SIRMemoryHandle handles[12] = {};
 	for ( uint32_t i = 0; i < 12; ++i ) {
 		void *pMemory = allocator.alloc( 512, 64, &handles[i] );
 		ASSERT_NE( pMemory, nullptr );
@@ -181,7 +181,7 @@ TEST( SIRAllocatorLifetime, CachePinnedEntriesCannotBeEvicted )
 	ASSERT_NE( pSegment, nullptr );
 	SIRCacheAllocator allocator;
 	ASSERT_TRUE( allocator.init( pSegment, 32 ) );
-	sirCacheHandle_t handles[12] = {};
+	SIRCacheHandle handles[12] = {};
 	for ( uint32_t i = 0; i < 12; ++i ) {
 		void *pMemory = allocator.alloc( 1024, 16, &handles[i] );
 		ASSERT_NE( pMemory, nullptr );
@@ -214,8 +214,8 @@ TEST( SIRAllocatorLifetime, SharedPoolRejectsOutOfOrderReleaseAndBounds )
 	ASSERT_NE( pSegment, nullptr );
 	SIRSharedMemoryPool allocator;
 	ASSERT_TRUE( allocator.init( pSegment ) );
-	sirSharedMemoryRegion_t first = {};
-	sirSharedMemoryRegion_t second = {};
+	SIRSharedMemoryRegion first = {};
+	SIRSharedMemoryRegion second = {};
 	ASSERT_TRUE( allocator.allocateRegion( memory.page() * 2, first ) );
 	ASSERT_TRUE( allocator.allocateRegion( memory.page() * 3, second ) );
 	EXPECT_FALSE( allocator.releaseLastRegion( first ) );
@@ -239,7 +239,7 @@ TEST( SIRAllocatorLifetime, ColdStagerMergesRangesAndReportsActualPageCommit )
 	ASSERT_TRUE( stager.add( pSegment, 0, memory.page() * 2 ) );
 	ASSERT_TRUE( stager.add( pSegment, memory.page(), memory.page() * 3 ) );
 	ASSERT_TRUE( stager.add( pSegment, memory.page() * 4, memory.page() ) );
-	const sirColdStageReport_t result = stager.commitStaged();
+	const SIRColdStageReport result = stager.commitStaged();
 	EXPECT_EQ( result.nCompletedRanges, 1u );
 	EXPECT_EQ( result.nNewCommittedBytes, memory.page() * 5 );
 	EXPECT_EQ( pSegment->getCommittedBytes(), memory.page() * 5 );
@@ -250,10 +250,10 @@ TEST( SIRAllocatorLifetime, LayoutPlannerRejectsImpossibleReservations )
 {
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
 	ASSERT_GT( nPage, 0u );
-	const sirMemoryConfig_t config = { nPage * 128, nPage * 64, nPage * 8, 8 };
-	const sirMemoryBudgetProfile_t budget = { nPage * 48, nPage * 64 };
-	sirMemoryLayoutResult_t result = {};
-	sirMemoryLayoutEntry_t entries[2] = {
+	const SIRMemoryConfig config = { nPage * 128, nPage * 64, nPage * 8, 8 };
+	const SIRMemoryBudgetProfile budget = { nPage * 48, nPage * 64 };
+	SIRMemoryLayoutResult result = {};
+	SIRMemoryLayoutEntry entries[2] = {
 	    { nPage * 16, nPage * 16, 0, false, false },
 	    { nPage * 32, nPage * 32, 0, false, false },
 	};
@@ -272,7 +272,7 @@ TEST( SIRAllocatorLifetime, HandleCompactionBudgetPreservesUnmovedPayloads )
 	ASSERT_NE( pSegment, nullptr );
 	SIRHandleHeap allocator;
 	ASSERT_TRUE( allocator.init( pSegment, 32 ) );
-	sirMemoryHandle_t handles[3] = {};
+	SIRMemoryHandle handles[3] = {};
 	for ( uint32_t i = 0; i < 3; ++i ) {
 		void *pMemory = allocator.alloc( 256, 32, &handles[i] );
 		ASSERT_NE( pMemory, nullptr );
@@ -302,17 +302,17 @@ TEST( SIRAllocatorLifetime, CachePressureRespectsPinsAndReclaimsColdEntries )
 	ASSERT_NE( pSegment, nullptr );
 	SIRCacheAllocator allocator;
 	ASSERT_TRUE( allocator.init( pSegment, 32 ) );
-	sirCacheHandle_t handles[16] = {};
+	SIRCacheHandle handles[16] = {};
 	for ( uint32_t i = 0; i < 16; ++i ) {
 		ASSERT_NE( allocator.alloc( 2048, 16, &handles[i] ), nullptr );
 	}
 	ASSERT_NE( allocator.pin( handles[0] ), nullptr );
-	const sirCachePressureResult_t result = allocator.reclaimCold( memory.page(), 16 );
+	const SIRCachePressureResult result = allocator.reclaimCold( memory.page(), 16 );
 	EXPECT_GT( result.nEvicted, 0u );
 	EXPECT_GT( result.nFreedBlockBytes, 0u );
 	EXPECT_NE( allocator.resolve( handles[0] ), nullptr );
 	ASSERT_TRUE( allocator.unpin( handles[0] ) );
-	for ( sirCacheHandle_t handle : handles ) {
+	for ( SIRCacheHandle handle : handles ) {
 		if ( allocator.resolve( handle ) != nullptr ) {
 			ASSERT_TRUE( allocator.release( handle ) );
 		}

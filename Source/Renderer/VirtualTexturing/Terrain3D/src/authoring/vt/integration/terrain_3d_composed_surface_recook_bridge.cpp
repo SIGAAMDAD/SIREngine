@@ -16,14 +16,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include "authoring/vt/integration/terrain_3d_composed_surface_recook_bridge.h"
 #include <string.h>
 
-bool t3d_comp_surf_make_recook_flags_cold( const t3dComposedSurfaceEditTicket_t& ticket, const uint64_t nRegionKey,
-                                           const uint32_t nMip0Width, const uint32_t nMip0Height,
-                                           const t3dComposedSurfaceCookPage_t *pPages, const uint32_t nPages, uint8_t *pFlags,
-                                           const uint32_t nCapacity )
+bool t3d_comp_surf_make_recook_flags_cold(
+	const SIRComposedSurfaceEditTicket& ticket,
+	const uint64_t nRegionKey,
+	const uint32_t nMip0Width,
+	const uint32_t nMip0Height,
+	const t3dComposedSurfaceCookPage_t *pPages,
+	const uint32_t nPages,
+	uint8_t *pFlags,
+	const uint32_t nCapacity
+)
 {
-	if ( !pPages || !pFlags || nCapacity < nPages || !nPages || !nRegionKey || !ticket.m_nRevision || !ticket.m_nSourceFingerprint ||
-	     !nMip0Width || !nMip0Height || nMip0Width > 4u || nMip0Height > 4u || ( nMip0Width & ( nMip0Width - 1u ) ) ||
-	     ( nMip0Height & ( nMip0Height - 1u ) ) )
+	if ( !pPages || !pFlags || nCapacity < nPages || !nPages || !nRegionKey || !ticket.m_nRevision || !ticket.m_nSourceFingerprint || !nMip0Width ||
+		 !nMip0Height || nMip0Width > 4u || nMip0Height > 4u || ( nMip0Width & ( nMip0Width - 1u ) ) || ( nMip0Height & ( nMip0Height - 1u ) ) )
 		return false;
 	// Reject partially constructed page lists rather than issuing an
 	// incremental cook which silently omits a page affected by a source edit.
@@ -70,22 +75,34 @@ bool t3d_comp_surf_make_recook_flags_cold( const t3dComposedSurfaceEditTicket_t&
 	return expectedMask == 0u && presentMask == ( ( 1u << allPages ) - 1u );
 }
 
-bool t3d_comp_surf_recook_journal_ticket_cold( const Terrain3DComposedSurfaceEditJournal& journal,
-                                               const t3dComposedSurfaceEditTicket_t& ticket, const uint64_t nRegionKey,
-                                               const uint32_t nMip0Width, const uint32_t nMip0Height,
-                                               const t3dComposedSurfaceCookPage_t *pPages, const uint32_t nPages,
-                                               const t3dComposedSurfaceCookSource_t& source, const uint8_t *pPreviousFile,
-                                               const uint64_t nPreviousBytes, uint8_t *pDirtyFlags, const uint32_t nDirtyCapacity,
-                                               uint8_t *pScratch, const uint32_t nScratchBytes, uint8_t *pOutput,
-                                               const uint64_t nOutputCapacity, uint64_t& rWrittenBytes )
+bool t3d_comp_surf_recook_journal_ticket_cold(
+	const Terrain3DComposedSurfaceEditJournal& journal,
+	const SIRComposedSurfaceEditTicket& ticket,
+	const uint64_t nRegionKey,
+	const uint32_t nMip0Width,
+	const uint32_t nMip0Height,
+	const t3dComposedSurfaceCookPage_t *pPages,
+	const uint32_t nPages,
+	const t3dComposedSurfaceCookSource_t& source,
+	const uint8_t *pPreviousFile,
+	const uint64_t nPreviousBytes,
+	uint8_t *pDirtyFlags,
+	const uint32_t nDirtyCapacity,
+	uint8_t *pScratch,
+	const uint32_t nScratchBytes,
+	uint8_t *pOutput,
+	const uint64_t nOutputCapacity,
+	uint64_t& rWrittenBytes
+)
 {
 	rWrittenBytes = 0u;
 	if ( !source.m_bCanonicalMaterialParityAccepted || source.m_nSourceFingerprint != ticket.m_nSourceFingerprint ||
-	     !journal.completionCurrentCold( ticket, source.m_nSourceFingerprint, ticket.m_nTopologyGeneration ) ||
-	     !t3d_comp_surf_make_recook_flags_cold( ticket, nRegionKey, nMip0Width, nMip0Height, pPages, nPages, pDirtyFlags, nDirtyCapacity ) )
+		 !journal.completionCurrentCold( ticket, source.m_nSourceFingerprint, ticket.m_nTopologyGeneration ) ||
+		 !t3d_comp_surf_make_recook_flags_cold( ticket, nRegionKey, nMip0Width, nMip0Height, pPages, nPages, pDirtyFlags, nDirtyCapacity ) )
 		return false;
-	if ( !t3d_comp_surf_recook_incremental_cold( pPages, nPages, source, pPreviousFile, nPreviousBytes, pDirtyFlags, pScratch,
-	                                             nScratchBytes, pOutput, nOutputCapacity, rWrittenBytes ) )
+	if ( !t3d_comp_surf_recook_incremental_cold(
+			 pPages, nPages, source, pPreviousFile, nPreviousBytes, pDirtyFlags, pScratch, nScratchBytes, pOutput, nOutputCapacity, rWrittenBytes
+		 ) )
 		return false;
 	if ( !journal.completionCurrentCold( ticket, source.m_nSourceFingerprint, ticket.m_nTopologyGeneration ) ) {
 		rWrittenBytes = 0u;

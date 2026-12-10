@@ -32,7 +32,7 @@ class SIRInputTestBackend final : public SIRInputBackend
 public:
 	sirInputBackendId_t id( void ) const noexcept override
 	{
-		return SIR_INPUT_TEST;
+		return InputTest;
 	}
 	void sample( SIRInputService& service ) noexcept override
 	{
@@ -44,7 +44,7 @@ public:
 		( void )service;
 		++m_nResyncs;
 	}
-	bool vibrate( sirInputDeviceId_t hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
+	bool vibrate( SIRInputDeviceId hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
 	{
 		( void )hDevice;
 		( void )nLeft;
@@ -68,24 +68,24 @@ static bool testOwnershipAndGeneration( void )
 	if ( !input.attach( backend ) || input.attach( backend ) || !input.begin( 1 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t first = {};
-	const sirInputHardwareKey_t key = { 777, 15, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER };
+	SIRInputDeviceId first = {};
+	const SIRInputHardwareKey key = { 777, 15, InputTest, InputController };
 	if ( !input.connect( key, &first ) || input.connect( key, &first ) || input.activeDeviceCount() != 1 || !input.pairUser( first, 3 ) ||
 	     input.pairUser( first, 8 ) ) {
 		return false;
 	}
-	sirPlatformDeviceIdentity_t native = {};
+	SIRPlatformDeviceIdentity native = {};
 	if ( input.platformContext().nProcessId == 0 || !input.describePlatformDevice( first, &native ) ||
-	     native.nNativeId != 15 || native.nPhysicalId != 777 || native.nBackendId != ( sirPlatformDeviceBackend::SIR_PLATFORM_DEVICE_INPUT_BASE | SIR_INPUT_TEST ) ||
+	     native.nNativeId != 15 || native.nPhysicalId != 777 || native.nBackendId != ( SIRPlatformDeviceBackend::PlatformDeviceInputBase | InputTest ) ||
 	     native.nGeneration != first.nGeneration || input.describePlatformDevice( first, nullptr ) ) {
 		return false;
 	}
 	sirInputDeviceDescriptor_t d = {};
-	if ( !input.describe( first, &d ) || d.nUserId != 3 || d.key.nPhysicalId != 777 || !input.findDevice( SIR_INPUT_TEST, 15, &d.id ) ) {
+	if ( !input.describe( first, &d ) || d.nUserId != 3 || d.key.nPhysicalId != 777 || !input.findDevice( InputTest, 15, &d.id ) ) {
 		return false;
 	}
-	sirInputDeviceId_t other = {};
-	if ( input.connect( { 777, 99, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER }, &other ) || !input.disconnect( SIR_INPUT_TEST, first ) ||
+	SIRInputDeviceId other = {};
+	if ( input.connect( { 777, 99, InputTest, InputController }, &other ) || !input.disconnect( InputTest, first ) ||
 	     input.describe( first, &d ) || !input.connect( key, &other ) || other.nSlot != first.nSlot ||
 	     other.nGeneration == first.nGeneration || input.describePlatformDevice( first, &native ) ||
 	     !input.describePlatformDevice( other, &native ) || native.nGeneration != other.nGeneration ) {
@@ -108,22 +108,22 @@ static bool testFrameBoundaries( void )
 	if ( !input.attach( backend ) || !input.begin( 21 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t h = {};
-	if ( !input.connect( { 0, 7, SIR_INPUT_TEST, SIR_INPUT_KEYBOARD }, &h ) ) {
+	SIRInputDeviceId h = {};
+	if ( !input.connect( { 0, 7, InputTest, InputKeyboard }, &h ) ) {
 		return false;
 	}
-	const sirInputControlChange_t changes[] = { { SIR_INPUT_BUTTON, 42, 1 }, { SIR_INPUT_BUTTON, 42, 0 }, { SIR_INPUT_BUTTON, 43, 1 } };
+	const SIRInputControlChange changes[] = { { InputButton, 42, 1 }, { InputButton, 42, 0 }, { InputButton, 43, 1 } };
 	input.setTimingMetricsEnabled( true );
 	const uint64_t nStampedReceipt = SIRPlatformTime::getMonotonicNanoseconds();
-	if ( !input.emitControls( SIR_INPUT_TEST, h, changes, 3, nStampedReceipt ) || input.begin( 22 ) || !input.publish() ) {
+	if ( !input.emitControls( InputTest, h, changes, 3, nStampedReceipt ) || input.begin( 22 ) || !input.publish() ) {
 		return false;
 	}
-	const sirInputFrame_t *pFrame = input.frame();
+	const SIRInputFrame *pFrame = input.frame();
 	const uint32_t nMask42 = 1U << ( 42 % 32 );
 	if ( pFrame == nullptr || pFrame->nTick != 21 || pFrame->nCount != 4 || ( pFrame->state[h.nSlot].nPressed[42 / 32] & nMask42 ) == 0 ||
 	     ( pFrame->state[h.nSlot].nReleased[42 / 32] & nMask42 ) == 0 || ( pFrame->state[h.nSlot].nHeld[42 / 32] & nMask42 ) != 0 ||
 	     pFrame->events[1].nTimestampNs != nStampedReceipt || pFrame->events[1].nReceivedNs != nStampedReceipt ||
-	     pFrame->events[1].eClock != SIR_INPUT_CLOCK_ENGINE_MONOTONIC || pFrame->events[1].nTimestampFlags != 0 ||
+	     pFrame->events[1].eClock != InputClockEngineMonotonic || pFrame->events[1].nTimestampFlags != 0 ||
 	     pFrame->nCutoffNs < pFrame->events[1].nReceivedNs || pFrame->nOldestReceiptAgeNs < pFrame->nNewestReceiptAgeNs ||
 	     pFrame->events[2].nValue != 0 || input.begin( 21 ) ) {
 		return false;
@@ -131,7 +131,7 @@ static bool testFrameBoundaries( void )
 	if ( !input.begin( 22 ) || !input.publish() ) {
 		return false;
 	}
-	const sirInputFrame_t *pNext = input.frame();
+	const SIRInputFrame *pNext = input.frame();
 	return pNext != nullptr && pNext->nCount == 0 && pNext->nCutoffNs != 0 && pNext->nOldestReceiptAgeNs == 0 &&
 	       pNext->nNewestReceiptAgeNs == 0 && pNext->state[h.nSlot].nPressed[42 / 32] == 0 &&
 	       ( pNext->state[h.nSlot].nHeld[43 / 32] & ( 1U << ( 43 % 32 ) ) ) != 0;
@@ -144,21 +144,21 @@ static bool testAtomicOverflowAndRecovery( void )
 	if ( !input.attach( backend ) || !input.begin( 100 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t h = {};
-	if ( !input.connect( { 0, 20, SIR_INPUT_TEST, SIR_INPUT_POINTER }, &h ) ) {
+	SIRInputDeviceId h = {};
+	if ( !input.connect( { 0, 20, InputTest, InputPointer }, &h ) ) {
 		return false;
 	}
 	for ( uint32_t i = 0; i < SIR_INPUT_EVENT_CAPACITY - 2; ++i ) {
-		if ( !input.emitPointer( SIR_INPUT_TEST, h, SIR_INPUT_MOTION, 0, 1, 0 ) ) {
+		if ( !input.emitPointer( InputTest, h, InputMotion, 0, 1, 0 ) ) {
 			return false;
 		}
 	}
-	const sirInputControlChange_t overflow[] = { { SIR_INPUT_BUTTON, 2, 1 }, { SIR_INPUT_BUTTON, 2, 0 } };
-	if ( input.emitControls( SIR_INPUT_TEST, h, overflow, 2 ) || input.publish() || !input.recover() || !input.publish() ) {
+	const SIRInputControlChange overflow[] = { { InputButton, 2, 1 }, { InputButton, 2, 0 } };
+	if ( input.emitControls( InputTest, h, overflow, 2 ) || input.publish() || !input.recover() || !input.publish() ) {
 		return false;
 	}
-	const sirInputFrame_t *pFrame = input.frame();
-	return pFrame != nullptr && backend.m_nResyncs == 1 && pFrame->nCount == 1 && pFrame->events[0].eSignal == SIR_INPUT_RESYNC &&
+	const SIRInputFrame *pFrame = input.frame();
+	return pFrame != nullptr && backend.m_nResyncs == 1 && pFrame->nCount == 1 && pFrame->events[0].eSignal == InputResync &&
 	       pFrame->nResyncCount == 1 && pFrame->state[h.nSlot].nMotionX == 0;
 }
 
@@ -169,19 +169,19 @@ static bool testInvalidAndStale( void )
 	if ( !input.attach( backend ) || !input.begin( 100 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t h = {};
-	if ( !input.connect( { 0, 111, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER }, &h ) ) {
+	SIRInputDeviceId h = {};
+	if ( !input.connect( { 0, 111, InputTest, InputController }, &h ) ) {
 		return false;
 	}
-	const sirInputControlChange_t invalid[] = { { SIR_INPUT_BUTTON, 1, 1 }, { SIR_INPUT_AXIS, SIR_INPUT_AXIS_LT, -1 } };
-	if ( input.emitControls( SIR_INPUT_TEST, h, invalid, 2 ) || input.emitControls( SIR_INPUT_LINUX_EVDEV, h, invalid, 2 ) ||
-	     input.emitControls( SIR_INPUT_TEST, h, nullptr, 1 ) || !input.disconnect( SIR_INPUT_TEST, h ) ||
-	     input.emitControls( SIR_INPUT_TEST, h, invalid, 2 ) || !input.publish() ) {
+	const SIRInputControlChange invalid[] = { { InputButton, 1, 1 }, { InputAxis, SIR_INPUT_AXIS_LT, -1 } };
+	if ( input.emitControls( InputTest, h, invalid, 2 ) || input.emitControls( InputLinuxEvdev, h, invalid, 2 ) ||
+	     input.emitControls( InputTest, h, nullptr, 1 ) || !input.disconnect( InputTest, h ) ||
+	     input.emitControls( InputTest, h, invalid, 2 ) || !input.publish() ) {
 		return false;
 	}
-	const sirInputFrame_t *p = input.frame();
-	return p != nullptr && p->nCount == 2 && p->events[0].eSignal == SIR_INPUT_CONNECTED &&
-	       p->events[1].eSignal == SIR_INPUT_DISCONNECTED && !p->nConnected[h.nSlot];
+	const SIRInputFrame *p = input.frame();
+	return p != nullptr && p->nCount == 2 && p->events[0].eSignal == InputConnected &&
+	       p->events[1].eSignal == InputDisconnected && !p->nConnected[h.nSlot];
 }
 
 static bool testControllerProfileRegistry( void )
@@ -303,15 +303,15 @@ static bool testDeviceResyncAccounted( void )
 	if ( !input.attach( backend ) || !input.begin( 8 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t keyboard = {};
-	if ( !input.connect( { 0, 912, SIR_INPUT_TEST, SIR_INPUT_KEYBOARD }, &keyboard ) ) {
+	SIRInputDeviceId keyboard = {};
+	if ( !input.connect( { 0, 912, InputTest, InputKeyboard }, &keyboard ) ) {
 		return false;
 	}
-	const sirInputControlChange_t press = { SIR_INPUT_BUTTON, 30, 1 };
-	if ( !input.emitControls( SIR_INPUT_TEST, keyboard, &press, 1 ) || !input.loseState( SIR_INPUT_TEST, keyboard ) || !input.publish() ) {
+	const SIRInputControlChange press = { InputButton, 30, 1 };
+	if ( !input.emitControls( InputTest, keyboard, &press, 1 ) || !input.loseState( InputTest, keyboard ) || !input.publish() ) {
 		return false;
 	}
-	const sirInputFrame_t *p = input.frame();
+	const SIRInputFrame *p = input.frame();
 	if ( p == nullptr || p->nResyncCount != 1 || p->nCount != 3 || p->state[keyboard.nSlot].nHeld[0] != 0 ) {
 		return false;
 	}
@@ -362,8 +362,8 @@ static bool testX11Adapter( void )
 	if ( !backend.processEvent( input, event ) || !input.publish() ) {
 		return false;
 	}
-	const sirInputFrame_t *p = input.frame();
-	return p != nullptr && p->nCount == 5 && p->events[2].eSignal == SIR_INPUT_BUTTON && p->events[3].eSignal == SIR_INPUT_RESYNC;
+	const SIRInputFrame *p = input.frame();
+	return p != nullptr && p->nCount == 5 && p->events[2].eSignal == InputButton && p->events[3].eSignal == InputResync;
 }
 #endif
 
@@ -379,7 +379,7 @@ int main( void )
 #endif
 	    ;
 	if ( !bOkay ) {
-		fputs( "SIRInputTests FAILED\n", stderr );
+		fputs( "SIRInputTests Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRInputTests PASS" );

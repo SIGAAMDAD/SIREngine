@@ -13,16 +13,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SHAREDPTR_H__
-#define __SIR_SHAREDPTR_H__
+#ifndef __SIR_SHARED_PTR_H__
+#define __SIR_SHARED_PTR_H__
 
 #include <Core/SIRPCH.h>
+#include <Core/Algorithms/SIRAlgorithms.h>
+#include <Core/Memory/Pointers/SIRPointerAccess.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
+
+#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 
 #include <atomic>
 
@@ -36,20 +40,22 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // context and its backing heap must outlive every strong and weak reference.
 // The callbacks must support the requested size and alignment, and return
 // nullptr rather than throwing on allocation failure.
-typedef struct sirSharedAllocationCallbacks_s
+struct SIRSharedAllocationCallbacks
 {
 	void *pContext;
 	void *( *pAllocate )( void *pContext, size_t nBytes, size_t nAlignment ) noexcept;
 	void ( *pDeallocate )( void *pContext, void *pMemory ) noexcept;
-} sirSharedAllocationCallbacks_t;
+};
 
 // std::atomic is the engine's only atomic implementation used by these wrappers.
 class SIRSharedAtomicCounter
 {
 public:
-	explicit SIRSharedAtomicCounter( uint32_t nInitial ) noexcept : m_nCount( nInitial )
+	explicit SIRSharedAtomicCounter( uint32_t nInitial ) noexcept
+		: m_nCount( nInitial )
 	{
 	}
+
 	SIRSharedAtomicCounter( const SIRSharedAtomicCounter& ) = delete;
 	SIRSharedAtomicCounter& operator=( const SIRSharedAtomicCounter& ) = delete;
 
@@ -57,21 +63,23 @@ public:
 	{
 		return m_nCount.load( std::memory_order_acquire );
 	}
+
 	void add( void ) noexcept
 	{
 		// An existing owner guarantees that the count cannot already be zero.
 		// Weak promotion still uses tryAdd() to reject an expired object.
 		const uint32_t nPrevious = m_nCount.fetch_add( 1, std::memory_order_relaxed );
 		if ( nPrevious == 0 || nPrevious == UINT32_MAX ) {
-			abort();
+			SIR_CHECK( false );
 		}
 	}
+
 	bool tryAdd( void ) noexcept
 	{
 		uint32_t nCurrent = m_nCount.load( std::memory_order_relaxed );
 		while ( nCurrent != 0 ) {
 			if ( nCurrent == UINT32_MAX ) {
-				abort();
+				SIR_CHECK( false );
 			}
 			if ( m_nCount.compare_exchange_weak( nCurrent, nCurrent + 1, std::memory_order_acquire, std::memory_order_relaxed ) ) {
 				return true;
@@ -79,11 +87,12 @@ public:
 		}
 		return false;
 	}
+
 	bool release( void ) noexcept
 	{
 		const uint32_t nOld = m_nCount.fetch_sub( 1, std::memory_order_acq_rel );
 		if ( nOld == 0 ) {
-			abort();
+			SIR_CHECK( false );
 		}
 		return nOld == 1;
 	}
@@ -97,9 +106,11 @@ private:
 class SIRSharedLocalCounter
 {
 public:
-	explicit SIRSharedLocalCounter( uint32_t nInitial ) noexcept : m_nCount( nInitial )
+	explicit SIRSharedLocalCounter( uint32_t nInitial ) noexcept
+		: m_nCount( nInitial )
 	{
 	}
+
 	SIRSharedLocalCounter( const SIRSharedLocalCounter& ) = delete;
 	SIRSharedLocalCounter& operator=( const SIRSharedLocalCounter& ) = delete;
 
@@ -107,27 +118,30 @@ public:
 	{
 		return m_nCount;
 	}
+
 	void add( void ) noexcept
 	{
 		if ( !tryAdd() ) {
-			abort();
+			SIR_CHECK( false );
 		}
 	}
+
 	bool tryAdd( void ) noexcept
 	{
 		if ( m_nCount == 0 ) {
 			return false;
 		}
 		if ( m_nCount == UINT32_MAX ) {
-			abort();
+			SIR_CHECK( false );
 		}
 		++m_nCount;
 		return true;
 	}
+
 	bool release( void ) noexcept
 	{
 		if ( m_nCount == 0 ) {
-			abort();
+			SIR_CHECK( false );
 		}
 		--m_nCount;
 		return m_nCount == 0;
@@ -144,9 +158,13 @@ public:
 	typedef void ( *sirDestroyCallback_t )( SIRSharedControlBlock *pBlock ) noexcept;
 
 	SIRSharedControlBlock( sirDestroyCallback_t pDestroyObject, sirDestroyCallback_t pDestroyBlock ) noexcept
-	    : m_Strong( 1 ), m_Weak( 1 ), m_pDestroyObject( pDestroyObject ), m_pDestroyBlock( pDestroyBlock )
+		: m_Strong( 1 ),
+		  m_Weak( 1 ),
+		  m_pDestroyObject( pDestroyObject ),
+		  m_pDestroyBlock( pDestroyBlock )
 	{
 	}
+
 	SIRSharedControlBlock( const SIRSharedControlBlock& ) = delete;
 	SIRSharedControlBlock& operator=( const SIRSharedControlBlock& ) = delete;
 
@@ -154,14 +172,17 @@ public:
 	{
 		return m_Strong.get();
 	}
+
 	void addStrong( void ) noexcept
 	{
 		m_Strong.add();
 	}
+
 	bool tryAddStrong( void ) noexcept
 	{
 		return m_Strong.tryAdd();
 	}
+
 	void releaseStrong( void ) noexcept
 	{
 		if ( m_Strong.release() ) {
@@ -169,10 +190,12 @@ public:
 			releaseWeak(); // Drop the implicit weak ownership of the strong group.
 		}
 	}
+
 	void addWeak( void ) noexcept
 	{
 		m_Weak.add();
 	}
+
 	void releaseWeak( void ) noexcept
 	{
 		if ( m_Weak.release() ) {
@@ -192,16 +215,17 @@ class SIRSharedObjectBlock final : public SIRSharedControlBlock<TCounter>
 {
 public:
 	template <typename... TArgs>
-	explicit SIRSharedObjectBlock( const sirSharedAllocationCallbacks_t& rCallbacks, TArgs&&...rArgs )
-	    : SIRSharedControlBlock<TCounter>( &SIRSharedObjectBlock::destroyObject, &SIRSharedObjectBlock::destroyBlock ),
-	      m_pAllocatorContext( rCallbacks.pContext ), m_pDeallocate( rCallbacks.pDeallocate )
+	explicit SIRSharedObjectBlock( const SIRSharedAllocationCallbacks& rCallbacks, TArgs&&...rArgs )
+		: SIRSharedControlBlock<TCounter>( &SIRSharedObjectBlock::destroyObject, &SIRSharedObjectBlock::destroyBlock ),
+		  m_pAllocatorContext( rCallbacks.pContext ),
+		  m_pDeallocate( rCallbacks.pDeallocate )
 	{
 		new ( m_szStorage ) T( std::forward<TArgs>( rArgs )... );
 	}
 
 	T *get( void ) noexcept
 	{
-		return std::launder( reinterpret_cast<T *>(m_szStorage) );
+		return std::launder( reinterpret_cast<T *>( m_szStorage ) );
 	}
 
 private:
@@ -210,6 +234,7 @@ private:
 		SIRSharedObjectBlock *pBlock = static_cast<SIRSharedObjectBlock *>( pBase );
 		pBlock->get()->~T();
 	}
+
 	static void destroyBlock( SIRSharedControlBlock<TCounter> *pBase ) noexcept
 	{
 		SIRSharedObjectBlock *pBlock = static_cast<SIRSharedObjectBlock *>( pBase );
@@ -230,35 +255,50 @@ template <typename T, typename TCounter>
 class SIRBasicWeakPtr;
 
 template <typename T, typename TCounter>
-class SIRBasicSharedPtr
+class SIRBasicSharedPtr : public SIRPointerAccess<SIRBasicSharedPtr<T, TCounter>, T>
 {
 public:
-	SIRBasicSharedPtr( void ) noexcept : m_pObject( nullptr ), m_pControl( nullptr )
+	SIRBasicSharedPtr( void ) noexcept
+		: m_pObject( nullptr ),
+		  m_pControl( nullptr )
 	{
 	}
-	SIRBasicSharedPtr( const SIRBasicSharedPtr& rOther ) noexcept : m_pObject( rOther.m_pObject ), m_pControl( rOther.m_pControl )
+
+	SIRBasicSharedPtr( const SIRBasicSharedPtr& rOther ) noexcept
+		: m_pObject( rOther.m_pObject ),
+		  m_pControl( rOther.m_pControl )
 	{
 		retain();
 	}
+
 	template <typename U, typename std::enable_if<std::is_convertible<U *, T *>::value, int>::type = 0>
 	SIRBasicSharedPtr( const SIRBasicSharedPtr<U, TCounter>& rOther ) noexcept
-	    : m_pObject( rOther.m_pObject ), m_pControl( rOther.m_pControl )
+		: m_pObject( rOther.m_pObject ),
+		  m_pControl( rOther.m_pControl )
 	{
 		retain();
 	}
-	SIRBasicSharedPtr( SIRBasicSharedPtr&& rOther ) noexcept : m_pObject( rOther.m_pObject ), m_pControl( rOther.m_pControl )
+
+	SIRBasicSharedPtr( SIRBasicSharedPtr&& rOther ) noexcept
+		: m_pObject( rOther.m_pObject ),
+		  m_pControl( rOther.m_pControl )
 	{
 		rOther.clear();
 	}
+
 	template <typename U, typename std::enable_if<std::is_convertible<U *, T *>::value, int>::type = 0>
-	SIRBasicSharedPtr( SIRBasicSharedPtr<U, TCounter>&& rOther ) noexcept : m_pObject( rOther.m_pObject ), m_pControl( rOther.m_pControl )
+	SIRBasicSharedPtr( SIRBasicSharedPtr<U, TCounter>&& rOther ) noexcept
+		: m_pObject( rOther.m_pObject ),
+		  m_pControl( rOther.m_pControl )
 	{
 		rOther.clear();
 	}
+
 	~SIRBasicSharedPtr( void ) noexcept
 	{
 		reset();
 	}
+
 	SIRBasicSharedPtr& operator=( const SIRBasicSharedPtr& rOther ) noexcept
 	{
 		if ( m_pControl == rOther.m_pControl && m_pObject == rOther.m_pObject ) {
@@ -269,6 +309,7 @@ public:
 		swap( copy );
 		return *this;
 	}
+
 	SIRBasicSharedPtr& operator=( SIRBasicSharedPtr&& rOther ) noexcept
 	{
 		if ( this != &rOther ) {
@@ -279,30 +320,27 @@ public:
 		}
 		return *this;
 	}
+
 	T *get( void ) const noexcept
 	{
 		return m_pObject;
 	}
-	T *operator->( void ) const noexcept
-	{
-		return m_pObject;
-	}
-	T& operator*( void ) const noexcept
-	{
-		return *m_pObject;
-	}
+
 	explicit operator bool( void ) const noexcept
 	{
 		return isValid();
 	}
+
 	bool isValid( void ) const noexcept
 	{
 		return m_pObject != nullptr;
 	}
+
 	uint32_t useCount( void ) const noexcept
 	{
 		return m_pControl != nullptr ? m_pControl->strongCount() : 0;
 	}
+
 	void reset( void ) noexcept
 	{
 		SIRSharedControlBlock<TCounter> *pControl = m_pControl;
@@ -311,14 +349,11 @@ public:
 			pControl->releaseStrong();
 		}
 	}
+
 	void swap( SIRBasicSharedPtr& rOther ) noexcept
 	{
-		T *pObject = m_pObject;
-		SIRSharedControlBlock<TCounter> *pControl = m_pControl;
-		m_pObject = rOther.m_pObject;
-		m_pControl = rOther.m_pControl;
-		rOther.m_pObject = pObject;
-		rOther.m_pControl = pControl;
+		SIRAlgorithms::swap( m_pObject, rOther.m_pObject );
+		SIRAlgorithms::swap( m_pControl, rOther.m_pControl );
 	}
 
 private:
@@ -328,15 +363,19 @@ private:
 	template <typename U, typename UCounter>
 	friend class SIRBasicWeakPtr;
 
-	SIRBasicSharedPtr( T *pObject, SIRSharedControlBlock<TCounter> *pControl ) noexcept : m_pObject( pObject ), m_pControl( pControl )
+	SIRBasicSharedPtr( T *pObject, SIRSharedControlBlock<TCounter> *pControl ) noexcept
+		: m_pObject( pObject ),
+		  m_pControl( pControl )
 	{
 	}
+
 	void retain( void ) noexcept
 	{
 		if ( m_pControl != nullptr ) {
 			m_pControl->addStrong();
 		}
 	}
+
 	void clear( void ) noexcept
 	{
 		m_pObject = nullptr;
@@ -351,32 +390,47 @@ template <typename T, typename TCounter>
 class SIRBasicWeakPtr
 {
 public:
-	SIRBasicWeakPtr( void ) noexcept : m_pObject( nullptr ), m_pControl( nullptr )
+	SIRBasicWeakPtr( void ) noexcept
+		: m_pObject( nullptr ),
+		  m_pControl( nullptr )
 	{
 	}
-	SIRBasicWeakPtr( const SIRBasicWeakPtr& rOther ) noexcept : m_pObject( rOther.m_pObject ), m_pControl( rOther.m_pControl )
+
+	SIRBasicWeakPtr( const SIRBasicWeakPtr& rOther ) noexcept
+		: m_pObject( rOther.m_pObject ),
+		  m_pControl( rOther.m_pControl )
 	{
 		retain();
 	}
+
 	template <typename U, typename std::enable_if<std::is_convertible<U *, T *>::value, int>::type = 0>
-	SIRBasicWeakPtr( const SIRBasicWeakPtr<U, TCounter>& rOther ) noexcept : m_pObject( rOther.m_pObject ), m_pControl( rOther.m_pControl )
+	SIRBasicWeakPtr( const SIRBasicWeakPtr<U, TCounter>& rOther ) noexcept
+		: m_pObject( rOther.m_pObject ),
+		  m_pControl( rOther.m_pControl )
 	{
 		retain();
 	}
+
 	template <typename U, typename std::enable_if<std::is_convertible<U *, T *>::value, int>::type = 0>
 	SIRBasicWeakPtr( const SIRBasicSharedPtr<U, TCounter>& rOther ) noexcept
-	    : m_pObject( rOther.m_pObject ), m_pControl( rOther.m_pControl )
+		: m_pObject( rOther.m_pObject ),
+		  m_pControl( rOther.m_pControl )
 	{
 		retain();
 	}
-	SIRBasicWeakPtr( SIRBasicWeakPtr&& rOther ) noexcept : m_pObject( rOther.m_pObject ), m_pControl( rOther.m_pControl )
+
+	SIRBasicWeakPtr( SIRBasicWeakPtr&& rOther ) noexcept
+		: m_pObject( rOther.m_pObject ),
+		  m_pControl( rOther.m_pControl )
 	{
 		rOther.clear();
 	}
+
 	~SIRBasicWeakPtr( void ) noexcept
 	{
 		reset();
 	}
+
 	SIRBasicWeakPtr& operator=( const SIRBasicWeakPtr& rOther ) noexcept
 	{
 		if ( m_pControl == rOther.m_pControl && m_pObject == rOther.m_pObject ) {
@@ -387,6 +441,7 @@ public:
 		swap( copy );
 		return *this;
 	}
+
 	template <typename U, typename std::enable_if<std::is_convertible<U *, T *>::value, int>::type = 0>
 	SIRBasicWeakPtr& operator=( const SIRBasicSharedPtr<U, TCounter>& rOther ) noexcept
 	{
@@ -398,6 +453,7 @@ public:
 		swap( copy );
 		return *this;
 	}
+
 	SIRBasicWeakPtr& operator=( SIRBasicWeakPtr&& rOther ) noexcept
 	{
 		if ( this != &rOther ) {
@@ -408,14 +464,17 @@ public:
 		}
 		return *this;
 	}
+
 	bool expired( void ) const noexcept
 	{
 		return useCount() == 0;
 	}
+
 	uint32_t useCount( void ) const noexcept
 	{
 		return m_pControl != nullptr ? m_pControl->strongCount() : 0;
 	}
+
 	SIRBasicSharedPtr<T, TCounter> lock( void ) const noexcept
 	{
 		if ( m_pControl == nullptr || !m_pControl->tryAddStrong() ) {
@@ -423,6 +482,7 @@ public:
 		}
 		return SIRBasicSharedPtr<T, TCounter>( m_pObject, m_pControl );
 	}
+
 	void reset( void ) noexcept
 	{
 		SIRSharedControlBlock<TCounter> *pControl = m_pControl;
@@ -431,14 +491,11 @@ public:
 			pControl->releaseWeak();
 		}
 	}
+
 	void swap( SIRBasicWeakPtr& rOther ) noexcept
 	{
-		T *pObject = m_pObject;
-		SIRSharedControlBlock<TCounter> *pControl = m_pControl;
-		m_pObject = rOther.m_pObject;
-		m_pControl = rOther.m_pControl;
-		rOther.m_pObject = pObject;
-		rOther.m_pControl = pControl;
+		SIRAlgorithms::swap( m_pObject, rOther.m_pObject );
+		SIRAlgorithms::swap( m_pControl, rOther.m_pControl );
 	}
 
 private:
@@ -451,6 +508,7 @@ private:
 			m_pControl->addWeak();
 		}
 	}
+
 	void clear( void ) noexcept
 	{
 		m_pObject = nullptr;
@@ -467,28 +525,28 @@ public:
 	SIRSharedFactory( void ) = delete;
 
 	template <typename T, typename TCounter, typename... TArgs>
-	static SIRBasicSharedPtr<T, TCounter> create( const sirSharedAllocationCallbacks_t& rCallbacks, TArgs&&...rArgs )
+	static SIRBasicSharedPtr<T, TCounter> create( const SIRSharedAllocationCallbacks& rCallbacks, TArgs&&...rArgs )
 	{
 		if ( rCallbacks.pAllocate == nullptr || rCallbacks.pDeallocate == nullptr ) {
 			return {};
 		}
 
-		typedef SIRSharedObjectBlock<T, TCounter> sirBlock_t;
-		void *pStorage = rCallbacks.pAllocate( rCallbacks.pContext, sizeof( sirBlock_t ), alignof( sirBlock_t ) );
+		typedef SIRSharedObjectBlock<T, TCounter> SIRBlock;
+		void *pStorage = rCallbacks.pAllocate( rCallbacks.pContext, sizeof( SIRBlock ), alignof( SIRBlock ) );
 		if ( pStorage == nullptr ) {
 			return {};
 		}
 
 #if defined( __cpp_exceptions ) || defined( _CPPUNWIND )
 		try {
-			sirBlock_t *pBlock = new ( pStorage ) sirBlock_t( rCallbacks, std::forward<TArgs>( rArgs )... );
+			SIRBlock *pBlock = new ( pStorage ) SIRBlock( rCallbacks, std::forward<TArgs>( rArgs )... );
 			return SIRBasicSharedPtr<T, TCounter>( pBlock->get(), pBlock );
 		} catch ( ... ) {
 			rCallbacks.pDeallocate( rCallbacks.pContext, pStorage );
 			throw;
 		}
 #else
-		sirBlock_t *pBlock = new ( pStorage ) sirBlock_t( rCallbacks, std::forward<TArgs>( rArgs )... );
+		SIRBlock *pBlock = new ( pStorage ) SIRBlock( rCallbacks, std::forward<TArgs>( rArgs )... );
 		return SIRBasicSharedPtr<T, TCounter>( pBlock->get(), pBlock );
 #endif
 	}
@@ -507,15 +565,15 @@ template <typename T>
 using SIRLocalWeakPtr = SIRBasicWeakPtr<T, SIRSharedLocalCounter>;
 
 template <typename T, typename... TArgs>
-SIRSharedPtr<T> SIRMakeShared( const sirSharedAllocationCallbacks_t& rCallbacks, TArgs&&...rArgs )
+SIRSharedPtr<T> SIRMakeShared( const SIRSharedAllocationCallbacks& rCallbacks, TArgs&&...rArgs )
 {
 	return SIRSharedFactory::create<T, SIRSharedAtomicCounter>( rCallbacks, std::forward<TArgs>( rArgs )... );
 }
 
 template <typename T, typename... TArgs>
-SIRLocalSharedPtr<T> SIRMakeLocalShared( const sirSharedAllocationCallbacks_t& rCallbacks, TArgs&&...rArgs )
+SIRLocalSharedPtr<T> SIRMakeLocalShared( const SIRSharedAllocationCallbacks& rCallbacks, TArgs&&...rArgs )
 {
 	return SIRSharedFactory::create<T, SIRSharedLocalCounter>( rCallbacks, std::forward<TArgs>( rArgs )... );
 }
 
-#endif // __SIR_SHAREDPTR_H__
+#endif // __SIR_SHARED_PTR_H__

@@ -29,26 +29,24 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // Offline HLSL expression/function emission. Leaf names refer to symbols
 // declared by the caller's material template. Texture samples use explicit
 // mip-zero SampleLevel pending the derivative-aware lowering path.
-typedef struct sirMaterialIREmitRequest_s
+struct SIRMaterialIREmitRequest
 {
-	const sirMaterialIRGraph_t *pGraph;
+	const SIRMaterialIRGraph *pGraph;
 	const char *const *pSymbols;
 	uint32_t nSymbolCount;
 	uint32_t nPermutationMask;
 	uint64_t nAvailableFeatures;
 	sirShaderPass_t ePass;
 	const char *pszSampler;
-} sirMaterialIREmitRequest_t;
-
-typedef struct sirMaterialIREmitOutput_s
+};
+struct SIRMaterialIREmitOutput
 {
 	char *pszBuffer;
 	uint32_t nCapacity;
 	uint32_t nRequiredBytes;
-} sirMaterialIREmitOutput_t;
-
+};
 // The caller's buffer is unchanged on failure. An undersized output buffer
 // reports the exact required byte count, including its terminating NUL.
-sirShaderCookResult_t sirMaterialIREmitHLSL( const sirMaterialIREmitRequest_t& request, sirMaterialIREmitOutput_t *pOutput ) noexcept;
+SIRShaderCookResult sirMaterialIREmitHLSL( const SIRMaterialIREmitRequest& request, SIRMaterialIREmitOutput *pOutput ) noexcept;
 
 #endif // __SIRENGINE_SIRMATERIALIREMITTER_H__

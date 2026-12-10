@@ -12,122 +12,109 @@
 # ===========================================================================
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../Build/CMake/SIRBuildTreeGuard.cmake")
-add_library(SIRCore STATIC SIRApplication.cpp SIRApplicationScheduling.cpp Systems/SIREngineSystem.cpp
-    Diagnostics/Assertions/SIRAssert.cpp
-    Diagnostics/SIREmergencyDiagnostics.cpp
-    Diagnostics/Logging/SIRLoggerSystem.cpp
-    Console/SIRConsoleLogSink.cpp
-    Hardware/SIRHardwareCatalog.cpp
-    Input/SIRInputBindingMap.cpp)
+include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRSourceDiscovery.cmake")
+sir_discover_cpp(_sir_core_root ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.")
+sir_discover_cpp(_sir_core_systems ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Systems")
+sir_discover_cpp(_sir_core_diagnostics ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Diagnostics" RECURSE)
+sir_discover_cpp(_sir_core_hardware ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Hardware" RECURSE)
+sir_discover_cpp(_sir_core_hashing ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Hashing" RECURSE)
+sir_discover_cpp(_sir_core_input ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Input")
+sir_discover_cpp(_sir_core_compression ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Compression")
+sir_discover_cpp(_sir_core_io ROOT "${CMAKE_CURRENT_SOURCE_DIR}/IO")
+sir_discover_cpp(_sir_core_io_backends ROOT "${CMAKE_CURRENT_SOURCE_DIR}/IO/Backends")
+sir_discover_cpp(_sir_core_memory ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Memory" RECURSE)
+sir_discover_cpp(_sir_core_objects ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Objects")
+sir_discover_cpp(_sir_core_events ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Events" RECURSE)
+sir_discover_cpp(_sir_core_config ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Config")
+sir_discover_cpp(_sir_core_delimited ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Config/Formats/Delimited")
+sir_discover_cpp(_sir_core_ini ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Config/Formats/INI")
+sir_discover_cpp(_sir_core_strings ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Strings" RECURSE)
+sir_discover_cpp(_sir_core_console ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Console")
+sir_discover_cpp(_sir_core_jobs ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Jobs")
+sir_discover_cpp(_sir_core_vfs ROOT "${CMAKE_CURRENT_SOURCE_DIR}/VFS" RECURSE)
+sir_discover_cpp(_sir_core_scheduling ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Scheduling")
+sir_discover_cpp(_sir_core_simd ROOT "${CMAKE_CURRENT_SOURCE_DIR}/SIMD" RECURSE)
+add_library(SIRCore STATIC
+    ${_sir_core_root} ${_sir_core_systems} ${_sir_core_diagnostics} ${_sir_core_hardware} ${_sir_core_hashing} ${_sir_core_input} ${_sir_core_compression} ${_sir_core_io} ${_sir_core_io_backends} ${_sir_core_memory} ${_sir_core_objects} ${_sir_core_events} ${_sir_core_config} ${_sir_core_delimited} ${_sir_core_ini} ${_sir_core_strings} ${_sir_core_console} ${_sir_core_jobs} ${_sir_core_vfs} ${_sir_core_scheduling} ${_sir_core_simd})
 add_library(SIR::Core ALIAS SIRCore)
 target_include_directories(SIRCore PUBLIC
     "${PROJECT_SOURCE_DIR}/Source"
     "${PROJECT_SOURCE_DIR}/Build/CMake")
 target_compile_features(SIRCore PUBLIC cxx_std_17)
+# The vendored fmt source lives beside Core under Source/ThirdParty.
+add_library(SIRFmt STATIC "${CMAKE_CURRENT_SOURCE_DIR}/../ThirdParty/fmt/src/format.cc")
+target_include_directories(SIRFmt SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../ThirdParty/fmt/include")
+target_compile_features(SIRFmt PUBLIC cxx_std_17)
+target_compile_definitions(SIRFmt PUBLIC FMT_USE_LOCALE=0 FMT_ENFORCE_COMPILE_STRING=1 FMT_SIR_SCRATCH=1)
+target_link_libraries(SIRCore PUBLIC SIRFmt)
+
 set(SIR_DIAGNOSTIC_ASSERT_ENABLED "1" CACHE STRING "Enable active diagnostic assertions for SIREngine targets")
 set_property(CACHE SIR_DIAGNOSTIC_ASSERT_ENABLED PROPERTY STRINGS 0 1)
 target_compile_definitions(SIRCore PUBLIC SIR_DIAGNOSTIC_ASSERT_ENABLED=${SIR_DIAGNOSTIC_ASSERT_ENABLED})
 
-find_package(BZip2 REQUIRED)
-find_package(ZLIB REQUIRED)
-find_path(SIR_LZ4_INCLUDE_DIR NAMES lz4.h REQUIRED)
-find_library(SIR_LZ4_LIBRARY NAMES lz4 REQUIRED)
-find_path(SIR_ZSTD_INCLUDE_DIR NAMES zstd.h REQUIRED)
-find_library(SIR_ZSTD_LIBRARY NAMES zstd REQUIRED)
-
-add_library(SIR::LZ4 UNKNOWN IMPORTED)
-set_target_properties(SIR::LZ4 PROPERTIES
-    IMPORTED_LOCATION "${SIR_LZ4_LIBRARY}"
-    INTERFACE_INCLUDE_DIRECTORIES "${SIR_LZ4_INCLUDE_DIR}")
-add_library(SIR::Zstd UNKNOWN IMPORTED)
-set_target_properties(SIR::Zstd PROPERTIES
-    IMPORTED_LOCATION "${SIR_ZSTD_LIBRARY}"
-    INTERFACE_INCLUDE_DIRECTORIES "${SIR_ZSTD_INCLUDE_DIR}")
+include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRCompressionDependencies.cmake")
 target_link_libraries(SIRCore PRIVATE BZip2::BZip2 ZLIB::ZLIB SIR::LZ4 SIR::Zstd)
-target_sources(SIRCore PRIVATE
-    Compression/SIRBZip2Codec.cpp
-    Compression/SIRLZ4Codec.cpp
-    Compression/SIRZlibCodec.cpp
-    Compression/SIRZstdCodec.cpp)
-target_sources(SIRCore PRIVATE
-    IO/SIRIOBufferPool.cpp
-    IO/SIRIORequestPlanner.cpp
-    IO/Backends/SIRJobIOService.cpp)
 if(MSVC)
     target_compile_options(SIRCore PRIVATE /W4)
 else()
     target_compile_options(SIRCore PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# Keep the baseline Core target portable: only the translation units that
+# contain a given ISA may be compiled with that ISA enabled.
+if(MSVC AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|x86|i[3-6]86|X86)$" OR CMAKE_GENERATOR_PLATFORM MATCHES "^(Win32|x64)$") AND NOT CMAKE_GENERATOR_PLATFORM MATCHES "ARM")
+    foreach(_sir_simd_isa_source IN LISTS _sir_core_simd)
+        if(_sir_simd_isa_source MATCHES "/X86/SIRSIMDAVX\\.cpp$")
+            set_source_files_properties("${_sir_simd_isa_source}" PROPERTIES COMPILE_OPTIONS "/arch:AVX")
+        elseif(_sir_simd_isa_source MATCHES "/X86/SIRSIMDAVX2\\.cpp$")
+            set_source_files_properties("${_sir_simd_isa_source}" PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+        endif()
+    endforeach()
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|x86|i[3-6]86|X86)$")
+    foreach(_sir_simd_isa_source IN LISTS _sir_core_simd)
+        if(_sir_simd_isa_source MATCHES "/X86/SIRSIMDSSE3\\.cpp$")
+            set_source_files_properties("${_sir_simd_isa_source}" PROPERTIES COMPILE_OPTIONS "-msse3")
+        elseif(_sir_simd_isa_source MATCHES "/X86/SIRSIMDSSSE3\\.cpp$")
+            set_source_files_properties("${_sir_simd_isa_source}" PROPERTIES COMPILE_OPTIONS "-mssse3")
+        elseif(_sir_simd_isa_source MATCHES "/X86/SIRSIMDSSE41\\.cpp$")
+            set_source_files_properties("${_sir_simd_isa_source}" PROPERTIES COMPILE_OPTIONS "-msse4.1")
+        elseif(_sir_simd_isa_source MATCHES "/X86/SIRSIMDSSE42\\.cpp$")
+            set_source_files_properties("${_sir_simd_isa_source}" PROPERTIES COMPILE_OPTIONS "-msse4.2")
+        elseif(_sir_simd_isa_source MATCHES "/X86/SIRSIMDAVX\\.cpp$")
+            set_source_files_properties("${_sir_simd_isa_source}" PROPERTIES COMPILE_OPTIONS "-mavx")
+        elseif(_sir_simd_isa_source MATCHES "/X86/SIRSIMDAVX2\\.cpp$")
+            set_source_files_properties("${_sir_simd_isa_source}" PROPERTIES COMPILE_OPTIONS "-mavx2")
+        elseif(_sir_simd_isa_source MATCHES "/X86/SIRSIMDBMI2\\.cpp$" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+            set_source_files_properties("${_sir_simd_isa_source}" PROPERTIES COMPILE_OPTIONS "-mbmi2")
+        elseif(_sir_simd_isa_source MATCHES "/X86/SIRSIMDPOPCNT\\.cpp$")
+            set_source_files_properties("${_sir_simd_isa_source}" PROPERTIES COMPILE_OPTIONS "-mpopcnt")
+        elseif(_sir_simd_isa_source MATCHES "/X86/SIRSIMDSSE2\\.cpp$" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+            set_source_files_properties("${_sir_simd_isa_source}" PROPERTIES COMPILE_OPTIONS "-msse2")
+        endif()
+    endforeach()
+endif()
+
 block(SCOPE_FOR VARIABLES)
 # -- Core/Input --
 # Logical input services belong to Core independent of the native OS providers.
-target_sources(SIRCore PRIVATE
-    ${PROJECT_SOURCE_DIR}/Source/Core/Input/SIRInputActions.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Input/SIRInputBackend.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Input/SIRInputControllerProfiles.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Input/SIRInputDeviceRegistry.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Input/SIRInputFrameState.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Input/SIRInputHaptics.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Input/SIRInputHistory.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Input/SIRInputReplay.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Input/SIRInputService.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Input/SIRInputText.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Input/SIRInputUIDispatch.cpp
-)
 endblock()
 block(SCOPE_FOR VARIABLES)
 # -- Core/Platform --
 # Native OS services belong to the Core library and share its lifecycle.
-set(SIR_CORE_PLATFORM_COMMON
-    ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Shared/Window/SIRPlatformNativeWindow.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Shared/Window/SIRNativeWindowLease.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Shared/Window/SIRWindowSystem.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Shared/Window/SIRNativeWindowHost.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Headless/SIRWindowDriverHeadless.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Shared/Memory/SIRVirtualMemory.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Shared/Diagnostics/SIRCPUInfo.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Storage/SIRPlatformStorageQueryLinux.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Shared/Threading/SIRSync.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Shared/Threading/SIRSyncAdvanced.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Shared/File/SIRPlatformRootDirectory.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Shared/File/SIRPlatformAtomicFile.cpp
-)
+# Common native providers have one clear owner. Native platform trees are
+# selected by backend role to avoid compiling unrequested implementations.
+sir_discover_cpp(_sir_platform_headless
+    ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Headless")
+sir_discover_cpp(_sir_platform_shared
+    ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Shared" RECURSE)
+set(SIR_CORE_PLATFORM_COMMON ${_sir_platform_headless} ${_sir_platform_shared})
 
 if(WIN32)
-    set(SIR_CORE_PLATFORM_OS
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Window/SIRNativeWindowHostWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Window/SIRNativeInputHostWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Threading/SIRThreadWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Threading/SIRSyncWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/File/SIRPlatformFileWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Diagnostics/SIRPlatformContextWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Diagnostics/SIRPlatformDebugWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Logging/SIRPlatformLogFileSink.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Logging/SIRPlatformLogConsoleSink.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Storage/SIRPlatformStorageQueryWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/File/SIRPlatformRootDirectoryWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/File/SIRPlatformFileMappingWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Process/SIRPlatformPipeWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Threading/SIRSemaphoreWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Memory/SIRVirtualMemoryWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Memory/SIRPlatformMemoryWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Diagnostics/SIRCPUInfoWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Diagnostics/SIRSystemInfoWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Library/SIRDynamicLibraryWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Diagnostics/SIRPlatformTimeWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Threading/SIRThreadSchedulingWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Window/SIRWindowDriverWin32.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Window/SIRWGLBootstrapWindow.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Input/SIRWin32InputBridge.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Input/SIRWindowsRawBackend.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Input/SIRWindowsRawDecode.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Input/SIRWindowsXInputBackend.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Process/SIRChildProcessWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/File/SIRFileLockWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/File/SIRPlatformFileSystemWindows.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Threading/SIRPlatformThreadControlWindows.cpp
-    )
+    # Exclude application bootstrap and the optional GameInput v1 provider.
+    sir_discover_cpp(_sir_platform_windows
+        ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Windows" RECURSE
+        EXCLUDE_REGEX "/[^/]*(Application|GameInput)[^/]*\\.cpp$")
+    set(SIR_CORE_PLATFORM_OS ${_sir_platform_windows})
     # GameInput is first-party Windows controller I/O. The runtime is loaded
     # from the OS, while its v1 SDK header is an explicitly pinned build input.
     if(SIR_WITH_GAMEINPUT)
@@ -152,50 +139,35 @@ if(WIN32)
             cmake_pop_check_state()
         endif()
         if(SIR_GAMEINPUT_INCLUDE_DIR AND SIR_GAMEINPUT_SDK_IS_V1)
-            list(APPEND SIR_CORE_PLATFORM_OS
-                ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Input/SIRWindowsGameInputBackend.cpp
-                ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Windows/Input/SIRWindowsGameInputCodec.cpp)
+            sir_discover_cpp(_sir_gameinput_sources
+                ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Windows/Input"
+                INCLUDE_REGEX "/[^/]*GameInput[^/]*\\.cpp$")
+            list(APPEND SIR_CORE_PLATFORM_OS ${_sir_gameinput_sources})
             target_include_directories(SIRCore PRIVATE "${SIR_GAMEINPUT_INCLUDE_DIR}")
             target_compile_definitions(SIRCore PUBLIC SIR_INPUT_GAMEINPUT_AVAILABLE=1)
         elseif(SIR_REQUIRE_GAMEINPUT_SDK)
-            message(FATAL_ERROR "GameInput v1 SDK required but the selected ${PROJECT_SOURCE_DIR}/Source/Core/Platform/GameInput.h is missing or incompatible")
+            message(FATAL_ERROR "GameInput v1 SDK required but the selected GameInput.h is missing or incompatible")
         elseif(SIR_GAMEINPUT_INCLUDE_DIR)
-            message(STATUS "${PROJECT_SOURCE_DIR}/Source/Core/Platform/GameInput.h is not the v1 SDK; native GameInput disabled (XInput fallback remains available)")
+            message(STATUS "GameInput.h is not the v1 SDK; native GameInput disabled (XInput fallback remains available)")
         endif()
     elseif(SIR_REQUIRE_GAMEINPUT_SDK)
         message(FATAL_ERROR "SIR_REQUIRE_GAMEINPUT_SDK requires SIR_WITH_GAMEINPUT=ON")
     endif()
-    target_link_libraries(SIRCore PRIVATE psapi user32 imm32)
+    target_link_libraries(SIRCore PRIVATE psapi user32 imm32 gdi32 dbghelp)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(SIR_CORE_PLATFORM_OS
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Window/SIRNativeWindowHostLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Window/SIRNativeInputHostLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Threading/SIRThreadLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Threading/SIRSyncLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/File/SIRPlatformFileLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Diagnostics/SIRPlatformContextLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Diagnostics/SIRPlatformDebugLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Logging/SIRPlatformLogFileSink.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Logging/SIRPlatformLogConsoleSink.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/File/SIRPlatformRootDirectoryLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/File/SIRPlatformFileMappingLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Process/SIRPlatformPipeLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Threading/SIRSemaphoreLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Memory/SIRVirtualMemoryLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Memory/SIRPlatformMemoryLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Diagnostics/SIRCPUInfoLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Diagnostics/SIRSystemInfoLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Library/SIRDynamicLibraryLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Diagnostics/SIRPlatformTimeLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Threading/SIRThreadSchedulingLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Input/SIRLinuxEvdevBackend.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Window/SIRNativeInputEvdevGamepadDriver.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Process/SIRChildProcessLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/File/SIRFileLockLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/File/SIRPlatformFileSystemLinux.cpp
-        ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Threading/SIRPlatformThreadControlLinux.cpp
-    )
+    # Exclude application bootstrap and optional X11/Wayland/GLX backends.
+    sir_discover_cpp(_sir_platform_linux
+        ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Linux" RECURSE
+        EXCLUDE_REGEX "/[^/]*(Application|X11|Wayland|GLX)[^/]*\\.cpp$")
+    set(SIR_CORE_PLATFORM_OS ${_sir_platform_linux})
     if(SIR_WITH_WAYLAND_WINDOW)
+        sir_discover_cpp(_sir_wayland_window_sources
+            ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Linux/Window"
+            INCLUDE_REGEX "/[^/]*(Window[^/]*Wayland|Wayland[^/]*Window)[^/]*\\.cpp$"
+            ALLOW_EMPTY)
+        if(NOT _sir_wayland_window_sources)
+            message(FATAL_ERROR "Wayland window backend is enabled but has no window implementation sources")
+        endif()
         find_package(PkgConfig QUIET)
         if(PkgConfig_FOUND)
             pkg_check_modules(SIR_WAYLAND_CLIENT QUIET IMPORTED_TARGET wayland-client)
@@ -259,7 +231,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                 ${SIR_WAYLAND_POINTER_GENERATED} ${SIR_WAYLAND_FRACTIONAL_GENERATED})
             add_dependencies(SIRCore SIRWindowWaylandProtocol)
             list(APPEND SIR_CORE_PLATFORM_OS
-                ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Window/SIRWindowDriverWayland.cpp
+                ${_sir_wayland_window_sources}
                 "${SIR_WAYLAND_PROTOCOL_C}"
                 ${SIR_WAYLAND_POINTER_GENERATED}
                 ${SIR_WAYLAND_FRACTIONAL_GENERATED})
@@ -269,7 +241,10 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             if(SIR_WITH_WAYLAND_INPUT)
                 pkg_check_modules(SIR_WAYLAND_XKB QUIET IMPORTED_TARGET xkbcommon)
                 if(SIR_WAYLAND_XKB_FOUND)
-                    list(APPEND SIR_CORE_PLATFORM_OS ${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Input/SIRWaylandInputBridge.cpp)
+                    sir_discover_cpp(_sir_wayland_input_sources
+                        ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Linux/Window"
+                        INCLUDE_REGEX "/[^/]*(Input.*Wayland|Wayland.*Input)[^/]*\\.cpp$")
+                    list(APPEND SIR_CORE_PLATFORM_OS ${_sir_wayland_input_sources})
                     target_link_libraries(SIRCore PRIVATE PkgConfig::SIR_WAYLAND_XKB)
                     target_compile_definitions(SIRCore PUBLIC SIR_INPUT_WAYLAND_AVAILABLE=1)
                     target_compile_definitions(SIRCore PRIVATE SIR_WAYLAND_XKB_AVAILABLE=1)
@@ -295,12 +270,13 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         message(FATAL_ERROR "SIR_WITH_X11_INPUT requires SIR_WITH_X11_WINDOW=ON")
     endif()
     if(SIR_WITH_X11_WINDOW OR SIR_WITH_X11_INPUT)
-        find_package(X11 QUIET)
+        find_package(X11 REQUIRED)
         if(X11_FOUND)
             if(SIR_WITH_X11_WINDOW)
-                list(APPEND SIR_CORE_PLATFORM_OS
-                    "${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/SIRNativeWindowX11.cpp"
-                    "${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Window/SIRWindowDriverX11.cpp")
+                sir_discover_cpp(_sir_x11_window_sources
+                    ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Linux/Window"
+                    INCLUDE_REGEX "/[^/]*Window[^/]*X11[^/]*\\.cpp$")
+                list(APPEND SIR_CORE_PLATFORM_OS ${_sir_x11_window_sources})
                 target_compile_definitions(SIRCore PUBLIC SIR_WINDOW_X11_AVAILABLE=1)
                 if(X11_Xrandr_FOUND AND TARGET X11::Xrandr)
                     target_link_libraries(SIRCore PRIVATE X11::Xrandr)
@@ -308,10 +284,10 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                 endif()
             endif()
             if(SIR_WITH_X11_INPUT)
-                list(APPEND SIR_CORE_PLATFORM_OS
-                    "${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Window/SIRNativeInputDriverX11.cpp"
-                    "${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Input/SIRLinuxX11Backend.cpp"
-                    "${PROJECT_SOURCE_DIR}/Source/Core/Platform/Linux/Input/SIRX11InputBridge.cpp")
+                sir_discover_cpp(_sir_x11_input_sources
+                    ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Linux/Window"
+                    INCLUDE_REGEX "/[^/]*Input[^/]*X11[^/]*\\.cpp$")
+                list(APPEND SIR_CORE_PLATFORM_OS ${_sir_x11_input_sources})
                 target_compile_definitions(SIRCore PUBLIC SIR_INPUT_X11_AVAILABLE=1)
                 if(X11_Xi_FOUND AND TARGET X11::Xi)
                     target_link_libraries(SIRCore PRIVATE X11::Xi)
@@ -319,6 +295,14 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                 endif()
             endif()
             target_link_libraries(SIRCore PRIVATE X11::X11)
+            if(SIR_WITH_OPENGL AND SIR_WITH_X11_WINDOW)
+                find_package(OpenGL REQUIRED)
+                sir_discover_cpp(_sir_glx_sources
+                    ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Linux/Window"
+                    INCLUDE_REGEX "/[^/]*GLX[^/]*\\.cpp$")
+                target_sources(SIRCore PRIVATE ${_sir_glx_sources})
+                target_link_libraries(SIRCore PRIVATE OpenGL::GL)
+            endif()
         endif()
     endif()
 else()
@@ -332,73 +316,33 @@ endif()
 find_package(Threads REQUIRED)
 target_link_libraries(SIRCore PRIVATE Threads::Threads)
 endblock()
-target_sources(SIRCore PRIVATE Memory/SIRMemoryManager.cpp Objects/SIRObjectRegistry.cpp)
 block(SCOPE_FOR VARIABLES)
 # -- Core/Memory --
 # Framework allocator implementations are subordinate to the SIR memory page authority.
-# The existing SIRMemoryManager.cpp remains owned by Source/Core/CMakeLists.txt.
-target_sources(SIRCore PRIVATE
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/Allocators/SIRAllocationRouter.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRBitmapAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/Allocators/SIRBuddyAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRCacheAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRCompactBucketAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRFrameAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRFreeListAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRGeneralHeap.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRHandleHeap.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRHighLowAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRHeapBlock.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRJobScratchAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRLinearAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRMediumPageAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRMemoryColdPageStager.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRMemoryLayoutPlanner.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRMemoryPressureCoordinator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRPageRunAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRPoolAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRReclaimableSizeClassAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRRingAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRSharedMemoryPool.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRSizeClassAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRSlabAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRTLSFAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRThreadLocalAllocator.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Memory/SIRVirtualStackAllocator.cpp
-)
+# Core memory translation units are collected from the owner directories.
 endblock()
 block(SCOPE_FOR VARIABLES)
 # -- Core/Events --
-target_sources(SIRCore PRIVATE
-    ${PROJECT_SOURCE_DIR}/Source/Core/Events/SIREventRegistry.cpp
-)
 endblock()
 block(SCOPE_FOR VARIABLES)
 # -- Core/Config --
-target_sources(SIRCore PRIVATE
-    ${PROJECT_SOURCE_DIR}/Source/Core/Config/SIRConfigBudget.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Config/Formats/Delimited/SIRDelimited.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Config/Formats/INI/SIRIni.cpp
-    ${PROJECT_SOURCE_DIR}/Source/Core/Config/SIRConfigAtomicFile.cpp)
 endblock()
 block(SCOPE_FOR VARIABLES)
 # -- Core/Strings --
-target_sources(SIRCore PRIVATE ${PROJECT_SOURCE_DIR}/Source/Core/Strings/SIRStringPool.cpp)
 endblock()
 block(SCOPE_FOR VARIABLES)
 # -- Core/Console --
-target_sources(SIRCore PRIVATE ${PROJECT_SOURCE_DIR}/Source/Core/Console/SIRConsoleLogSink.cpp ${PROJECT_SOURCE_DIR}/Source/Core/Console/SIRConsoleSystem.cpp)
 endblock()
 block(SCOPE_FOR VARIABLES)
 # -- Core/Jobs --
 # Core-owned, bounded CPU task execution foundation.
-target_sources(SIRCore PRIVATE ${PROJECT_SOURCE_DIR}/Source/Core/Jobs/SIRTaskScheduler.cpp ${PROJECT_SOURCE_DIR}/Source/Core/Jobs/SIRTaskGraph.cpp ${PROJECT_SOURCE_DIR}/Source/Core/Jobs/SIRTaskFenceTracker.cpp)
 endblock()
 block(SCOPE_FOR VARIABLES)
 # -- Core/VFS --
-target_sources(SIRCore PRIVATE ${PROJECT_SOURCE_DIR}/Source/Core/VFS/SIRVFSPath.cpp ${PROJECT_SOURCE_DIR}/Source/Core/VFS/SIRVFSMountTable.cpp ${PROJECT_SOURCE_DIR}/Source/Core/VFS/SIRVFSOverlayResolver.cpp ${PROJECT_SOURCE_DIR}/Source/Core/VFS/SIRVFSFileHandleTable.cpp ${PROJECT_SOURCE_DIR}/Source/Core/VFS/SIRVFSDirectorySource.cpp)
 endblock()
 sir_configure_owned_target(SIRCore)
 
 # Versioned scheduling -- retains the canonical application and window pump.
-target_sources(SIRCore PRIVATE Scheduling/SIRSimulationSchedule.cpp Scheduling/SIRTimelineCoordinator.cpp)
+
+# Keep the Win32 and Linux platform implementation in the same Core target.
+set_target_properties(SIRCore PROPERTIES FOLDER "SIREngine/Core")

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_HIZBINDINGS_H__
-#define __SIR_HIZBINDINGS_H__
+#ifndef __SIR_HI_Z_BINDINGS_H__
+#define __SIR_HI_Z_BINDINGS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -31,20 +31,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // The descriptor bindings are b0 (constant buffer), t0 (sampled mip view),
 // u0 (storage mip view), represented as bindings 0/1/2 in space 0.
 // Backend-specific depth-plane view support is intentionally explicit.
-typedef struct sirHiZBindingsDesc_s
+struct SIRHiZBindingsDesc
 {
-	const sirHiZDispatchPlan_t *pPlan;
-	sirHiZDepthInput_t depth;
+	const SIRHiZDispatchPlan *pPlan;
+	SIRHiZDepthInput depth;
 	sirGraphicsHandle_t hDepthTexture;
 	sirGraphicsHandle_t hPyramidTexture;
 	sirGraphicsHandle_t hCopyPipeline;
 	sirGraphicsHandle_t hReducePipeline;
 	uint32_t nParameterAlignment;
-} sirHiZBindingsDesc_t;
-
-typedef struct sirHiZBindings_s
+};
+struct SIRHiZBindings
 {
-	sirHiZDispatchPlan_t plan;
+	SIRHiZDispatchPlan plan;
 	sirGraphicsHandle_t hDepthTexture;
 	sirGraphicsHandle_t hPyramidTexture;
 	sirGraphicsHandle_t hCopyPipeline;
@@ -59,28 +58,27 @@ typedef struct sirHiZBindings_s
 	uint32_t nParameterStride;
 	bool bMapped;
 	bool bReady;
-} sirHiZBindings_t;
-
+};
 // A zero-initialized output is required. On an allocation, mapping, or
 // descriptor failure, the output retains all previously created handles and
 // must be retired. Output bReady is true only after every binding succeeds.
 // Currently only D32F input can be created as a sampled depth view here;
 // D16/D24S8 depth-as-sampled imports require native backend qualification.
-SIRGraphicsResult sirHiZBindingsCreate( SIRRenderingDevice& device, const sirHiZBindingsDesc_t& desc,
-                                          sirHiZBindings_t *pBindings ) noexcept;
+SIRGraphicsResult sirHiZBindingsCreate( SIRRenderingDevice& device, const SIRHiZBindingsDesc& desc,
+                                          SIRHiZBindings *pBindings ) noexcept;
 
 // Fill the command recorder from the validated, copied plan and bound handles.
 // Does not mutate the caller's input states. Callers must keep bindings stable
 // until command recording completes; retired bindings cannot be recorded.
-SIRGraphicsResult sirHiZBindingsGetCommands( const sirHiZBindings_t& bindings, sirHiZCommandResources_t *pCommands ) noexcept;
+SIRGraphicsResult sirHiZBindingsGetCommands( const SIRHiZBindings& bindings, SIRHiZCommandResources *pCommands ) noexcept;
 
 // May be called repeatedly after partial allocation/retirement failures.
 // Failed retirement leaves the outstanding handles in the backing for retry.
 // The completion set must include all reader and writer GPU submissions.
 SIRGraphicsResult sirHiZBindingsRetire( SIRRenderingDevice& device, const sirGraphicsCompletionSet_t& completion,
-                                          sirHiZBindings_t *pBindings ) noexcept;
+                                          SIRHiZBindings *pBindings ) noexcept;
 
 // For irrecoverably lost devices, release stale host-side handle records only.
-SIRGraphicsResult sirHiZBindingsDiscardLost( uint32_t nReplacementGeneration, sirHiZBindings_t *pBindings ) noexcept;
+SIRGraphicsResult sirHiZBindingsDiscardLost( uint32_t nReplacementGeneration, SIRHiZBindings *pBindings ) noexcept;
 
-#endif // __SIR_HIZBINDINGS_H__
+#endif // __SIR_HI_Z_BINDINGS_H__

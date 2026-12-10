@@ -32,7 +32,7 @@ static void sirTestEventRegistration( void )
 	SIREventRegistry registry;
 	SIR_REGISTRY_CHECK( registry.count() == 0 );
 
-	sirEventHandle_t handle = { 99, 99 };
+	SIREventHandle handle = { 99, 99 };
 	SIR_REGISTRY_CHECK( !registry.registerEvent( 0, "invalid", 4, 4, handle ) );
 	SIR_REGISTRY_CHECK( handle.nSlot == 0 && handle.nGeneration == 0 );
 	SIR_REGISTRY_CHECK( !registry.registerEvent( 1, nullptr, 4, 4, handle ) );
@@ -48,11 +48,11 @@ static void sirTestEventRegistration( void )
 
 	SIR_REGISTRY_CHECK( registry.registerEvent( 42, "damage", 4, 4, handle ) );
 	SIR_REGISTRY_CHECK( handle.nSlot == 1 && handle.nGeneration == 1 && registry.count() == 1 );
-	sirEventHandle_t found = {};
+	SIREventHandle found = {};
 	SIR_REGISTRY_CHECK( registry.findByType( 42, found ) );
 	SIR_REGISTRY_CHECK( found.nSlot == handle.nSlot && found.nGeneration == handle.nGeneration );
 	SIR_REGISTRY_CHECK( !registry.findByType( 43, found ) && found.nSlot == 0 );
-	sirRegisteredEvent_t descriptor = {};
+	SIRRegisteredEvent descriptor = {};
 	SIR_REGISTRY_CHECK( registry.getDescriptor( handle, descriptor ) );
 	SIR_REGISTRY_CHECK( descriptor.nTypeId == 42 && descriptor.nPayloadBytes == 4 && descriptor.nPayloadAlignment == 4 );
 	SIR_REGISTRY_CHECK( strcmp( descriptor.szName, "damage" ) == 0 );
@@ -70,7 +70,7 @@ static void sirTestEventRegistration( void )
 	SIR_REGISTRY_CHECK( !registry.getDescriptor( handle, descriptor ) );
 	SIR_REGISTRY_CHECK( registry.count() == 0 );
 
-	sirEventHandle_t recycled = {};
+	SIREventHandle recycled = {};
 	SIR_REGISTRY_CHECK( registry.registerEvent( 42, "damage", 4, 4, recycled ) );
 	SIR_REGISTRY_CHECK( recycled.nSlot == handle.nSlot && recycled.nGeneration != handle.nGeneration );
 	registry.clear();
@@ -82,7 +82,7 @@ static void sirTestEventRegistration( void )
 static void sirTestEventCapacity( void )
 {
 	SIREventRegistry registry;
-	sirEventHandle_t handles[SIREventRegistry::MAX_EVENTS] = {};
+	SIREventHandle handles[SIREventRegistry::MAX_EVENTS] = {};
 	char szNames[SIREventRegistry::MAX_EVENTS][16] = {};
 	for ( uint32_t iSlot = 0; iSlot < SIREventRegistry::MAX_EVENTS; ++iSlot ) {
 		SIR_REGISTRY_CHECK( snprintf( szNames[iSlot], sizeof( szNames[iSlot] ), "event_%u", iSlot ) > 0 );
@@ -90,7 +90,7 @@ static void sirTestEventCapacity( void )
 		SIR_REGISTRY_CHECK( handles[iSlot].nSlot == iSlot + 1 );
 	}
 	SIR_REGISTRY_CHECK( registry.count() == SIREventRegistry::MAX_EVENTS );
-	sirEventHandle_t rejected = { 123, 123 };
+	SIREventHandle rejected = { 123, 123 };
 	SIR_REGISTRY_CHECK( !registry.registerEvent( 100, "overflow", 4, 4, rejected ) );
 	SIR_REGISTRY_CHECK( rejected.nSlot == 0 );
 	SIR_REGISTRY_CHECK( registry.unregisterEvent( handles[3] ) );

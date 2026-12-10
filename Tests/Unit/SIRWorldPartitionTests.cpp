@@ -18,10 +18,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <limits.h>
 #include <string.h>
 
-static sirWorldStreamingSource_t makeSource( uint64_t nId, int32_t iX, int32_t iY, uint32_t nRadius, sirStreamingTarget_t eTarget,
+static SIRWorldStreamingSource makeSource( uint64_t nId, int32_t iX, int32_t iY, uint32_t nRadius, sirStreamingTarget_t eTarget,
                                              uint8_t nPriority, uint64_t nDeadline ) noexcept
 {
-	sirWorldStreamingSource_t source = {};
+	SIRWorldStreamingSource source = {};
 	source.nSourceId = nId;
 	source.nGeneration = 1;
 	source.iGridX = iX;
@@ -37,15 +37,15 @@ static bool testDirectoryValidation( void ) noexcept
 {
 	alignas( 64 ) uint8_t szStorage[2048] = {};
 	SIRWorldPartition partition;
-	const sirWorldPartitionConfig_t config = { 1, 2, 3, 2, false };
-	sirWorldCellDescriptor_t cells[2] = { { 80, 0, 0, 0, 0, 0 }, { 70, 0, 1, 0, 0, 0 } };
+	const SIRWorldPartitionConfig config = { 1, 2, 3, 2, false };
+	SIRWorldCellDescriptor cells[2] = { { 80, 0, 0, 0, 0, 0 }, { 70, 0, 1, 0, 0, 0 } };
 	if ( partition.requiredBytes( 2 ) > sizeof( szStorage ) ) {
 		return false;
 	}
 	if ( partition.initialize( szStorage + 1, sizeof( szStorage ) - 1, config, cells ) != SIR_WORLD_PARTITION_INVALID_ARGUMENT ) {
 		return false;
 	}
-	if ( partition.initialize( szStorage, sizeof( szStorage ), config, ( const sirWorldCellDescriptor_t * )szStorage ) !=
+	if ( partition.initialize( szStorage, sizeof( szStorage ), config, ( const SIRWorldCellDescriptor * )szStorage ) !=
 	     SIR_WORLD_PARTITION_INVALID_ARGUMENT ) {
 		return false;
 	}
@@ -87,8 +87,8 @@ static bool testDirectoryValidation( void ) noexcept
 static bool testOverlappingSourcesAndLayers( void ) noexcept
 {
 	alignas( 64 ) uint8_t szStorage[8192] = {};
-	const sirWorldPartitionConfig_t config = { 91, 191, 9, 6, false };
-	const sirWorldCellDescriptor_t cells[6] = { { 11, 0, -1, 0, 0, 0 },
+	const SIRWorldPartitionConfig config = { 91, 191, 9, 6, false };
+	const SIRWorldCellDescriptor cells[6] = { { 11, 0, -1, 0, 0, 0 },
 	                                            { 12, 1, 0, 0, 0, 0 },
 	                                            { 13, 0, 1, 0, 0, 0 },
 	                                            { 14, 2, 1, 1, 0, 0 },
@@ -99,22 +99,22 @@ static bool testOverlappingSourcesAndLayers( void ) noexcept
 		return false;
 	}
 
-	sirWorldStreamingSource_t sources[2] = { makeSource( 1, 0, 0, 1, SIR_STREAMING_TARGET_ACTIVE, 40, 80 ),
-	                                         makeSource( 2, 1, 0, 1, SIR_STREAMING_TARGET_PREPARED, 100, 45 ) };
-	sirStreamingDemand_t demands[6] = {};
+	SIRWorldStreamingSource sources[2] = { makeSource( 1, 0, 0, 1, StreamingTargetActive, 40, 80 ),
+	                                         makeSource( 2, 1, 0, 1, StreamingTargetPrepared, 100, 45 ) };
+	SIRStreamingDemand demands[6] = {};
 	uint32_t nRequired = 0;
 	if ( partition.gather( sources, 2, 1, 7, demands, 6, &nRequired ) != SIR_WORLD_PARTITION_OK || nRequired != 4 ) {
 		return false;
 	}
-	if ( demands[0].keyUnit.nUnitId != 11 || demands[0].nPriority != 40 || demands[0].eTarget != SIR_STREAMING_TARGET_ACTIVE ) {
+	if ( demands[0].keyUnit.nUnitId != 11 || demands[0].nPriority != 40 || demands[0].eTarget != StreamingTargetActive ) {
 		return false;
 	}
 	if ( demands[1].keyUnit.nUnitId != 12 || demands[1].nPriority != 100 || demands[1].nDeadlineTick != 45 ||
-	     demands[1].eTarget != SIR_STREAMING_TARGET_ACTIVE ) {
+	     demands[1].eTarget != StreamingTargetActive ) {
 		return false;
 	}
 	if ( demands[2].keyUnit.nUnitId != 13 || demands[2].nPriority != 100 || demands[2].nDeadlineTick != 45 ||
-	     demands[2].eTarget != SIR_STREAMING_TARGET_ACTIVE ) {
+	     demands[2].eTarget != StreamingTargetActive ) {
 		return false;
 	}
 	if ( demands[3].keyUnit.nUnitId != 15 || demands[3].nPriority != 255 || demands[3].nDeadlineTick != 0 ) {
@@ -122,7 +122,7 @@ static bool testOverlappingSourcesAndLayers( void ) noexcept
 	}
 	for ( uint32_t iDemand = 0; iDemand < nRequired; ++iDemand ) {
 		if ( demands[iDemand].keyUnit.nContainerId != 91 || demands[iDemand].keyUnit.nManifestGeneration != 9 ||
-		     demands[iDemand].keyUnit.eKind != SIR_STREAMING_UNIT_WORLD_CELL || demands[iDemand].nConsumerId != 191 ||
+		     demands[iDemand].keyUnit.eKind != StreamingUnitWorldCell || demands[iDemand].nConsumerId != 191 ||
 		     demands[iDemand].nRequestEpoch != 7 || demands[iDemand].nConsumerGeneration != 9 ) {
 			return false;
 		}
@@ -138,7 +138,7 @@ static bool testOverlappingSourcesAndLayers( void ) noexcept
 	     demands[0].keyUnit.nUnitId != 15 ) {
 		return false;
 	}
-	sirWorldStreamingSource_t layerSource = makeSource( 3, 4, 0, 0, SIR_STREAMING_TARGET_PREPARED, 2, 88 );
+	SIRWorldStreamingSource layerSource = makeSource( 3, 4, 0, 0, StreamingTargetPrepared, 2, 88 );
 	if ( partition.gather( &layerSource, 1, 1, 10, demands, 6, &nRequired ) != SIR_WORLD_PARTITION_OK || nRequired != 1 ||
 	     demands[0].keyUnit.nUnitId != 15 ) {
 		return false;
@@ -153,15 +153,15 @@ static bool testOverlappingSourcesAndLayers( void ) noexcept
 static bool testAtomicCapacityAndInvalidSources( void ) noexcept
 {
 	alignas( 64 ) uint8_t szStorage[8192] = {};
-	const sirWorldPartitionConfig_t config = { 1, 2, 3, 3, false };
-	const sirWorldCellDescriptor_t cells[3] = { { 1, 0, -1, 0, 0, 0 }, { 2, 0, 0, 0, 0, 0 }, { 3, 0, 1, 0, 0, 0 } };
+	const SIRWorldPartitionConfig config = { 1, 2, 3, 3, false };
+	const SIRWorldCellDescriptor cells[3] = { { 1, 0, -1, 0, 0, 0 }, { 2, 0, 0, 0, 0, 0 }, { 3, 0, 1, 0, 0, 0 } };
 	SIRWorldPartition partition;
 	if ( partition.initialize( szStorage, sizeof( szStorage ), config, cells ) != SIR_WORLD_PARTITION_OK ) {
 		return false;
 	}
 
-	sirWorldStreamingSource_t source = makeSource( 1, 0, 0, 1, SIR_STREAMING_TARGET_ACTIVE, 1, 20 );
-	sirStreamingDemand_t demands[3] = {};
+	SIRWorldStreamingSource source = makeSource( 1, 0, 0, 1, StreamingTargetActive, 1, 20 );
+	SIRStreamingDemand demands[3] = {};
 	demands[0].keyUnit.nUnitId = 888;
 	uint32_t nRequired = 0;
 	if ( partition.gather( &source, 1, 0, 5, demands, 1, &nRequired ) != SIR_WORLD_PARTITION_OUT_OF_CAPACITY || nRequired != 3 ||
@@ -186,18 +186,18 @@ static bool testAtomicCapacityAndInvalidSources( void ) noexcept
 static bool testVerticalAndIntegerBoundaries( void ) noexcept
 {
 	alignas( 64 ) uint8_t szStorage[4096] = {};
-	const sirWorldPartitionConfig_t config = { 2, 8, 1, 3, true };
-	const sirWorldCellDescriptor_t cells[3] = {
+	const SIRWorldPartitionConfig config = { 2, 8, 1, 3, true };
+	const SIRWorldCellDescriptor cells[3] = {
 	    { 1, 0, INT32_MIN, 0, INT32_MIN, 0 }, { 2, 0, INT32_MIN, 0, INT32_MIN + 2, 0 }, { 3, 0, INT32_MAX, 0, INT32_MIN, 0 } };
 	SIRWorldPartition partition;
 	if ( partition.initialize( szStorage, sizeof( szStorage ), config, cells ) != SIR_WORLD_PARTITION_OK ) {
 		return false;
 	}
 
-	sirWorldStreamingSource_t source = makeSource( 4, INT32_MIN, 0, UINT32_MAX, SIR_STREAMING_TARGET_ACTIVE, 12, 77 );
+	SIRWorldStreamingSource source = makeSource( 4, INT32_MIN, 0, UINT32_MAX, StreamingTargetActive, 12, 77 );
 	source.iGridZ = INT32_MIN;
 	source.nHeightRadiusCells = 1;
-	sirStreamingDemand_t demands[3] = {};
+	SIRStreamingDemand demands[3] = {};
 	uint32_t nRequired = 0;
 	if ( partition.gather( &source, 1, 0, 1, demands, 3, &nRequired ) != SIR_WORLD_PARTITION_OK || nRequired != 2 ) {
 		return false;

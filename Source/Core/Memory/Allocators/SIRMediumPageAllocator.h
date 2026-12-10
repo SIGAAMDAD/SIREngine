@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_MEDIUMPAGEALLOCATOR_H__
-#define __SIR_MEDIUMPAGEALLOCATOR_H__
+#ifndef __SIR_MEDIUM_PAGE_ALLOCATOR_H__
+#define __SIR_MEDIUM_PAGE_ALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,25 +25,26 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <cstdint>
+#include <Core/Memory/Heaps/SIRExternalFreeHeaders.h>
 class SIRMemorySegment;
 
 // Optional P11 medium-extent experiment. One exclusive segment, one owning
 // thread; external metadata stays valid when fully empty pages are decommitted.
-typedef struct sirMediumPageExtent_s
+struct SIRMediumPageExtent
 {
-	uint32_t nFreeHead;
-	uint32_t nLargest;
+	uint32_t nMissingPages;
+	uint32_t nReserved;
 	uint32_t nLive;
 	bool bCommitted;
-} sirMediumPageExtent_t;
+};
 
-typedef struct sirBlock_s
+struct SIRBlock
 {
 	uint32_t nPrevBytes;
 	uint32_t nSizeFlags;
 	uint32_t nNextFree;
 	uint32_t nPrevFree;
-} sirBlock_t;
+};
 
 class SIRMediumPageAllocator
 {
@@ -53,27 +54,59 @@ public:
 	void *alloc( uint32_t nBytes, uint32_t nAlignment = 16 );
 	bool free( void *pMemory );
 	uint32_t getUsableSize( const void *pMemory ) const;
+	bool enableExternalFreeHeaders( void );
 	uint64_t trimEmptyPages( uint32_t nMaximumWarmPages );
 	bool shutdown( void );
 
 private:
 	static constexpr uint32_t SIR_NONE = UINT32_MAX;
 	static constexpr uint32_t SIR_FREE = 1;
-	static uint32_t blockBytes( const sirBlock_t *pBlock );
-	static bool isFree( const sirBlock_t *pBlock );
-	sirBlock_t *block( uint32_t nExtent, uint32_t nOffset ) const;
+	static constexpr uint32_t SIR_RESIZE_LIMIT = 4096;
+	static constexpr uint32_t DEFERRED_COUNT = 16;
+	static uint32_t blockBytes( const SIRBlock *pBlock );
+	static bool isFree( const SIRBlock *pBlock );
+	SIRBlock *block( uint32_t nExtent, uint32_t nOffset ) const;
 	void insertFree( uint32_t nExtent, uint32_t nOffset );
 	void removeFree( uint32_t nExtent, uint32_t nOffset );
-	void recomputeLargest( uint32_t nExtent );
+	void removeFree( SIRBlock *pBlock );
 	bool ensureExtent( uint32_t nExtent );
+	uint32_t sizeBin( uint32_t nBytes ) const;
+	uint32_t findBin( uint32_t nFirst ) const;
+	uint32_t blockIndex( uint32_t nExtent, uint32_t nOffset ) const;
+	SIRBlock *blockFromIndex( uint32_t nIndex ) const;
+	void *tryAllocateBlock( uint32_t nIndex, uint32_t nBytes, uint32_t nAlignment );
+	void *findFreeBlock( uint32_t nBytes, uint32_t nAlignment );
 	bool resolve( const void *pMemory, uint32_t *pExtent, uint32_t *pOffset, uint32_t *pUsable ) const;
+	SIRExternalFreeHeaders<SIRBlock> m_ExternalHeaders;
 	SIRMemorySegment *m_pSegment;
 	uint8_t *m_pBase;
-	sirMediumPageExtent_t *m_pExtents;
+	SIRMediumPageExtent *m_pExtents;
 	uint64_t *m_pLiveStarts;
+	uint32_t *m_pBinHeads = nullptr;
+	uint64_t *m_pBinBits = nullptr;
+	uint64_t *m_pBinSummary = nullptr;
+	uint32_t m_nBinCount = 0;
+	uint32_t m_nExactBins = 0;
+	uint32_t m_nSummaryWords = 0;
+	uint32_t m_nBinWords = 0;
+	uint32_t m_iUncommitted = 0;
 	uint32_t m_nExtentBytes;
+	uint32_t m_nExtentShift = 0;
 	uint32_t m_nExtentCount;
 	uint32_t m_nLive;
+	uint32_t m_nPendingExtent = SIR_NONE;
+	uint32_t m_nPendingOffset = 0;
+	uint32_t m_Deferred[DEFERRED_COUNT];
+	uint32_t m_nDeferred = 0;
+	bool m_bPreviousFree = false;
+	uint64_t m_nCapacity = 0;
+	uint64_t m_nPageBytes = 0;
+	bool ensureBlockBacked( uint32_t nExtent, uint32_t nOffset, uint32_t nBytes );
+	void flushPending( void );
+	void flushDeferred( void );
+	void coalesceFree( uint32_t nExtent, uint32_t nOffset );
+	static uint32_t deferredClass( uint32_t nSize ) noexcept;
+	bool resizePendingBlock( uint32_t nExtent, uint32_t nOffset, uint32_t nUsed );
 };
 
-#endif // __SIR_MEDIUMPAGEALLOCATOR_H__
+#endif // __SIR_MEDIUM_PAGE_ALLOCATOR_H__

@@ -28,16 +28,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <vector>
 
-typedef struct sirGeometryCookMaterial_s
+struct SIRGeometryCookMaterial
 {
 	uint32_t nFirstIndex;
 	uint32_t nIndexCount;
 	uint32_t nMaterialId;
-} sirGeometryCookMaterial_t;
-
-typedef struct sirGeometryCookInput_s
+};
+struct SIRGeometryCookInput
 {
-	sirMeshKey_t key;
+	SIRMeshKey key;
 	uint32_t nResourceTypeId;
 	uint64_t nPackageId;
 	uint64_t nGeneration;
@@ -45,7 +44,7 @@ typedef struct sirGeometryCookInput_s
 	uint32_t nVertexCount;
 	const uint32_t *pIndices;
 	uint32_t nIndexCount;
-	const sirGeometryCookMaterial_t *pMaterials;
+	const SIRGeometryCookMaterial *pMaterials;
 	uint32_t nMaterialCount;
 	uint32_t nMaxVerticesPerMeshlet;
 	uint32_t nMaxTrianglesPerMeshlet;
@@ -54,19 +53,17 @@ typedef struct sirGeometryCookInput_s
 	bool bCookCollision;
 	const float *pTexcoordsUV; // Optional, two finite floats per vertex.
 	const float *pNormalsXYZ;  // Optional, three finite floats per vertex.
-} sirGeometryCookInput_t;
-
-typedef struct sirGeometryCookOutput_s
+};
+struct SIRGeometryCookOutput
 {
 	std::vector<uint8_t> catalog;
 	std::vector<uint8_t> shard;
 	std::vector<uint8_t> manifest;
 	std::vector<std::vector<uint8_t>> pages;
-} sirGeometryCookOutput_t;
-
-struct sirDisplacementImage_s;
-struct sirDisplacementRecipe_s;
-struct sirPackShippingPolicy_s;
+};
+struct SIRDisplacementImage;
+struct SIRDisplacementRecipe;
+struct SIRPackShippingPolicy;
 
 // Offline-only, deterministic and independent of runtime page/GRDG ownership.
 // Requires the repository's pinned meshoptimizer revision; no alternate
@@ -74,11 +71,11 @@ struct sirPackShippingPolicy_s;
 class SIRGeometryCooker
 {
 public:
-	static sirPackResult_t cook( const sirGeometryCookInput_t& input, sirGeometryCookOutput_t *pOutput ) noexcept;
-	static sirPackResult_t cookShipping( const sirGeometryCookInput_t& input, const sirPackShippingPolicy_s& policy,
-	                                     sirGeometryCookOutput_t *pOutput ) noexcept;
-	static sirPackResult_t cookDisplaced( const sirGeometryCookInput_t& input, const sirDisplacementImage_s& image,
-	                                      const sirDisplacementRecipe_s& recipe, sirGeometryCookOutput_t *pOutput ) noexcept;
+	static sirPackResult_t cook( const SIRGeometryCookInput& input, SIRGeometryCookOutput *pOutput ) noexcept;
+	static sirPackResult_t cookShipping( const SIRGeometryCookInput& input, const SIRPackShippingPolicy& policy,
+	                                     SIRGeometryCookOutput *pOutput ) noexcept;
+	static sirPackResult_t cookDisplaced( const SIRGeometryCookInput& input, const SIRDisplacementImage& image,
+	                                      const SIRDisplacementRecipe& recipe, SIRGeometryCookOutput *pOutput ) noexcept;
 
 protected:
 private:

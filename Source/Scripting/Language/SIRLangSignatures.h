@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LANGSIGNATURES_H__
-#define __SIR_LANGSIGNATURES_H__
+#ifndef __SIR_LANG_SIGNATURES_H__
+#define __SIR_LANG_SIGNATURES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,66 +29,66 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // Fingerprints are deterministic *within one parsed module*; the compiler
 // compares canonical token spellings before accepting equal composite types.
 // They are not persistent SchemaIDs, native ABI keys or cryptographic hashes.
-typedef struct sirLangTypeIdentity_s
+struct SIRLangTypeIdentity
 {
 	uint64_t nFingerprint;
 	uint32_t iTypeNode;
 	SIRLangValueKind eValue;
-} sirLangTypeIdentity_t;
-
-enum class SIRLangSignatureError : uint8_t {
-	SIR_LANG_SIGNATURE_OK = 0,
-	SIR_LANG_SIGNATURE_INVALID_INPUT,
-	SIR_LANG_SIGNATURE_CAPACITY,
-	SIR_LANG_SIGNATURE_INVALID_SIGNATURE,
-	SIR_LANG_SIGNATURE_UNTYPED_CALLEE,
-	SIR_LANG_SIGNATURE_ARGUMENT_COUNT,
-	SIR_LANG_SIGNATURE_UNKNOWN_ARGUMENT,
-	SIR_LANG_SIGNATURE_DUPLICATE_ARGUMENT,
-	SIR_LANG_SIGNATURE_POSITIONAL_AFTER_NAMED,
-	SIR_LANG_SIGNATURE_ARGUMENT_TYPE,
-	SIR_LANG_SIGNATURE_RETURN_TYPE,
-	SIR_LANG_SIGNATURE_DEPTH_LIMIT
+};
+enum class SIRLangSignatureError : uint8_t
+{
+	LangSignatureOk = 0,
+	LangSignatureInvalidInput,
+	LangSignatureCapacity,
+	LangSignatureInvalidSignature,
+	LangSignatureUntypedCallee,
+	LangSignatureArgumentCount,
+	LangSignatureUnknownArgument,
+	LangSignatureDuplicateArgument,
+	LangSignaturePositionalAfterNamed,
+	LangSignatureArgumentType,
+	LangSignatureReturnType,
+	LangSignatureDepthLimit
 };
 
-typedef struct sirLangSignatureParameter_s
+struct SIRLangSignatureParameter
 {
 	uint32_t iDeclarationNode;
 	uint32_t iNameToken;
-	sirLangTypeIdentity_t type;
-} sirLangSignatureParameter_t;
+	SIRLangTypeIdentity type;
+};
 
-typedef struct sirLangFunctionSignature_s
+struct SIRLangFunctionSignature
 {
 	uint32_t iDeclarationNode;
 	uint32_t iNameToken;
 	uint32_t iFirstParameter;
 	uint32_t nParameterCount;
 	uint64_t nFingerprint;
-	sirLangTypeIdentity_t result;
-} sirLangFunctionSignature_t;
+	SIRLangTypeIdentity result;
+};
 
-typedef struct sirLangResolvedCall_s
+struct SIRLangResolvedCall
 {
 	uint32_t iCallNode;
 	uint32_t iDeclarationNode;
 	uint64_t nFunctionId;
 	uint64_t nSignatureFingerprint;
-	sirLangTypeIdentity_t result;
-} sirLangResolvedCall_t;
+	SIRLangTypeIdentity result;
+};
 
-typedef struct sirLangSignatureDiagnostic_s
+struct SIRLangSignatureDiagnostic
 {
 	SIRLangSignatureError eError;
 	uint32_t iNode;
 	uint32_t nOffset;
 	uint32_t nLine;
 	uint32_t nColumn;
-} sirLangSignatureDiagnostic_t;
+};
 
 // External signatures are supplied by an immutable host binding snapshot.
 // This first scalar boundary does not accept unchecked composite host types.
-typedef struct sirLangExternalSignature_s
+struct SIRLangExternalSignature
 {
 	const char *pszName;
 	const SIRLangValueKind *pParameterTypes;
@@ -97,33 +97,36 @@ typedef struct sirLangExternalSignature_s
 	SIRLangValueKind eReturnType;
 	uint64_t nFunctionId;
 	uint64_t nSignatureId;
-} sirLangExternalSignature_t;
+};
 
-typedef struct sirLangSignatureOutput_s
+struct SIRLangSignatureOutput
 {
-	sirLangFunctionSignature_t *pFunctions;
+	SIRLangFunctionSignature *pFunctions;
 	uint32_t nFunctionCapacity;
 	uint32_t nFunctionCount;
-	sirLangSignatureParameter_t *pParameters;
+	SIRLangSignatureParameter *pParameters;
 	uint32_t nParameterCapacity;
 	uint32_t nParameterCount;
-	sirLangResolvedCall_t *pCalls;
+	SIRLangResolvedCall *pCalls;
 	uint32_t nCallCapacity;
 	uint32_t nCallCount;
-	sirLangTypeIdentity_t *pNodeTypes;
+	SIRLangTypeIdentity *pNodeTypes;
 	uint32_t nNodeTypeCapacity;
-	sirLangSignatureDiagnostic_t *pDiagnostics;
+	SIRLangSignatureDiagnostic *pDiagnostics;
 	uint32_t nDiagnosticCapacity;
 	uint32_t nDiagnosticCount;
-	const sirLangExternalSignature_t *pExternals;
+	const SIRLangExternalSignature *pExternals;
 	uint32_t nExternalCount;
 	bool bTruncated;
-} sirLangSignatureOutput_t;
+};
 
 // Run only after a successful SIRLangAnalyze. Collect all signatures before
 // resolving calls, so calls can target declarations appearing later in source.
 // Invalid/unsupported host call signatures produce explicit diagnostics.
-SIRLangSignatureError SIRLangResolveSignatures( const sirLangSyntaxTree_t *pTree, const sirLangSemanticOutput_t *pSemantic,
-                                                  sirLangSignatureOutput_t *pOutput ) noexcept;
+SIRLangSignatureError SIRLangResolveSignatures(
+	const SIRLangSyntaxTree *pTree,
+	const SIRLangSemanticOutput *pSemantic,
+	SIRLangSignatureOutput *pOutput
+) noexcept;
 
-#endif // __SIR_LANGSIGNATURES_H__
+#endif // __SIR_LANG_SIGNATURES_H__

@@ -17,13 +17,25 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <limits.h>
 
 SIRTimelineCoordinator::SIRTimelineCoordinator( void ) noexcept
-    : m_nPublishedFrame( 0 ), m_nPresentedFrame( 0 ), m_Config{}, m_nTick( 0 ), m_nRevision( 0 ), m_nAccumulatorNs( 0 ),
-      m_nFrameTimeNs( 0 ), m_nDroppedTimeNs( 0 ), m_nPendingFrameDeltaNs( 0 ), m_nPreviousAccumulatorNs( 0 ), m_nPreviousDroppedNs( 0 ),
-      m_nPreviousFrameTimeNs( 0 ), m_nStepsThisFrame( 0 ), m_bInitialized( false ), m_bFrameOpen( false )
+	: m_nPublishedFrame( 0 ),
+	  m_nPresentedFrame( 0 ),
+	  m_Config{},
+	  m_nTick( 0 ),
+	  m_nRevision( 0 ),
+	  m_nAccumulatorNs( 0 ),
+	  m_nFrameTimeNs( 0 ),
+	  m_nDroppedTimeNs( 0 ),
+	  m_nPendingFrameDeltaNs( 0 ),
+	  m_nPreviousAccumulatorNs( 0 ),
+	  m_nPreviousDroppedNs( 0 ),
+	  m_nPreviousFrameTimeNs( 0 ),
+	  m_nStepsThisFrame( 0 ),
+	  m_bInitialized( false ),
+	  m_bFrameOpen( false )
 {
 }
 
-bool SIRTimelineCoordinator::init( const sirTimelineConfig_t& config ) noexcept
+bool SIRTimelineCoordinator::init( const SIRTimelineConfig& config ) noexcept
 {
 	if ( m_bInitialized || config.nFixedStepNs == 0 || config.nMaxFixedStepsPerFrame == 0 ) {
 		return false;
@@ -37,6 +49,42 @@ bool SIRTimelineCoordinator::init( const sirTimelineConfig_t& config ) noexcept
 	return true;
 }
 
+bool SIRTimelineCoordinator::canQueueFrames( uint32_t nPending ) const noexcept
+{
+	if (!m_bInitialized || !nPending) {
+		return false;
+	}
+	const uint64_t nPublished = m_nPublishedFrame.load(std::memory_order_acquire);
+	const uint64_t nPresented = m_nPresentedFrame.load(std::memory_order_acquire);
+	if (nPending > UINT64_MAX - nPublished || nPending > UINT64_MAX - m_nRevision) {
+		return false;
+	}
+	if (!m_Config.nMaxFramesAhead) {
+		return true;
+	}
+	return nPublished - nPresented + nPending <= m_Config.nMaxFramesAhead;
+}
+
+uint32_t SIRTimelineCoordinator::availableFixedSteps( void ) const noexcept
+{
+	if (!m_bFrameOpen) {
+		return 0;
+	}
+	uint64_t nAvailable = m_nAccumulatorNs / m_Config.nFixedStepNs;
+	const uint32_t nLimit = m_Config.nMaxFixedStepsPerFrame - m_nStepsThisFrame;
+	if (nAvailable > nLimit) {
+		nAvailable = nLimit;
+	}
+	if (nAvailable > UINT64_MAX - m_nTick) {
+		nAvailable = UINT64_MAX - m_nTick;
+	}
+	return static_cast<uint32_t>(nAvailable);
+}
+
+// Bound accumulated simulation debt by the maximum fixed-step work admitted per
+// frame. Record excess wall time as dropped rather than allowing an unbounded
+// catch-up loop. Preserve the old accumulator and timestamps for cancellation
+// before the first simulation step is committed.
 bool SIRTimelineCoordinator::beginFrame( uint64_t nFrameTimeNs, uint64_t nDeltaNs ) noexcept
 {
 	if ( !m_bInitialized || m_bFrameOpen || nFrameTimeNs < m_nFrameTimeNs ) {
@@ -73,8 +121,7 @@ bool SIRTimelineCoordinator::beginFrame( uint64_t nFrameTimeNs, uint64_t nDeltaN
 
 bool SIRTimelineCoordinator::canAdvanceFixed( void ) const noexcept
 {
-	return m_bInitialized && m_nAccumulatorNs >= m_Config.nFixedStepNs && m_nStepsThisFrame < m_Config.nMaxFixedStepsPerFrame &&
-	       m_nTick != UINT64_MAX;
+	return availableFixedSteps() != 0;
 }
 
 bool SIRTimelineCoordinator::completeFixedStep( void ) noexcept
@@ -117,6 +164,9 @@ void SIRTimelineCoordinator::cancelFrame( void ) noexcept
 	m_bFrameOpen = false;
 }
 
+// Presentation may acknowledge an already published frame from another thread.
+// The CAS advances the acknowledgement monotonically and rejects backwards or
+// future values; the owner uses this counter to enforce frames-ahead capacity.
 bool SIRTimelineCoordinator::acknowledgePresentedFrame( uint64_t nFrame ) noexcept
 {
 	if ( nFrame > m_nPublishedFrame.load( std::memory_order_acquire ) ) {
@@ -131,7 +181,10 @@ bool SIRTimelineCoordinator::acknowledgePresentedFrame( uint64_t nFrame ) noexce
 	return nFrame == nPrior;
 }
 
-bool SIRTimelineCoordinator::getSnapshot( sirTimelineSnapshot_t *pSnapshot ) const noexcept
+// Owner-thread snapshot: only the publication and presentation counters are
+// atomic. A frame counter's acquire load alone does not make concurrent reads of
+// the mutable simulation fields safe.
+bool SIRTimelineCoordinator::getSnapshot( SIRTimelineSnapshot *pSnapshot ) const noexcept
 {
 	if ( pSnapshot == nullptr || !m_bInitialized ) {
 		return false;
@@ -141,7 +194,7 @@ bool SIRTimelineCoordinator::getSnapshot( sirTimelineSnapshot_t *pSnapshot ) con
 	pSnapshot->nPublicationRevision = m_nRevision;
 	pSnapshot->nFrameTimeNs = m_nFrameTimeNs;
 	pSnapshot->nDroppedTimeNs = m_nDroppedTimeNs;
-	pSnapshot->fInterpolationAlpha = static_cast<double>(m_nAccumulatorNs) / static_cast<double>(m_Config.nFixedStepNs);
+	pSnapshot->fInterpolationAlpha = static_cast<double>( m_nAccumulatorNs ) / static_cast<double>( m_Config.nFixedStepNs );
 	return true;
 }
 

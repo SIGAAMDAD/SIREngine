@@ -22,7 +22,7 @@ class SIRBenchmarkInputBackend final : public SIRInputBackend
 public:
 	sirInputBackendId_t id( void ) const noexcept override
 	{
-		return SIR_INPUT_TEST;
+		return InputTest;
 	}
 
 	void sample( SIRInputService& service ) noexcept override
@@ -35,7 +35,7 @@ public:
 		( void )service;
 	}
 
-	bool vibrate( sirInputDeviceId_t id, uint16_t nLeft, uint16_t nRight ) noexcept override
+	bool vibrate( SIRInputDeviceId id, uint16_t nLeft, uint16_t nRight ) noexcept override
 	{
 		( void )id;
 		( void )nLeft;
@@ -50,13 +50,13 @@ public:
 };
 
 static bool initializeInputBenchmark( SIRInputService& input, SIRBenchmarkInputBackend& backend, uint32_t nDevices,
-                                      sirInputDeviceId_t *pDevices ) noexcept
+                                      SIRInputDeviceId *pDevices ) noexcept
 {
 	if ( !input.attach( backend ) || !input.begin( 1 ) ) {
 		return false;
 	}
 	for ( uint32_t i = 0; i < nDevices; ++i ) {
-		const sirInputHardwareKey_t key = { 10000 + i, 20000 + i, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER };
+		const SIRInputHardwareKey key = { 10000 + i, 20000 + i, InputTest, InputController };
 		if ( !input.connect( key, &pDevices[i] ) ) {
 			return false;
 		}
@@ -64,11 +64,11 @@ static bool initializeInputBenchmark( SIRInputService& input, SIRBenchmarkInputB
 	return input.publish();
 }
 
-static void SIRBenchmarkInputFramePublish( benchmark::State& state )
+static void SIRBenchmarkInputFramePublish( benchmark::SIRState& state )
 {
 	SIRInputService input;
 	SIRBenchmarkInputBackend backend;
-	sirInputDeviceId_t devices[SIR_INPUT_DEVICE_CAPACITY] = {};
+	SIRInputDeviceId devices[SIR_INPUT_DEVICE_CAPACITY] = {};
 	const uint32_t nDevices = ( uint32_t )state.range( 0 );
 	if ( !initializeInputBenchmark( input, backend, nDevices, devices ) ) {
 		state.SkipWithError( "Cannot initialize input frame benchmark" );
@@ -84,22 +84,22 @@ static void SIRBenchmarkInputFramePublish( benchmark::State& state )
 		benchmark::DoNotOptimize( input.frame() );
 	}
 	state.counters["service_bytes"] = ( double )sizeof( SIRInputService );
-	state.counters["frame_bytes"] = ( double )sizeof( sirInputFrame_t );
+	state.counters["frame_bytes"] = ( double )sizeof( SIRInputFrame );
 }
 
-static void SIRBenchmarkInputControlBatch( benchmark::State& state )
+static void SIRBenchmarkInputControlBatch( benchmark::SIRState& state )
 {
 	SIRInputService input;
 	SIRBenchmarkInputBackend backend;
-	sirInputDeviceId_t device = {};
+	SIRInputDeviceId device = {};
 	const uint32_t nChanges = ( uint32_t )state.range( 0 );
 	if ( !initializeInputBenchmark( input, backend, 1, &device ) ) {
 		state.SkipWithError( "Cannot initialize input batch benchmark" );
 		return;
 	}
-	sirInputControlChange_t changes[128] = {};
+	SIRInputControlChange changes[128] = {};
 	for ( uint32_t i = 0; i < nChanges; ++i ) {
-		changes[i] = { SIR_INPUT_BUTTON, 31, ( i & 1 ) == 0 ? 1 : 0 };
+		changes[i] = { InputButton, 31, ( i & 1 ) == 0 ? 1 : 0 };
 	}
 	if ( ( nChanges & 1 ) != 0 ) {
 		changes[0].nValue = 0;
@@ -114,7 +114,7 @@ static void SIRBenchmarkInputControlBatch( benchmark::State& state )
 		if ( ( nChanges & 1 ) != 0 ) {
 			changes[0].nValue ^= 1;
 		}
-		if ( !input.emitControls( SIR_INPUT_TEST, device, changes, nChanges, nTick ) || !input.publish() ) {
+		if ( !input.emitControls( InputTest, device, changes, nChanges, nTick ) || !input.publish() ) {
 			state.SkipWithError( "Input batch failed" );
 			break;
 		}
@@ -123,12 +123,12 @@ static void SIRBenchmarkInputControlBatch( benchmark::State& state )
 	state.SetItemsProcessed( state.iterations() * ( int64_t )nChanges );
 }
 
-static void SIRBenchmarkInputPointerSamples( benchmark::State& state )
+static void SIRBenchmarkInputPointerSamples( benchmark::SIRState& state )
 {
 	SIRInputService input;
 	SIRBenchmarkInputBackend backend;
-	sirInputDeviceId_t device = {};
-	if ( !input.attach( backend ) || !input.begin( 1 ) || !input.connect( { 1, 700, SIR_INPUT_TEST, SIR_INPUT_POINTER }, &device ) ||
+	SIRInputDeviceId device = {};
+	if ( !input.attach( backend ) || !input.begin( 1 ) || !input.connect( { 1, 700, InputTest, InputPointer }, &device ) ||
 	     !input.publish() ) {
 		state.SkipWithError( "Cannot initialize pointer benchmark" );
 		return;
@@ -142,7 +142,7 @@ static void SIRBenchmarkInputPointerSamples( benchmark::State& state )
 			break;
 		}
 		for ( uint32_t i = 0; i < nSamples; ++i ) {
-			if ( !input.emitPointer( SIR_INPUT_TEST, device, SIR_INPUT_MOTION, 0, 1, -1, i + 1 ) ) {
+			if ( !input.emitPointer( InputTest, device, InputMotion, 0, 1, -1, i + 1 ) ) {
 				state.SkipWithError( "Pointer sample failed" );
 				return;
 			}
@@ -156,27 +156,27 @@ static void SIRBenchmarkInputPointerSamples( benchmark::State& state )
 	state.SetItemsProcessed( state.iterations() * ( int64_t )nSamples );
 }
 
-static void SIRBenchmarkInputResolveDevice( benchmark::State& state )
+static void SIRBenchmarkInputResolveDevice( benchmark::SIRState& state )
 {
 	SIRInputService input;
 	SIRBenchmarkInputBackend backend;
-	sirInputDeviceId_t devices[SIR_INPUT_DEVICE_CAPACITY] = {};
+	SIRInputDeviceId devices[SIR_INPUT_DEVICE_CAPACITY] = {};
 	const uint32_t nDevices = ( uint32_t )state.range( 0 );
 	if ( !initializeInputBenchmark( input, backend, nDevices, devices ) ) {
 		state.SkipWithError( "Cannot initialize device resolution benchmark" );
 		return;
 	}
-	sirInputDeviceId_t found = {};
+	SIRInputDeviceId found = {};
 	for ( auto _ : state ) {
 		( void )_;
-		const bool bFound = input.findDevice( SIR_INPUT_TEST, 20000 + nDevices - 1, &found );
+		const bool bFound = input.findDevice( InputTest, 20000 + nDevices - 1, &found );
 		benchmark::DoNotOptimize( bFound );
 		benchmark::DoNotOptimize( found.nGeneration );
 	}
 	state.counters["active_devices"] = ( double )nDevices;
 }
 
-static void SIRBenchmarkInputControllerProfileLookup( benchmark::State& state )
+static void SIRBenchmarkInputControllerProfileLookup( benchmark::SIRState& state )
 {
 	SIRInputControllerProfiles profiles;
 	const uint32_t nProfiles = ( uint32_t )state.range( 0 );
@@ -197,7 +197,7 @@ static void SIRBenchmarkInputControllerProfileLookup( benchmark::State& state )
 	state.counters["profile_count"] = ( double )nProfiles;
 }
 
-static void SIRBenchmarkInputConnectDisconnect( benchmark::State& state )
+static void SIRBenchmarkInputConnectDisconnect( benchmark::SIRState& state )
 {
 	SIRInputService input;
 	SIRBenchmarkInputBackend backend;
@@ -208,10 +208,10 @@ static void SIRBenchmarkInputConnectDisconnect( benchmark::State& state )
 	uint64_t nTick = 1;
 	for ( auto _ : state ) {
 		( void )_;
-		sirInputDeviceId_t device = {};
-		if ( !input.begin( nTick++ ) || !input.connect( { 0, 1, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER }, &device ) ||
-		     !input.disconnect( SIR_INPUT_TEST, device ) || !input.publish() ) {
-			state.SkipWithError( "Device lifecycle benchmark failed" );
+		SIRInputDeviceId device = {};
+		if ( !input.begin( nTick++ ) || !input.connect( { 0, 1, InputTest, InputController }, &device ) ||
+		     !input.disconnect( InputTest, device ) || !input.publish() ) {
+			state.SkipWithError( "SIRDevice lifecycle benchmark failed" );
 			break;
 		}
 		benchmark::DoNotOptimize( input.frame()->nCount );

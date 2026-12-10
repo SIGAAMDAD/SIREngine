@@ -13,58 +13,60 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Diagnostics/SIRDiagnosticBuffer.h>
+#include <Core/Strings/SIRStringBuilder.h>
 #include <Core/Diagnostics/SIREmergencyDiagnostics.h>
+#include <Core/Diagnostics/Crash/SIRCrashHandler.h>
+#include <Core/Diagnostics/Logging/SIRLoggerSystem.h>
 #include <Core/Platform/Shared/Diagnostics/SIRPlatformDebug.h>
 
 std::atomic<uint32_t> SIREmergencyDiagnostics::s_nTerminating{ 0 };
 
-void sirDiagnosticBuffer_s::appendNumber( const uint64_t nValue, const uint8_t nBase ) noexcept
-{
-	char szNumber[32]{};
-	const std::to_chars_result result = std::to_chars( szNumber, szNumber + sizeof( szNumber ), nValue, nBase );
-	if ( result.ec == std::errc{} ) {
-		append( szNumber, static_cast<uint32_t>( result.ptr - szNumber ) );
-	}
-}
-
-bool SIREmergencyDiagnostics::writeRecord( const sirEmergencyRecord_t& data ) noexcept
+bool SIREmergencyDiagnostics::writeRecord( const SIREmergencyRecord& data ) noexcept
 {
 	char szOutput[1024]{};
-	sirDiagnosticBuffer_t output{ szOutput, sizeof( szOutput ), 0 };
-	output.append( data.eSeverity == sirEmergencySeverity::SIR_EMERGENCY_FATAL ? "SIR fatal: " : "SIR ensure: " );
-	output.append( data.szFile, sizeof( data.szFile ) );
-	output.put( ':' );
+	SIRStringBuilder output{ szOutput, sizeof( szOutput ) };
+	output.appendTruncated( SIRStringView::fromCString( data.eSeverity != SIREmergencySeverity::EmergencyEnsure ? "SIR fatal: " : "SIR ensure: " ) );
+	output.appendTruncated( SIRStringView::fromCString( data.szFile, sizeof( data.szFile ) ) );
+	output.appendRepeated( ':', 1 );
 	output.appendNumber( data.nLine );
-	output.append( " in " );
-	output.append( data.szFunction, sizeof( data.szFunction ) );
-	output.append( ": " );
-	output.append( data.szExpression, sizeof( data.szExpression ) );
+	output.appendTruncated( SIRStringView::fromCString( " in " ) );
+	output.appendTruncated( SIRStringView::fromCString( data.szFunction, sizeof( data.szFunction ) ) );
+	output.appendTruncated( SIRStringView::fromCString( ": " ) );
+	output.appendTruncated( SIRStringView::fromCString( data.szExpression, sizeof( data.szExpression ) ) );
 	if ( data.szMessage[0] != '\0' ) {
-		output.append( ": " );
-		output.append( data.szMessage, sizeof( data.szMessage ) );
+		output.appendTruncated( SIRStringView::fromCString( ": " ) );
+		output.appendTruncated( SIRStringView::fromCString( data.szMessage, sizeof( data.szMessage ) ) );
 	}
 	if ( data.nProcessId != 0 ) {
-		output.append( " [pid=" );
+		output.appendTruncated( SIRStringView::fromCString( " [pid=" ) );
 		output.appendNumber( data.nProcessId );
-		output.append( " tid=" );
+		output.appendTruncated( SIRStringView::fromCString( " tid=" ) );
 		output.appendNumber( data.nThreadId );
-		output.put( ']' );
+		output.appendRepeated( ']', 1 );
 	}
 	if ( data.nReturnAddress != 0 ) {
-		output.append( " [return=0x" );
+		output.appendTruncated( SIRStringView::fromCString( " [return=0x" ) );
 		output.appendNumber( data.nReturnAddress, 16 );
-		output.put( ']' );
+		output.appendRepeated( ']', 1 );
 	}
-	output.put( '\n' );
+	output.appendRepeated( '\n', 1 );
 
-	const sirDiagnosticResult eResult = SIRPlatformDebug::writeEmergency( { output.pData, output.nSize } );
-	return eResult == sirDiagnosticResult::SIR_DIAGNOSTIC_OK || eResult == sirDiagnosticResult::SIR_DIAGNOSTIC_PARTIAL;
+	const SIRDiagnosticResult eResult = SIRPlatformDebug::writeEmergency( { output.getView().getData(), output.getView().getSize() } );
+	for ( uint32_t i = 0; i < data.nFrameCount && i < 48; ++i ) {
+		char szFrame[96]{};
+		SIRStringBuilder frame{ szFrame, sizeof( szFrame ) };
+		frame.appendTruncated( "  #" ); frame.appendNumber( i ); frame.appendTruncated( " 0x" );
+		frame.appendNumber( data.szFrames[i], 16 ); frame.appendRepeated( '\n', 1 );
+		static_cast<void>( SIRPlatformDebug::writeEmergency( { frame.getView().getData(), frame.getView().getSize() } ) );
+	}
+	return eResult == SIRDiagnosticResult::DiagnosticOk || eResult == SIRDiagnosticResult::DiagnosticPartial;
 }
 
-bool SIREmergencyDiagnostics::record( const sirEmergencyRecord_t& data ) noexcept
+bool SIREmergencyDiagnostics::record( const SIREmergencyRecord& data ) noexcept
 {
-	return writeRecord( data );
+	const bool bWritten = writeRecord( data );
+	SIRCrashHandler::report( data );
+	return bWritten;
 }
 
 void SIREmergencyDiagnostics::beginTermination( void ) noexcept
@@ -80,13 +82,16 @@ void SIREmergencyDiagnostics::beginTermination( void ) noexcept
 	SIRPlatformDebug::terminateImmediately();
 }
 
-void SIREmergencyDiagnostics::finishTermination( const sirEmergencyRecord_t& data ) noexcept
+void SIREmergencyDiagnostics::finishTermination( const SIREmergencyRecord& data ) noexcept
 {
 	static_cast<void>( writeRecord( data ) );
+	SIRCrashHandler::report( data );
+	SIRLoggerSystem::panic( data );
+	SIRPlatformDebug::breakIfAttached();
 	SIRPlatformDebug::terminateImmediately();
 }
 
-void SIREmergencyDiagnostics::terminate( const sirEmergencyRecord_t& data ) noexcept
+void SIREmergencyDiagnostics::terminate( const SIREmergencyRecord& data ) noexcept
 {
 	beginTermination();
 	finishTermination( data );

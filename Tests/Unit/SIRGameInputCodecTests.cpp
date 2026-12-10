@@ -19,13 +19,13 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static bool testStateAndEdges( void )
 {
-	sirGameInputDecodedGamepad_t previous = {};
-	sirGameInputDecodedGamepad_t next = {};
-	sirInputControlChange_t changes[SIRWindowsGameInputCodec::MAX_CHANGES] = {};
+	SIRGameInputDecodedGamepad previous = {};
+	SIRGameInputDecodedGamepad next = {};
+	SIRInputControlChange changes[SIRWindowsGameInputCodec::MAX_CHANGES] = {};
 	uint32_t nCount = 0;
-	sirGameInputRawGamepad_t raw = { 0x00000004U, -1.0f, 1.0f, 0.0f, 0.0f, 0.5f, 1.0f };
+	SIRGameInputRawGamepad raw = { 0x00000004U, -1.0f, 1.0f, 0.0f, 0.0f, 0.5f, 1.0f };
 	if ( !SIRWindowsGameInputCodec::decode( raw, previous, &next, changes, 20, &nCount ) || nCount != 20 ||
-	     changes[0].eSignal != SIR_INPUT_BUTTON || changes[0].nControl != SIR_INPUT_PAD_SOUTH || changes[0].nValue != 1 ||
+	     changes[0].eSignal != InputButton || changes[0].nControl != SIR_INPUT_PAD_SOUTH || changes[0].nValue != 1 ||
 	     next.nAxes[SIR_INPUT_AXIS_LX] != -32767 || next.nAxes[SIR_INPUT_AXIS_LT] != 16384 ) {
 		return false;
 	}
@@ -47,11 +47,11 @@ static bool testStateAndEdges( void )
 
 static bool testValidation( void )
 {
-	sirGameInputDecodedGamepad_t before = {};
-	sirGameInputDecodedGamepad_t next = {};
-	sirInputControlChange_t changes[20] = {};
+	SIRGameInputDecodedGamepad before = {};
+	SIRGameInputDecodedGamepad next = {};
+	SIRInputControlChange changes[20] = {};
 	uint32_t nCount = 777;
-	const sirGameInputRawGamepad_t raw = {};
+	const SIRGameInputRawGamepad raw = {};
 	return !SIRWindowsGameInputCodec::decode( raw, before, &next, changes, 19, &nCount ) && nCount == 777 && !next.bValid &&
 	       !SIRWindowsGameInputCodec::decode( raw, before, nullptr, changes, 20, &nCount ) &&
 	       SIRWindowsGameInputCodec::normalizeAxis( 2.0f, false ) == 32767 && SIRWindowsGameInputCodec::normalizeAxis( -2.0f, true ) == 0 &&
@@ -62,7 +62,7 @@ static bool testValidation( void )
 int main( void )
 {
 	if ( !testStateAndEdges() || !testValidation() ) {
-		fputs( "SIRGameInputCodecTests FAILED\n", stderr );
+		fputs( "SIRGameInputCodecTests Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRGameInputCodecTests PASS" );

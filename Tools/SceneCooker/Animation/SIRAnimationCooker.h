@@ -30,9 +30,9 @@ class SIRAnimationCooker
 public:
 	SIRAnimationCooker( void ) noexcept = delete;
 
-	static sirAnimationCookResult_t cookSkeleton( const sirAnimationCookSkeletonInput_t& source,
-	                                              sirAnimationCookOutput_t *pOutput ) noexcept;
-	static sirAnimationCookResult_t cookClip( const sirAnimationCookClipInput_t& source, sirAnimationCookOutput_t *pOutput ) noexcept;
+	static sirAnimationCookResult_t cookSkeleton( const SIRAnimationCookSkeletonInput& source,
+	                                              SIRAnimationCookOutput *pOutput ) noexcept;
+	static sirAnimationCookResult_t cookClip( const SIRAnimationCookClipInput& source, SIRAnimationCookOutput *pOutput ) noexcept;
 
 protected:
 private:

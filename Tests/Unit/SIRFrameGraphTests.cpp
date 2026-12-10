@@ -27,9 +27,9 @@ static sirGraphicsCapabilities_t makeCaps( void ) noexcept
 	return caps;
 }
 
-static sirFrameGraphResource_t makeTransient( uint32_t nMips = 1 ) noexcept
+static SIRFrameGraphResource makeTransient( uint32_t nMips = 1 ) noexcept
 {
-	sirFrameGraphResource_t resource = {};
+	SIRFrameGraphResource resource = {};
 	resource.eType = SIR_GRAPHICS_HANDLE_TEXTURE;
 	resource.nMipLevels = nMips;
 	resource.nArrayLayers = 1;
@@ -38,9 +38,9 @@ static sirFrameGraphResource_t makeTransient( uint32_t nMips = 1 ) noexcept
 	return resource;
 }
 
-static sirFrameGraphAccess_t makeAccess( uint32_t nPass, uint32_t nResource, sirGraphicsState_t eState, bool bWrite ) noexcept
+static SIRFrameGraphAccess makeAccess( uint32_t nPass, uint32_t nResource, sirGraphicsState_t eState, bool bWrite ) noexcept
 {
-	sirFrameGraphAccess_t access = {};
+	SIRFrameGraphAccess access = {};
 	access.nPass = nPass;
 	access.nResource = nResource;
 	access.nMipCount = 1;
@@ -55,8 +55,8 @@ static bool testHazardsAndQueueOwnership( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t direct = { SIR_GRAPHICS_QUEUE_DIRECT, SIR_GRAPHICS_FEATURE_GRAPHICS, false };
-	const sirFrameGraphPass_t compute = { SIR_GRAPHICS_QUEUE_COMPUTE, SIR_GRAPHICS_FEATURE_COMPUTE, false };
+	const SIRFrameGraphPass direct = { SIR_GRAPHICS_QUEUE_DIRECT, SIR_GRAPHICS_FEATURE_GRAPHICS, false };
+	const SIRFrameGraphPass compute = { SIR_GRAPHICS_QUEUE_COMPUTE, SIR_GRAPHICS_FEATURE_COMPUTE, false };
 	if ( graph.addResource( makeTransient(), &nResource ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addPass( direct, &nPass ) != SIR_GRAPHICS_SUCCESS || graph.addPass( compute, &nPass ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addPass( direct, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
@@ -68,7 +68,7 @@ static bool testHazardsAndQueueOwnership( void ) noexcept
 		return false;
 	}
 
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	const sirGraphicsCapabilities_t caps = makeCaps();
 	if ( graph.compile( caps, &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nPassCount != 3 || compiled.nDependencyCount != 3 ||
 	     compiled.nTransitionCount != 3 ) {
@@ -92,7 +92,7 @@ static bool testTransientAndCycleRejection( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
 	if ( graph.addResource( makeTransient(), &nResource ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS || graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
@@ -100,7 +100,7 @@ static bool testTransientAndCycleRejection( void ) noexcept
 	if ( graph.addAccess( makeAccess( 0, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false ) ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_INVALID_ARGUMENT || compiled.nPassCount != 0 ) {
 		return false;
 	}
@@ -122,13 +122,13 @@ static bool testImportsAndInvalidRanges( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	sirFrameGraphResource_t imported = makeTransient( 2 );
+	SIRFrameGraphResource imported = makeTransient( 2 );
 	imported.bImported = true;
 	imported.hImported.eType = SIR_GRAPHICS_HANDLE_TEXTURE;
 	imported.hImported.nGeneration = 3;
 	imported.hImported.nDeviceGeneration = 2;
 	imported.eInitialState = SIR_GRAPHICS_STATE_SHADER_READ;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
 	if ( graph.addResource( imported, &nResource ) != SIR_GRAPHICS_SUCCESS || graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
@@ -136,19 +136,19 @@ static bool testImportsAndInvalidRanges( void ) noexcept
 	if ( graph.addResource( imported, &nDuplicate ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	const sirFrameGraphAccess_t read = makeAccess( nPass, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
+	const SIRFrameGraphAccess read = makeAccess( nPass, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
 	if ( graph.addAccess( read ) != SIR_GRAPHICS_SUCCESS || graph.addAccess( read ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
 	if ( graph.addAccess( makeAccess( nPass, nResource, SIR_GRAPHICS_STATE_SHADER_WRITE, true ) ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirFrameGraphAccess_t invalid = read;
+	SIRFrameGraphAccess invalid = read;
 	invalid.nBaseMip = 2;
 	if ( graph.addAccess( invalid ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
@@ -162,21 +162,21 @@ static bool testUnsupportedQueuesAndPartialRanges( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t direct = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
-	const sirFrameGraphPass_t compute = { SIR_GRAPHICS_QUEUE_COMPUTE, 0, false };
+	const SIRFrameGraphPass direct = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass compute = { SIR_GRAPHICS_QUEUE_COMPUTE, 0, false };
 	graph.addResource( makeTransient( 2 ), &nResource );
 	graph.addPass( direct, &nPass );
 	graph.addPass( compute, &nPass );
-	sirFrameGraphAccess_t wide = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
+	SIRFrameGraphAccess wide = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
 	wide.nMipCount = 2;
 	if ( graph.addAccess( wide ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphAccess_t narrow = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
+	SIRFrameGraphAccess narrow = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
 	if ( graph.addAccess( narrow ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	sirGraphicsCapabilities_t caps = makeCaps();
 	caps.nFeatureMask &= ~SIR_GRAPHICS_FEATURE_ASYNC_COMPUTE;
 	if ( graph.compile( caps, &compiled ) != SIR_GRAPHICS_UNSUPPORTED ) {
@@ -202,7 +202,7 @@ static bool testDisjointWriteUnion( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
 	if ( graph.addResource( makeTransient( 2 ), &nResource ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
@@ -211,16 +211,16 @@ static bool testDisjointWriteUnion( void ) noexcept
 			return false;
 		}
 	}
-	sirFrameGraphAccess_t writeFirst = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
-	sirFrameGraphAccess_t writeSecond = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
+	SIRFrameGraphAccess writeFirst = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
+	SIRFrameGraphAccess writeSecond = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
 	writeSecond.nBaseMip = 1;
-	sirFrameGraphAccess_t readBoth = makeAccess( 2, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
+	SIRFrameGraphAccess readBoth = makeAccess( 2, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
 	readBoth.nMipCount = 2;
 	if ( graph.addAccess( writeFirst ) != SIR_GRAPHICS_SUCCESS || graph.addAccess( writeSecond ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addAccess( readBoth ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nDependencyCount != 2 ||
 	     compiled.nTransitionCount != 4 || compiled.szFirstUse[nResource] != 0 || compiled.szLastUse[nResource] != 2 ) {
 		return false;
@@ -234,25 +234,25 @@ static bool testImportedMixedState( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	sirFrameGraphResource_t imported = makeTransient( 2 );
+	SIRFrameGraphResource imported = makeTransient( 2 );
 	imported.bImported = true;
 	imported.eInitialState = SIR_GRAPHICS_STATE_SHADER_READ;
 	imported.hImported.eType = SIR_GRAPHICS_HANDLE_TEXTURE;
 	imported.hImported.nGeneration = 4;
 	imported.hImported.nDeviceGeneration = 2;
-	const sirFrameGraphPass_t compute = { SIR_GRAPHICS_QUEUE_COMPUTE, 0, false };
-	const sirFrameGraphPass_t direct = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass compute = { SIR_GRAPHICS_QUEUE_COMPUTE, 0, false };
+	const SIRFrameGraphPass direct = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
 	if ( graph.addResource( imported, &nResource ) != SIR_GRAPHICS_SUCCESS || graph.addPass( compute, &nPass ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addPass( direct, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphAccess_t writeMip = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_SHADER_WRITE, true );
-	sirFrameGraphAccess_t readBoth = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
+	SIRFrameGraphAccess writeMip = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_SHADER_WRITE, true );
+	SIRFrameGraphAccess readBoth = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
 	readBoth.nMipCount = 2;
 	if ( graph.addAccess( writeMip ) != SIR_GRAPHICS_SUCCESS || graph.addAccess( readBoth ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nTransitionCount != 2 ||
 	     compiled.nDependencyCount != 1 ) {
 		return false;
@@ -267,15 +267,15 @@ static bool testWARAndWAW( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	sirFrameGraphResource_t imported = makeTransient();
+	SIRFrameGraphResource imported = makeTransient();
 	imported.eType = SIR_GRAPHICS_HANDLE_BUFFER;
 	imported.bImported = true;
 	imported.eInitialState = SIR_GRAPHICS_STATE_SHADER_READ;
 	imported.hImported.eType = SIR_GRAPHICS_HANDLE_BUFFER;
 	imported.hImported.nGeneration = 2;
 	imported.hImported.nDeviceGeneration = 2;
-	const sirFrameGraphPass_t direct = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
-	const sirFrameGraphPass_t compute = { SIR_GRAPHICS_QUEUE_COMPUTE, 0, false };
+	const SIRFrameGraphPass direct = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass compute = { SIR_GRAPHICS_QUEUE_COMPUTE, 0, false };
 	if ( graph.addResource( imported, &nResource ) != SIR_GRAPHICS_SUCCESS || graph.addPass( direct, &nPass ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addPass( compute, &nPass ) != SIR_GRAPHICS_SUCCESS || graph.addPass( direct, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
@@ -285,7 +285,7 @@ static bool testWARAndWAW( void ) noexcept
 	     graph.addAccess( makeAccess( 2, nResource, SIR_GRAPHICS_STATE_COPY_DESTINATION, true ) ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	return graph.compile( makeCaps(), &compiled ) == SIR_GRAPHICS_SUCCESS && compiled.nDependencyCount == 3 &&
 	       compiled.nTransitionCount == 2 && compiled.szTransitions[0].bWriteHazard && compiled.szTransitions[1].bWriteHazard;
 }
@@ -295,29 +295,29 @@ static bool testQueueLegalityAndSparseRanges( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	sirFrameGraphResource_t sparse = makeTransient( UINT32_MAX );
+	SIRFrameGraphResource sparse = makeTransient( UINT32_MAX );
 	sparse.nArrayLayers = UINT32_MAX;
 	if ( graph.addResource( sparse, &nResource ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	const sirFrameGraphPass_t compute = { SIR_GRAPHICS_QUEUE_COMPUTE, 0, false };
-	const sirFrameGraphPass_t copy = { SIR_GRAPHICS_QUEUE_COPY, 0, false };
+	const SIRFrameGraphPass compute = { SIR_GRAPHICS_QUEUE_COMPUTE, 0, false };
+	const SIRFrameGraphPass copy = { SIR_GRAPHICS_QUEUE_COPY, 0, false };
 	if ( graph.addPass( compute, &nPass ) != SIR_GRAPHICS_SUCCESS || graph.addPass( copy, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphAccess_t invalidCompute = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
-	sirFrameGraphAccess_t invalidCopy = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
+	SIRFrameGraphAccess invalidCompute = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
+	SIRFrameGraphAccess invalidCopy = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
 	if ( graph.addAccess( invalidCompute ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     graph.addAccess( invalidCopy ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirFrameGraphAccess_t far = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_SHADER_WRITE, true );
+	SIRFrameGraphAccess far = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_SHADER_WRITE, true );
 	far.nBaseMip = UINT32_MAX - 1;
 	far.nBaseLayer = UINT32_MAX - 1;
 	if ( graph.addAccess( far ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	return graph.compile( makeCaps(), &compiled ) == SIR_GRAPHICS_UNSUPPORTED;
 }
 
@@ -326,21 +326,21 @@ static bool testSamePassDisjointAndAtomicFailure( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t direct = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass direct = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
 	if ( graph.addResource( makeTransient( 2 ), &nResource ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addPass( direct, &nPass ) != SIR_GRAPHICS_SUCCESS || graph.addPass( direct, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphAccess_t first = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
-	sirFrameGraphAccess_t second = first;
+	SIRFrameGraphAccess first = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
+	SIRFrameGraphAccess second = first;
 	second.nBaseMip = 1;
-	sirFrameGraphAccess_t readBoth = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
+	SIRFrameGraphAccess readBoth = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
 	readBoth.nMipCount = 2;
 	if ( graph.addAccess( first ) != SIR_GRAPHICS_SUCCESS || graph.addAccess( second ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addAccess( readBoth ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nDependencyCount != 1 ) {
 		return false;
 	}
@@ -359,9 +359,9 @@ static bool testLayerWriteUnion( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	sirFrameGraphResource_t layered = makeTransient();
+	SIRFrameGraphResource layered = makeTransient();
 	layered.nArrayLayers = 2;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
 	if ( graph.addResource( layered, &nResource ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
@@ -370,16 +370,16 @@ static bool testLayerWriteUnion( void ) noexcept
 			return false;
 		}
 	}
-	sirFrameGraphAccess_t first = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
-	sirFrameGraphAccess_t second = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
+	SIRFrameGraphAccess first = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
+	SIRFrameGraphAccess second = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
 	second.nBaseLayer = 1;
-	sirFrameGraphAccess_t read = makeAccess( 2, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
+	SIRFrameGraphAccess read = makeAccess( 2, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
 	read.nLayerCount = 2;
 	if ( graph.addAccess( first ) != SIR_GRAPHICS_SUCCESS || graph.addAccess( second ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addAccess( read ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	return graph.compile( makeCaps(), &compiled ) == SIR_GRAPHICS_SUCCESS && compiled.nDependencyCount == 2 &&
 	       compiled.nTransitionCount == 4 && compiled.szTransitions[2].nBaseLayer == 0 && compiled.szTransitions[3].nBaseLayer == 1;
 }
@@ -389,20 +389,20 @@ static bool testBoundedRegionWork( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	sirFrameGraphResource_t imported = makeTransient( 32 );
+	SIRFrameGraphResource imported = makeTransient( 32 );
 	imported.nArrayLayers = 32;
 	imported.bImported = true;
 	imported.eInitialState = SIR_GRAPHICS_STATE_SHADER_READ;
 	imported.hImported.eType = SIR_GRAPHICS_HANDLE_TEXTURE;
 	imported.hImported.nGeneration = 1;
 	imported.hImported.nDeviceGeneration = 2;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
 	if ( graph.addResource( imported, &nResource ) != SIR_GRAPHICS_SUCCESS || graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
 	for ( uint32_t iIndex = 0; iIndex < 32; ++iIndex ) {
-		sirFrameGraphAccess_t readMip = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
+		SIRFrameGraphAccess readMip = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
 		readMip.nBaseMip = iIndex;
 		readMip.nLayerCount = 32;
 		if ( graph.addAccess( readMip ) != SIR_GRAPHICS_SUCCESS ) {
@@ -410,7 +410,7 @@ static bool testBoundedRegionWork( void ) noexcept
 		}
 	}
 	for ( uint32_t iIndex = 0; iIndex < 32; ++iIndex ) {
-		sirFrameGraphAccess_t readLayer = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
+		SIRFrameGraphAccess readLayer = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
 		readLayer.nBaseLayer = iIndex;
 		readLayer.nMipCount = 32;
 		if ( graph.addAccess( readLayer ) != SIR_GRAPHICS_SUCCESS ) {
@@ -418,14 +418,14 @@ static bool testBoundedRegionWork( void ) noexcept
 		}
 	}
 	for ( uint32_t iIndex = 0; iIndex < 9; ++iIndex ) {
-		sirFrameGraphAccess_t readWide = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
+		SIRFrameGraphAccess readWide = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
 		readWide.nMipCount = 32;
 		readWide.nLayerCount = 32;
 		if ( graph.addAccess( readWide ) != SIR_GRAPHICS_SUCCESS ) {
 			return false;
 		}
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	return graph.compile( makeCaps(), &compiled ) == SIR_GRAPHICS_CAPACITY_EXCEEDED && compiled.nTransitionCount == 0 &&
 	       compiled.nPassCount == 0;
 }
@@ -435,7 +435,7 @@ static bool testOutputCullingAndOverwrite( void ) noexcept
 	SIRFrameGraph graph;
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
 	graph.setCullingEnabled( true );
 	if ( graph.addResource( makeTransient(), &nResource ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
@@ -450,11 +450,11 @@ static bool testOutputCullingAndOverwrite( void ) noexcept
 	     graph.addAccess( makeAccess( 2, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false ) ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	const sirFrameGraphOutput_t output = { nResource, 0, 1, 0, 1 };
+	const SIRFrameGraphOutput output = { nResource, 0, 1, 0, 1 };
 	if ( graph.addOutput( output ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nPassCount != 1 || compiled.szPassOrder[0] != 1 ||
 	     compiled.szLivePasses[0] != 0 || compiled.szLivePasses[2] != 0 || compiled.szLivePasses[3] != 0 ||
 	     compiled.nTransitionCount != 1 ) {
@@ -470,8 +470,8 @@ static bool testLiveReadDependencies( void ) noexcept
 	uint32_t nFirst = 0;
 	uint32_t nSecond = 0;
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
-	const sirFrameGraphPass_t sideEffect = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass sideEffect = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
 	if ( graph.addResource( makeTransient(), &nFirst ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addResource( makeTransient(), &nSecond ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
@@ -486,7 +486,7 @@ static bool testLiveReadDependencies( void ) noexcept
 	     graph.addAccess( makeAccess( 3, nSecond, SIR_GRAPHICS_STATE_SHADER_READ, false ) ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nPassCount != 2 || compiled.szPassOrder[0] != 0 ||
 	     compiled.szPassOrder[1] != 2 || compiled.nDependencyCount != 1 ) {
 		return false;
@@ -500,24 +500,24 @@ static bool testSubresourceOutputAndExplicitDependency( void ) noexcept
 	graph.setCullingEnabled( true );
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
 	if ( graph.addResource( makeTransient( 2 ), &nResource ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS || graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphAccess_t a = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
-	sirFrameGraphAccess_t b = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
+	SIRFrameGraphAccess a = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
+	SIRFrameGraphAccess b = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
 	b.nBaseMip = 1;
 	if ( graph.addAccess( a ) != SIR_GRAPHICS_SUCCESS || graph.addAccess( b ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addDependency( 2, 1 ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	const sirFrameGraphOutput_t output = { nResource, 1, 1, 0, 1 };
+	const SIRFrameGraphOutput output = { nResource, 1, 1, 0, 1 };
 	if ( graph.addOutput( output ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nPassCount != 2 || compiled.szPassOrder[0] != 2 ||
 	     compiled.szPassOrder[1] != 1 || compiled.nDependencyCount != 1 ) {
 		return false;
@@ -531,7 +531,7 @@ static bool testZeroRootsAndDeadInputs( void ) noexcept
 	graph.setCullingEnabled( true );
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_COPY, SIR_GRAPHICS_FEATURE_COPY_QUEUE, false };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_COPY, SIR_GRAPHICS_FEATURE_COPY_QUEUE, false };
 	if ( graph.addResource( makeTransient(), &nResource ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
@@ -539,12 +539,12 @@ static bool testZeroRootsAndDeadInputs( void ) noexcept
 	if ( graph.addAccess( makeAccess( nPass, nResource, SIR_GRAPHICS_STATE_COPY_SOURCE, false ) ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nPassCount != 0 || compiled.nTransitionCount != 0 ||
 	     compiled.nDependencyCount != 0 ) {
 		return false;
 	}
-	const sirFrameGraphOutput_t output = { nResource, 0, 1, 0, 1 };
+	const SIRFrameGraphOutput output = { nResource, 0, 1, 0, 1 };
 	if ( graph.addOutput( output ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
@@ -556,12 +556,12 @@ static bool testOutputValidation( void ) noexcept
 	SIRFrameGraph graph;
 	graph.setCullingEnabled( true );
 	uint32_t nResource = 0;
-	const sirFrameGraphOutput_t invalid = { 5, 0, 1, 0, 1 };
+	const SIRFrameGraphOutput invalid = { 5, 0, 1, 0, 1 };
 	if ( graph.addOutput( invalid ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     graph.addResource( makeTransient(), &nResource ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphOutput_t bad = { nResource, 0, 0, 0, 1 };
+	SIRFrameGraphOutput bad = { nResource, 0, 0, 0, 1 };
 	if ( graph.addOutput( bad ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
@@ -570,7 +570,7 @@ static bool testOutputValidation( void ) noexcept
 	if ( graph.addOutput( bad ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirFrameGraphResource_t imported = makeTransient();
+	SIRFrameGraphResource imported = makeTransient();
 	imported.bImported = true;
 	imported.eInitialState = SIR_GRAPHICS_STATE_SHADER_READ;
 	imported.hImported.eType = SIR_GRAPHICS_HANDLE_TEXTURE;
@@ -579,11 +579,11 @@ static bool testOutputValidation( void ) noexcept
 	if ( graph.addResource( imported, &nResource ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	const sirFrameGraphOutput_t importedOutput = { nResource, 0, 1, 0, 1 };
+	const SIRFrameGraphOutput importedOutput = { nResource, 0, 1, 0, 1 };
 	if ( graph.addOutput( importedOutput ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nPassCount != 0 ) {
 		return false;
 	}
@@ -592,25 +592,24 @@ static bool testOutputValidation( void ) noexcept
 	return graph.compile( staleCaps, &compiled ) == SIR_GRAPHICS_INVALID_HANDLE && compiled.nPassCount == 0;
 }
 
-typedef struct sirFrameGraphRecordTrace_s
+struct SIRFrameGraphRecordTrace
 {
 	uint32_t szRecorded[SIR_FRAMEGRAPH_MAX_PASSES];
 	uint32_t szRolledBack[SIR_FRAMEGRAPH_MAX_PASSES];
 	uint32_t nRecordCount;
 	uint32_t nRollbackCount;
 	uint32_t nFailPass;
-} sirFrameGraphRecordTrace_t;
-
+};
 static sirGraphicsResult_t traceRecord( uint32_t nPass, void *pContext ) noexcept
 {
-	sirFrameGraphRecordTrace_t *pTrace = ( sirFrameGraphRecordTrace_t * )pContext;
+	SIRFrameGraphRecordTrace *pTrace = ( SIRFrameGraphRecordTrace * )pContext;
 	pTrace->szRecorded[pTrace->nRecordCount++] = nPass;
 	return nPass == pTrace->nFailPass ? SIR_GRAPHICS_UNSUPPORTED : SIR_GRAPHICS_SUCCESS;
 }
 
 static void traceRollback( uint32_t nPass, void *pContext ) noexcept
 {
-	sirFrameGraphRecordTrace_t *pTrace = ( sirFrameGraphRecordTrace_t * )pContext;
+	SIRFrameGraphRecordTrace *pTrace = ( SIRFrameGraphRecordTrace * )pContext;
 	pTrace->szRolledBack[pTrace->nRollbackCount++] = nPass;
 }
 
@@ -619,19 +618,19 @@ static bool testRecordRollbackAndStalePlan( void ) noexcept
 	SIRFrameGraph graph;
 	graph.setCullingEnabled( true );
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t sideEffect = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
+	const SIRFrameGraphPass sideEffect = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
 	for ( uint32_t iPass = 0; iPass != 3; ++iPass ) {
 		if ( graph.addPass( sideEffect, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 			return false;
 		}
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nPassCount != 3 ) {
 		return false;
 	}
-	sirFrameGraphRecordTrace_t trace = {};
+	SIRFrameGraphRecordTrace trace = {};
 	trace.nFailPass = 1;
-	sirFrameGraphCallbacks_t callbacks = { traceRecord, traceRollback, &trace };
+	SIRFrameGraphCallbacks callbacks = { traceRecord, traceRollback, &trace };
 	if ( graph.record( compiled, callbacks ) != SIR_GRAPHICS_UNSUPPORTED || trace.nRecordCount != 2 || trace.nRollbackCount != 2 ||
 	     trace.szRolledBack[0] != 1 || trace.szRolledBack[1] != 0 ) {
 		return false;
@@ -655,15 +654,15 @@ static bool testRecordRejectsForgedPlan( void ) noexcept
 	SIRFrameGraph graph;
 	graph.setCullingEnabled( true );
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
 	graph.addPass( pass, &nPass );
 	graph.addPass( pass, &nPass );
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphRecordTrace_t trace = {};
-	sirFrameGraphCallbacks_t callbacks = { traceRecord, traceRollback, &trace };
+	SIRFrameGraphRecordTrace trace = {};
+	SIRFrameGraphCallbacks callbacks = { traceRecord, traceRollback, &trace };
 	compiled.szPassOrder[1] = compiled.szPassOrder[0];
 	if ( graph.record( compiled, callbacks ) != SIR_GRAPHICS_INVALID_ARGUMENT || trace.nRecordCount != 0 ) {
 		return false;
@@ -678,18 +677,18 @@ static bool testRecordEnforcesDependencies( void ) noexcept
 	SIRFrameGraph graph;
 	graph.setCullingEnabled( true );
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
 	if ( graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS || graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addDependency( 0, 1 ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nDependencyCount != 1 ) {
 		return false;
 	}
-	sirFrameGraphRecordTrace_t trace = {};
+	SIRFrameGraphRecordTrace trace = {};
 	trace.nFailPass = SIR_FRAMEGRAPH_INVALID_INDEX;
-	const sirFrameGraphCallbacks_t callbacks = { traceRecord, traceRollback, &trace };
+	const SIRFrameGraphCallbacks callbacks = { traceRecord, traceRollback, &trace };
 	compiled.szPassOrder[0] = 1;
 	compiled.szPassOrder[1] = 0;
 	return graph.record( compiled, callbacks ) == SIR_GRAPHICS_INVALID_ARGUMENT && trace.nRecordCount == 0;
@@ -701,19 +700,19 @@ static bool testPlacementReuseRejectsStalePlan( void ) noexcept
 	SIRFrameGraph *pFirst = new ( szStorage ) SIRFrameGraph();
 	pFirst->setCullingEnabled( true );
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
 	if ( pFirst->addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		pFirst->~SIRFrameGraph();
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	const bool bCompiled = pFirst->compile( makeCaps(), &compiled ) == SIR_GRAPHICS_SUCCESS;
 	pFirst->~SIRFrameGraph();
 	SIRFrameGraph *pSecond = new ( szStorage ) SIRFrameGraph();
 	pSecond->setCullingEnabled( true );
 	pSecond->addPass( pass, &nPass );
-	sirFrameGraphRecordTrace_t trace = {};
-	const sirFrameGraphCallbacks_t callbacks = { traceRecord, traceRollback, &trace };
+	SIRFrameGraphRecordTrace trace = {};
+	const SIRFrameGraphCallbacks callbacks = { traceRecord, traceRollback, &trace };
 	const bool bRejected = pSecond->record( compiled, callbacks ) == SIR_GRAPHICS_INVALID_ARGUMENT;
 	pSecond->~SIRFrameGraph();
 	return bCompiled && bRejected && trace.nRecordCount == 0;
@@ -725,23 +724,23 @@ static bool testLiveSplitWriteUnion( void ) noexcept
 	graph.setCullingEnabled( true );
 	uint32_t nResource = 0;
 	uint32_t nPass = 0;
-	const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
-	const sirFrameGraphPass_t consumer = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
+	const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass consumer = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
 	if ( graph.addResource( makeTransient( 2 ), &nResource ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS || graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addPass( consumer, &nPass ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphAccess_t first = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
-	sirFrameGraphAccess_t second = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
+	SIRFrameGraphAccess first = makeAccess( 0, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
+	SIRFrameGraphAccess second = makeAccess( 1, nResource, SIR_GRAPHICS_STATE_COLOR_ATTACHMENT, true );
 	second.nBaseMip = 1;
-	sirFrameGraphAccess_t read = makeAccess( 2, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
+	SIRFrameGraphAccess read = makeAccess( 2, nResource, SIR_GRAPHICS_STATE_SHADER_READ, false );
 	read.nMipCount = 2;
 	if ( graph.addAccess( first ) != SIR_GRAPHICS_SUCCESS || graph.addAccess( second ) != SIR_GRAPHICS_SUCCESS ||
 	     graph.addAccess( read ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	return graph.compile( makeCaps(), &compiled ) == SIR_GRAPHICS_SUCCESS && compiled.nPassCount == 3 && compiled.nDependencyCount == 2 &&
 	       compiled.nTransitionCount == 4;
 }
@@ -750,7 +749,7 @@ static bool testUniqueFrameProducts( void ) noexcept
 {
 	SIRFrameGraph graph;
 	uint32_t nResource = UINT32_MAX;
-	sirFrameGraphResource_t depth = makeTransient();
+	SIRFrameGraphResource depth = makeTransient();
 	depth.product = { 11, 23, 1, 0, 2 };
 	if ( graph.addResource( depth, &nResource ) != SIR_GRAPHICS_SUCCESS || nResource != 0 ) {
 		return false;
@@ -759,7 +758,7 @@ static bool testUniqueFrameProducts( void ) noexcept
 	if ( graph.addResource( depth, &nResource ) != SIR_GRAPHICS_INVALID_ARGUMENT || graph.getResourceCount() != 1 ) {
 		return false;
 	}
-	sirFrameGraphResource_t different = depth;
+	SIRFrameGraphResource different = depth;
 	different.product.nSemanticId = 2;
 	if ( graph.addResource( different, &nResource ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
@@ -823,7 +822,7 @@ static bool testContainerAdoptionBoundaries( void ) noexcept
 	if ( graph.addResource( makeTransient(), &nResource ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	const sirFrameGraphOutput_t output = { nResource, 0, 1, 0, 1 };
+	const SIRFrameGraphOutput output = { nResource, 0, 1, 0, 1 };
 	for ( uint32_t iOutput = 0; iOutput < SIR_FRAMEGRAPH_MAX_OUTPUTS; ++iOutput ) {
 		if ( graph.addOutput( output ) != SIR_GRAPHICS_SUCCESS ) {
 			return false;
@@ -839,7 +838,7 @@ static bool testContainerAdoptionBoundaries( void ) noexcept
 	graph.reset();
 	for ( uint32_t iPass = 0; iPass < SIR_FRAMEGRAPH_MAX_PASSES; ++iPass ) {
 		uint32_t nPass = 0;
-		const sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, iPass == SIR_FRAMEGRAPH_MAX_PASSES - 1 };
+		const SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, 0, iPass == SIR_FRAMEGRAPH_MAX_PASSES - 1 };
 		if ( graph.addPass( pass, &nPass ) != SIR_GRAPHICS_SUCCESS || nPass != iPass ) {
 			return false;
 		}
@@ -848,7 +847,7 @@ static bool testContainerAdoptionBoundaries( void ) noexcept
 		return false;
 	}
 	graph.setCullingEnabled( true );
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( makeCaps(), &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nPassCount != 2 || compiled.nDependencyCount != 1 ||
 	     compiled.szPassOrder[0] != 0 || compiled.szPassOrder[1] != SIR_FRAMEGRAPH_MAX_PASSES - 1 ) {
 		return false;
@@ -856,22 +855,21 @@ static bool testContainerAdoptionBoundaries( void ) noexcept
 	graph.reset();
 	uint32_t nFirst = 0;
 	uint32_t nLast = 0;
-	const sirFrameGraphPass_t root = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
-	const sirFrameGraphPass_t sideEffect = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
+	const SIRFrameGraphPass root = { SIR_GRAPHICS_QUEUE_DIRECT, 0, false };
+	const SIRFrameGraphPass sideEffect = { SIR_GRAPHICS_QUEUE_DIRECT, 0, true };
 	return graph.addPass( root, &nFirst ) == SIR_GRAPHICS_SUCCESS && graph.addPass( sideEffect, &nLast ) == SIR_GRAPHICS_SUCCESS &&
 	       graph.compile( makeCaps(), &compiled ) == SIR_GRAPHICS_SUCCESS && compiled.nPassCount == 1 && compiled.nDependencyCount == 0 &&
 	       compiled.szPassOrder[0] == nLast;
 }
 
-typedef struct sirFrameGraphTestCase_s
+struct SIRFrameGraphTestCase
 {
 	const char *pszName;
 	bool ( *pTest )( void ) noexcept;
-} sirFrameGraphTestCase_t;
-
+};
 int main( void )
 {
-	const sirFrameGraphTestCase_t szCases[] = { { "hazards/queue ownership", testHazardsAndQueueOwnership },
+	const SIRFrameGraphTestCase szCases[] = { { "hazards/queue ownership", testHazardsAndQueueOwnership },
 	                                            { "transient/cycle", testTransientAndCycleRejection },
 	                                            { "imports/ranges", testImportsAndInvalidRanges },
 	                                            { "unsupported/partial", testUnsupportedQueuesAndPartialRanges },

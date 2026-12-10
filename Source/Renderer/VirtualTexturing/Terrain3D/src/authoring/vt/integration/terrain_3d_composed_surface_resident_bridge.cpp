@@ -15,15 +15,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include "authoring/vt/integration/terrain_3d_composed_surface_resident_bridge.h"
 
-bool t3d_comp_surf_begin_dirty_page_retirements_hot( Terrain3DComposedSurfaceCache& rCache, const t3dComposedSurfaceCookPage_t *pNewPages,
-                                                     const uint8_t *pDirtyFlags, const uint32_t nPages,
-                                                     t3dComposedSurfaceJob_t *pRetirements, const uint32_t nRetirementCapacity,
-                                                     uint32_t& rRetirementCount )
+bool t3d_comp_surf_begin_dirty_page_retirements_hot(
+	Terrain3DComposedSurfaceCache& rCache,
+	const t3dComposedSurfaceCookPage_t *pNewPages,
+	const uint8_t *pDirtyFlags,
+	const uint32_t nPages,
+	SIRComposedSurfaceJob *pRetirements,
+	const uint32_t nRetirementCapacity,
+	uint32_t& rRetirementCount
+)
 {
 	rRetirementCount = 0u;
 	if ( !pNewPages || !pDirtyFlags || !pRetirements || !nPages )
 		return false;
-	const t3dComposedSurfaceSidecarView_t& view = rCache.sidecarViewCold();
+	const SIRComposedSurfaceSidecarView& view = rCache.sidecarViewCold();
 	if ( !view.m_pFile )
 		return false;
 
@@ -38,7 +43,7 @@ bool t3d_comp_surf_begin_dirty_page_retirements_hot( Terrain3DComposedSurfaceCac
 			const t3dComposedSurfaceCookPage_t& previous = pNewPages[i - 1u];
 			const t3dComposedSurfaceCookPage_t& page = pNewPages[i];
 			if ( previous.m_nRegionKey == page.m_nRegionKey && previous.m_nMip == page.m_nMip && previous.m_nPageX == page.m_nPageX &&
-			     previous.m_nPageY == page.m_nPageY )
+				 previous.m_nPageY == page.m_nPageY )
 				return false;
 		}
 		if ( pDirtyFlags[i] == 0u )

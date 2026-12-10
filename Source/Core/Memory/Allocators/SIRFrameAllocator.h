@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FRAMEALLOCATOR_H__
-#define __SIR_FRAMEALLOCATOR_H__
+#ifndef __SIR_FRAME_ALLOCATOR_H__
+#define __SIR_FRAME_ALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -33,14 +33,14 @@ class SIRMemorySegment;
 // The caller provides monotonically increasing epoch/completion numbers.
 // No frame is reused until its previous epoch has completed.
 // All mutable operations require a single owner thread.
-typedef struct sirFrameSlot_s
+struct SIRFrameSlot
 {
 	SIRLinearAllocator Linear;
 	uint64_t nEpoch;
 	bool bInFlight;
 
-	sirFrameSlot_s( void );
-} sirFrameSlot_t;
+	SIRFrameSlot( void );
+};
 
 class SIRFrameAllocator
 {
@@ -56,7 +56,39 @@ public:
 
 	bool init( SIRMemorySegment *const *ppSegments, uint32_t nSlotCount, uint64_t nCommitIncrementBytes = 0 );
 	bool beginEpoch( uint64_t nEpoch, uint64_t nCompletedEpoch );
-	void *alloc( uint64_t nBytes, uint64_t nAlignment = 16 );
+
+	void *alloc( uint64_t nBytes, uint64_t nAlignment = 16 )
+	{
+		if ( m_pActiveLinear == nullptr ) {
+			return nullptr;
+		}
+		return m_pActiveLinear->alloc( nBytes, nAlignment );
+	}
+
+	template <size_t N, size_t A = 16>
+	void *allocCommittedFixed( void ) noexcept
+	{
+		return m_pActiveLinear != nullptr ? m_pActiveLinear->allocCommittedFixed<N, A>() : nullptr;
+	}
+
+	template <size_t Bytes, size_t A = 16>
+	bool reserveActiveRange( SIRLinearRange& rRange ) noexcept
+	{
+		return m_pActiveLinear != nullptr && m_pActiveLinear->reserveCommittedRange<Bytes, A>( rRange );
+	}
+
+	bool finishActiveRange( SIRLinearRange& rRange ) noexcept
+	{
+		return m_pActiveLinear != nullptr && m_pActiveLinear->finishRange( rRange );
+	}
+
+	// Valid only during an admitted epoch; caller must not retain the allocator.
+	SIRLinearAllocator *getActiveLinear( void ) noexcept
+	{
+		return m_pActiveLinear;
+	}
+
+	void *allocPlanned( const SIRLifetimeLayout& layout );
 	bool precommitSlot( uint32_t nSlot, uint64_t nBytes );
 	bool submitEpoch( uint64_t nEpoch );
 	bool releaseCompleted( uint64_t nCompletedEpoch );
@@ -71,9 +103,10 @@ public:
 	uint64_t getActiveUsedBytes( void ) const;
 
 private:
-	static constexpr uint32_t SIR_FRAME_INVALID_SLOT = UINT32_MAX;
+	static constexpr uint32_t SIR_FRAME_INVALID_SLOT = std::numeric_limits<uint32_t>::max();
 
-	sirFrameSlot_t *m_pSlots;
+	SIRFrameSlot *m_pSlots;
+	SIRLinearAllocator *m_pActiveLinear = nullptr;
 	uint64_t m_nLastEpoch;
 	uint64_t m_nLifetimeGeneration;
 	uint64_t m_nCompletedEpoch;
@@ -81,4 +114,4 @@ private:
 	uint32_t m_nActiveSlot;
 };
 
-#endif // __SIR_FRAMEALLOCATOR_H__
+#endif // __SIR_FRAME_ALLOCATOR_H__

@@ -25,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Memory/Pointers/SIRSharedPtr.h>
-#include <Core/Platform/Shared/Window/SIRNativeInputDriver.h>
+#include <Core/Platform/Shared/Input/SIRNativeInputDriver.h>
 #include <Core/Systems/SIREngineSystem.h>
 #include <Core/Events/SIREvent.h>
 

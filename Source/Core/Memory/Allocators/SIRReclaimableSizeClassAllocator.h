@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RECLAIMABLESIZECLASSALLOCATOR_H__
-#define __SIR_RECLAIMABLESIZECLASSALLOCATOR_H__
+#ifndef __SIR_RECLAIMABLE_SIZE_CLASS_ALLOCATOR_H__
+#define __SIR_RECLAIMABLE_SIZE_CLASS_ALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -27,25 +27,51 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Memory/Allocators/SIRSizeClassAllocator.h>
 #include <Core/Memory/Allocators/SIRSlabAllocator.h>
 #include <cstdint>
+#include <Core/Math/SIRMath.h>
 
 class SIRMemorySegment;
 
 // Opt-in slab composite; original pool-backed size-class implementation stays intact.
 // The caller allocates the segment layout before Init. No runtime createSegment.
-typedef struct sirClassState_s
+struct SIRClassState
 {
 	uint64_t nLastActivations;
 	uint32_t nWarmSlabs;
 	uint32_t nQuietEpochs;
-} sirClassState_t;
+};
 
 class SIRReclaimableSizeClassAllocator
 {
 public:
 	SIRReclaimableSizeClassAllocator( void );
 	bool init( SIRMemorySegment *const *ppSegments, bool bFine = false, uint64_t nSlabBytes = 16384, uint32_t nAlignment = 16 );
+	// One page-multiple slab size per existing coarse/fine class. Geometry is selected at initialization.
+	bool initClassGeometry( SIRMemorySegment *const *ppSegments, const uint32_t *pSlabBytes, bool bFine, uint32_t nAlignment = 16 );
 	void *alloc( uint32_t nBytes, uint32_t nAlignment = 16 );
+
+	uint32_t allocMany( void **ppMemory, uint32_t nCount, uint32_t nBytes, uint32_t nAlignment = 16 )
+	{
+		if ( !SIRFixedSlotStorage::validSmallAlignment( nAlignment, m_nAlignment ) ) {
+			return 0;
+		}
+		const uint32_t nClass = m_bFine ? SIRSizeClassAllocator::getFineClassIndex( nBytes ) : SIRSizeClassAllocator::getClassIndex( nBytes );
+		if ( nClass >= m_nInitialized ) {
+			return 0;
+		}
+		const uint32_t nAllocated = m_pSlabs[nClass].allocMany( ppMemory, nCount );
+		m_nLiveRequestedBytes += uint64_t( nAllocated ) * nBytes;
+		return nAllocated;
+	}
+
 	bool free( void *pMemory, uint32_t nBytes );
+
+	template <uint32_t nBytes>
+	SIRBoundSizeClass<SIRSlabAllocator, nBytes, true> bindClass( void ) noexcept
+	{
+		const uint32_t nClass = m_bFine ? SIRSizeClassAllocator::getFineClassIndex( nBytes ) : SIRSizeClassAllocator::getClassIndex( nBytes );
+		return { nClass < m_nInitialized ? m_pSlabs + nClass : nullptr, &m_nLiveRequestedBytes };
+	}
+
 	bool precommitClass( uint32_t nClass, uint32_t nSlabs );
 	bool trimIdle( void );
 	bool trimTo( uint32_t nMaximumWarmSlabs );
@@ -58,9 +84,10 @@ public:
 	uint64_t getClassCommittedBytes( uint32_t nClass ) const;
 
 private:
+	bool initGeometry( SIRMemorySegment *const *ppSegments, const uint32_t *pSlabBytes, bool bFine, uint64_t nSlabBytes, uint32_t nAlignment );
 	SIRSlabAllocator *m_pSlabs;
 	SIRMemorySegment **m_ppSegments;
-	sirClassState_t *m_pClassState;
+	SIRClassState *m_pClassState;
 	uint32_t m_nClassCount;
 	uint32_t m_nInitialized;
 	uint32_t m_nAlignment;
@@ -69,4 +96,30 @@ private:
 	bool m_bAdaptive;
 };
 
-#endif // __SIR_RECLAIMABLESIZECLASSALLOCATOR_H__
+inline void *SIRReclaimableSizeClassAllocator::alloc( uint32_t nBytes, uint32_t nAlignment )
+{
+	if ( !SIRFixedSlotStorage::validSmallAlignment( nAlignment, m_nAlignment ) ) {
+		return nullptr;
+	}
+	const uint32_t nClass = m_bFine ? SIRSizeClassAllocator::getFineClassIndex( nBytes ) : SIRSizeClassAllocator::getClassIndex( nBytes );
+	if ( nClass >= m_nInitialized ) {
+		return nullptr;
+	}
+	void *pData = m_pSlabs[nClass].alloc();
+	if ( pData != nullptr ) {
+		m_nLiveRequestedBytes += nBytes;
+	}
+	return pData;
+}
+
+inline bool SIRReclaimableSizeClassAllocator::free( void *pMemory, uint32_t nBytes )
+{
+	const uint32_t nClass = m_bFine ? SIRSizeClassAllocator::getFineClassIndex( nBytes ) : SIRSizeClassAllocator::getClassIndex( nBytes );
+	if ( nClass >= m_nInitialized || m_nLiveRequestedBytes < nBytes || !m_pSlabs[nClass].free( pMemory ) ) {
+		return false;
+	}
+	m_nLiveRequestedBytes -= nBytes;
+	return true;
+}
+
+#endif // __SIR_RECLAIMABLE_SIZE_CLASS_ALLOCATOR_H__

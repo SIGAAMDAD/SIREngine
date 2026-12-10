@@ -13,11 +13,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Containers/SIRFlatHashMap.h>
-#include <Core/Containers/SIRFlatHashSet.h>
-#include <Core/Containers/SIRInlineVector.h>
+#include <Core/Containers/Associative/Hashed/SIRFlatHashMap.h>
+#include <Core/Containers/Associative/Hashed/SIRFlatHashSet.h>
+#include <Core/Containers/Sequences/SIRInlineVector.h>
 #include <Core/Containers/SIRString.h>
-#include <Core/Containers/SIRVector.h>
+#include <Core/Containers/Sequences/SIRVector.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
@@ -37,12 +37,11 @@ static void sirTestCheck( bool bSuccess, const char *pszExpression, int nLine )
 
 #define SIR_TEST_CHECK( expression ) sirTestCheck( ( expression ), #expression, __LINE__ )
 
-typedef struct sirDifferentialMemory_s
+struct SIRDifferentialMemory
 {
 	size_t nLiveBytes;
 	uint32_t nActive;
-} sirDifferentialMemory_t;
-
+};
 static void *diffAllocate( void *pContext, size_t nBytes, size_t nAlignment )
 {
 	if ( nAlignment < sizeof( void * ) ) {
@@ -57,7 +56,7 @@ static void *diffAllocate( void *pContext, size_t nBytes, size_t nAlignment )
 	}
 #endif
 	if ( pMemory != nullptr ) {
-		sirDifferentialMemory_t *pMemoryInfo = ( sirDifferentialMemory_t * )pContext;
+		SIRDifferentialMemory *pMemoryInfo = ( SIRDifferentialMemory * )pContext;
 		pMemoryInfo->nLiveBytes += nBytes;
 		++pMemoryInfo->nActive;
 	}
@@ -66,7 +65,7 @@ static void *diffAllocate( void *pContext, size_t nBytes, size_t nAlignment )
 
 static void diffFree( void *pContext, void *pMemory, size_t nBytes, size_t )
 {
-	sirDifferentialMemory_t *pMemoryInfo = ( sirDifferentialMemory_t * )pContext;
+	SIRDifferentialMemory *pMemoryInfo = ( SIRDifferentialMemory * )pContext;
 	SIR_TEST_CHECK( pMemoryInfo->nLiveBytes >= nBytes && pMemoryInfo->nActive > 0 );
 	pMemoryInfo->nLiveBytes -= nBytes;
 	--pMemoryInfo->nActive;
@@ -77,14 +76,13 @@ static void diffFree( void *pContext, void *pMemory, size_t nBytes, size_t )
 #endif
 }
 
-typedef struct sirCollisionHash_s
+struct SIRCollisionHash
 {
 	size_t operator()( uint32_t nKey ) const noexcept
 	{
 		return ( nKey >> 3 ) & 15u;
 	}
-} sirCollisionHash_t;
-
+};
 static uint32_t nextRandom( uint32_t *pState ) noexcept
 {
 	uint32_t nValue = *pState;
@@ -95,12 +93,12 @@ static uint32_t nextRandom( uint32_t *pState ) noexcept
 	return nValue;
 }
 
-static void testMapAndSet( const sirContainerAllocator_t *pAllocator )
+static void testMapAndSet( const SIRContainerAllocator *pAllocator )
 {
-	SIRFlatHashMap<uint32_t, uint32_t, sirCollisionHash_t> map( pAllocator );
-	SIRFlatHashSet<uint32_t, sirCollisionHash_t> set( pAllocator );
-	std::unordered_map<uint32_t, uint32_t, sirCollisionHash_t> expectedMap;
-	std::unordered_set<uint32_t, sirCollisionHash_t> expectedSet;
+	SIRFlatHashMap<uint32_t, uint32_t, SIRCollisionHash> map( pAllocator );
+	SIRFlatHashSet<uint32_t, SIRCollisionHash> set( pAllocator );
+	std::unordered_map<uint32_t, uint32_t, SIRCollisionHash> expectedMap;
+	std::unordered_set<uint32_t, SIRCollisionHash> expectedSet;
 	uint32_t nSeed = 0x12345678u;
 
 	for ( uint32_t iOp = 0; iOp < 12000; ++iOp ) {
@@ -110,10 +108,10 @@ static void testMapAndSet( const sirContainerAllocator_t *pAllocator )
 		uint32_t nOperation = nRandom % 4;
 		if ( nOperation == 0 || nOperation == 1 ) {
 			bool bInserted = false;
-			SIR_TEST_CHECK( map.tryInsert( nKey, nValue, &bInserted ) == SIR_CONTAINER_OK );
+			SIR_TEST_CHECK( map.tryInsert( nKey, nValue, &bInserted ) == ContainerOk );
 			bool bExpected = expectedMap.emplace( nKey, nValue ).second;
 			SIR_TEST_CHECK( bInserted == bExpected );
-			SIR_TEST_CHECK( set.tryInsert( nKey, &bInserted ) == SIR_CONTAINER_OK );
+			SIR_TEST_CHECK( set.tryInsert( nKey, &bInserted ) == ContainerOk );
 			bExpected = expectedSet.insert( nKey ).second;
 			SIR_TEST_CHECK( bInserted == bExpected );
 		} else if ( nOperation == 2 ) {
@@ -121,7 +119,7 @@ static void testMapAndSet( const sirContainerAllocator_t *pAllocator )
 			SIR_TEST_CHECK( set.erase( nKey ) == ( expectedSet.erase( nKey ) != 0 ) );
 		} else {
 			const uint32_t *pValue = map.find( nKey );
-			std::unordered_map<uint32_t, uint32_t, sirCollisionHash_t>::const_iterator found = expectedMap.find( nKey );
+			std::unordered_map<uint32_t, uint32_t, SIRCollisionHash>::const_iterator found = expectedMap.find( nKey );
 			SIR_TEST_CHECK( ( pValue == nullptr ) == ( found == expectedMap.end() ) );
 			if ( pValue != nullptr ) {
 				SIR_TEST_CHECK( *pValue == found->second );
@@ -140,30 +138,30 @@ static void testMapAndSet( const sirContainerAllocator_t *pAllocator )
 	}
 }
 
-static void testStringGrowth( const sirContainerAllocator_t *pAllocator )
+static void testStringGrowth( const SIRContainerAllocator *pAllocator )
 {
 	SIRString text( pAllocator );
 	std::string expected;
 	for ( uint32_t iStep = 0; iStep < 200; ++iStep ) {
 		char szValue[7] = { 'a', ( char )( 'a' + iStep % 26 ), '-', '1', '2', '3', '4' };
-		SIR_TEST_CHECK( text.tryAppendBytes( szValue, sizeof( szValue ) ) == SIR_CONTAINER_OK );
+		SIR_TEST_CHECK( text.tryAppendBytes( szValue, sizeof( szValue ) ) == ContainerOk );
 		expected.append( szValue, sizeof( szValue ) );
 		SIR_TEST_CHECK( text.getByteLength() == expected.size() );
 		SIR_TEST_CHECK( memcmp( text.cStr(), expected.data(), expected.size() ) == 0 );
 	}
 	SIR_TEST_CHECK( text.cStr()[text.getByteLength()] == '\0' );
-	SIR_TEST_CHECK( text.tryAppendBytes( text.cStr() + 100, 900 ) == SIR_CONTAINER_OK );
+	SIR_TEST_CHECK( text.tryAppendBytes( text.cStr() + 100, 900 ) == ContainerOk );
 	expected.append( expected.data() + 100, 900 );
 	SIR_TEST_CHECK( text.getByteLength() == expected.size() );
 	SIR_TEST_CHECK( memcmp( text.cStr(), expected.data(), expected.size() ) == 0 );
-	SIR_TEST_CHECK( text.tryAssignBytes( text.cStr() + 20, 64 ) == SIR_CONTAINER_OK );
+	SIR_TEST_CHECK( text.tryAssignBytes( text.cStr() + 20, 64 ) == ContainerOk );
 	SIR_TEST_CHECK( memcmp( text.cStr(), expected.data() + 20, 64 ) == 0 );
 }
 
 int main( void )
 {
-	sirDifferentialMemory_t state = {};
-	sirContainerAllocator_t allocator = { &state, diffAllocate, diffFree, 1, 2 };
+	SIRDifferentialMemory state = {};
+	SIRContainerAllocator allocator = { &state, diffAllocate, diffFree, 1, 2 };
 	{
 		testMapAndSet( &allocator );
 		testStringGrowth( &allocator );

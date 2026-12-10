@@ -13,15 +13,15 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #include <stdlib.h>
 #include <new>
 
-struct sirGLTestDispatch_t
+struct SIRGLTestDispatch
 {
 	uint32_t nReclaimed = 0;
 	uint32_t nLastName = 0;
 };
 
-static sirGraphicsResult_t sirGLTestDestroy( const sirGLTestDispatch_t *pDispatch, uint32_t nName ) noexcept
+static sirGraphicsResult_t sirGLTestDestroy( const SIRGLTestDispatch *pDispatch, uint32_t nName ) noexcept
 {
-	sirGLTestDispatch_t *pMutable = ( sirGLTestDispatch_t * )pDispatch;
+	SIRGLTestDispatch *pMutable = ( SIRGLTestDispatch * )pDispatch;
 	++pMutable->nReclaimed;
 	pMutable->nLastName = nName;
 	return SIR_GRAPHICS_SUCCESS;
@@ -56,22 +56,22 @@ static void sirGLTestFree( void *, void *pMemory ) noexcept
 
 int main( void )
 {
-	sirGLTestDispatch_t dispatch = {};
+	SIRGLTestDispatch dispatch = {};
 	{
-		SIRGLScopedName<sirGLTestDispatch_t, sirGLTestDestroy> owned( &dispatch );
+		SIRGLScopedName<SIRGLTestDispatch, sirGLTestDestroy> owned( &dispatch );
 		owned.adopt( 101 );
 	}
 	assert( dispatch.nReclaimed == 1 && dispatch.nLastName == 101 );
 
 	{
-		SIRGLScopedName<sirGLTestDispatch_t, sirGLTestDestroy> transferred( &dispatch );
+		SIRGLScopedName<SIRGLTestDispatch, sirGLTestDestroy> transferred( &dispatch );
 		transferred.adopt( 102 );
 		assert( transferred.release() == 102 );
 	}
 	assert( dispatch.nReclaimed == 1 );
 
 	{
-		SIRGLScopedName<sirGLTestDispatch_t, sirGLTestDestroy> empty( &dispatch );
+		SIRGLScopedName<SIRGLTestDispatch, sirGLTestDestroy> empty( &dispatch );
 	}
 	assert( dispatch.nReclaimed == 1 );
 

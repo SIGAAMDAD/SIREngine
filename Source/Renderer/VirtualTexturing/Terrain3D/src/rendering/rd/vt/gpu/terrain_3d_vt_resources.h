@@ -13,10 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
+#ifndef __SIR_TERRAIN_3D_VT_RESOURCES_H__
+#define __SIR_TERRAIN_3D_VT_RESOURCES_H__
 
-#ifndef TERRAIN3D_VT_RESOURCES_H
-#define TERRAIN3D_VT_RESOURCES_H
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
 
 #include "Terrain3DTypes.h"
 
@@ -35,8 +43,12 @@ public:
 	~Terrain3DVTResourceImage();
 
 	bool initialize_cold( Terrain3DRdContext& rContext, const t3dWorldLimits_t& pLimits, const t3dVTGpuProfile_t& pProfile );
-	bool begin_initialize_cold( Terrain3DRdContext& rContext, const t3dWorldLimits_t& pLimits, const t3dVTGpuProfile_t& pProfile,
-	                            uint32_t nActiveTailAtlasHeight = 0u );
+	bool begin_initialize_cold(
+		Terrain3DRdContext& rContext,
+		const t3dWorldLimits_t& pLimits,
+		const t3dVTGpuProfile_t& pProfile,
+		uint32_t nActiveTailAtlasHeight = 0u
+	);
 	bool service_initialize_cold( uint32_t nMaxWorkUnits );
 	bool is_initialize_pending_cold() const;
 	void shutdown_cold();
@@ -57,8 +69,7 @@ public:
 	uint32_t get_vt_bank_layer_count( t3dVTResourceChannel_t pChannel, uint32_t pBank ) const;
 	const godot::RID& get_vt_bank_rid( t3dVTResourceChannel_t pChannel, uint32_t pBank ) const;
 	const godot::RID& get_vt_tail_rid( t3dVTResourceChannel_t pChannel ) const;
-	bool update_vt_bank_layer( t3dVTResourceChannel_t pChannel, uint32_t pBank, uint32_t pLayer,
-	                           const godot::PackedByteArray& rData ) const;
+	bool update_vt_bank_layer( t3dVTResourceChannel_t pChannel, uint32_t pBank, uint32_t pLayer, const godot::PackedByteArray& rData ) const;
 	bool update_vt_tail_layer( t3dVTResourceChannel_t pChannel, uint32_t pLayer, const godot::PackedByteArray& rData ) const;
 	Terrain3DRdContext *get_rd_context() const;
 
@@ -66,8 +77,7 @@ private:
 	bool initialize_internal_cold( Terrain3DRdContext& rContext, const t3dWorldLimits_t& pLimits, const t3dVTGpuProfile_t& pProfile );
 	bool validate_device_cold( const t3dWorldLimits_t& pLimits, const t3dVTGpuProfile_t& pProfile ) const;
 	bool create_storage_buffer_cold( t3dVTGpuBufferId_t pBuffer, uint64_t pBytes );
-	bool create_vt_channel_cold( t3dVTResourceChannel_t pChannel, uint32_t pPageCount, uint32_t pTileSize,
-	                             godot::RenderingDevice::DataFormat pFormat );
+	bool create_vt_channel_cold( t3dVTResourceChannel_t pChannel, uint32_t pPageCount, uint32_t pTileSize, godot::RenderingDevice::DataFormat pFormat );
 	bool create_vt_tail_channel_cold( t3dVTResourceChannel_t pChannel, godot::RenderingDevice::DataFormat pFormat );
 	void rollback_failed_initialize_cold();
 	bool hot_epoch_unchanged() const;
@@ -94,4 +104,4 @@ private:
 	bool m_bHotSealed;
 };
 
-#endif // TERRAIN3D_VT_RESOURCES_H
+#endif // __SIR_TERRAIN_3D_VT_RESOURCES_H__

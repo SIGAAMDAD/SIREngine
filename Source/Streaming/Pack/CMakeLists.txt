@@ -12,16 +12,12 @@
 # ===========================================================================
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../../Build/CMake/SIRBuildTreeGuard.cmake")
+include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRSourceDiscovery.cmake")
 
-add_library(SIRPack STATIC
-    SIRPackFormat.cpp
-    SIRPackCatalog.cpp
-    SIRPack.cpp
-    SIRPackShard.cpp
-    SIRPackMountService.cpp
-    SIRCompressionRegistry.cpp)
+sir_discover_cpp(_sir_pack ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.")
+add_library(SIRPack STATIC ${_sir_pack})
 add_library(SIR::Pack ALIAS SIRPack)
-target_include_directories(SIRPack PUBLIC "${PROJECT_SOURCE_DIR}/Source")
+target_include_directories(SIRPack PUBLIC "${PROJECT_SOURCE_DIR}/Source" "${PROJECT_SOURCE_DIR}/Build/CMake")
 target_compile_features(SIRPack PUBLIC cxx_std_17)
 target_link_libraries(SIRPack PUBLIC SIR::Core)
 if(MSVC)
@@ -30,3 +26,5 @@ else()
     target_compile_options(SIRPack PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 sir_configure_owned_target(SIRPack)
+
+set_target_properties(SIRPack PROPERTIES FOLDER "SIREngine/Streaming")

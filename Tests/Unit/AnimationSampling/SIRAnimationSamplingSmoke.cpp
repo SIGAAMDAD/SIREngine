@@ -19,20 +19,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 int main( void )
 {
-	assert( SIRAnimationSampler::normalizeTick( 125, 0, 100, SIR_ANIMATION_PLAY_LOOP ) == 25 );
-	assert( SIRAnimationSampler::normalizeTick( 125, 0, 100, SIR_ANIMATION_PLAY_PINGPONG ) == 75 );
-	sirAnimationCookKey_t keys[2] = {};
+	assert( SIRAnimationSampler::normalizeTick( 125, 0, 100, AnimationPlayLoop ) == 25 );
+	assert( SIRAnimationSampler::normalizeTick( 125, 0, 100, AnimationPlayPingpong ) == 75 );
+	SIRAnimationCookKey keys[2] = {};
 	keys[0].fComponents[6] = keys[1].fComponents[6] = 1;
 	for ( uint32_t i = 7; i < 10; ++i ) {
 		keys[0].fComponents[i] = keys[1].fComponents[i] = 1;
 	}
 	keys[1].nTime = 100;
 	keys[1].fComponents[0] = 10;
-	sirAnimationCookTrack_t track = {};
+	SIRAnimationCookTrack track = {};
 	track.nBoneIndex = 0;
 	track.pKeys = keys;
 	track.nKeyCount = 2;
-	sirAnimationCookClipInput_t clip = {};
+	SIRAnimationCookClipInput clip = {};
 	clip.pTracks = &track;
 	clip.nTrackCount = 1;
 	clip.nDuration = 100;
@@ -40,14 +40,14 @@ int main( void )
 	clip.fMaximumQuantError = 0.001f;
 	clip.fBoneRadius = 1;
 	uint8_t archive[2048] = {};
-	sirAnimationCookOutput_t output = { archive, sizeof( archive ), 0 };
-	assert( SIRAnimationCooker::cookClip( clip, &output ) == SIR_ANIM_COOK_OK );
-	sirAnimationCookKey_t scratchKeys[2] = {};
-	sirAnimationSampleScratch_t scratch = { scratchKeys, 2, nullptr, 0, 0, false };
-	sirAnimationTransform_t poseData[1] = {};
-	sirAnimationMutablePose_t pose = { poseData, 1, 0 };
-	sirAnimationSampleOptions_t options = { 50, 0, 1, SIR_ANIMATION_PLAY_CLAMP, SIR_ANIMATION_INTERPOLATION_LINEAR, false, true };
-	assert( SIRAnimationSampler::sample( { archive, output.nWritten }, options, &scratch, &pose ) == SIR_ANIM_COOK_OK );
+	SIRAnimationCookOutput output = { archive, sizeof( archive ), 0 };
+	assert( SIRAnimationCooker::cookClip( clip, &output ) == AnimCookOk );
+	SIRAnimationCookKey scratchKeys[2] = {};
+	SIRAnimationSampleScratch scratch = { scratchKeys, 2, nullptr, 0, 0, false };
+	SIRAnimationTransform poseData[1] = {};
+	SIRAnimationMutablePose pose = { poseData, 1, 0 };
+	SIRAnimationSampleOptions options = { 50, 0, 1, AnimationPlayClamp, AnimationInterpolationLinear, false, true };
+	assert( SIRAnimationSampler::sample( { archive, output.nWritten }, options, &scratch, &pose ) == AnimCookOk );
 	assert( std::fabs( poseData[0].fTranslation[0] - 5.0f ) < 0.002f );
 	return 0;
 }

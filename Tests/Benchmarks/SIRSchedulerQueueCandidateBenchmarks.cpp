@@ -21,15 +21,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <vector>
 
 // This is a queue-algorithm comparison, not a replacement engine executor:
-// all variants get identical owner-only pushes, owner LIFO pops, FIFO steals,
+// all variants get identical owner-only pushes, owner LIFO pops, Fifo steals,
 // fixed-capacity rings, precreated threads, and equal synthetic payloads.
-typedef struct alignas( 64 ) sirQueueBenchmarkWorker_s
+struct SIRQueueBenchmarkWorker
 {
 	std::atomic<uint32_t> nCompleted{ 0 };
 	uint64_t nChecksum = 0;
 	uint32_t nSteals = 0;
-} sirQueueBenchmarkWorker_t;
-
+};
 static uint64_t sirQueueBenchmarkMix( uint64_t nValue ) noexcept
 {
 	nValue ^= nValue >> 30;
@@ -39,9 +38,9 @@ static uint64_t sirQueueBenchmarkMix( uint64_t nValue ) noexcept
 	return nValue ^ ( nValue >> 31 );
 }
 
-static void SIRBenchmarkQueueCandidate( benchmark::State& state )
+static void SIRBenchmarkQueueCandidate( benchmark::SIRState& state )
 {
-	const sirSchedulerQueueCandidate_t eKind = ( sirSchedulerQueueCandidate_t )state.range( 0 );
+	const SIRSchedulerQueueCandidate eKind = ( SIRSchedulerQueueCandidate )state.range( 0 );
 	const uint32_t nWorkers = ( uint32_t )state.range( 1 );
 	const uint32_t nItems = ( uint32_t )state.range( 2 );
 	const uint32_t nWork = ( uint32_t )state.range( 3 );
@@ -55,7 +54,7 @@ static void SIRBenchmarkQueueCandidate( benchmark::State& state )
 		state.SkipWithError( "queue candidate initialization failed" );
 		return;
 	}
-	std::unique_ptr<sirQueueBenchmarkWorker_t[]> workerState( new sirQueueBenchmarkWorker_t[nWorkers] );
+	std::unique_ptr<SIRQueueBenchmarkWorker[]> workerState( new SIRQueueBenchmarkWorker[nWorkers] );
 	std::atomic<uint64_t> nEpoch( 0 );
 	std::atomic<uint32_t> nPrepared( 0 );
 	std::atomic<uint32_t> nFinished( 0 );

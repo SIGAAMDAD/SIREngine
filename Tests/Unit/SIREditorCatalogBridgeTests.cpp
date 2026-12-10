@@ -18,28 +18,27 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <assert.h>
 #include <string.h>
 
-typedef struct sirEditorCatalogFixture_s
+struct SIREditorCatalogFixture
 {
-	sirEditorTextResource_t szResources[3];
-	sirEditorCatalogIdentity_t szIdentities[3];
-	sirEditorResourceReference_t szReferences[5];
-	sirResourceEntry_t szEntries[3];
-	sirResourceDependency_t szDependencies[4];
+	SIREditorTextResource szResources[3];
+	SIREditorCatalogIdentity szIdentities[3];
+	SIREditorResourceReference szReferences[5];
+	SIRResourceEntry szEntries[3];
+	SIRResourceDependency szDependencies[4];
 	uint32_t szScratch[3];
 	uint8_t szSeen[3];
-	sirEditorTextResourceIndex_t index;
+	SIREditorTextResourceIndex index;
 	SIRResourceCatalog catalog;
-	sirEditorCatalogBuildRequest_t request;
-} sirEditorCatalogFixture_t;
-
-static void sirEditorCatalogFixtureInit( sirEditorCatalogFixture_t& fixture ) noexcept
+	SIREditorCatalogBuildRequest request;
+};
+static void sirEditorCatalogFixtureInit( SIREditorCatalogFixture& fixture ) noexcept
 {
 	fixture.szResources[0].nStableKey = 11;
-	fixture.szResources[0].eKind = SIR_EDITOR_RESOURCE_EXTERNAL;
+	fixture.szResources[0].eKind = EditorResourceExternal;
 	fixture.szResources[1].nStableKey = 22;
-	fixture.szResources[1].eKind = SIR_EDITOR_RESOURCE_EMBEDDED;
+	fixture.szResources[1].eKind = EditorResourceEmbedded;
 	fixture.szResources[2].nStableKey = 33;
-	fixture.szResources[2].eKind = SIR_EDITOR_RESOURCE_EMBEDDED;
+	fixture.szResources[2].eKind = EditorResourceEmbedded;
 	fixture.szIdentities[0] = { 1001, 501, 7 };
 	fixture.szIdentities[1] = { 2002, 0, 8 };
 	fixture.szIdentities[2] = { 3003, 0, 9 };
@@ -64,30 +63,30 @@ static void sirEditorCatalogFixtureInit( sirEditorCatalogFixture_t& fixture ) no
 
 static void sirEditorCatalogTestSuccess( void ) noexcept
 {
-	sirEditorCatalogFixture_t fixture = {};
+	SIREditorCatalogFixture fixture = {};
 	sirEditorCatalogFixtureInit( fixture );
-	assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_OK );
+	assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogOk );
 	assert( fixture.catalog.getResourceCount() == 3 );
 	assert( fixture.catalog.getDependencyCount() == 2 );
-	sirResourceEntry_t entry = {};
-	assert( fixture.catalog.findResource( 1001, &entry ) == SIR_RESOURCE_CATALOG_OK );
-	assert( entry.eSource == SIR_RESOURCE_SOURCE_EXTERNAL && entry.nPathAtom == 501 && entry.nTypeId == 7 );
-	assert( fixture.catalog.findResource( 2002, &entry ) == SIR_RESOURCE_CATALOG_OK );
-	assert( entry.eSource == SIR_RESOURCE_SOURCE_EMBEDDED && entry.nPathAtom == 0 );
+	SIRResourceEntry entry = {};
+	assert( fixture.catalog.findResource( 1001, &entry ) == ResourceCatalogOk );
+	assert( entry.eSource == ResourceSourceExternal && entry.nPathAtom == 501 && entry.nTypeId == 7 );
+	assert( fixture.catalog.findResource( 2002, &entry ) == ResourceCatalogOk );
+	assert( entry.eSource == ResourceSourceEmbedded && entry.nPathAtom == 0 );
 	uint64_t szOrder[3] = {};
 	uint32_t nCount = 0;
-	assert( fixture.catalog.buildLoadOrder( szOrder, 3, &nCount ) == SIR_RESOURCE_CATALOG_OK );
+	assert( fixture.catalog.buildLoadOrder( szOrder, 3, &nCount ) == ResourceCatalogOk );
 	assert( nCount == 3 && szOrder[0] == 1001 && szOrder[1] == 2002 && szOrder[2] == 3003 );
-	assert( fixture.catalog.addResource( 4004, 7, 901, SIR_RESOURCE_SOURCE_EXTERNAL ) == SIR_RESOURCE_CATALOG_SEALED );
+	assert( fixture.catalog.addResource( 4004, 7, 901, ResourceSourceExternal ) == ResourceCatalogSealed );
 }
 
 static void sirEditorCatalogTestInvalidInputs( void ) noexcept
 {
 	// Each independent pointer/capacity gate is checked before catalog mutation.
 	for ( uint32_t iCase = 0; iCase < 14; ++iCase ) {
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
-		sirEditorCatalogBuildResult_t eExpected = SIR_EDITOR_CATALOG_INVALID_ARGUMENT;
+		sirEditorCatalogBuildResult_t eExpected = EditorCatalogInvalidArgument;
 		switch ( iCase ) {
 		case 0:
 			fixture.request.pCatalog = nullptr;
@@ -109,169 +108,169 @@ static void sirEditorCatalogTestInvalidInputs( void ) noexcept
 			break;
 		case 6:
 			fixture.index.pResources = nullptr;
-			eExpected = SIR_EDITOR_CATALOG_INVALID_SOURCE;
+			eExpected = EditorCatalogInvalidSource;
 			break;
 		case 7:
 			fixture.request.nEntryCapacity = 0;
-			eExpected = SIR_EDITOR_CATALOG_OUT_OF_CAPACITY;
+			eExpected = EditorCatalogOutOfCapacity;
 			break;
 		case 8:
 			fixture.request.nDependencyCapacity = 0;
-			eExpected = SIR_EDITOR_CATALOG_OUT_OF_CAPACITY;
+			eExpected = EditorCatalogOutOfCapacity;
 			break;
 		case 9:
 			fixture.szResources[0].nStableKey = 0;
-			eExpected = SIR_EDITOR_CATALOG_INVALID_SOURCE;
+			eExpected = EditorCatalogInvalidSource;
 			break;
 		case 10:
 			fixture.szResources[0].eKind = ( sirEditorTextResourceKind_t )0;
-			eExpected = SIR_EDITOR_CATALOG_INVALID_SOURCE;
+			eExpected = EditorCatalogInvalidSource;
 			break;
 		case 11:
 			fixture.szIdentities[0].nCanonicalId = 0;
-			eExpected = SIR_EDITOR_CATALOG_INVALID_IDENTITY;
+			eExpected = EditorCatalogInvalidIdentity;
 			break;
 		case 12:
 			fixture.request.nEntryCapacity = UINT32_MAX;
-			eExpected = SIR_EDITOR_CATALOG_OUT_OF_CAPACITY;
+			eExpected = EditorCatalogOutOfCapacity;
 			break;
 		case 13:
 			fixture.request.nDependencyCapacity = UINT32_MAX;
-			eExpected = SIR_EDITOR_CATALOG_OUT_OF_CAPACITY;
+			eExpected = EditorCatalogOutOfCapacity;
 			break;
 		}
 		assert( sirEditorBuildResourceCatalog( fixture.request ) == eExpected );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.request.pSourceIndex = nullptr;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_ARGUMENT );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidArgument );
 		fixture.request.pSourceIndex = &fixture.index;
 		fixture.request.pReferences = nullptr;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_ARGUMENT );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidArgument );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.index.nCount = 4;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_SOURCE );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidSource );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.request.nIdentityCount = 2;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_SOURCE );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidSource );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.szResources[1].nStableKey = 11;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_SOURCE );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidSource );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.szIdentities[1].nCanonicalId = 1001;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_IDENTITY );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidIdentity );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.szIdentities[0].nPathAtom = 0;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_IDENTITY );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidIdentity );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.szIdentities[2].nTypeId = 0;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_IDENTITY );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidIdentity );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.request.nEntryCapacity = 2;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_OUT_OF_CAPACITY );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogOutOfCapacity );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.request.nDependencyCapacity = 1;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_OUT_OF_CAPACITY );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogOutOfCapacity );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.szReferences[0].iTargetResource = 3;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_SOURCE );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidSource );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.szReferences[0].nTargetKey = 22;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_SOURCE );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidSource );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.szReferences[0].nOwnerKey = 99;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_SOURCE );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidSource );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.szReferences[0].nOwnerKey = 11;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_SOURCE );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidSource );
 	}
 }
 
 static void sirEditorCatalogTestMemoryAliasing( void ) noexcept
 {
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.request.pScratch = ( uint32_t * )fixture.szIdentities;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_ARGUMENT );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidArgument );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
-		fixture.request.pDependencies = ( sirResourceDependency_t * )fixture.szEntries;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_ARGUMENT );
+		fixture.request.pDependencies = ( SIRResourceDependency * )fixture.szEntries;
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidArgument );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.request.pSeen = ( uint8_t * )&fixture.catalog;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_ARGUMENT );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidArgument );
 	}
 }
 
 static void sirEditorCatalogTestCycleAndLifetime( void ) noexcept
 {
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.szReferences[0] = { 22, 33, 2, 1, 2 };
 		fixture.szReferences[1] = { 33, 22, 1, 3, 4 };
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_CYCLIC );
-		assert( fixture.catalog.findResource( 1001, &fixture.szEntries[0] ) == SIR_RESOURCE_CATALOG_UNINITIALIZED );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogCyclic );
+		assert( fixture.catalog.findResource( 1001, &fixture.szEntries[0] ) == ResourceCatalogUninitialized );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.szReferences[0] = { 22, 22, 1, 1, 2 };
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_CYCLIC );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogCyclic );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_OK );
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_INVALID_ARGUMENT );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogOk );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogInvalidArgument );
 		assert( fixture.catalog.getResourceCount() == 3 );
 	}
 	{
-		sirEditorCatalogFixture_t fixture = {};
+		SIREditorCatalogFixture fixture = {};
 		sirEditorCatalogFixtureInit( fixture );
 		fixture.index.nCount = 0;
 		fixture.request.nIdentityCount = 0;
@@ -279,7 +278,7 @@ static void sirEditorCatalogTestCycleAndLifetime( void ) noexcept
 		fixture.index.pResources = nullptr;
 		fixture.request.pReferences = nullptr;
 		fixture.request.pIdentities = nullptr;
-		assert( sirEditorBuildResourceCatalog( fixture.request ) == SIR_EDITOR_CATALOG_OK );
+		assert( sirEditorBuildResourceCatalog( fixture.request ) == EditorCatalogOk );
 		assert( fixture.catalog.getResourceCount() == 0 );
 	}
 }

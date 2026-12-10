@@ -40,15 +40,15 @@ static bool t3d_vt_pack_add_bytes( uint64_t& rOffset, const uint64_t nBytes )
 uint64_t t3d_vt_pack_compute_metadata_bytes( const t3dVTSerializedPackSource_t& rSource )
 {
 	uint64_t nOffset = T3D_VT_PACK_HEADER_BYTES;
-	if ( !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>(rSource.m_nAllocationCount) * sizeof( t3dVTPackAllocationRecord_t ) ) ||
-	     !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>(rSource.m_nAllocationCount) * sizeof( t3dVTPackAllocationKeyRecord_t ) ) ||
-	     !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>(rSource.m_nChannelAllocationCount) * sizeof( t3dVTChannelAllocation_t ) ) ||
-	     !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>(rSource.m_nPageCount) * sizeof( t3dVTPackPageRecord_t ) ) ||
-	     !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>(rSource.m_nPayloadCount) * sizeof( t3dVTPackPayloadRecord_t ) ) ||
-	     !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>(rSource.m_nClusterCount) * sizeof( t3dVTPackClusterRecord_t ) ) ||
-	     !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>(rSource.m_nTailCount) * sizeof( t3dVTPackTailRecord_t ) ) ||
-	     !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>(rSource.m_nQualityViewCount) * sizeof( t3dVTPackQualityView_t ) ) ||
-	     !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>(rSource.m_nFormatFamilyCount) * sizeof( t3dVTPackFormatFamilyRecord_t ) ) ) {
+	if ( !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>( rSource.m_nAllocationCount ) * sizeof( t3dVTPackAllocationRecord_t ) ) ||
+		 !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>( rSource.m_nAllocationCount ) * sizeof( t3dVTPackAllocationKeyRecord_t ) ) ||
+		 !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>( rSource.m_nChannelAllocationCount ) * sizeof( t3dVTChannelAllocation_t ) ) ||
+		 !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>( rSource.m_nPageCount ) * sizeof( t3dVTPackPageRecord_t ) ) ||
+		 !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>( rSource.m_nPayloadCount ) * sizeof( t3dVTPackPayloadRecord_t ) ) ||
+		 !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>( rSource.m_nClusterCount ) * sizeof( t3dVTPackClusterRecord_t ) ) ||
+		 !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>( rSource.m_nTailCount ) * sizeof( t3dVTPackTailRecord_t ) ) ||
+		 !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>( rSource.m_nQualityViewCount ) * sizeof( t3dVTPackQualityView_t ) ) ||
+		 !t3d_vt_pack_add_bytes( nOffset, static_cast<uint64_t>( rSource.m_nFormatFamilyCount ) * sizeof( t3dVTPackFormatFamilyRecord_t ) ) ) {
 		return 0u;
 	}
 	return nOffset;
@@ -66,22 +66,21 @@ uint64_t t3d_vt_pack_compute_bytes( const t3dVTSerializedPackSource_t& rSource )
 	return nOffset + rSource.m_nPayloadDataBytes;
 }
 
-#define T3D_VT_WRITE_DIRECTORY( header_field, source_ptr, count, type )                                                                    \
-	pHeader->header_field = nOffset;                                                                                                       \
-	if ( ( count ) != 0u ) {                                                                                                               \
-		memcpy( pOut + nOffset, ( source_ptr ), static_cast<size_t>(count * sizeof(  type  )) );                                                    \
-	}                                                                                                                                      \
-	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset + static_cast<uint64_t>(count * sizeof(  type  )), T3D_VT_PACK_ALIGNMENT )
+#define T3D_VT_WRITE_DIRECTORY( header_field, source_ptr, count, type ) \
+	pHeader->header_field = nOffset; \
+	if ( ( count ) != 0u ) { \
+		memcpy( pOut + nOffset, ( source_ptr ), static_cast<size_t>( count * sizeof( type ) ) ); \
+	} \
+	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset + static_cast<uint64_t>( count * sizeof( type ) ), T3D_VT_PACK_ALIGNMENT )
 
-bool t3d_vt_pack_write( const t3dVTSerializedPackSource_t& rSource, void *pDestination, const uint64_t nDestinationBytes,
-                        uint64_t& rWrittenBytes )
+bool t3d_vt_pack_write( const t3dVTSerializedPackSource_t& rSource, void *pDestination, const uint64_t nDestinationBytes, uint64_t& rWrittenBytes )
 {
 	rWrittenBytes = 0u;
 	const uint64_t nPackageBytes = t3d_vt_pack_compute_bytes( rSource );
 	if ( nPackageBytes == 0u || pDestination == NULL || nDestinationBytes < nPackageBytes ) {
 		return false;
 	}
-	uint8_t *const pOut = static_cast<uint8_t *>(pDestination);
+	uint8_t *const pOut = static_cast<uint8_t *>( pDestination );
 	// Payload bytes may already occupy their final destination. Initialize all
 	// directory padding, then copy external payloads or retain that exact alias.
 	memset( pOut, 0, static_cast<size_t>( nPackageBytes - rSource.m_nPayloadDataBytes ) );
@@ -90,8 +89,8 @@ bool t3d_vt_pack_write( const t3dVTSerializedPackSource_t& rSource, void *pDesti
 	pHeader->m_nMagic = T3D_VT_FILE_MAGIC;
 	pHeader->m_nVersion = T3D_VT_FILE_FORMAT_VERSION;
 	pHeader->m_nHeaderBytes = T3D_VT_PACK_HEADER_BYTES;
-	pHeader->m_nFlags = T3D_VT_PACK_FLAG_CLUSTERED_PAYLOADS | T3D_VT_PACK_FLAG_TAILS_PRESENT | T3D_VT_PACK_FLAG_GPU_READY |
-	                    T3D_VT_PACK_FLAG_QUALITY_VIEWS | T3D_VT_PACK_FLAG_FORMAT_FAMILY_MAP;
+	pHeader->m_nFlags = T3D_VT_PACK_FLAG_CLUSTERED_PAYLOADS | T3D_VT_PACK_FLAG_TAILS_PRESENT | T3D_VT_PACK_FLAG_GPU_READY | T3D_VT_PACK_FLAG_QUALITY_VIEWS |
+						T3D_VT_PACK_FLAG_FORMAT_FAMILY_MAP;
 	pHeader->m_nAllocationCount = rSource.m_nAllocationCount;
 	pHeader->m_nChannelAllocationCount = rSource.m_nChannelAllocationCount;
 	pHeader->m_nPageCount = rSource.m_nPageCount;
@@ -123,8 +122,7 @@ bool t3d_vt_pack_write( const t3dVTSerializedPackSource_t& rSource, void *pDesti
 	uint64_t nOffset = T3D_VT_PACK_HEADER_BYTES;
 	T3D_VT_WRITE_DIRECTORY( m_nAllocationOffset, rSource.m_pAllocations, rSource.m_nAllocationCount, t3dVTPackAllocationRecord_t );
 	T3D_VT_WRITE_DIRECTORY( m_nAllocationKeyOffset, rSource.m_pAllocationKeys, rSource.m_nAllocationCount, t3dVTPackAllocationKeyRecord_t );
-	T3D_VT_WRITE_DIRECTORY( m_nChannelAllocationOffset, rSource.m_pChannelAllocations, rSource.m_nChannelAllocationCount,
-	                        t3dVTChannelAllocation_t );
+	T3D_VT_WRITE_DIRECTORY( m_nChannelAllocationOffset, rSource.m_pChannelAllocations, rSource.m_nChannelAllocationCount, t3dVTChannelAllocation_t );
 	T3D_VT_WRITE_DIRECTORY( m_nPageOffset, rSource.m_pPages, rSource.m_nPageCount, t3dVTPackPageRecord_t );
 	T3D_VT_WRITE_DIRECTORY( m_nPayloadDirectoryOffset, rSource.m_pPayloads, rSource.m_nPayloadCount, t3dVTPackPayloadRecord_t );
 	T3D_VT_WRITE_DIRECTORY( m_nClusterDirectoryOffset, rSource.m_pClusters, rSource.m_nClusterCount, t3dVTPackClusterRecord_t );
@@ -135,7 +133,7 @@ bool t3d_vt_pack_write( const t3dVTSerializedPackSource_t& rSource, void *pDesti
 	pHeader->m_nPayloadDataOffset = nOffset;
 	pHeader->m_nPayloadDataBytes = rSource.m_nPayloadDataBytes;
 	if ( rSource.m_pPayloadData != pOut + nOffset ) {
-		memcpy( pOut + nOffset, rSource.m_pPayloadData, static_cast<size_t>(rSource.m_nPayloadDataBytes) );
+		memcpy( pOut + nOffset, rSource.m_pPayloadData, static_cast<size_t>( rSource.m_nPayloadDataBytes ) );
 	}
 	pHeader->m_nContentSignature = t3d_vt_pack_hash64( pOut + T3D_VT_PACK_HEADER_BYTES, nPackageBytes - T3D_VT_PACK_HEADER_BYTES );
 	pHeader->m_nHeaderChecksum = 0u;

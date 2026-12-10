@@ -182,9 +182,9 @@ protected:
 private:
 };
 
-static sirVisibilityView_t sirHiZTestView( void ) noexcept
+static SIRVisibilityView sirHiZTestView( void ) noexcept
 {
-	sirVisibilityView_t view = {};
+	SIRVisibilityView view = {};
 	view.nViewId = 7;
 	view.nFrameIndex = 100;
 	view.nProjectionRevision = 2;
@@ -196,15 +196,15 @@ static sirVisibilityView_t sirHiZTestView( void ) noexcept
 	view.nHeight = 9;
 	view.nSampleCount = 1;
 	view.eDepthFormat = SIR_GRAPHICS_FORMAT_D32_FLOAT;
-	view.eDepthConvention = SIR_VISIBILITY_REVERSE_Z;
+	view.eDepthConvention = VisibilityReverseZ;
 	return view;
 }
 
-static sirHiZDispatchPlan_t sirHiZTestPlan( const sirVisibilityView_t& view ) noexcept
+static SIRHiZDispatchPlan sirHiZTestPlan( const SIRVisibilityView& view ) noexcept
 {
-	sirHiZLayout_t layout = {};
+	SIRHiZLayout layout = {};
 	( void )sirHiZCalculateLayout( view.nWidth, view.nHeight, &layout );
-	sirHiZDispatchPlan_t plan = {};
+	SIRHiZDispatchPlan plan = {};
 	plan.pyramid = { view.nWidth,
 	                 view.nHeight,
 	                 1,
@@ -222,16 +222,16 @@ static sirHiZDispatchPlan_t sirHiZTestPlan( const sirVisibilityView_t& view ) no
 static bool sirHiZTestPublicationAndRetirement( void ) noexcept
 {
 	SIRHiZMockDevice device;
-	const sirVisibilityView_t producer = sirHiZTestView();
-	const sirHiZDispatchPlan_t plan = sirHiZTestPlan( producer );
-	sirHiZHistoryBacking_t backing = {};
+	const SIRVisibilityView producer = sirHiZTestView();
+	const SIRHiZDispatchPlan plan = sirHiZTestPlan( producer );
+	SIRHiZHistoryBacking backing = {};
 	REQUIRE( sirHiZHistoryCreate( device, plan, producer, &backing ) == SIR_GRAPHICS_SUCCESS );
 	REQUIRE( backing.hPyramid.eType == SIR_GRAPHICS_HANDLE_TEXTURE );
 	REQUIRE( !backing.bPublished && backing.lastUse.nQueueMask == 0 );
 	REQUIRE( device.m_lastTexture.nMipLevels == 5 && device.m_nCreateCalls == 1 );
 	REQUIRE( sirHiZHistoryCreate( device, plan, producer, &backing ) == SIR_GRAPHICS_BUSY );
 
-	sirVisibilityView_t next = producer;
+	SIRVisibilityView next = producer;
 	++next.nFrameIndex;
 	sirGraphicsHandle_t hRead = { 49, 1, 1, SIR_GRAPHICS_HANDLE_BUFFER };
 	sirGraphicsCompletion_t wait = { 1, SIR_GRAPHICS_QUEUE_COPY, 999 };
@@ -270,12 +270,12 @@ static bool sirHiZTestPublicationAndRetirement( void ) noexcept
 static bool sirHiZTestHistoryRejection( void ) noexcept
 {
 	SIRHiZMockDevice device;
-	const sirVisibilityView_t producer = sirHiZTestView();
-	const sirHiZDispatchPlan_t plan = sirHiZTestPlan( producer );
-	sirHiZHistoryBacking_t backing = {};
+	const SIRVisibilityView producer = sirHiZTestView();
+	const SIRHiZDispatchPlan plan = sirHiZTestPlan( producer );
+	SIRHiZHistoryBacking backing = {};
 	REQUIRE( sirHiZHistoryCreate( device, plan, producer, &backing ) == SIR_GRAPHICS_SUCCESS );
 	REQUIRE( sirHiZHistoryPublish( &backing, { 4, SIR_GRAPHICS_QUEUE_DIRECT, 17 } ) == SIR_GRAPHICS_SUCCESS );
-	sirVisibilityView_t next = producer;
+	SIRVisibilityView next = producer;
 	++next.nFrameIndex;
 	sirGraphicsHandle_t hRead = {};
 	sirGraphicsCompletion_t wait = {};
@@ -309,9 +309,9 @@ static bool sirHiZTestHistoryRejection( void ) noexcept
 static bool sirHiZTestFailureAndLoss( void ) noexcept
 {
 	SIRHiZMockDevice device;
-	sirVisibilityView_t producer = sirHiZTestView();
-	sirHiZDispatchPlan_t plan = sirHiZTestPlan( producer );
-	sirHiZHistoryBacking_t backing = {};
+	SIRVisibilityView producer = sirHiZTestView();
+	SIRHiZDispatchPlan plan = sirHiZTestPlan( producer );
+	SIRHiZHistoryBacking backing = {};
 	REQUIRE( sirHiZHistoryCreate( device, plan, producer, nullptr ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	plan.pyramid.nMipLevels = 99;
 	REQUIRE( sirHiZHistoryCreate( device, plan, producer, &backing ) == SIR_GRAPHICS_INVALID_ARGUMENT );
@@ -345,15 +345,15 @@ static bool sirHiZTestMultipleViews( void ) noexcept
 	const uint32_t szWidths[] = { 1, 1, 7, 1920, 2560, 3840 };
 	const uint32_t szHeights[] = { 1, 31, 3, 1080, 1440, 2160 };
 	for ( uint32_t iCase = 0; iCase < sizeof( szWidths ) / sizeof( szWidths[0] ); ++iCase ) {
-		sirVisibilityView_t view = sirHiZTestView();
+		SIRVisibilityView view = sirHiZTestView();
 		view.nWidth = szWidths[iCase];
 		view.nHeight = szHeights[iCase];
 		view.nViewId = iCase + 1;
-		sirHiZHistoryBacking_t backing = {};
-		const sirHiZDispatchPlan_t plan = sirHiZTestPlan( view );
+		SIRHiZHistoryBacking backing = {};
+		const SIRHiZDispatchPlan plan = sirHiZTestPlan( view );
 		REQUIRE( sirHiZHistoryCreate( device, plan, view, &backing ) == SIR_GRAPHICS_SUCCESS );
 		REQUIRE( sirHiZHistoryPublish( &backing, { 4, SIR_GRAPHICS_QUEUE_DIRECT, 100 + iCase } ) == SIR_GRAPHICS_SUCCESS );
-		sirVisibilityView_t next = view;
+		SIRVisibilityView next = view;
 		++next.nFrameIndex;
 		sirGraphicsHandle_t hTexture = {};
 		sirGraphicsCompletion_t wait = {};

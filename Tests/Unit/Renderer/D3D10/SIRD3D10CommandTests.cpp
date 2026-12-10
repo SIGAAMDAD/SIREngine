@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D10/SIRD3D10CommandList.h>
+#include <Renderer/Drivers/D3d10/SIRD3D10CommandList.h>
 #include <Renderer/SIRGraphicsTypes.h>
 #include <Renderer/SIRRenderingDevice.h>
 #include <cstddef>
@@ -34,7 +34,7 @@ static void sirD3D10Require( bool bCondition, const char *pszMsg ) noexcept
 
 int main( void )
 {
-	std::printf( "D3D10 Command List validation tests (CPU mock)\n" );
+	std::printf( "D3d10 Command SIRList validation tests (CPU mock)\n" );
 
 	// Test command list creation
 	{
@@ -91,6 +91,6 @@ int main( void )
 		sirD3D10DestroyCommandList( pCmdList );
 	}
 
-	std::printf( "\nAll D3D10 Command List validation tests passed!\n" );
+	std::printf( "\nAll D3d10 Command SIRList validation tests passed!\n" );
 	return 0;
 }

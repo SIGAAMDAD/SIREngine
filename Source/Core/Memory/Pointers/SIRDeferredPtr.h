@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIRDEFERREDPTR_H__
-#define __SIR_SIRDEFERREDPTR_H__
+#ifndef __SIR_DEFERRED_PTR_H__
+#define __SIR_DEFERRED_PTR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,36 +24,41 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
+#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+
 #include <Core/Platform/Shared/Threading/SIRScopedLock.h>
 #include <Core/Platform/Shared/Threading/SIRSync.h>
 
-typedef struct sirDeferredRetirementEntry_s
+struct SIRDeferredRetirementEntry
 {
 	void *pObject;
 	void *pContext;
 	void ( *pDestroy )( void *pContext, void *pObject ) noexcept;
-} sirDeferredRetirementEntry_t;
+};
 
-// A caller-allocated bounded queue. Multiple producers may enqueue. The
-// consumer drains on the required owner thread; callbacks run outside lock.
-class SIRDeferredRetirementQueue
+// Caller-owned storage; selection is performed under the lock, destruction outside it.
+template <typename Entry>
+class SIRRetirementQueueStorage
 {
 public:
-	SIRDeferredRetirementQueue( sirDeferredRetirementEntry_t *pEntries, uint32_t nCapacity ) noexcept
-	    : m_pEntries( pEntries ), m_nCapacity( nCapacity )
+	SIRRetirementQueueStorage( Entry *pEntries, uint32_t nCapacity ) noexcept
+		: m_pEntries( pEntries ),
+		  m_nCapacity( nCapacity )
 	{
 	}
-	~SIRDeferredRetirementQueue( void ) noexcept
+
+	~SIRRetirementQueueStorage( void ) noexcept
 	{
 		SIRScopedLock<SIRMutex> lock( m_Mutex );
 		if ( m_nCount != 0 ) {
-			abort();
+			SIR_CHECK( false );
 		}
 	}
-	SIRDeferredRetirementQueue( const SIRDeferredRetirementQueue& ) noexcept = delete;
-	SIRDeferredRetirementQueue& operator=( const SIRDeferredRetirementQueue& ) noexcept = delete;
 
-	bool enqueue( const sirDeferredRetirementEntry_t& rEntry ) noexcept
+	SIRRetirementQueueStorage( const SIRRetirementQueueStorage& ) = delete;
+	SIRRetirementQueueStorage& operator=( const SIRRetirementQueueStorage& ) = delete;
+
+	bool enqueue( const Entry& rEntry ) noexcept
 	{
 		if ( rEntry.pObject == nullptr || rEntry.pDestroy == nullptr ) {
 			return false;
@@ -62,112 +67,146 @@ public:
 		if ( m_nCount >= m_nCapacity ) {
 			return false;
 		}
-		m_pEntries[m_nCount] = rEntry;
-		++m_nCount;
+		m_pEntries[m_nCount++] = rEntry;
 		return true;
 	}
 
-	uint32_t drain( uint32_t nMaximum ) noexcept
-	{
-		constexpr uint32_t SIR_DEFERRED_BATCH_SIZE = 32;
-		sirDeferredRetirementEntry_t szBatch[SIR_DEFERRED_BATCH_SIZE] = {};
-		uint32_t nDrained = 0;
-		while ( nDrained < nMaximum ) {
-			uint32_t nSelected = 0;
-			{
-				SIRScopedLock<SIRMutex> lock( m_Mutex );
-				while ( nSelected < SIR_DEFERRED_BATCH_SIZE && nDrained + nSelected < nMaximum && m_nCount != 0 ) {
-					--m_nCount;
-					szBatch[nSelected] = m_pEntries[m_nCount];
-					++nSelected;
-				}
-			}
-			if ( nSelected == 0 ) {
-				break;
-			}
-			for ( uint32_t iEntry = 0; iEntry < nSelected; ++iEntry ) {
-				szBatch[iEntry].pDestroy( szBatch[iEntry].pContext, szBatch[iEntry].pObject );
-			}
-			nDrained += nSelected;
-		}
-		return nDrained;
-	}
-	
 	uint32_t pending( void ) noexcept
 	{
 		SIRScopedLock<SIRMutex> lock( m_Mutex );
 		return m_nCount;
 	}
 
+protected:
+	template <uint32_t BATCH, typename Selection>
+	uint32_t collectSelected( uint32_t nMaximum, const Selection& rSelection ) noexcept
+	{
+		Entry entries[BATCH] = {};
+		uint32_t nCollected = 0;
+		while ( nCollected < nMaximum ) {
+			uint32_t nSelected;
+			{
+				SIRScopedLock<SIRMutex> lock( m_Mutex );
+				const uint32_t nLimit = nMaximum - nCollected < BATCH ? nMaximum - nCollected : BATCH;
+				nSelected = rSelection.select( m_pEntries, m_nCount, entries, nLimit );
+			}
+			if ( nSelected == 0 ) {
+				break;
+			}
+			for ( uint32_t i = 0; i < nSelected; ++i ) {
+				entries[i].pDestroy( entries[i].pContext, entries[i].pObject );
+			}
+			nCollected += nSelected;
+		}
+		return nCollected;
+	}
+
 private:
-	sirDeferredRetirementEntry_t *m_pEntries;
+	Entry *m_pEntries;
 	uint32_t m_nCapacity;
 	uint32_t m_nCount = 0;
 	SIRMutex m_Mutex;
 };
 
-template <typename T>
-class SIRDeferredPtr
+class SIRDeferredRetirementQueue : public SIRRetirementQueueStorage<SIRDeferredRetirementEntry>
+{
+	struct Selection
+	{
+		uint32_t select( SIRDeferredRetirementEntry *pEntries, uint32_t& nCount, SIRDeferredRetirementEntry *pBatch, uint32_t nLimit ) const noexcept
+		{
+			uint32_t nSelected = 0;
+			while ( nSelected < nLimit && nCount != 0 ) {
+				pBatch[nSelected++] = pEntries[--nCount];
+			}
+			return nSelected;
+		}
+	};
+
+public:
+	using SIRRetirementQueueStorage::SIRRetirementQueueStorage;
+
+	uint32_t drain( uint32_t nMaximum ) noexcept
+	{
+		return collectSelected<32>( nMaximum, Selection{} );
+	}
+};
+
+template <typename T, typename Queue, typename Entry>
+class SIRRetiredPointer
 {
 public:
-	SIRDeferredPtr( void ) noexcept = default;
-	SIRDeferredPtr( T *pObject, SIRDeferredRetirementQueue& rQueue, void *pContext,
-	                void ( *pDestroy )( void *pContext, void *pObject ) noexcept ) noexcept
-	    : m_pObject( pObject ), m_pQueue( &rQueue ), m_pContext( pContext ), m_pDestroy( pDestroy )
+	SIRRetiredPointer( void ) noexcept = default;
+
+	SIRRetiredPointer( Queue& rQueue, const Entry& rEntry ) noexcept
+		: m_Entry( rEntry ),
+		  m_pQueue( &rQueue )
 	{
 	}
-	~SIRDeferredPtr( void ) noexcept
+
+	~SIRRetiredPointer( void ) noexcept
 	{
 		if ( !reset() ) {
-			abort();
+			SIR_CHECK( false );
 		}
 	}
-	SIRDeferredPtr( const SIRDeferredPtr& ) = delete;
-	SIRDeferredPtr& operator=( const SIRDeferredPtr& ) = delete;
-	SIRDeferredPtr( SIRDeferredPtr&& rOther ) noexcept
-	    : m_pObject( rOther.m_pObject ), m_pQueue( rOther.m_pQueue ), m_pContext( rOther.m_pContext ), m_pDestroy( rOther.m_pDestroy )
+
+	SIRRetiredPointer( const SIRRetiredPointer& ) = delete;
+	SIRRetiredPointer& operator=( const SIRRetiredPointer& ) = delete;
+
+	SIRRetiredPointer( SIRRetiredPointer&& rOther ) noexcept
+		: m_Entry( rOther.m_Entry ),
+		  m_pQueue( rOther.m_pQueue )
 	{
-		rOther.m_pObject = nullptr;
+		rOther.m_Entry.pObject = nullptr;
 	}
-	SIRDeferredPtr& operator=( SIRDeferredPtr&& rOther ) noexcept
+
+	SIRRetiredPointer& operator=( SIRRetiredPointer&& rOther ) noexcept
 	{
 		if ( this != &rOther ) {
 			if ( !reset() ) {
-				abort();
+				SIR_CHECK( false );
 			}
-			m_pObject = rOther.m_pObject;
+			m_Entry = rOther.m_Entry;
 			m_pQueue = rOther.m_pQueue;
-			m_pContext = rOther.m_pContext;
-			m_pDestroy = rOther.m_pDestroy;
-			rOther.m_pObject = nullptr;
+			rOther.m_Entry.pObject = nullptr;
 		}
 		return *this;
 	}
+
 	T *get( void ) const noexcept
 	{
-		return m_pObject;
+		return static_cast<T *>( m_Entry.pObject );
 	}
+
 	bool reset( void ) noexcept
 	{
-		if ( m_pObject == nullptr ) {
+		if ( m_Entry.pObject == nullptr ) {
 			return true;
 		}
-		if ( m_pQueue == nullptr || m_pDestroy == nullptr ) {
+		if ( m_pQueue == nullptr || !m_pQueue->enqueue( m_Entry ) ) {
 			return false;
 		}
-		const sirDeferredRetirementEntry_t entry = { m_pObject, m_pContext, m_pDestroy };
-		if ( !m_pQueue->enqueue( entry ) ) {
-			return false;
-		}
-		m_pObject = nullptr;
+		m_Entry.pObject = nullptr;
 		return true;
 	}
 
 private:
-	T *m_pObject = nullptr;
-	SIRDeferredRetirementQueue *m_pQueue = nullptr;
-	void *m_pContext = nullptr;
-	void ( *m_pDestroy )( void *, void * ) noexcept = nullptr;
+	Entry m_Entry{};
+	Queue *m_pQueue = nullptr;
 };
 
-#endif // __SIR_SIRDEFERREDPTR_H__
+template <typename T>
+class SIRDeferredPtr : public SIRRetiredPointer<T, SIRDeferredRetirementQueue, SIRDeferredRetirementEntry>
+{
+	using Base = SIRRetiredPointer<T, SIRDeferredRetirementQueue, SIRDeferredRetirementEntry>;
+
+public:
+	SIRDeferredPtr( void ) noexcept = default;
+
+	SIRDeferredPtr( T *pObject, SIRDeferredRetirementQueue& rQueue, void *pContext, void ( *pDestroy )( void *, void * ) noexcept ) noexcept
+		: Base( rQueue, { pObject, pContext, pDestroy } )
+	{
+	}
+};
+
+#endif // __SIR_DEFERRED_PTR_H__

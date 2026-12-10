@@ -13,10 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_PACKED_TRANSFORM_H__
+#define __SIR_TERRAIN_3D_PACKED_TRANSFORM_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
 // Compact persistent instance transforms: float32 origins and binary16 bases.
-#ifndef TERRAIN3D_PACKED_TRANSFORM_H
-#define TERRAIN3D_PACKED_TRANSFORM_H
 
 #include "Terrain3DTypes.h"
 
@@ -37,18 +46,18 @@ using namespace godot;
 
 // Two transforms fit exactly in one 64-byte cacheline. The 32-byte alignment
 // prevents an individual transform from straddling cachelines in EASTL storage.
-typedef struct alignas( 32 ) t3dPackedTransform_s
+struct SIRPackedTransform
 {
 	float m_szOrigin[3] = { 0.0f, 0.0f, 0.0f };
 	uint16_t m_szBasis[9] = {};
 	uint16_t m_nReserved = 0u;
 
-	EA_FORCE_INLINE t3dPackedTransform_s( void )
+	EA_FORCE_INLINE SIRPackedTransform( void )
 	{
 		set( Transform3D() );
 	}
 
-	EA_FORCE_INLINE explicit t3dPackedTransform_s( const Transform3D& rTransform )
+	EA_FORCE_INLINE explicit SIRPackedTransform( const Transform3D& rTransform )
 	{
 		set( rTransform );
 	}
@@ -92,20 +101,21 @@ typedef struct alignas( 32 ) t3dPackedTransform_s
 	{
 		Basis unpacked_basis;
 		for ( int row = 0; row < 3; ++row ) {
-			unpacked_basis[row] = Vector3( t3dHalfDecode( m_szBasis[row * 3 + 0] ), t3dHalfDecode( m_szBasis[row * 3 + 1] ),
-			                               t3dHalfDecode( m_szBasis[row * 3 + 2] ) );
+			unpacked_basis[row] =
+				Vector3( t3dHalfDecode( m_szBasis[row * 3 + 0] ), t3dHalfDecode( m_szBasis[row * 3 + 1] ), t3dHalfDecode( m_szBasis[row * 3 + 2] ) );
 		}
 		return Transform3D( unpacked_basis, Vector3( m_szOrigin[0], m_szOrigin[1], m_szOrigin[2] ) );
 	}
-} t3dPackedTransform_t;
+};
 
-static_assert( sizeof( t3dPackedTransform_s ) == 32u, "Packed instance transforms must remain 32 bytes." );
-static_assert( alignof( t3dPackedTransform_s ) == 32u, "Packed instance transforms must remain 32-byte aligned." );
+static_assert( sizeof( SIRPackedTransform ) == 32u, "Packed instance transforms must remain 32 bytes." );
+static_assert( alignof( SIRPackedTransform ) == 32u, "Packed instance transforms must remain 32-byte aligned." );
 
 class Terrain3DTransformArrayReference
 {
 public:
-	EA_FORCE_INLINE explicit Terrain3DTransformArrayReference( t3dPackedTransform_s *const pTransform ) : m_pTransform( pTransform )
+	EA_FORCE_INLINE explicit Terrain3DTransformArrayReference( SIRPackedTransform *const pTransform )
+		: m_pTransform( pTransform )
 	{
 	}
 
@@ -127,7 +137,7 @@ public:
 	}
 
 private:
-	t3dPackedTransform_s *m_pTransform = NULL;
+	SIRPackedTransform *m_pTransform = NULL;
 };
 
 class Terrain3DTransformArray
@@ -139,17 +149,17 @@ public:
 	Terrain3DTransformArray( Terrain3DTransformArray&& ) noexcept = default;
 	Terrain3DTransformArray& operator=( Terrain3DTransformArray&& ) noexcept = default;
 
-	EA_FORCE_INLINE void bind( Terrain3DHighWaterSlab<t3dPackedTransform_s> *const pSlab )
+	EA_FORCE_INLINE void bind( Terrain3DHighWaterSlab<SIRPackedTransform> *const pSlab )
 	{
 		m_storage.bind( pSlab );
 	}
 
-	EA_FORCE_INLINE void rebind( Terrain3DHighWaterSlab<t3dPackedTransform_s> *const pSlab )
+	EA_FORCE_INLINE void rebind( Terrain3DHighWaterSlab<SIRPackedTransform> *const pSlab )
 	{
 		m_storage.rebind( pSlab );
 	}
 
-	EA_FORCE_INLINE bool relocateExact( Terrain3DHighWaterSlab<t3dPackedTransform_s> *const pSlab )
+	EA_FORCE_INLINE bool relocateExact( Terrain3DHighWaterSlab<SIRPackedTransform> *const pSlab )
 	{
 		return m_storage.relocateExact( pSlab );
 	}
@@ -180,14 +190,14 @@ public:
 
 	EA_FORCE_INLINE bool pushBack( const Transform3D& rTransform )
 	{
-		t3dPackedTransform_s packed( rTransform );
+		SIRPackedTransform packed( rTransform );
 		packed.setBehaviorFlags( T3D_INSTANCE_LEGACY_BEHAVIOR );
 		return m_storage.pushBack( packed );
 	}
 
 	EA_FORCE_INLINE bool pushBack( const Transform3D& rTransform, const uint16_t nBehaviorFlags )
 	{
-		t3dPackedTransform_s packed( rTransform );
+		SIRPackedTransform packed( rTransform );
 		packed.setBehaviorFlags( nBehaviorFlags );
 		return m_storage.pushBack( packed );
 	}
@@ -217,25 +227,25 @@ public:
 		return m_storage[iIndex].get();
 	}
 
-	EA_FORCE_INLINE const t3dPackedTransform_s *data( void ) const
+	EA_FORCE_INLINE const SIRPackedTransform *data( void ) const
 	{
 		return m_storage.data();
 	}
 
-	EA_FORCE_INLINE t3dPackedTransform_s *data( void )
+	EA_FORCE_INLINE SIRPackedTransform *data( void )
 	{
 		return m_storage.data();
 	}
 
 	EA_FORCE_INLINE Vector3 getOrigin( const size_t iIndex ) const
 	{
-		const t3dPackedTransform_s& packed = m_storage[iIndex];
+		const SIRPackedTransform& packed = m_storage[iIndex];
 		return Vector3( packed.m_szOrigin[0], packed.m_szOrigin[1], packed.m_szOrigin[2] );
 	}
 
 	EA_FORCE_INLINE Vector3 getUpAxis( const size_t iIndex ) const
 	{
-		const t3dPackedTransform_s& packed = m_storage[iIndex];
+		const SIRPackedTransform& packed = m_storage[iIndex];
 		return Vector3( t3dHalfDecode( packed.m_szBasis[1] ), t3dHalfDecode( packed.m_szBasis[4] ), t3dHalfDecode( packed.m_szBasis[7] ) );
 	}
 
@@ -261,13 +271,13 @@ public:
 
 	EA_FORCE_INLINE void rescaleOriginXz( const size_t iIndex, const real_t fOldSpacing, const real_t fNewSpacing )
 	{
-		t3dPackedTransform_s& packed = m_storage[iIndex];
+		SIRPackedTransform& packed = m_storage[iIndex];
 		packed.m_szOrigin[0] = ( float )( static_cast<real_t>( packed.m_szOrigin[0] ) / fOldSpacing * fNewSpacing );
 		packed.m_szOrigin[2] = ( float )( static_cast<real_t>( packed.m_szOrigin[2] ) / fOldSpacing * fNewSpacing );
 	}
 
 private:
-	Terrain3DSlabArray<t3dPackedTransform_s> m_storage;
+	Terrain3DSlabArray<SIRPackedTransform> m_storage;
 };
 
-#endif // TERRAIN3D_PACKED_TRANSFORM_H
+#endif // __SIR_TERRAIN_3D_PACKED_TRANSFORM_H__

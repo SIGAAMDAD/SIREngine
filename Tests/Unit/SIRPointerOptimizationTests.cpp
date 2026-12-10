@@ -47,7 +47,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static uint32_t s_nEmptyDeletions = 0;
 
-struct sirEmptyDeleteTest_s
+struct SIREmptyDeleteTest
 {
 	void operator()( int *pObject ) const noexcept
 	{
@@ -64,19 +64,19 @@ struct sirFinalEmptyDeleteTest_s final
 	}
 };
 
-struct sirMoveOnlyDeleteTest_s
+struct SIRMoveOnlyDeleteTest
 {
 	uint32_t *pDeletions;
-	explicit sirMoveOnlyDeleteTest_s( uint32_t *pCount ) noexcept : pDeletions( pCount )
+	explicit SIRMoveOnlyDeleteTest( uint32_t *pCount ) noexcept : pDeletions( pCount )
 	{
 	}
-	sirMoveOnlyDeleteTest_s( const sirMoveOnlyDeleteTest_s& ) = delete;
-	sirMoveOnlyDeleteTest_s& operator=( const sirMoveOnlyDeleteTest_s& ) = delete;
-	sirMoveOnlyDeleteTest_s( sirMoveOnlyDeleteTest_s&& rOther ) noexcept : pDeletions( rOther.pDeletions )
+	SIRMoveOnlyDeleteTest( const SIRMoveOnlyDeleteTest& ) = delete;
+	SIRMoveOnlyDeleteTest& operator=( const SIRMoveOnlyDeleteTest& ) = delete;
+	SIRMoveOnlyDeleteTest( SIRMoveOnlyDeleteTest&& rOther ) noexcept : pDeletions( rOther.pDeletions )
 	{
 		rOther.pDeletions = nullptr;
 	}
-	sirMoveOnlyDeleteTest_s& operator=( sirMoveOnlyDeleteTest_s&& rOther ) noexcept
+	SIRMoveOnlyDeleteTest& operator=( SIRMoveOnlyDeleteTest&& rOther ) noexcept
 	{
 		if ( this != &rOther ) {
 			pDeletions = rOther.pDeletions;
@@ -92,27 +92,27 @@ struct sirMoveOnlyDeleteTest_s
 	}
 };
 
-static_assert( sizeof( SIRUniquePtr<int, sirEmptyDeleteTest_s> ) == sizeof( int * ), "empty deleter should be compressed" );
+static_assert( sizeof( SIRUniquePtr<int, SIREmptyDeleteTest> ) == sizeof( int * ), "empty deleter should be compressed" );
 static_assert( sizeof( SIRUniquePtr<int, sirFinalEmptyDeleteTest_s> ) >= sizeof( int * ), "final deleter layout" );
-static_assert( std::is_move_constructible<SIRUniquePtr<int, sirMoveOnlyDeleteTest_s>>::value, "move-only deleter" );
-static_assert( !std::is_copy_constructible<SIRUniquePtr<int, sirMoveOnlyDeleteTest_s>>::value, "unique ownership" );
+static_assert( std::is_move_constructible<SIRUniquePtr<int, SIRMoveOnlyDeleteTest>>::value, "move-only deleter" );
+static_assert( !std::is_copy_constructible<SIRUniquePtr<int, SIRMoveOnlyDeleteTest>>::value, "unique ownership" );
 static_assert( sizeof( SIRArenaPtr<int> ) == 3 * sizeof( void * ), "arena compact layout" );
 
 static void testUniqueOwnership( void )
 {
 	s_nEmptyDeletions = 0;
 	{
-		SIRUniquePtr<int, sirEmptyDeleteTest_s> first( new int( 3 ), {} );
+		SIRUniquePtr<int, SIREmptyDeleteTest> first( new int( 3 ), {} );
 		SIR_OPT_CHECK( first.isValid() );
 		SIR_OPT_CHECK( *first == 3 );
-		SIRUniquePtr<int, sirEmptyDeleteTest_s> second( std::move( first ) );
+		SIRUniquePtr<int, SIREmptyDeleteTest> second( std::move( first ) );
 		SIR_OPT_CHECK( !first.isValid() );
 		SIR_OPT_CHECK( *second == 3 );
 		second.reset( second.get() );
 		SIR_OPT_CHECK( s_nEmptyDeletions == 0 );
 		second.reset( new int( 4 ) );
 		SIR_OPT_CHECK( s_nEmptyDeletions == 1 );
-		SIRUniquePtr<int, sirEmptyDeleteTest_s> *pSelf = &second;
+		SIRUniquePtr<int, SIREmptyDeleteTest> *pSelf = &second;
 		second = std::move( *pSelf );
 		SIR_OPT_CHECK( *second == 4 );
 		int *pReleased = second.release();
@@ -123,8 +123,8 @@ static void testUniqueOwnership( void )
 	SIR_OPT_CHECK( s_nEmptyDeletions == 1 );
 	uint32_t nDeletions = 0;
 	{
-		SIRUniquePtr<int, sirMoveOnlyDeleteTest_s> first( new int( 5 ), sirMoveOnlyDeleteTest_s( &nDeletions ) );
-		SIRUniquePtr<int, sirMoveOnlyDeleteTest_s> second( new int( 6 ), sirMoveOnlyDeleteTest_s( &nDeletions ) );
+		SIRUniquePtr<int, SIRMoveOnlyDeleteTest> first( new int( 5 ), SIRMoveOnlyDeleteTest( &nDeletions ) );
+		SIRUniquePtr<int, SIRMoveOnlyDeleteTest> second( new int( 6 ), SIRMoveOnlyDeleteTest( &nDeletions ) );
 		second = std::move( first );
 		SIR_OPT_CHECK( nDeletions == 1 );
 		SIR_OPT_CHECK( !first.isValid() );
@@ -137,15 +137,14 @@ static void testUniqueOwnership( void )
 	}
 }
 
-typedef struct sirOptimizationAllocationState_s
+struct SIROptimizationAllocationState
 {
 	uint32_t nAllocate;
 	uint32_t nDeallocate;
-} sirOptimizationAllocationState_t;
-
+};
 static void *testAllocate( void *pContext, size_t nBytes, size_t nAlignment ) noexcept
 {
-	sirOptimizationAllocationState_t *pState = ( sirOptimizationAllocationState_t * )pContext;
+	SIROptimizationAllocationState *pState = ( SIROptimizationAllocationState * )pContext;
 	++pState->nAllocate;
 	if ( nAlignment < sizeof( void * ) ) {
 		nAlignment = sizeof( void * );
@@ -160,7 +159,7 @@ static void *testAllocate( void *pContext, size_t nBytes, size_t nAlignment ) no
 
 static void testDeallocate( void *pContext, void *pMemory ) noexcept
 {
-	sirOptimizationAllocationState_t *pState = ( sirOptimizationAllocationState_t * )pContext;
+	SIROptimizationAllocationState *pState = ( SIROptimizationAllocationState * )pContext;
 	++pState->nDeallocate;
 #if defined( _WIN32 )
 	_aligned_free( pMemory );
@@ -169,26 +168,25 @@ static void testDeallocate( void *pContext, void *pMemory ) noexcept
 #endif
 }
 
-typedef struct sirOptimizationObject_s
+struct SIROptimizationObject
 {
 	uint32_t *pDestroyed;
-	explicit sirOptimizationObject_s( uint32_t *pCount ) noexcept : pDestroyed( pCount )
+	explicit SIROptimizationObject( uint32_t *pCount ) noexcept : pDestroyed( pCount )
 	{
 	}
-	~sirOptimizationObject_s( void ) noexcept
+	~SIROptimizationObject( void ) noexcept
 	{
 		++*pDestroyed;
 	}
-} sirOptimizationObject_t;
-
+};
 static void testSharedLifetime( void )
 {
-	sirOptimizationAllocationState_t state = {};
-	const sirSharedAllocationCallbacks_t callbacks = { &state, testAllocate, testDeallocate };
+	SIROptimizationAllocationState state = {};
+	const SIRSharedAllocationCallbacks callbacks = { &state, testAllocate, testDeallocate };
 	uint32_t nDestroyed = 0;
-	SIRWeakPtr<sirOptimizationObject_t> weak;
+	SIRWeakPtr<SIROptimizationObject> weak;
 	{
-		auto first = SIRMakeShared<sirOptimizationObject_t>( callbacks, &nDestroyed );
+		auto first = SIRMakeShared<SIROptimizationObject>( callbacks, &nDestroyed );
 		SIR_OPT_CHECK( first && first.useCount() == 1 );
 		weak = first;
 		SIR_OPT_CHECK( weak.useCount() == 1 );
@@ -207,19 +205,18 @@ static void testSharedLifetime( void )
 	SIR_OPT_CHECK( state.nDeallocate == 1 );
 }
 
-typedef struct sirCallbackState_s
+struct SIRCallbackState
 {
 	uint32_t nCalls;
 	SIRDeferredRetirementQueue *pDeferred;
 	int *pReentryValue;
-} sirCallbackState_t;
-
+};
 static void testDestroyCallback( void *pContext, void * ) noexcept
 {
-	sirCallbackState_t *pState = ( sirCallbackState_t * )pContext;
+	SIRCallbackState *pState = ( SIRCallbackState * )pContext;
 	++pState->nCalls;
 	if ( pState->nCalls == 1 && pState->pDeferred != nullptr ) {
-		sirDeferredRetirementEntry_t added = { pState->pReentryValue, pState, testDestroyCallback };
+		SIRDeferredRetirementEntry added = { pState->pReentryValue, pState, testDestroyCallback };
 		SIR_OPT_CHECK( pState->pDeferred->enqueue( added ) );
 	}
 }
@@ -253,8 +250,8 @@ static void testHazardReuseAndExhaustion( void )
 	SIR_OPT_CHECK( !domain.isProtected( &nValue ) );
 	SIR_OPT_CHECK( !domain.isProtected( nullptr ) );
 
-	sirCallbackState_t state = {};
-	sirHazardRetiredEntry_t entries[1] = { { &nValue, &state, testDestroyCallback } };
+	SIRCallbackState state = {};
+	SIRHazardRetiredEntry entries[1] = { { &nValue, &state, testDestroyCallback } };
 	SIRHazardRetireList list( domain, entries, 1 );
 	SIR_OPT_CHECK( guard.protect( domain, source ) );
 	SIR_OPT_CHECK( list.retire( entries[0] ) );
@@ -282,7 +279,7 @@ static void testRCUReuseAndExhaustion( void )
 		SIR_OPT_CHECK( *readers[iReader].get() == 11 );
 	}
 	SIR_OPT_CHECK( !readers[4].read( domain, source ) );
-	const sirRCURetiredEntry_t previous = domain.publish( source, &nSecond );
+	const SIRRCURetiredEntry previous = domain.publish( source, &nSecond );
 	SIR_OPT_CHECK( previous.pObject == &nFirst );
 	SIR_OPT_CHECK( !domain.canReclaim( previous.nEpoch ) );
 	readers[1].reset();
@@ -297,9 +294,9 @@ static void testRCUReuseAndExhaustion( void )
 static void testDeferredBatchAndReentry( void )
 {
 	int szValues[96] = {};
-	sirDeferredRetirementEntry_t szEntries[96] = {};
+	SIRDeferredRetirementEntry szEntries[96] = {};
 	SIRDeferredRetirementQueue queue( szEntries, 96 );
-	sirCallbackState_t state = {};
+	SIRCallbackState state = {};
 	SIR_OPT_CHECK( !queue.enqueue( { nullptr, &state, testDestroyCallback } ) );
 	SIR_OPT_CHECK( !queue.enqueue( { &szValues[0], &state, nullptr } ) );
 	for ( uint32_t iValue = 0; iValue < 96; ++iValue ) {
@@ -313,9 +310,9 @@ static void testDeferredBatchAndReentry( void )
 	SIR_OPT_CHECK( queue.pending() == 0 );
 	SIR_OPT_CHECK( state.nCalls == 96 );
 
-	sirDeferredRetirementEntry_t szReentry[2] = {};
+	SIRDeferredRetirementEntry szReentry[2] = {};
 	SIRDeferredRetirementQueue reentrant( szReentry, 2 );
-	sirCallbackState_t reentryState = { 0, &reentrant, &szValues[1] };
+	SIRCallbackState reentryState = { 0, &reentrant, &szValues[1] };
 	SIR_OPT_CHECK( reentrant.enqueue( { &szValues[0], &reentryState, testDestroyCallback } ) );
 	SIR_OPT_CHECK( reentrant.drain( 2 ) == 2 );
 	SIR_OPT_CHECK( reentryState.nCalls == 2 );
@@ -324,15 +321,15 @@ static void testDeferredBatchAndReentry( void )
 static void testFenceBatchAndOutOfOrder( void )
 {
 	int szValues[80] = {};
-	sirFenceRetiredEntry_t szEntries[80] = {};
+	SIRFenceRetiredEntry szEntries[80] = {};
 	SIRFenceRetirementQueue queue( szEntries, 80 );
-	sirCallbackState_t state = {};
-	const sirProviderCompletionSet_t ready = { 2, 4, 1, 1, { 100, 0, 0, 0 } };
-	const sirProviderCompletionSet_t early = { 2, 4, 1, 1, { 10, 0, 0, 0 } };
-	const sirProviderCompletionSet_t blocked = { 2, 4, 1, 1, { 200, 0, 0, 0 } };
-	const sirProviderCompletionSet_t wrongGeneration = { 2, 5, 1, 1, { 300, 0, 0, 0 } };
+	SIRCallbackState state = {};
+	const SIRProviderCompletionSet ready = { 2, 4, 1, 1, { 100, 0, 0, 0 } };
+	const SIRProviderCompletionSet early = { 2, 4, 1, 1, { 10, 0, 0, 0 } };
+	const SIRProviderCompletionSet blocked = { 2, 4, 1, 1, { 200, 0, 0, 0 } };
+	const SIRProviderCompletionSet wrongGeneration = { 2, 5, 1, 1, { 300, 0, 0, 0 } };
 	for ( uint32_t iValue = 0; iValue < 80; ++iValue ) {
-		const sirProviderCompletionSet_t& rRequired = iValue % 2 == 0 ? early : blocked;
+		const SIRProviderCompletionSet& rRequired = iValue % 2 == 0 ? early : blocked;
 		SIR_OPT_CHECK( queue.enqueue( { &szValues[iValue], &state, testDestroyCallback, rRequired } ) );
 	}
 	SIR_OPT_CHECK( !queue.enqueue( { &szValues[0], &state, testDestroyCallback, early } ) );
@@ -345,16 +342,15 @@ static void testFenceBatchAndOutOfOrder( void )
 	SIR_OPT_CHECK( state.nCalls == 80 );
 }
 
-typedef struct sirHazardStressState_s
+struct SIRHazardStressState
 {
 	SIRHazardDomain *pDomain;
 	std::atomic<int *> *pSource;
 	std::atomic<uint32_t> *pFailureCount;
-} sirHazardStressState_t;
-
+};
 static void hazardStressWorker( void *pUserData )
 {
-	sirHazardStressState_t *pState = ( sirHazardStressState_t * )pUserData;
+	SIRHazardStressState *pState = ( SIRHazardStressState * )pUserData;
 	for ( uint32_t iIteration = 0; iIteration < 8000; ++iIteration ) {
 		SIRHazardPtr<int> ptr;
 		bool bProtected = false;
@@ -374,7 +370,7 @@ static void testHazardConcurrentClaim( void )
 	std::atomic<uint32_t> failures( 0 );
 	SIRHazardRecord records[8];
 	SIRHazardDomain domain( records, 8 );
-	sirHazardStressState_t state = { &domain, &source, &failures };
+	SIRHazardStressState state = { &domain, &source, &failures };
 	SIRThread workers[4];
 	for ( uint32_t iThread = 0; iThread < 4; ++iThread ) {
 		SIR_OPT_CHECK( workers[iThread].start( hazardStressWorker, &state ) );
@@ -389,17 +385,17 @@ static void testHazardConcurrentClaim( void )
 // blocks, repeated aliases, same-owner assignments, weak rebinds and moves.
 static void testSharedAssignmentTransitions( void )
 {
-	sirOptimizationAllocationState_t state = {};
-	const sirSharedAllocationCallbacks_t callbacks = { &state, testAllocate, testDeallocate };
+	SIROptimizationAllocationState state = {};
+	const SIRSharedAllocationCallbacks callbacks = { &state, testAllocate, testDeallocate };
 	uint32_t nDestroyed = 0;
-	SIRWeakPtr<sirOptimizationObject_t> delayed;
+	SIRWeakPtr<SIROptimizationObject> delayed;
 	{
-		auto first = SIRMakeShared<sirOptimizationObject_t>( callbacks, &nDestroyed );
-		auto second = SIRMakeShared<sirOptimizationObject_t>( callbacks, &nDestroyed );
+		auto first = SIRMakeShared<SIROptimizationObject>( callbacks, &nDestroyed );
+		auto second = SIRMakeShared<SIROptimizationObject>( callbacks, &nDestroyed );
 		SIR_OPT_CHECK( first && second );
 
-		SIRSharedPtr<sirOptimizationObject_t> szStrong[16];
-		SIRWeakPtr<sirOptimizationObject_t> szWeak[16];
+		SIRSharedPtr<SIROptimizationObject> szStrong[16];
+		SIRWeakPtr<SIROptimizationObject> szWeak[16];
 		uint32_t nSeed = 0x517acde1U;
 		for ( uint32_t iStep = 0; iStep < 120000; ++iStep ) {
 			nSeed = nSeed * 1664525U + 1013904223U;
@@ -425,7 +421,7 @@ static void testSharedAssignmentTransitions( void )
 				szStrong[iTarget].swap( szStrong[iOther] );
 				break;
 			case 6: {
-				SIRSharedPtr<sirOptimizationObject_t> moved( std::move( szStrong[iTarget] ) );
+				SIRSharedPtr<SIROptimizationObject> moved( std::move( szStrong[iTarget] ) );
 				szStrong[iTarget] = std::move( moved );
 				break;
 			}
@@ -478,12 +474,12 @@ static void testSharedAssignmentTransitions( void )
 
 static void testLocalOwnershipTransitions( void )
 {
-	sirOptimizationAllocationState_t state = {};
-	const sirSharedAllocationCallbacks_t callbacks = { &state, testAllocate, testDeallocate };
+	SIROptimizationAllocationState state = {};
+	const SIRSharedAllocationCallbacks callbacks = { &state, testAllocate, testDeallocate };
 	uint32_t nDestroyed = 0;
-	SIRLocalWeakPtr<sirOptimizationObject_t> weak;
+	SIRLocalWeakPtr<SIROptimizationObject> weak;
 	{
-		auto first = SIRMakeLocalShared<sirOptimizationObject_t>( callbacks, &nDestroyed );
+		auto first = SIRMakeLocalShared<SIROptimizationObject>( callbacks, &nDestroyed );
 		auto second = first;
 		weak = first;
 		for ( uint32_t iStep = 0; iStep < 25000; ++iStep ) {
@@ -534,8 +530,8 @@ private:
 
 static void testMultipleInheritanceAndWeakConversion( void )
 {
-	sirOptimizationAllocationState_t state = {};
-	const sirSharedAllocationCallbacks_t callbacks = { &state, testAllocate, testDeallocate };
+	SIROptimizationAllocationState state = {};
+	const SIRSharedAllocationCallbacks callbacks = { &state, testAllocate, testDeallocate };
 	uint32_t nDestroyed = 0;
 	SIRWeakPtr<SIRPointerRightBase> weak;
 	{
@@ -570,16 +566,16 @@ static void testCompactPointerBoundaries( void )
 	offset.reset();
 	SIR_OPT_CHECK( !offset.isValid() );
 
-	typedef struct sirRelocationFixture_s
-	{
+	struct SIRRelocationFixture
+{
 		SIRSelfRelativePtr<uint32_t> relative;
 		uint32_t nValue;
-	} sirRelocationFixture_t;
-	sirRelocationFixture_t first = {};
+	};
+	SIRRelocationFixture first = {};
 	first.nValue = 93;
 	SIR_OPT_CHECK( first.relative.set( &first.nValue ) );
 	SIR_OPT_CHECK( *first.relative == 93 );
-	sirRelocationFixture_t second = {};
+	SIRRelocationFixture second = {};
 	memcpy( &second, &first, sizeof( second ) );
 	SIR_OPT_CHECK( second.relative.get() == &second.nValue );
 	SIR_OPT_CHECK( second.relative.set( nullptr ) );

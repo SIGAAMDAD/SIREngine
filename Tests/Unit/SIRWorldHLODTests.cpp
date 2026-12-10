@@ -28,20 +28,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 int main( void )
 {
-	sirWorldHLODNode_t szNodes[] = {
+	SIRWorldHLODNode szNodes[] = {
 	    { { 1, 3, 0 }, 7, 1, 2 }, { { 2, 3, 0 }, 7, 3, 2 }, { { 3, 3, 0 }, 7, 0, 0 }, { { 4, 3, 0 }, 7, 0, 0 }, { { 5, 3, 0 }, 7, 0, 0 },
 	};
-	sirWorldHLODResidency_t szResidency[] = {
+	SIRWorldHLODResidency szResidency[] = {
 	    { 7, 3, true }, { 7, 3, true }, { 7, 3, true }, { 7, 3, true }, { 7, 3, true },
 	};
 	float szErrors[] = { 100.0f, 100.0f, 0.0f, 0.0f, 0.0f };
-	sirWorldHLODInput_t input = { szNodes, szResidency, szErrors, 5, 3, 10.0f };
-	sirWorldHLODScratch_t szScratch[5] = {};
+	SIRWorldHLODInput input = { szNodes, szResidency, szErrors, 5, 3, 10.0f };
+	SIRWorldHLODScratch szScratch[5] = {};
 	uint32_t szSelected[5] = { 99, 99, 99, 99, 99 };
-	sirWorldHLODDemand_t szDemands[5] = {};
+	SIRWorldHLODDemand szDemands[5] = {};
 	uint32_t nSelected = 99;
 	uint32_t nDemands = 99;
-	sirWorldHLODOutput_t output = { szScratch, 5, szSelected, 5, &nSelected, szDemands, 5, &nDemands };
+	SIRWorldHLODOutput output = { szScratch, 5, szSelected, 5, &nSelected, szDemands, 5, &nDemands };
 
 	SIR_HLOD_CHECK( sirWorldHLODPlan( input, output ) == SIRWorldHLODResult::SIR_WORLD_HLOD_OK );
 	SIR_HLOD_CHECK( nSelected == 3 && szSelected[0] == 2 && szSelected[1] == 3 && szSelected[2] == 4 );
@@ -83,7 +83,7 @@ int main( void )
 	SIR_HLOD_CHECK( nSelected == 77 && nDemands == 88 && szSelected[0] == 99 );
 	output.nSelectedCapacity = 5;
 
-	// Request capacity must also commit atomically with the render cut.
+	// SIRRequest capacity must also commit atomically with the render cut.
 	szResidency[4].bReady = false;
 	output.nDemandCapacity = 0;
 	SIR_HLOD_CHECK( sirWorldHLODPlan( input, output ) == SIRWorldHLODResult::SIR_WORLD_HLOD_CAPACITY );
@@ -130,7 +130,7 @@ int main( void )
 	szNodes[2].nFirstChild = 5;
 	SIR_HLOD_CHECK( sirWorldHLODPlan( input, output ) == SIRWorldHLODResult::SIR_WORLD_HLOD_INVALID_HIERARCHY );
 	uint8_t szHistory[5] = {};
-	sirWorldHLODHistory_t history = { szHistory, 3, 5.0f };
+	SIRWorldHLODHistory history = { szHistory, 3, 5.0f };
 	SIR_HLOD_CHECK( sirWorldHLODPlanHysteretic( input, history, output ) == SIRWorldHLODResult::SIR_WORLD_HLOD_INVALID_HIERARCHY );
 	szNodes[2].nFirstChild = 0;
 	output.nScratchCapacity = 4;

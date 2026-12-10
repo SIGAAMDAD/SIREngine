@@ -24,14 +24,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Platform/Shared/File/SIRPlatformFileMapping.h>
-#include <Core/Platform/Shared/File/SIRPlatformRootDirectory.h>
+#include <Core/Platform/Shared/Files/SIRPlatformFileMapping.h>
+#include <Core/Platform/Shared/Files/SIRPlatformRootDirectory.h>
 #include <Streaming/Pack/SIRPackCatalog.h>
 #include <Streaming/Pack/SIRPackFormat.h>
-#include <Streaming/Pack/SIRPackRuntimeTypes.h>
-#include <Streaming/Pack/SIRPackShard.h>
+#include <Core/Containers/PageTables/SIRSparsePageTable.h>
+#include <Core/Diagnostics/Logging/SIRLogCategory.h>
 
-typedef struct sirPackOpenDesc_s
+struct SIRPackOpenDesc
 {
 	SIRPlatformRootDirectory *pRoot;
 	const char *pszCatalogPath;
@@ -43,36 +43,38 @@ typedef struct sirPackOpenDesc_s
 	uint64_t nCatalogStorageBytes;
 	void *pValidationScratch;
 	uint64_t nValidationScratchBytes;
-} sirPackOpenDesc_t;
+};
 
 class SIRPack final
 {
 public:
-	SIRPack( void ) noexcept;
-	SIRPack( const SIRPack& ) = delete;
-	SIRPack& operator=( const SIRPack& ) = delete;
+	SIRPack( const SIRVFSPath& path, const SIRContainerAllocator *pAllocator ) noexcept;
+	SIRPack( const SIRPack& ) noexcept = delete;
+	SIRPack( SIRPack&& ) noexcept = delete;
 	~SIRPack() noexcept;
+
+	SIRPack& operator=( const SIRPack& ) noexcept = delete;
+	SIRPack& operator=( SIRPack&& ) noexcept = delete;
 
 	bool isOpen( void ) const noexcept;
 	uint64_t getPackageId( void ) const noexcept;
 	uint64_t getGeneration( void ) const noexcept;
 	const SIRPackCatalog& getCatalog( void ) const noexcept;
 
-	SIRPackResult open( const sirPackOpenDesc_t& desc ) noexcept;
+	SIRPackResult open( const SIRPackOpenDesc& desc ) noexcept;
 	SIRPackResult close( void ) noexcept;
-	SIRPackResult findResource( const SIRResourceKey& key, sirPackResource_t *pResource ) const noexcept;
-	SIRPackResult resolveChunk( const SIRResourceKey& key, uint32_t nChunkId, sirPackChunkSource_t *pSource ) const noexcept;
+	SIRPackResult findResource( const SIRResourceKey& key, SIRPackResource *pResource ) const noexcept;
+	SIRPackResult resolveChunk( const SIRResourceKey& key, uint32_t nChunkId, SIRPackChunkSource *pSource ) const noexcept;
 	SIRPackResult readAt( uint32_t iShard, uint64_t nOffset, SIRResourceMutableBytes bytes, uint64_t *pTransferred ) const noexcept;
 
 private:
 	SIRPlatformFile m_CatalogFile;
 	SIRPlatformFileMapping m_CatalogMapping;
-	SIRPackCatalog m_Catalog;
-	SIRPackShard *m_pShards;
-	uint32_t m_nShardCount;
-	uint64_t m_nPackageId;
-	uint64_t m_nGeneration;
-	bool m_bOpen;
+	SIRSparsePageTable<> m_SparseShardMapping;
+
+	std::atomic<uint64_t> m_nGeneration;
 };
+
+SIR_DECLARE_LOG_CATEGORY_CLASS( LogPack, Debug, Debug );
 
 #endif // __SIR_PACK_H__

@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D11/SIRD3D11FeatureLevels.h>
+#include <Renderer/Drivers/D3d11/SIRD3D11FeatureLevels.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -33,11 +33,11 @@ int main( void )
 	                             SIR_D3D11_FEATURE_LEVEL_10_0, SIR_D3D11_FEATURE_LEVEL_10_1, SIR_D3D11_FEATURE_LEVEL_11_0,
 	                             SIR_D3D11_FEATURE_LEVEL_11_1 };
 	for ( uint32_t iLevel = 0; iLevel < 7; ++iLevel ) {
-		sirD3D11FeatureProbe_t probe = {};
+		SIRD3D11FeatureProbe probe = {};
 		probe.nSize = sizeof( probe );
 		probe.nFeatureLevel = nLevels[iLevel];
 		probe.nD3D11_1InterfaceAvailable = iLevel == 6 ? 1U : 0U;
-		sirD3D11FeatureProfile_t profile = {};
+		SIRD3D11FeatureProfile profile = {};
 		profile.nSize = sizeof( profile );
 		sirD3D11Check( sirD3D11BuildFeatureProfile( &probe, &profile ) == SIR_GRAPHICS_SUCCESS );
 		sirD3D11Check( profile.nFeatureLevel == probe.nFeatureLevel );
@@ -57,10 +57,10 @@ int main( void )
 		sirD3D11Check( ( profile.nEnabledFeatures & SIR_GRAPHICS_FEATURE_MULTISAMPLE ) != 0 );
 		sirD3D11Check( ( profile.nEnabledFeatures & SIR_GRAPHICS_FEATURE_PRESENT ) != 0 );
 	}
-	sirD3D11FeatureProbe_t probe = {};
+	SIRD3D11FeatureProbe probe = {};
 	probe.nSize = sizeof( probe );
 	probe.nFeatureLevel = SIR_D3D11_FEATURE_LEVEL_10_0;
-	sirD3D11FeatureProfile_t profile = {};
+	SIRD3D11FeatureProfile profile = {};
 	profile.nSize = sizeof( profile );
 	sirD3D11Check( sirD3D11BuildFeatureProfile( nullptr, &profile ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	sirD3D11Check( sirD3D11BuildFeatureProfile( &probe, nullptr ) == SIR_GRAPHICS_INVALID_ARGUMENT );
@@ -89,7 +89,7 @@ int main( void )
 	probe.nComputeShader4xAvailable = 0;
 	probe.nFeatureLevel = SIR_D3D11_FEATURE_LEVEL_11_1;
 	probe.nD3D11_1InterfaceAvailable = 0;
-	const sirD3D11FeatureProfile_t previous = profile;
+	const SIRD3D11FeatureProfile previous = profile;
 	sirD3D11Check( sirD3D11BuildFeatureProfile( &probe, &profile ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	sirD3D11Check( memcmp( &previous, &profile, sizeof( profile ) ) == 0 );
 	probe.nD3D11_1InterfaceAvailable = 1;
@@ -116,6 +116,6 @@ int main( void )
 	probe.nPresentationAvailable = 0;
 	profile.nSize = sizeof( profile ) - 1;
 	sirD3D11Check( sirD3D11BuildFeatureProfile( &probe, &profile ) == SIR_GRAPHICS_INVALID_ARGUMENT );
-	printf( "D3D11 capability tests: %u assertions, %u failures\n", s_nAssertions, s_nFailures );
+	printf( "D3d11 capability tests: %u assertions, %u failures\n", s_nAssertions, s_nFailures );
 	return s_nFailures == 0 ? 0 : 1;
 }

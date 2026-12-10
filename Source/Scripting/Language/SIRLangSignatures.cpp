@@ -16,54 +16,54 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Scripting/Language/SIRLangSignatures.h>
 #include <string.h>
 
-typedef struct sirLangSignatureState_s
+struct SIRLangSignatureState
 {
-	const sirLangSyntaxTree_t *pTree;
-	const sirLangSemanticOutput_t *pSemantic;
-	sirLangSignatureOutput_t *pOutput;
+	const SIRLangSyntaxTree *pTree;
+	const SIRLangSemanticOutput *pSemantic;
+	SIRLangSignatureOutput *pOutput;
 	SIRLangSignatureError eFirstError;
 	uint32_t nDepth;
-} sirLangSignatureState_t;
+};
 
-static sirLangTypeIdentity_t sirLangUnknownType( void ) noexcept
+static SIRLangTypeIdentity sirLangUnknownType( void ) noexcept
 {
-	return { 0, SIR_LANG_INVALID_INDEX, SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN };
+	return { 0, SIR_LANG_INVALID_INDEX, SIRLangValueKind::LangValueUnknown };
 }
 
-static sirLangTypeIdentity_t sirLangScalarType( SIRLangValueKind eValue ) noexcept
+static SIRLangTypeIdentity sirLangScalarType( SIRLangValueKind eValue ) noexcept
 {
-	return { static_cast<uint64_t>(eValue) + 1U, SIR_LANG_INVALID_INDEX, eValue };
+	return { static_cast<uint64_t>( eValue ) + 1U, SIR_LANG_INVALID_INDEX, eValue };
 }
 
-static uint32_t sirLangNextNode( const sirLangSignatureState_t *pState, uint32_t iNode ) noexcept
+static uint32_t sirLangNextNode( const SIRLangSignatureState *pState, uint32_t iNode ) noexcept
 {
 	return iNode < pState->pTree->nNodeCount ? pState->pTree->pNodes[iNode].nNextSibling : SIR_LANG_INVALID_INDEX;
 }
 
-static uint32_t sirLangFirstNode( const sirLangSignatureState_t *pState, uint32_t iNode ) noexcept
+static uint32_t sirLangFirstNode( const SIRLangSignatureState *pState, uint32_t iNode ) noexcept
 {
 	return iNode < pState->pTree->nNodeCount ? pState->pTree->pNodes[iNode].nFirstChild : SIR_LANG_INVALID_INDEX;
 }
 
-static bool sirLangTextIs( const sirLangSignatureState_t *pState, uint32_t iToken, const char *pszText ) noexcept
+static bool sirLangTextIs( const SIRLangSignatureState *pState, uint32_t iToken, const char *pszText ) noexcept
 {
 	if ( pszText == nullptr || iToken >= pState->pTree->nTokenCount ) {
 		return false;
 	}
-	const sirLangToken_t& token = pState->pTree->pTokens[iToken];
+	const SIRLangToken& token = pState->pTree->pTokens[iToken];
 	const size_t nLength = strlen( pszText );
 	return token.nLength == nLength && memcmp( pState->pTree->source.pBytes + token.nOffset, pszText, nLength ) == 0;
 }
 
-static bool sirLangTokensEqual( const sirLangSignatureState_t *pState, uint32_t iLeft, uint32_t iRight ) noexcept
+static bool sirLangTokensEqual( const SIRLangSignatureState *pState, uint32_t iLeft, uint32_t iRight ) noexcept
 {
 	if ( iLeft >= pState->pTree->nTokenCount || iRight >= pState->pTree->nTokenCount ) {
 		return false;
 	}
-	const sirLangToken_t& left = pState->pTree->pTokens[iLeft];
-	const sirLangToken_t& right = pState->pTree->pTokens[iRight];
+	const SIRLangToken& left = pState->pTree->pTokens[iLeft];
+	const SIRLangToken& right = pState->pTree->pTokens[iRight];
 	return left.nLength == right.nLength &&
-	       memcmp( pState->pTree->source.pBytes + left.nOffset, pState->pTree->source.pBytes + right.nOffset, left.nLength ) == 0;
+		   memcmp( pState->pTree->source.pBytes + left.nOffset, pState->pTree->source.pBytes + right.nOffset, left.nLength ) == 0;
 }
 
 static uint64_t sirLangMix( uint64_t nHash, uint8_t iByte ) noexcept
@@ -71,13 +71,13 @@ static uint64_t sirLangMix( uint64_t nHash, uint8_t iByte ) noexcept
 	return ( nHash ^ iByte ) * UINT64_C( 1099511628211 );
 }
 
-static uint64_t sirLangHashType( const sirLangSignatureState_t *pState, uint32_t iNode ) noexcept
+static uint64_t sirLangHashType( const SIRLangSignatureState *pState, uint32_t iNode ) noexcept
 {
-	const sirLangSyntaxNode_t& node = pState->pTree->pNodes[iNode];
+	const SIRLangSyntaxNode& node = pState->pTree->pNodes[iNode];
 	uint64_t nHash = UINT64_C( 14695981039346656037 );
 	for ( uint32_t iToken = node.nStartToken; iToken < node.nEndToken; ++iToken ) {
-		const sirLangToken_t& token = pState->pTree->pTokens[iToken];
-		if ( token.eKind == SIRLangTokenKind::SIR_LANG_TOKEN_NEWLINE ) {
+		const SIRLangToken& token = pState->pTree->pTokens[iToken];
+		if ( token.eKind == SIRLangTokenKind::LangTokenNewline ) {
 			continue;
 		}
 		nHash = sirLangMix( nHash, 0xff );
@@ -89,47 +89,58 @@ static uint64_t sirLangHashType( const sirLangSignatureState_t *pState, uint32_t
 	return nHash;
 }
 
-static sirLangTypeIdentity_t sirLangTypeNode( const sirLangSignatureState_t *pState, uint32_t iNode ) noexcept
+static SIRLangTypeIdentity sirLangTypeNode( const SIRLangSignatureState *pState, uint32_t iNode ) noexcept
 {
-	if ( iNode >= pState->pTree->nNodeCount || pState->pTree->pNodes[iNode].eKind != SIRLangSyntaxKind::SIR_LANG_SYNTAX_TYPE ) {
+	if ( iNode >= pState->pTree->nNodeCount || pState->pTree->pNodes[iNode].eKind != SIRLangSyntaxKind::LangSyntaxType ) {
 		return sirLangUnknownType();
 	}
 	const uint32_t iToken = pState->pTree->pNodes[iNode].nStartToken;
 	for ( uint32_t iSymbol = 0; iSymbol < pState->pSemantic->nSymbolCount; ++iSymbol ) {
-		const sirLangSemanticSymbol_t& symbol = pState->pSemantic->pSymbols[iSymbol];
+		const SIRLangSemanticSymbol& symbol = pState->pSemantic->pSymbols[iSymbol];
 		if ( symbol.iTypeNode == iNode ) {
-			if ( symbol.eValue == SIRLangValueKind::SIR_LANG_VALUE_OTHER ) {
-				return { sirLangHashType( pState, iNode ), iNode, SIRLangValueKind::SIR_LANG_VALUE_OTHER };
+			if ( symbol.eValue == SIRLangValueKind::LangValueOther ) {
+				return { sirLangHashType( pState, iNode ), iNode, SIRLangValueKind::LangValueOther };
 			}
 			return sirLangScalarType( symbol.eValue );
 		}
 	}
+
 	static constexpr struct
 	{
 		const char *pszText;
 		SIRLangValueKind eValue;
-	} s_szTypes[] = { { "void", SIRLangValueKind::SIR_LANG_VALUE_VOID }, { "bool", SIRLangValueKind::SIR_LANG_VALUE_BOOL }, { "i8", SIRLangValueKind::SIR_LANG_VALUE_I8 },
-	                  { "u8", SIRLangValueKind::SIR_LANG_VALUE_U8 },     { "i16", SIRLangValueKind::SIR_LANG_VALUE_I16 },   { "u16", SIRLangValueKind::SIR_LANG_VALUE_U16 },
-	                  { "i32", SIRLangValueKind::SIR_LANG_VALUE_I32 },   { "u32", SIRLangValueKind::SIR_LANG_VALUE_U32 },   { "i64", SIRLangValueKind::SIR_LANG_VALUE_I64 },
-	                  { "u64", SIRLangValueKind::SIR_LANG_VALUE_U64 },   { "f16", SIRLangValueKind::SIR_LANG_VALUE_F16 },   { "f32", SIRLangValueKind::SIR_LANG_VALUE_F32 },
-	                  { "f64", SIRLangValueKind::SIR_LANG_VALUE_F64 },   { "atom", SIRLangValueKind::SIR_LANG_VALUE_ATOM } };
+	} s_szTypes[] = { { "void", SIRLangValueKind::LangValueVoid },
+		{ "bool", SIRLangValueKind::LangValueBool },
+		{ "i8", SIRLangValueKind::LangValueI8 },
+		{ "u8", SIRLangValueKind::LangValueU8 },
+		{ "i16", SIRLangValueKind::LangValueI16 },
+		{ "u16", SIRLangValueKind::LangValueU16 },
+		{ "i32", SIRLangValueKind::LangValueI32 },
+		{ "u32", SIRLangValueKind::LangValueU32 },
+		{ "i64", SIRLangValueKind::LangValueI64 },
+		{ "u64", SIRLangValueKind::LangValueU64 },
+		{ "f16", SIRLangValueKind::LangValueF16 },
+		{ "f32", SIRLangValueKind::LangValueF32 },
+		{ "f64", SIRLangValueKind::LangValueF64 },
+		{ "atom", SIRLangValueKind::LangValueAtom } };
+
 	for ( uint32_t iItem = 0; iItem < sizeof( s_szTypes ) / sizeof( s_szTypes[0] ); ++iItem ) {
 		if ( sirLangTextIs( pState, iToken, s_szTypes[iItem].pszText ) ) {
 			return sirLangScalarType( s_szTypes[iItem].eValue );
 		}
 	}
-	return { sirLangHashType( pState, iNode ), iNode, SIRLangValueKind::SIR_LANG_VALUE_OTHER };
+	return { sirLangHashType( pState, iNode ), iNode, SIRLangValueKind::LangValueOther };
 }
 
-static bool sirLangTypeEqual( const sirLangSignatureState_t *pState, sirLangTypeIdentity_t left, sirLangTypeIdentity_t right ) noexcept
+static bool sirLangTypeEqual( const SIRLangSignatureState *pState, SIRLangTypeIdentity left, SIRLangTypeIdentity right ) noexcept
 {
-	if ( left.eValue == SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN || right.eValue == SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN ) {
+	if ( left.eValue == SIRLangValueKind::LangValueUnknown || right.eValue == SIRLangValueKind::LangValueUnknown ) {
 		return false;
 	}
 	if ( left.eValue != right.eValue || left.nFingerprint != right.nFingerprint ) {
 		return false;
 	}
-	if ( left.eValue != SIRLangValueKind::SIR_LANG_VALUE_OTHER ) {
+	if ( left.eValue != SIRLangValueKind::LangValueOther ) {
 		return true;
 	}
 	if ( left.iTypeNode == right.iTypeNode ) {
@@ -138,8 +149,8 @@ static bool sirLangTypeEqual( const sirLangSignatureState_t *pState, sirLangType
 	if ( left.iTypeNode >= pState->pTree->nNodeCount || right.iTypeNode >= pState->pTree->nNodeCount ) {
 		return false;
 	}
-	const sirLangSyntaxNode_t& a = pState->pTree->pNodes[left.iTypeNode];
-	const sirLangSyntaxNode_t& b = pState->pTree->pNodes[right.iTypeNode];
+	const SIRLangSyntaxNode& a = pState->pTree->pNodes[left.iTypeNode];
+	const SIRLangSyntaxNode& b = pState->pTree->pNodes[right.iTypeNode];
 	if ( a.nEndToken - a.nStartToken != b.nEndToken - b.nStartToken ) {
 		return false;
 	}
@@ -151,28 +162,28 @@ static bool sirLangTypeEqual( const sirLangSignatureState_t *pState, sirLangType
 	return true;
 }
 
-static void sirLangSignatureReport( sirLangSignatureState_t *pState, SIRLangSignatureError eError, uint32_t iNode ) noexcept
+static void sirLangSignatureReport( SIRLangSignatureState *pState, SIRLangSignatureError eError, uint32_t iNode ) noexcept
 {
-	if ( pState->eFirstError == SIRLangSignatureError::SIR_LANG_SIGNATURE_OK ) {
+	if ( pState->eFirstError == SIRLangSignatureError::LangSignatureOk ) {
 		pState->eFirstError = eError;
 	}
 	if ( pState->pOutput->nDiagnosticCount >= pState->pOutput->nDiagnosticCapacity ) {
 		pState->pOutput->bTruncated = true;
-		pState->eFirstError = SIRLangSignatureError::SIR_LANG_SIGNATURE_CAPACITY;
+		pState->eFirstError = SIRLangSignatureError::LangSignatureCapacity;
 		return;
 	}
 	uint32_t iToken = 0;
 	if ( iNode < pState->pTree->nNodeCount ) {
 		iToken = pState->pTree->pNodes[iNode].nStartToken;
 	}
-	const sirLangToken_t& token = pState->pTree->pTokens[iToken];
+	const SIRLangToken& token = pState->pTree->pTokens[iToken];
 	pState->pOutput->pDiagnostics[pState->pOutput->nDiagnosticCount++] = { eError, iNode, token.nOffset, token.nLine, token.nColumn };
 }
 
-static const sirLangSemanticSymbol_t *sirLangSymbolAt( const sirLangSignatureState_t *pState, uint32_t iNode ) noexcept
+static const SIRLangSemanticSymbol *sirLangSymbolAt( const SIRLangSignatureState *pState, uint32_t iNode ) noexcept
 {
 	for ( uint32_t iSymbol = 0; iSymbol < pState->pSemantic->nSymbolCount; ++iSymbol ) {
-		const sirLangSemanticSymbol_t& symbol = pState->pSemantic->pSymbols[iSymbol];
+		const SIRLangSemanticSymbol& symbol = pState->pSemantic->pSymbols[iSymbol];
 		if ( symbol.iDeclarationNode == iNode ) {
 			return &symbol;
 		}
@@ -180,7 +191,7 @@ static const sirLangSemanticSymbol_t *sirLangSymbolAt( const sirLangSignatureSta
 	return nullptr;
 }
 
-static const sirLangResolvedReference_t *sirLangReferenceAt( const sirLangSignatureState_t *pState, uint32_t iNode ) noexcept
+static const SIRLangResolvedReference *sirLangReferenceAt( const SIRLangSignatureState *pState, uint32_t iNode ) noexcept
 {
 	for ( uint32_t iRef = 0; iRef < pState->pSemantic->nReferenceCount; ++iRef ) {
 		if ( pState->pSemantic->pReferences[iRef].iUseNode == iNode ) {
@@ -190,105 +201,116 @@ static const sirLangResolvedReference_t *sirLangReferenceAt( const sirLangSignat
 	return nullptr;
 }
 
-static bool sirLangRegisterSignature( sirLangSignatureState_t *pState, const sirLangSemanticSymbol_t& symbol ) noexcept
+static bool sirLangRegisterSignature( SIRLangSignatureState *pState, const SIRLangSemanticSymbol& symbol ) noexcept
 {
 	if ( pState->pOutput->nFunctionCount == pState->pOutput->nFunctionCapacity ) {
 		pState->pOutput->bTruncated = true;
-		pState->eFirstError = SIRLangSignatureError::SIR_LANG_SIGNATURE_CAPACITY;
+		pState->eFirstError = SIRLangSignatureError::LangSignatureCapacity;
 		return false;
 	}
 	const uint32_t iFunction = symbol.iDeclarationNode;
-	const sirLangSyntaxNode_t& node = pState->pTree->pNodes[iFunction];
-	sirLangFunctionSignature_t signature {};
+	const SIRLangSyntaxNode& node = pState->pTree->pNodes[iFunction];
+	SIRLangFunctionSignature signature{};
 	signature.iDeclarationNode = iFunction;
 	signature.iNameToken = symbol.iNameToken;
 	signature.iFirstParameter = pState->pOutput->nParameterCount;
-	signature.result = sirLangScalarType( SIRLangValueKind::SIR_LANG_VALUE_VOID );
+	signature.result = sirLangScalarType( SIRLangValueKind::LangValueVoid );
 	for ( uint32_t iChild = node.nFirstChild; iChild != SIR_LANG_INVALID_INDEX; iChild = sirLangNextNode( pState, iChild ) ) {
-		const sirLangSyntaxNode_t& child = pState->pTree->pNodes[iChild];
-		if ( child.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_TYPE ) {
+		const SIRLangSyntaxNode& child = pState->pTree->pNodes[iChild];
+		if ( child.eKind == SIRLangSyntaxKind::LangSyntaxType ) {
 			signature.result = sirLangTypeNode( pState, iChild );
 			continue;
 		}
-		if ( child.eKind != SIRLangSyntaxKind::SIR_LANG_SYNTAX_PARAMETER ) {
+		if ( child.eKind != SIRLangSyntaxKind::LangSyntaxParameter ) {
 			continue;
 		}
 		if ( signature.nParameterCount >= 32 ) {
-			sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_INVALID_SIGNATURE, iFunction );
+			sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureInvalidSignature, iFunction );
 			return false;
 		}
-		const sirLangSemanticSymbol_t *pSymbol = sirLangSymbolAt( pState, iChild );
-		if ( pSymbol == nullptr || pSymbol->iTypeNode == SIR_LANG_INVALID_INDEX ||
-		     pState->pOutput->nParameterCount >= pState->pOutput->nParameterCapacity ) {
+		const SIRLangSemanticSymbol *pSymbol = sirLangSymbolAt( pState, iChild );
+		if ( pSymbol == nullptr || pSymbol->iTypeNode == SIR_LANG_INVALID_INDEX || pState->pOutput->nParameterCount >= pState->pOutput->nParameterCapacity ) {
 			pState->pOutput->bTruncated = pState->pOutput->nParameterCount >= pState->pOutput->nParameterCapacity;
 			sirLangSignatureReport(
-			    pState, pState->pOutput->bTruncated ? SIRLangSignatureError::SIR_LANG_SIGNATURE_CAPACITY : SIRLangSignatureError::SIR_LANG_SIGNATURE_INVALID_SIGNATURE, iChild );
+				pState,
+				pState->pOutput->bTruncated ? SIRLangSignatureError::LangSignatureCapacity : SIRLangSignatureError::LangSignatureInvalidSignature,
+				iChild
+			);
 			return false;
 		}
-		sirLangSignatureParameter_t& parameter = pState->pOutput->pParameters[pState->pOutput->nParameterCount++];
+		SIRLangSignatureParameter& parameter = pState->pOutput->pParameters[pState->pOutput->nParameterCount++];
 		parameter = { iChild, pSymbol->iNameToken, sirLangTypeNode( pState, pSymbol->iTypeNode ) };
-		if ( parameter.type.eValue == SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN ) {
-			sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_INVALID_SIGNATURE, iChild );
+		if ( parameter.type.eValue == SIRLangValueKind::LangValueUnknown ) {
+			sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureInvalidSignature, iChild );
 			return false;
 		}
 		++signature.nParameterCount;
 	}
 	uint64_t nHash = UINT64_C( 14695981039346656037 );
 	for ( uint32_t iToken = 0; iToken < pState->pTree->pTokens[signature.iNameToken].nLength; ++iToken ) {
-		const sirLangToken_t& name = pState->pTree->pTokens[signature.iNameToken];
+		const SIRLangToken& name = pState->pTree->pTokens[signature.iNameToken];
 		nHash = sirLangMix( nHash, pState->pTree->source.pBytes[name.nOffset + iToken] );
 	}
 	for ( uint32_t iParam = 0; iParam < signature.nParameterCount; ++iParam ) {
-		const sirLangSignatureParameter_t& param = pState->pOutput->pParameters[signature.iFirstParameter + iParam];
+		const SIRLangSignatureParameter& param = pState->pOutput->pParameters[signature.iFirstParameter + iParam];
 		const uint64_t nType = param.type.nFingerprint;
 		for ( uint32_t iByte = 0; iByte < 8; ++iByte ) {
-			nHash = sirLangMix( nHash, static_cast<uint8_t>(  nType >> ( iByte * 8 )  ) );
+			nHash = sirLangMix( nHash, static_cast<uint8_t>( nType >> ( iByte * 8 ) ) );
 		}
-		const sirLangToken_t& name = pState->pTree->pTokens[param.iNameToken];
+		const SIRLangToken& name = pState->pTree->pTokens[param.iNameToken];
 		for ( uint32_t iByte = 0; iByte < name.nLength; ++iByte ) {
 			nHash = sirLangMix( nHash, pState->pTree->source.pBytes[name.nOffset + iByte] );
 		}
 		nHash = sirLangMix( nHash, 0xff );
 	}
 	for ( uint32_t iByte = 0; iByte < 8; ++iByte ) {
-		nHash = sirLangMix( nHash, static_cast<uint8_t>(  signature.result.nFingerprint >> ( iByte * 8 )  ) );
+		nHash = sirLangMix( nHash, static_cast<uint8_t>( signature.result.nFingerprint >> ( iByte * 8 ) ) );
 	}
 	signature.nFingerprint = nHash;
 	pState->pOutput->pFunctions[pState->pOutput->nFunctionCount++] = signature;
 	return true;
 }
 
-static bool sirLangEnter( sirLangSignatureState_t *pState, uint32_t iNode ) noexcept
+static bool sirLangEnter( SIRLangSignatureState *pState, uint32_t iNode ) noexcept
 {
 	if ( pState->nDepth >= 128 ) {
-		sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_DEPTH_LIMIT, iNode );
+		sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureDepthLimit, iNode );
 		return false;
 	}
 	++pState->nDepth;
 	return true;
 }
 
-static sirLangTypeIdentity_t sirLangInfer( sirLangSignatureState_t *pState, uint32_t iNode ) noexcept;
+static SIRLangTypeIdentity sirLangInfer( SIRLangSignatureState *pState, uint32_t iNode ) noexcept;
 
-static sirLangTypeIdentity_t sirLangLiteral( const sirLangSignatureState_t *pState, uint32_t iNode ) noexcept
+static SIRLangTypeIdentity sirLangLiteral( const SIRLangSignatureState *pState, uint32_t iNode ) noexcept
 {
 	const uint32_t iToken = pState->pTree->pNodes[iNode].nStartToken;
-	const sirLangToken_t& token = pState->pTree->pTokens[iToken];
-	if ( token.eKind == SIRLangTokenKind::SIR_LANG_TOKEN_STRING ) {
-		return sirLangScalarType( SIRLangValueKind::SIR_LANG_VALUE_ATOM );
+	const SIRLangToken& token = pState->pTree->pTokens[iToken];
+	if ( token.eKind == SIRLangTokenKind::LangTokenString ) {
+		return sirLangScalarType( SIRLangValueKind::LangValueAtom );
 	}
 	if ( sirLangTextIs( pState, iToken, "true" ) || sirLangTextIs( pState, iToken, "false" ) || sirLangTextIs( pState, iToken, "ON" ) ||
-	     sirLangTextIs( pState, iToken, "OFF" ) ) {
-		return sirLangScalarType( SIRLangValueKind::SIR_LANG_VALUE_BOOL );
+		 sirLangTextIs( pState, iToken, "OFF" ) ) {
+		return sirLangScalarType( SIRLangValueKind::LangValueBool );
 	}
+
 	static constexpr struct
 	{
 		const char *pszSuffix;
 		SIRLangValueKind eKind;
-	} s_szNumeric[] = { { "u8", SIRLangValueKind::SIR_LANG_VALUE_U8 },   { "i8", SIRLangValueKind::SIR_LANG_VALUE_I8 },   { "u16", SIRLangValueKind::SIR_LANG_VALUE_U16 },
-	                    { "i16", SIRLangValueKind::SIR_LANG_VALUE_I16 }, { "u32", SIRLangValueKind::SIR_LANG_VALUE_U32 }, { "i32", SIRLangValueKind::SIR_LANG_VALUE_I32 },
-	                    { "u64", SIRLangValueKind::SIR_LANG_VALUE_U64 }, { "i64", SIRLangValueKind::SIR_LANG_VALUE_I64 }, { "f16", SIRLangValueKind::SIR_LANG_VALUE_F16 },
-	                    { "f32", SIRLangValueKind::SIR_LANG_VALUE_F32 }, { "f64", SIRLangValueKind::SIR_LANG_VALUE_F64 } };
+	} s_szNumeric[] = { { "u8", SIRLangValueKind::LangValueU8 },
+		{ "i8", SIRLangValueKind::LangValueI8 },
+		{ "u16", SIRLangValueKind::LangValueU16 },
+		{ "i16", SIRLangValueKind::LangValueI16 },
+		{ "u32", SIRLangValueKind::LangValueU32 },
+		{ "i32", SIRLangValueKind::LangValueI32 },
+		{ "u64", SIRLangValueKind::LangValueU64 },
+		{ "i64", SIRLangValueKind::LangValueI64 },
+		{ "f16", SIRLangValueKind::LangValueF16 },
+		{ "f32", SIRLangValueKind::LangValueF32 },
+		{ "f64", SIRLangValueKind::LangValueF64 } };
+
 	const uint8_t *pData = pState->pTree->source.pBytes + token.nOffset;
 	for ( uint32_t iType = 0; iType < sizeof( s_szNumeric ) / sizeof( s_szNumeric[0] ); ++iType ) {
 		const size_t nLength = strlen( s_szNumeric[iType].pszSuffix );
@@ -300,45 +322,44 @@ static sirLangTypeIdentity_t sirLangLiteral( const sirLangSignatureState_t *pSta
 	if ( !bBasePrefixed ) {
 		for ( uint32_t iByte = 0; iByte < token.nLength; ++iByte ) {
 			if ( pData[iByte] == '.' || pData[iByte] == 'e' || pData[iByte] == 'E' ) {
-				return sirLangScalarType( SIRLangValueKind::SIR_LANG_VALUE_F32 );
+				return sirLangScalarType( SIRLangValueKind::LangValueF32 );
 			}
 		}
 	}
-	return sirLangScalarType( SIRLangValueKind::SIR_LANG_VALUE_I32 );
+	return sirLangScalarType( SIRLangValueKind::LangValueI32 );
 }
 
 // A literal without a width suffix is a compile-time value. Retyping is
 // limited to the locally expected integral type; never perform implicit casts
 // on named values or explicitly suffixed literals.
-static bool sirLangRetypeIntegralLiteral( sirLangSignatureState_t *pState, uint32_t iNode, sirLangTypeIdentity_t expected,
-                                          bool bApply = true ) noexcept
+static bool sirLangRetypeIntegralLiteral( SIRLangSignatureState *pState, uint32_t iNode, SIRLangTypeIdentity expected, bool bApply = true ) noexcept
 {
-	if ( iNode >= pState->pTree->nNodeCount || expected.eValue < SIRLangValueKind::SIR_LANG_VALUE_I8 || expected.eValue > SIRLangValueKind::SIR_LANG_VALUE_U64 ) {
+	if ( iNode >= pState->pTree->nNodeCount || expected.eValue < SIRLangValueKind::LangValueI8 || expected.eValue > SIRLangValueKind::LangValueU64 ) {
 		return false;
 	}
-	const sirLangSyntaxNode_t& node = pState->pTree->pNodes[iNode];
+	const SIRLangSyntaxNode& node = pState->pTree->pNodes[iNode];
 	bool bNegative = false;
 	uint32_t iLiteral = iNode;
-	if ( node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_UNARY && node.nStartToken < pState->pTree->nTokenCount ) {
-		const sirLangToken_t& sign = pState->pTree->pTokens[node.nStartToken];
+	if ( node.eKind == SIRLangSyntaxKind::LangSyntaxUnary && node.nStartToken < pState->pTree->nTokenCount ) {
+		const SIRLangToken& sign = pState->pTree->pTokens[node.nStartToken];
 		const uint8_t *pSign = pState->pTree->source.pBytes + sign.nOffset;
 		if ( sign.nLength != 1 || ( pSign[0] != '-' && pSign[0] != '+' ) ) {
 			return false;
 		}
 		bNegative = pSign[0] == '-';
-		if ( bNegative && expected.eValue != SIRLangValueKind::SIR_LANG_VALUE_I8 && expected.eValue != SIRLangValueKind::SIR_LANG_VALUE_I16 &&
-		     expected.eValue != SIRLangValueKind::SIR_LANG_VALUE_I32 && expected.eValue != SIRLangValueKind::SIR_LANG_VALUE_I64 ) {
+		if ( bNegative && expected.eValue != SIRLangValueKind::LangValueI8 && expected.eValue != SIRLangValueKind::LangValueI16 &&
+			 expected.eValue != SIRLangValueKind::LangValueI32 && expected.eValue != SIRLangValueKind::LangValueI64 ) {
 			return false;
 		}
 		iLiteral = node.nFirstChild;
-		while ( iLiteral < pState->pTree->nNodeCount && pState->pTree->pNodes[iLiteral].eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_GROUP ) {
+		while ( iLiteral < pState->pTree->nNodeCount && pState->pTree->pNodes[iLiteral].eKind == SIRLangSyntaxKind::LangSyntaxGroup ) {
 			iLiteral = pState->pTree->pNodes[iLiteral].nFirstChild;
 		}
 		if ( iLiteral >= pState->pTree->nNodeCount ) {
 			return false;
 		}
 	}
-	if ( node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_GROUP ) {
+	if ( node.eKind == SIRLangSyntaxKind::LangSyntaxGroup ) {
 		if ( sirLangRetypeIntegralLiteral( pState, node.nFirstChild, expected, bApply ) ) {
 			if ( bApply ) {
 				pState->pOutput->pNodeTypes[iNode] = expected;
@@ -347,12 +368,12 @@ static bool sirLangRetypeIntegralLiteral( sirLangSignatureState_t *pState, uint3
 		}
 		return false;
 	}
-	const sirLangSyntaxNode_t& literal = pState->pTree->pNodes[iLiteral];
-	if ( literal.eKind != SIRLangSyntaxKind::SIR_LANG_SYNTAX_LITERAL || literal.nStartToken >= pState->pTree->nTokenCount ) {
+	const SIRLangSyntaxNode& literal = pState->pTree->pNodes[iLiteral];
+	if ( literal.eKind != SIRLangSyntaxKind::LangSyntaxLiteral || literal.nStartToken >= pState->pTree->nTokenCount ) {
 		return false;
 	}
-	const sirLangToken_t& token = pState->pTree->pTokens[literal.nStartToken];
-	if ( token.eKind != SIRLangTokenKind::SIR_LANG_TOKEN_NUMBER || token.nLength == 0 ) {
+	const SIRLangToken& token = pState->pTree->pTokens[literal.nStartToken];
+	if ( token.eKind != SIRLangTokenKind::LangTokenNumber || token.nLength == 0 ) {
 		return false;
 	}
 	const uint8_t *pData = pState->pTree->source.pBytes + token.nOffset;
@@ -380,28 +401,28 @@ static bool sirLangRetypeIntegralLiteral( sirLangSignatureState_t *pState, uint3
 	}
 	uint64_t nMaximum = UINT64_MAX;
 	switch ( expected.eValue ) {
-	case SIRLangValueKind::SIR_LANG_VALUE_I8:
+	case SIRLangValueKind::LangValueI8:
 		nMaximum = INT8_MAX;
 		break;
-	case SIRLangValueKind::SIR_LANG_VALUE_U8:
+	case SIRLangValueKind::LangValueU8:
 		nMaximum = UINT8_MAX;
 		break;
-	case SIRLangValueKind::SIR_LANG_VALUE_I16:
+	case SIRLangValueKind::LangValueI16:
 		nMaximum = INT16_MAX;
 		break;
-	case SIRLangValueKind::SIR_LANG_VALUE_U16:
+	case SIRLangValueKind::LangValueU16:
 		nMaximum = UINT16_MAX;
 		break;
-	case SIRLangValueKind::SIR_LANG_VALUE_I32:
+	case SIRLangValueKind::LangValueI32:
 		nMaximum = INT32_MAX;
 		break;
-	case SIRLangValueKind::SIR_LANG_VALUE_U32:
+	case SIRLangValueKind::LangValueU32:
 		nMaximum = UINT32_MAX;
 		break;
-	case SIRLangValueKind::SIR_LANG_VALUE_I64:
+	case SIRLangValueKind::LangValueI64:
 		nMaximum = INT64_MAX;
 		break;
-	case SIRLangValueKind::SIR_LANG_VALUE_U64:
+	case SIRLangValueKind::LangValueU64:
 		break;
 	default:
 		return false;
@@ -419,14 +440,14 @@ static bool sirLangRetypeIntegralLiteral( sirLangSignatureState_t *pState, uint3
 	return true;
 }
 
-static bool sirLangRetypeFraction( sirLangSignatureState_t *pState, uint32_t iNode, sirLangTypeIdentity_t expected ) noexcept
+static bool sirLangRetypeFraction( SIRLangSignatureState *pState, uint32_t iNode, SIRLangTypeIdentity expected ) noexcept
 {
-	if ( iNode >= pState->pTree->nNodeCount || ( expected.eValue != SIRLangValueKind::SIR_LANG_VALUE_F32 && expected.eValue != SIRLangValueKind::SIR_LANG_VALUE_F64 ) ) {
+	if ( iNode >= pState->pTree->nNodeCount || ( expected.eValue != SIRLangValueKind::LangValueF32 && expected.eValue != SIRLangValueKind::LangValueF64 ) ) {
 		return false;
 	}
-	const sirLangSyntaxNode_t& node = pState->pTree->pNodes[iNode];
-	if ( node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_UNARY && node.nStartToken < pState->pTree->nTokenCount ) {
-		const sirLangToken_t& sign = pState->pTree->pTokens[node.nStartToken];
+	const SIRLangSyntaxNode& node = pState->pTree->pNodes[iNode];
+	if ( node.eKind == SIRLangSyntaxKind::LangSyntaxUnary && node.nStartToken < pState->pTree->nTokenCount ) {
+		const SIRLangToken& sign = pState->pTree->pTokens[node.nStartToken];
 		const uint8_t *pSign = pState->pTree->source.pBytes + sign.nOffset;
 		if ( sign.nLength == 1 && ( pSign[0] == '-' || pSign[0] == '+' ) ) {
 			if ( sirLangRetypeFraction( pState, node.nFirstChild, expected ) ) {
@@ -436,18 +457,18 @@ static bool sirLangRetypeFraction( sirLangSignatureState_t *pState, uint32_t iNo
 			return false;
 		}
 	}
-	if ( node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_GROUP ) {
+	if ( node.eKind == SIRLangSyntaxKind::LangSyntaxGroup ) {
 		if ( sirLangRetypeFraction( pState, node.nFirstChild, expected ) ) {
 			pState->pOutput->pNodeTypes[iNode] = expected;
 			return true;
 		}
 		return false;
 	}
-	if ( node.eKind != SIRLangSyntaxKind::SIR_LANG_SYNTAX_LITERAL || node.nStartToken >= pState->pTree->nTokenCount ) {
+	if ( node.eKind != SIRLangSyntaxKind::LangSyntaxLiteral || node.nStartToken >= pState->pTree->nTokenCount ) {
 		return false;
 	}
-	const sirLangToken_t& token = pState->pTree->pTokens[node.nStartToken];
-	if ( token.eKind != SIRLangTokenKind::SIR_LANG_TOKEN_NUMBER || token.nLength == 0 || token.nLength > 96 ) {
+	const SIRLangToken& token = pState->pTree->pTokens[node.nStartToken];
+	if ( token.eKind != SIRLangTokenKind::LangTokenNumber || token.nLength == 0 || token.nLength > 96 ) {
 		return false;
 	}
 	const uint8_t *pData = pState->pTree->source.pBytes + token.nOffset;
@@ -467,10 +488,10 @@ static bool sirLangRetypeFraction( sirLangSignatureState_t *pState, uint32_t iNo
 	return true;
 }
 
-static const sirLangFunctionSignature_t *sirLangFindFunction( const sirLangSignatureState_t *pState, uint32_t iDeclaration ) noexcept
+static const SIRLangFunctionSignature *sirLangFindFunction( const SIRLangSignatureState *pState, uint32_t iDeclaration ) noexcept
 {
 	for ( uint32_t iFunction = 0; iFunction < pState->pOutput->nFunctionCount; ++iFunction ) {
-		const sirLangFunctionSignature_t& function = pState->pOutput->pFunctions[iFunction];
+		const SIRLangFunctionSignature& function = pState->pOutput->pFunctions[iFunction];
 		if ( function.iDeclarationNode == iDeclaration ) {
 			return &function;
 		}
@@ -478,7 +499,7 @@ static const sirLangFunctionSignature_t *sirLangFindFunction( const sirLangSigna
 	return nullptr;
 }
 
-static const sirLangExternalSignature_t *sirLangFindExternal( const sirLangSignatureState_t *pState, uint32_t iToken ) noexcept
+static const SIRLangExternalSignature *sirLangFindExternal( const SIRLangSignatureState *pState, uint32_t iToken ) noexcept
 {
 	for ( uint32_t iExtern = 0; iExtern < pState->pOutput->nExternalCount; ++iExtern ) {
 		if ( sirLangTextIs( pState, iToken, pState->pOutput->pExternals[iExtern].pszName ) ) {
@@ -488,8 +509,7 @@ static const sirLangExternalSignature_t *sirLangFindExternal( const sirLangSigna
 	return nullptr;
 }
 
-static uint32_t sirLangMatchParameter( const sirLangSignatureState_t *pState, const sirLangFunctionSignature_t *pFunction,
-                                       uint32_t iName ) noexcept
+static uint32_t sirLangMatchParameter( const SIRLangSignatureState *pState, const SIRLangFunctionSignature *pFunction, uint32_t iName ) noexcept
 {
 	for ( uint32_t iParam = 0; iParam < pFunction->nParameterCount; ++iParam ) {
 		if ( sirLangTokensEqual( pState, iName, pState->pOutput->pParameters[pFunction->iFirstParameter + iParam].iNameToken ) ) {
@@ -499,8 +519,7 @@ static uint32_t sirLangMatchParameter( const sirLangSignatureState_t *pState, co
 	return SIR_LANG_INVALID_INDEX;
 }
 
-static uint32_t sirLangMatchExternalParameter( const sirLangSignatureState_t *pState, const sirLangExternalSignature_t *pFunction,
-                                               uint32_t iName ) noexcept
+static uint32_t sirLangMatchExternalParameter( const SIRLangSignatureState *pState, const SIRLangExternalSignature *pFunction, uint32_t iName ) noexcept
 {
 	for ( uint32_t iParam = 0; iParam < pFunction->nParameterCount; ++iParam ) {
 		if ( sirLangTextIs( pState, iName, pFunction->ppszParameterNames[iParam] ) ) {
@@ -510,27 +529,27 @@ static uint32_t sirLangMatchExternalParameter( const sirLangSignatureState_t *pS
 	return SIR_LANG_INVALID_INDEX;
 }
 
-static sirLangTypeIdentity_t sirLangInferCall( sirLangSignatureState_t *pState, uint32_t iCall ) noexcept
+static SIRLangTypeIdentity sirLangInferCall( SIRLangSignatureState *pState, uint32_t iCall ) noexcept
 {
 	const uint32_t iCallee = sirLangFirstNode( pState, iCall );
-	if ( iCallee >= pState->pTree->nNodeCount || pState->pTree->pNodes[iCallee].eKind != SIRLangSyntaxKind::SIR_LANG_SYNTAX_NAME ) {
-		sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_UNTYPED_CALLEE, iCall );
+	if ( iCallee >= pState->pTree->nNodeCount || pState->pTree->pNodes[iCallee].eKind != SIRLangSyntaxKind::LangSyntaxName ) {
+		sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureUntypedCallee, iCall );
 		return sirLangUnknownType();
 	}
 	const uint32_t iName = pState->pTree->pNodes[iCallee].nStartToken;
-	const sirLangResolvedReference_t *pRef = sirLangReferenceAt( pState, iCallee );
-	const sirLangFunctionSignature_t *pFunction = pRef != nullptr ? sirLangFindFunction( pState, pRef->iDeclarationNode ) : nullptr;
+	const SIRLangResolvedReference *pRef = sirLangReferenceAt( pState, iCallee );
+	const SIRLangFunctionSignature *pFunction = pRef != nullptr ? sirLangFindFunction( pState, pRef->iDeclarationNode ) : nullptr;
 	// A resolved local declaration always wins over an external with the same
 	// spelling, even when the local declaration is not callable.
 	const bool bLocal = pRef != nullptr && pRef->iDeclarationNode != SIR_LANG_INVALID_INDEX;
-	const sirLangExternalSignature_t *pExternal = pFunction == nullptr && !bLocal ? sirLangFindExternal( pState, iName ) : nullptr;
+	const SIRLangExternalSignature *pExternal = pFunction == nullptr && !bLocal ? sirLangFindExternal( pState, iName ) : nullptr;
 	if ( pFunction == nullptr && pExternal == nullptr ) {
-		sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_UNTYPED_CALLEE, iCall );
+		sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureUntypedCallee, iCall );
 		return sirLangUnknownType();
 	}
 	const uint32_t nParams = pFunction != nullptr ? pFunction->nParameterCount : pExternal->nParameterCount;
 	if ( nParams > 32 ) {
-		sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_INVALID_SIGNATURE, iCall );
+		sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureInvalidSignature, iCall );
 		return sirLangUnknownType();
 	}
 	bool szUsed[32];
@@ -539,32 +558,32 @@ static sirLangTypeIdentity_t sirLangInferCall( sirLangSignatureState_t *pState, 
 	uint32_t nActual = 0;
 	bool bNamed = false;
 	for ( uint32_t iArg = sirLangNextNode( pState, iCallee ); iArg != SIR_LANG_INVALID_INDEX; iArg = sirLangNextNode( pState, iArg ) ) {
-		const sirLangSyntaxNode_t& arg = pState->pTree->pNodes[iArg];
-		const bool bIsNamed = arg.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_NAMED_ARGUMENT;
+		const SIRLangSyntaxNode& arg = pState->pTree->pNodes[iArg];
+		const bool bIsNamed = arg.eKind == SIRLangSyntaxKind::LangSyntaxNamedArgument;
 		uint32_t iParam = nPosition;
 		if ( bIsNamed ) {
 			bNamed = true;
 			iParam = pFunction != nullptr ? sirLangMatchParameter( pState, pFunction, arg.nStartToken )
-			                              : sirLangMatchExternalParameter( pState, pExternal, arg.nStartToken );
+										  : sirLangMatchExternalParameter( pState, pExternal, arg.nStartToken );
 		} else if ( bNamed ) {
-			sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_POSITIONAL_AFTER_NAMED, iArg );
+			sirLangSignatureReport( pState, SIRLangSignatureError::LangSignaturePositionalAfterNamed, iArg );
 		}
 		if ( iParam >= nParams ) {
-			sirLangSignatureReport( pState, bIsNamed ? SIRLangSignatureError::SIR_LANG_SIGNATURE_UNKNOWN_ARGUMENT : SIRLangSignatureError::SIR_LANG_SIGNATURE_ARGUMENT_COUNT, iArg );
+			sirLangSignatureReport(
+				pState, bIsNamed ? SIRLangSignatureError::LangSignatureUnknownArgument : SIRLangSignatureError::LangSignatureArgumentCount, iArg
+			);
 		} else if ( szUsed[iParam] ) {
-			sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_DUPLICATE_ARGUMENT, iArg );
+			sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureDuplicateArgument, iArg );
 		} else {
 			szUsed[iParam] = true;
 			const uint32_t iExpression = bIsNamed ? arg.nFirstChild : iArg;
-			const sirLangTypeIdentity_t actual = sirLangInfer( pState, iExpression );
-			const sirLangTypeIdentity_t expected = pFunction != nullptr
-			                                           ? pState->pOutput->pParameters[pFunction->iFirstParameter + iParam].type
-			                                           : sirLangScalarType( pExternal->pParameterTypes[iParam] );
-			const bool bBare = sirLangRetypeIntegralLiteral( pState, iExpression, sirLangScalarType( SIRLangValueKind::SIR_LANG_VALUE_U64 ), false );
-			const bool bRetyped =
-			    sirLangRetypeIntegralLiteral( pState, iExpression, expected ) || sirLangRetypeFraction( pState, iExpression, expected );
+			const SIRLangTypeIdentity actual = sirLangInfer( pState, iExpression );
+			const SIRLangTypeIdentity expected = pFunction != nullptr ? pState->pOutput->pParameters[pFunction->iFirstParameter + iParam].type
+																	  : sirLangScalarType( pExternal->pParameterTypes[iParam] );
+			const bool bBare = sirLangRetypeIntegralLiteral( pState, iExpression, sirLangScalarType( SIRLangValueKind::LangValueU64 ), false );
+			const bool bRetyped = sirLangRetypeIntegralLiteral( pState, iExpression, expected ) || sirLangRetypeFraction( pState, iExpression, expected );
 			if ( ( bBare && !bRetyped ) || ( !bRetyped && !sirLangTypeEqual( pState, actual, expected ) ) ) {
-				sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_ARGUMENT_TYPE, iArg );
+				sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureArgumentType, iArg );
 			}
 		}
 		if ( !bIsNamed ) {
@@ -574,72 +593,73 @@ static sirLangTypeIdentity_t sirLangInferCall( sirLangSignatureState_t *pState, 
 	}
 	for ( uint32_t iParam = 0; iParam < nParams; ++iParam ) {
 		if ( !szUsed[iParam] ) {
-			sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_ARGUMENT_COUNT, iCall );
+			sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureArgumentCount, iCall );
 			break;
 		}
 	}
 	if ( nActual != nParams ) {
-		sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_ARGUMENT_COUNT, iCall );
+		sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureArgumentCount, iCall );
 	}
 	if ( pState->pOutput->nCallCount >= pState->pOutput->nCallCapacity ) {
 		pState->pOutput->bTruncated = true;
-		pState->eFirstError = SIRLangSignatureError::SIR_LANG_SIGNATURE_CAPACITY;
+		pState->eFirstError = SIRLangSignatureError::LangSignatureCapacity;
 		return sirLangUnknownType();
 	}
-	const sirLangTypeIdentity_t result = pFunction != nullptr ? pFunction->result : sirLangScalarType( pExternal->eReturnType );
-	pState->pOutput->pCalls[pState->pOutput->nCallCount++] = {
-	    iCall, pFunction != nullptr ? pFunction->iDeclarationNode : SIR_LANG_INVALID_INDEX,
-	    pFunction != nullptr ? 0 : pExternal->nFunctionId, pFunction != nullptr ? pFunction->nFingerprint : pExternal->nSignatureId,
-	    result };
+	const SIRLangTypeIdentity result = pFunction != nullptr ? pFunction->result : sirLangScalarType( pExternal->eReturnType );
+	pState->pOutput->pCalls[pState->pOutput->nCallCount++] = { iCall,
+		pFunction != nullptr ? pFunction->iDeclarationNode : SIR_LANG_INVALID_INDEX,
+		pFunction != nullptr ? 0 : pExternal->nFunctionId,
+		pFunction != nullptr ? pFunction->nFingerprint : pExternal->nSignatureId,
+		result };
 	return result;
 }
 
-static sirLangTypeIdentity_t sirLangInfer( sirLangSignatureState_t *pState, uint32_t iNode ) noexcept
+static SIRLangTypeIdentity sirLangInfer( SIRLangSignatureState *pState, uint32_t iNode ) noexcept
 {
 	if ( iNode >= pState->pTree->nNodeCount || !sirLangEnter( pState, iNode ) ) {
 		return sirLangUnknownType();
 	}
-	const sirLangSyntaxNode_t& node = pState->pTree->pNodes[iNode];
-	sirLangTypeIdentity_t result = sirLangUnknownType();
+	const SIRLangSyntaxNode& node = pState->pTree->pNodes[iNode];
+	SIRLangTypeIdentity result = sirLangUnknownType();
 	switch ( node.eKind ) {
-	case SIRLangSyntaxKind::SIR_LANG_SYNTAX_LITERAL:
+	case SIRLangSyntaxKind::LangSyntaxLiteral:
 		result = sirLangLiteral( pState, iNode );
 		break;
-	case SIRLangSyntaxKind::SIR_LANG_SYNTAX_NAME:
-	case SIRLangSyntaxKind::SIR_LANG_SYNTAX_MEMBER: {
-		const sirLangResolvedReference_t *pRef = sirLangReferenceAt( pState, iNode );
+	case SIRLangSyntaxKind::LangSyntaxName:
+	case SIRLangSyntaxKind::LangSyntaxMember: {
+		const SIRLangResolvedReference *pRef = sirLangReferenceAt( pState, iNode );
 		if ( pRef != nullptr ) {
 			result = sirLangScalarType( pRef->eValue );
-			const sirLangSemanticSymbol_t *pSymbol = sirLangSymbolAt( pState, pRef->iDeclarationNode );
+			const SIRLangSemanticSymbol *pSymbol = sirLangSymbolAt( pState, pRef->iDeclarationNode );
 			if ( pSymbol != nullptr && pSymbol->iTypeNode < pState->pTree->nNodeCount ) {
 				result = sirLangTypeNode( pState, pSymbol->iTypeNode );
-			} else if ( pSymbol != nullptr && pSymbol->eKind == SIRLangSymbolKind::SIR_LANG_SYMBOL_LOCAL &&
-			            pState->pOutput->pNodeTypes[pRef->iDeclarationNode].eValue != SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN ) {
+			} else if ( pSymbol != nullptr && pSymbol->eKind == SIRLangSymbolKind::LangSymbolLocal &&
+						pState->pOutput->pNodeTypes[pRef->iDeclarationNode].eValue != SIRLangValueKind::LangValueUnknown ) {
 				result = pState->pOutput->pNodeTypes[pRef->iDeclarationNode];
 			}
 		}
 		break;
 	}
-	case SIRLangSyntaxKind::SIR_LANG_SYNTAX_CALL:
+	case SIRLangSyntaxKind::LangSyntaxCall:
 		result = sirLangInferCall( pState, iNode );
 		break;
-	case SIRLangSyntaxKind::SIR_LANG_SYNTAX_GROUP:
+	case SIRLangSyntaxKind::LangSyntaxGroup:
 		result = sirLangInfer( pState, node.nFirstChild );
 		break;
-	case SIRLangSyntaxKind::SIR_LANG_SYNTAX_UNARY:
+	case SIRLangSyntaxKind::LangSyntaxUnary:
 		result = sirLangInfer( pState, node.nFirstChild );
 		if ( sirLangTextIs( pState, node.nStartToken, "not" ) || sirLangTextIs( pState, node.nStartToken, "!" ) ) {
-			if ( result.eValue != SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN && result.eValue != SIRLangValueKind::SIR_LANG_VALUE_BOOL ) {
-				sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_ARGUMENT_TYPE, iNode );
+			if ( result.eValue != SIRLangValueKind::LangValueUnknown && result.eValue != SIRLangValueKind::LangValueBool ) {
+				sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureArgumentType, iNode );
 			}
-			result = sirLangScalarType( SIRLangValueKind::SIR_LANG_VALUE_BOOL );
+			result = sirLangScalarType( SIRLangValueKind::LangValueBool );
 		}
 		break;
-	case SIRLangSyntaxKind::SIR_LANG_SYNTAX_BINARY: {
+	case SIRLangSyntaxKind::LangSyntaxBinary: {
 		const uint32_t iLeft = node.nFirstChild;
-		const sirLangTypeIdentity_t left = sirLangInfer( pState, iLeft );
+		const SIRLangTypeIdentity left = sirLangInfer( pState, iLeft );
 		const uint32_t iRight = sirLangNextNode( pState, iLeft );
-		const sirLangTypeIdentity_t right = sirLangInfer( pState, iRight );
+		const SIRLangTypeIdentity right = sirLangInfer( pState, iRight );
 		if ( !sirLangTypeEqual( pState, left, right ) ) {
 			if ( sirLangRetypeIntegralLiteral( pState, iRight, left ) ) {
 				result = left;
@@ -647,35 +667,34 @@ static sirLangTypeIdentity_t sirLangInfer( sirLangSignatureState_t *pState, uint
 				result = right;
 			}
 		}
-		const sirLangTypeIdentity_t resolvedLeft = pState->pOutput->pNodeTypes[iLeft];
-		const sirLangTypeIdentity_t resolvedRight = pState->pOutput->pNodeTypes[iRight];
+		const SIRLangTypeIdentity resolvedLeft = pState->pOutput->pNodeTypes[iLeft];
+		const SIRLangTypeIdentity resolvedRight = pState->pOutput->pNodeTypes[iRight];
 		result = resolvedLeft;
 		const uint32_t iOperator = pState->pTree->pNodes[iLeft].nEndToken;
-		const bool bLogical = sirLangTextIs( pState, iOperator, "and" ) || sirLangTextIs( pState, iOperator, "or" ) ||
-		                      sirLangTextIs( pState, iOperator, "xor" );
+		const bool bLogical =
+			sirLangTextIs( pState, iOperator, "and" ) || sirLangTextIs( pState, iOperator, "or" ) || sirLangTextIs( pState, iOperator, "xor" );
 		const bool bArithmetic = sirLangTextIs( pState, iOperator, "+" ) || sirLangTextIs( pState, iOperator, "-" ) ||
-		                         sirLangTextIs( pState, iOperator, "*" ) || sirLangTextIs( pState, iOperator, "/" );
+								 sirLangTextIs( pState, iOperator, "*" ) || sirLangTextIs( pState, iOperator, "/" );
 		const bool bOrdered = sirLangTextIs( pState, iOperator, "<" ) || sirLangTextIs( pState, iOperator, ">" );
 		const bool bEquality = sirLangTextIs( pState, iOperator, "!" ) || sirLangTextIs( pState, iOperator, "=" );
-		const bool bBothKnown = resolvedLeft.eValue != SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN && resolvedRight.eValue != SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN;
-		const bool bIntegerOperands = resolvedLeft.eValue >= SIRLangValueKind::SIR_LANG_VALUE_I8 && resolvedLeft.eValue <= SIRLangValueKind::SIR_LANG_VALUE_U64 &&
-		                              resolvedRight.eValue >= SIRLangValueKind::SIR_LANG_VALUE_I8 && resolvedRight.eValue <= SIRLangValueKind::SIR_LANG_VALUE_U64;
-		if ( bLogical && bBothKnown && ( resolvedLeft.eValue != SIRLangValueKind::SIR_LANG_VALUE_BOOL || resolvedRight.eValue != SIRLangValueKind::SIR_LANG_VALUE_BOOL ) ) {
-			sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_ARGUMENT_TYPE, iNode );
+		const bool bBothKnown = resolvedLeft.eValue != SIRLangValueKind::LangValueUnknown && resolvedRight.eValue != SIRLangValueKind::LangValueUnknown;
+		const bool bIntegerOperands = resolvedLeft.eValue >= SIRLangValueKind::LangValueI8 && resolvedLeft.eValue <= SIRLangValueKind::LangValueU64 &&
+									  resolvedRight.eValue >= SIRLangValueKind::LangValueI8 && resolvedRight.eValue <= SIRLangValueKind::LangValueU64;
+		if ( bLogical && bBothKnown && ( resolvedLeft.eValue != SIRLangValueKind::LangValueBool || resolvedRight.eValue != SIRLangValueKind::LangValueBool ) ) {
+			sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureArgumentType, iNode );
 		}
-		if ( bBothKnown && ( bArithmetic || bOrdered ) &&
-		     ( !bIntegerOperands || !sirLangTypeEqual( pState, resolvedLeft, resolvedRight ) ) ) {
-			sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_ARGUMENT_TYPE, iNode );
+		if ( bBothKnown && ( bArithmetic || bOrdered ) && ( !bIntegerOperands || !sirLangTypeEqual( pState, resolvedLeft, resolvedRight ) ) ) {
+			sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureArgumentType, iNode );
 		}
 		if ( bBothKnown && bEquality ) {
 			const bool bComparable =
-			    bIntegerOperands || ( resolvedLeft.eValue == SIRLangValueKind::SIR_LANG_VALUE_BOOL && resolvedRight.eValue == SIRLangValueKind::SIR_LANG_VALUE_BOOL );
+				bIntegerOperands || ( resolvedLeft.eValue == SIRLangValueKind::LangValueBool && resolvedRight.eValue == SIRLangValueKind::LangValueBool );
 			if ( !bComparable || !sirLangTypeEqual( pState, resolvedLeft, resolvedRight ) ) {
-				sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_ARGUMENT_TYPE, iNode );
+				sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureArgumentType, iNode );
 			}
 		}
 		if ( bLogical || bOrdered || bEquality ) {
-			result = sirLangScalarType( SIRLangValueKind::SIR_LANG_VALUE_BOOL );
+			result = sirLangScalarType( SIRLangValueKind::LangValueBool );
 		}
 		break;
 	}
@@ -687,98 +706,100 @@ static sirLangTypeIdentity_t sirLangInfer( sirLangSignatureState_t *pState, uint
 	return result;
 }
 
-static void sirLangVisit( sirLangSignatureState_t *pState, uint32_t iNode, sirLangTypeIdentity_t eReturn ) noexcept
+static void sirLangVisit( SIRLangSignatureState *pState, uint32_t iNode, SIRLangTypeIdentity eReturn ) noexcept
 {
 	if ( iNode >= pState->pTree->nNodeCount || pState->pOutput->bTruncated || !sirLangEnter( pState, iNode ) ) {
 		return;
 	}
-	const sirLangSyntaxNode_t& node = pState->pTree->pNodes[iNode];
-	if ( node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_FUNCTION || node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_EVENT ) {
-		const sirLangFunctionSignature_t *pFunction = sirLangFindFunction( pState, iNode );
+	const SIRLangSyntaxNode& node = pState->pTree->pNodes[iNode];
+	if ( node.eKind == SIRLangSyntaxKind::LangSyntaxFunction || node.eKind == SIRLangSyntaxKind::LangSyntaxEvent ) {
+		const SIRLangFunctionSignature *pFunction = sirLangFindFunction( pState, iNode );
 		if ( pFunction != nullptr ) {
 			eReturn = pFunction->result;
 		}
 	}
-	if ( node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_CALL ) {
+	if ( node.eKind == SIRLangSyntaxKind::LangSyntaxCall ) {
 		sirLangInfer( pState, iNode );
 		--pState->nDepth;
 		return;
 	}
-	if ( node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_TYPE ) {
+	if ( node.eKind == SIRLangSyntaxKind::LangSyntaxType ) {
 		pState->pOutput->pNodeTypes[iNode] = sirLangTypeNode( pState, iNode );
 		--pState->nDepth;
 		return;
 	}
-	if ( node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_LET || node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_ASSIGNMENT || node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_RETURN ) {
+	if ( node.eKind == SIRLangSyntaxKind::LangSyntaxLet || node.eKind == SIRLangSyntaxKind::LangSyntaxAssignment ||
+		 node.eKind == SIRLangSyntaxKind::LangSyntaxReturn ) {
 		uint32_t iType = SIR_LANG_INVALID_INDEX;
 		uint32_t iExpression = SIR_LANG_INVALID_INDEX;
 		for ( uint32_t iChild = node.nFirstChild; iChild != SIR_LANG_INVALID_INDEX; iChild = sirLangNextNode( pState, iChild ) ) {
-			if ( pState->pTree->pNodes[iChild].eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_TYPE ) {
+			if ( pState->pTree->pNodes[iChild].eKind == SIRLangSyntaxKind::LangSyntaxType ) {
 				iType = iChild;
 			} else {
 				iExpression = iChild;
 			}
 		}
-		if ( node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_ASSIGNMENT ) {
+		if ( node.eKind == SIRLangSyntaxKind::LangSyntaxAssignment ) {
 			iType = node.nFirstChild;
 			iExpression = sirLangNextNode( pState, iType );
 		}
-		const sirLangTypeIdentity_t expected = node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_RETURN ? eReturn
-		                                       : node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_LET && iType != SIR_LANG_INVALID_INDEX
-		                                           ? sirLangTypeNode( pState, iType )
-		                                       : node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_ASSIGNMENT ? sirLangInfer( pState, iType )
-		                                                                                  : sirLangUnknownType();
-		const sirLangTypeIdentity_t actual =
-		    iExpression != SIR_LANG_INVALID_INDEX ? sirLangInfer( pState, iExpression ) : sirLangScalarType( SIRLangValueKind::SIR_LANG_VALUE_VOID );
+		const SIRLangTypeIdentity expected = node.eKind == SIRLangSyntaxKind::LangSyntaxReturn ? eReturn
+											 : node.eKind == SIRLangSyntaxKind::LangSyntaxLet && iType != SIR_LANG_INVALID_INDEX
+												 ? sirLangTypeNode( pState, iType )
+											 : node.eKind == SIRLangSyntaxKind::LangSyntaxAssignment ? sirLangInfer( pState, iType )
+																									 : sirLangUnknownType();
+		const SIRLangTypeIdentity actual =
+			iExpression != SIR_LANG_INVALID_INDEX ? sirLangInfer( pState, iExpression ) : sirLangScalarType( SIRLangValueKind::LangValueVoid );
 		const bool bBare = iExpression != SIR_LANG_INVALID_INDEX &&
-		                   sirLangRetypeIntegralLiteral( pState, iExpression, sirLangScalarType( SIRLangValueKind::SIR_LANG_VALUE_U64 ), false );
-		const bool bRetyped = iExpression != SIR_LANG_INVALID_INDEX && ( sirLangRetypeIntegralLiteral( pState, iExpression, expected ) ||
-		                                                                 sirLangRetypeFraction( pState, iExpression, expected ) );
-		if ( expected.eValue != SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN &&
-		     ( ( bBare && !bRetyped ) ||
-		       ( !bRetyped && actual.eValue != SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN && !sirLangTypeEqual( pState, expected, actual ) ) ) ) {
+						   sirLangRetypeIntegralLiteral( pState, iExpression, sirLangScalarType( SIRLangValueKind::LangValueU64 ), false );
+		const bool bRetyped = iExpression != SIR_LANG_INVALID_INDEX &&
+							  ( sirLangRetypeIntegralLiteral( pState, iExpression, expected ) || sirLangRetypeFraction( pState, iExpression, expected ) );
+		if ( expected.eValue != SIRLangValueKind::LangValueUnknown &&
+			 ( ( bBare && !bRetyped ) ||
+				 ( !bRetyped && actual.eValue != SIRLangValueKind::LangValueUnknown && !sirLangTypeEqual( pState, expected, actual ) ) ) ) {
 			sirLangSignatureReport(
-			    pState, node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_RETURN ? SIRLangSignatureError::SIR_LANG_SIGNATURE_RETURN_TYPE : SIRLangSignatureError::SIR_LANG_SIGNATURE_ARGUMENT_TYPE, iNode );
+				pState,
+				node.eKind == SIRLangSyntaxKind::LangSyntaxReturn ? SIRLangSignatureError::LangSignatureReturnType
+																  : SIRLangSignatureError::LangSignatureArgumentType,
+				iNode
+			);
 		}
-		pState->pOutput->pNodeTypes[iNode] = expected.eValue == SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN ? actual : expected;
+		pState->pOutput->pNodeTypes[iNode] = expected.eValue == SIRLangValueKind::LangValueUnknown ? actual : expected;
 		--pState->nDepth;
 		return;
 	}
-	if ( node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_SWITCH ) {
+	if ( node.eKind == SIRLangSyntaxKind::LangSyntaxSwitch ) {
 		const uint32_t iSelector = node.nFirstChild;
-		const sirLangTypeIdentity_t selector = sirLangInfer( pState, iSelector );
-		for ( uint32_t iBranch = sirLangNextNode( pState, iSelector ); iBranch != SIR_LANG_INVALID_INDEX;
-		      iBranch = sirLangNextNode( pState, iBranch ) ) {
+		const SIRLangTypeIdentity selector = sirLangInfer( pState, iSelector );
+		for ( uint32_t iBranch = sirLangNextNode( pState, iSelector ); iBranch != SIR_LANG_INVALID_INDEX; iBranch = sirLangNextNode( pState, iBranch ) ) {
 			sirLangVisit( pState, iBranch, eReturn );
-			const sirLangSyntaxNode_t& branch = pState->pTree->pNodes[iBranch];
-			if ( branch.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_CASE && branch.nFirstChild != SIR_LANG_INVALID_INDEX ) {
+			const SIRLangSyntaxNode& branch = pState->pTree->pNodes[iBranch];
+			if ( branch.eKind == SIRLangSyntaxKind::LangSyntaxCase && branch.nFirstChild != SIR_LANG_INVALID_INDEX ) {
 				const uint32_t iCaseValue = branch.nFirstChild;
-				const sirLangTypeIdentity_t actual = pState->pOutput->pNodeTypes[iCaseValue];
-				const bool bBare = sirLangRetypeIntegralLiteral( pState, iCaseValue, sirLangScalarType( SIRLangValueKind::SIR_LANG_VALUE_U64 ), false );
+				const SIRLangTypeIdentity actual = pState->pOutput->pNodeTypes[iCaseValue];
+				const bool bBare = sirLangRetypeIntegralLiteral( pState, iCaseValue, sirLangScalarType( SIRLangValueKind::LangValueU64 ), false );
 				const bool bFits = sirLangRetypeIntegralLiteral( pState, iCaseValue, selector );
 				if ( ( bBare && !bFits ) ||
-				     ( !bFits && actual.eValue != SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN && !sirLangTypeEqual( pState, actual, selector ) ) ) {
-					sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_ARGUMENT_TYPE, iCaseValue );
+					 ( !bFits && actual.eValue != SIRLangValueKind::LangValueUnknown && !sirLangTypeEqual( pState, actual, selector ) ) ) {
+					sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureArgumentType, iCaseValue );
 				}
 			}
 		}
-	} else if ( node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_CASE ) {
+	} else if ( node.eKind == SIRLangSyntaxKind::LangSyntaxCase ) {
 		const uint32_t iValue = node.nFirstChild;
 		if ( iValue != SIR_LANG_INVALID_INDEX ) {
 			sirLangInfer( pState, iValue );
 		}
-		for ( uint32_t iChild = sirLangNextNode( pState, iValue ); iChild != SIR_LANG_INVALID_INDEX;
-		      iChild = sirLangNextNode( pState, iChild ) ) {
+		for ( uint32_t iChild = sirLangNextNode( pState, iValue ); iChild != SIR_LANG_INVALID_INDEX; iChild = sirLangNextNode( pState, iChild ) ) {
 			sirLangVisit( pState, iChild, eReturn );
 		}
-	} else if ( node.eKind == SIRLangSyntaxKind::SIR_LANG_SYNTAX_WHEN ) {
+	} else if ( node.eKind == SIRLangSyntaxKind::LangSyntaxWhen ) {
 		const uint32_t iCondition = node.nFirstChild;
-		const sirLangTypeIdentity_t condition = sirLangInfer( pState, iCondition );
-		if ( condition.eValue != SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN && condition.eValue != SIRLangValueKind::SIR_LANG_VALUE_BOOL ) {
-			sirLangSignatureReport( pState, SIRLangSignatureError::SIR_LANG_SIGNATURE_ARGUMENT_TYPE, iCondition );
+		const SIRLangTypeIdentity condition = sirLangInfer( pState, iCondition );
+		if ( condition.eValue != SIRLangValueKind::LangValueUnknown && condition.eValue != SIRLangValueKind::LangValueBool ) {
+			sirLangSignatureReport( pState, SIRLangSignatureError::LangSignatureArgumentType, iCondition );
 		}
-		for ( uint32_t iChild = sirLangNextNode( pState, iCondition ); iChild != SIR_LANG_INVALID_INDEX;
-		      iChild = sirLangNextNode( pState, iChild ) ) {
+		for ( uint32_t iChild = sirLangNextNode( pState, iCondition ); iChild != SIR_LANG_INVALID_INDEX; iChild = sirLangNextNode( pState, iChild ) ) {
 			sirLangVisit( pState, iChild, eReturn );
 		}
 	} else {
@@ -789,17 +810,19 @@ static void sirLangVisit( sirLangSignatureState_t *pState, uint32_t iNode, sirLa
 	--pState->nDepth;
 }
 
-SIRLangSignatureError SIRLangResolveSignatures( const sirLangSyntaxTree_t *pTree, const sirLangSemanticOutput_t *pSemantic,
-                                                  sirLangSignatureOutput_t *pOutput ) noexcept
+SIRLangSignatureError SIRLangResolveSignatures(
+	const SIRLangSyntaxTree *pTree,
+	const SIRLangSemanticOutput *pSemantic,
+	SIRLangSignatureOutput *pOutput
+) noexcept
 {
-	if ( pTree == nullptr || pSemantic == nullptr || pOutput == nullptr || pTree->pNodes == nullptr || pTree->pTokens == nullptr ||
-	     pTree->nNodeCount == 0 || pTree->nTokenCount == 0 || pTree->nRoot >= pTree->nNodeCount || pSemantic->pSymbols == nullptr ||
-	     pSemantic->pReferences == nullptr || pSemantic->nSymbolCount > pSemantic->nSymbolCapacity ||
-	     pSemantic->nReferenceCount > pSemantic->nReferenceCapacity || pSemantic->nDiagnosticCount != 0 || pSemantic->bTruncated ||
-	     pOutput->pFunctions == nullptr || pOutput->pParameters == nullptr || pOutput->pCalls == nullptr ||
-	     pOutput->pNodeTypes == nullptr || pOutput->nNodeTypeCapacity < pTree->nNodeCount || pOutput->pDiagnostics == nullptr ||
-	     pOutput->nDiagnosticCapacity == 0 || ( pOutput->nExternalCount > 0 && pOutput->pExternals == nullptr ) ) {
-		return SIRLangSignatureError::SIR_LANG_SIGNATURE_INVALID_INPUT;
+	if ( pTree == nullptr || pSemantic == nullptr || pOutput == nullptr || pTree->pNodes == nullptr || pTree->pTokens == nullptr || pTree->nNodeCount == 0 ||
+		 pTree->nTokenCount == 0 || pTree->nRoot >= pTree->nNodeCount || pSemantic->pSymbols == nullptr || pSemantic->pReferences == nullptr ||
+		 pSemantic->nSymbolCount > pSemantic->nSymbolCapacity || pSemantic->nReferenceCount > pSemantic->nReferenceCapacity ||
+		 pSemantic->nDiagnosticCount != 0 || pSemantic->bTruncated || pOutput->pFunctions == nullptr || pOutput->pParameters == nullptr ||
+		 pOutput->pCalls == nullptr || pOutput->pNodeTypes == nullptr || pOutput->nNodeTypeCapacity < pTree->nNodeCount || pOutput->pDiagnostics == nullptr ||
+		 pOutput->nDiagnosticCapacity == 0 || ( pOutput->nExternalCount > 0 && pOutput->pExternals == nullptr ) ) {
+		return SIRLangSignatureError::LangSignatureInvalidInput;
 	}
 	pOutput->nFunctionCount = 0;
 	pOutput->nParameterCount = 0;
@@ -809,42 +832,42 @@ SIRLangSignatureError SIRLangResolveSignatures( const sirLangSyntaxTree_t *pTree
 	for ( uint32_t iNode = 0; iNode < pTree->nNodeCount; ++iNode ) {
 		pOutput->pNodeTypes[iNode] = sirLangUnknownType();
 	}
-	sirLangSignatureState_t state = { pTree, pSemantic, pOutput, SIRLangSignatureError::SIR_LANG_SIGNATURE_OK, 0 };
+	SIRLangSignatureState state = { pTree, pSemantic, pOutput, SIRLangSignatureError::LangSignatureOk, 0 };
 	for ( uint32_t iSymbol = 0; iSymbol < pSemantic->nSymbolCount; ++iSymbol ) {
-		const sirLangSemanticSymbol_t& symbol = pSemantic->pSymbols[iSymbol];
-		if ( ( symbol.eKind == SIRLangSymbolKind::SIR_LANG_SYMBOL_FUNCTION || symbol.eKind == SIRLangSymbolKind::SIR_LANG_SYMBOL_EVENT ) &&
-		     symbol.iDeclarationNode < pTree->nNodeCount ) {
+		const SIRLangSemanticSymbol& symbol = pSemantic->pSymbols[iSymbol];
+		if ( ( symbol.eKind == SIRLangSymbolKind::LangSymbolFunction || symbol.eKind == SIRLangSymbolKind::LangSymbolEvent ) &&
+			 symbol.iDeclarationNode < pTree->nNodeCount ) {
 			sirLangRegisterSignature( &state, symbol );
 		}
 	}
-	for ( uint32_t iExtern = 0; iExtern < pOutput->nExternalCount && state.eFirstError == SIRLangSignatureError::SIR_LANG_SIGNATURE_OK; ++iExtern ) {
-		const sirLangExternalSignature_t& ext = pOutput->pExternals[iExtern];
+	for ( uint32_t iExtern = 0; iExtern < pOutput->nExternalCount && state.eFirstError == SIRLangSignatureError::LangSignatureOk; ++iExtern ) {
+		const SIRLangExternalSignature& ext = pOutput->pExternals[iExtern];
 		if ( ext.pszName == nullptr || ext.nFunctionId == 0 || ext.nSignatureId == 0 || ext.nParameterCount > 32 ||
-		     ( ext.nParameterCount > 0 && ( ext.pParameterTypes == nullptr || ext.ppszParameterNames == nullptr ) ) ||
-		     ext.eReturnType == SIRLangValueKind::SIR_LANG_VALUE_UNKNOWN || ext.eReturnType >= SIRLangValueKind::SIR_LANG_VALUE_OTHER ) {
-			sirLangSignatureReport( &state, SIRLangSignatureError::SIR_LANG_SIGNATURE_INVALID_SIGNATURE, pTree->nRoot );
+			 ( ext.nParameterCount > 0 && ( ext.pParameterTypes == nullptr || ext.ppszParameterNames == nullptr ) ) ||
+			 ext.eReturnType == SIRLangValueKind::LangValueUnknown || ext.eReturnType >= SIRLangValueKind::LangValueOther ) {
+			sirLangSignatureReport( &state, SIRLangSignatureError::LangSignatureInvalidSignature, pTree->nRoot );
 			continue;
 		}
 		for ( uint32_t iPrevious = 0; iPrevious < iExtern; ++iPrevious ) {
 			if ( strcmp( ext.pszName, pOutput->pExternals[iPrevious].pszName ) == 0 ) {
-				sirLangSignatureReport( &state, SIRLangSignatureError::SIR_LANG_SIGNATURE_INVALID_SIGNATURE, pTree->nRoot );
+				sirLangSignatureReport( &state, SIRLangSignatureError::LangSignatureInvalidSignature, pTree->nRoot );
 			}
 		}
 		for ( uint32_t iParam = 0; iParam < ext.nParameterCount; ++iParam ) {
-			if ( ext.ppszParameterNames[iParam] == nullptr || ext.pParameterTypes[iParam] <= SIRLangValueKind::SIR_LANG_VALUE_VOID ||
-			     ext.pParameterTypes[iParam] >= SIRLangValueKind::SIR_LANG_VALUE_OTHER ) {
-				sirLangSignatureReport( &state, SIRLangSignatureError::SIR_LANG_SIGNATURE_INVALID_SIGNATURE, pTree->nRoot );
+			if ( ext.ppszParameterNames[iParam] == nullptr || ext.pParameterTypes[iParam] <= SIRLangValueKind::LangValueVoid ||
+				 ext.pParameterTypes[iParam] >= SIRLangValueKind::LangValueOther ) {
+				sirLangSignatureReport( &state, SIRLangSignatureError::LangSignatureInvalidSignature, pTree->nRoot );
 				break;
 			}
 			for ( uint32_t iEarlier = 0; iEarlier < iParam; ++iEarlier ) {
 				if ( strcmp( ext.ppszParameterNames[iParam], ext.ppszParameterNames[iEarlier] ) == 0 ) {
-					sirLangSignatureReport( &state, SIRLangSignatureError::SIR_LANG_SIGNATURE_INVALID_SIGNATURE, pTree->nRoot );
+					sirLangSignatureReport( &state, SIRLangSignatureError::LangSignatureInvalidSignature, pTree->nRoot );
 				}
 			}
 		}
 	}
-	if ( state.eFirstError == SIRLangSignatureError::SIR_LANG_SIGNATURE_OK && !pOutput->bTruncated ) {
-		sirLangVisit( &state, pTree->nRoot, sirLangScalarType( SIRLangValueKind::SIR_LANG_VALUE_VOID ) );
+	if ( state.eFirstError == SIRLangSignatureError::LangSignatureOk && !pOutput->bTruncated ) {
+		sirLangVisit( &state, pTree->nRoot, sirLangScalarType( SIRLangValueKind::LangValueVoid ) );
 	}
 	return state.eFirstError;
 }

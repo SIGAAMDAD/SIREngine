@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_OFFSETPTR_H__
-#define __SIR_OFFSETPTR_H__
+#ifndef __SIR_OFFSET_PTR_H__
+#define __SIR_OFFSET_PTR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -32,10 +32,13 @@ template <typename T>
 class SIROffsetPtr
 {
 public:
-	SIROffsetPtr( void ) noexcept : m_nOffset( UINT32_MAX )
+	SIROffsetPtr( void ) noexcept
+		: m_nOffset( std::numeric_limits<uint32_t>::max() )
 	{
 	}
-	explicit SIROffsetPtr( uint32_t nOffset ) noexcept : m_nOffset( nOffset )
+
+	explicit SIROffsetPtr( uint32_t nOffset ) noexcept
+		: m_nOffset( nOffset )
 	{
 	}
 
@@ -43,31 +46,34 @@ public:
 	{
 		return m_nOffset;
 	}
+
 	bool isValid( void ) const noexcept
 	{
-		return m_nOffset != UINT32_MAX;
+		return m_nOffset != std::numeric_limits<uint32_t>::max();
 	}
+
 	const T *resolve( const void *pBase, uint64_t nBytes ) const noexcept
 	{
 		if ( pBase == nullptr || !isValid() ) {
 			return nullptr;
 		}
-		if ( static_cast<uint64_t>(m_nOffset) > nBytes || sizeof( T ) > nBytes - m_nOffset ) {
+		if ( static_cast<uint64_t>( m_nOffset ) > nBytes || sizeof( T ) > nBytes - m_nOffset ) {
 			return nullptr;
 		}
-		const uintptr_t nAddress = reinterpret_cast<uintptr_t>(pBase) + m_nOffset;
-		if ( nAddress < reinterpret_cast<uintptr_t>(pBase) || nAddress % alignof( T ) != 0 ) {
+		const uintptr_t nAddress = reinterpret_cast<uintptr_t>( pBase ) + m_nOffset;
+		if ( nAddress < reinterpret_cast<uintptr_t>( pBase ) || nAddress % alignof( T ) != 0 ) {
 			return nullptr;
 		}
-		return reinterpret_cast<const T *>(nAddress);
+		return reinterpret_cast<const T *>( nAddress );
 	}
+
 	void reset( void ) noexcept
 	{
-		m_nOffset = UINT32_MAX;
+		m_nOffset = std::numeric_limits<uint32_t>::max();
 	}
 
 private:
 	uint32_t m_nOffset;
 };
 
-#endif // __SIR_OFFSETPTR_H__
+#endif // __SIR_OFFSET_PTR_H__

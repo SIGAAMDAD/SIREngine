@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EVENTFILTER_H__
-#define __SIR_EVENTFILTER_H__
+#ifndef __SIR_EVENT_FILTER_H__
+#define __SIR_EVENT_FILTER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -33,10 +33,14 @@ class SIREventFilter
 public:
 	typedef bool ( *predicate_t )( void *pContext, const TPayload& payload ) noexcept;
 	typedef void ( *callback_t )( void *pContext, const TPayload& payload ) noexcept;
-	SIREventFilter( void *pContext, predicate_t pPredicate, callback_t pCallback, uint32_t nSkip = 0,
-	                uint32_t nLimit = UINT32_MAX ) noexcept
-	    : m_pContext( pContext ), m_pPredicate( pPredicate ), m_pCallback( pCallback ), m_nSkip( nSkip ), m_nLimit( nLimit ),
-	      m_nDelivered( 0 )
+
+	SIREventFilter( void *pContext, predicate_t pPredicate, callback_t pCallback, uint32_t nSkip = 0, uint32_t nLimit = UINT32_MAX ) noexcept
+		: m_pContext( pContext ),
+		  m_pPredicate( pPredicate ),
+		  m_pCallback( pCallback ),
+		  m_nSkip( nSkip ),
+		  m_nLimit( nLimit ),
+		  m_nDelivered( 0 )
 	{
 	}
 
@@ -53,6 +57,7 @@ public:
 		m_pCallback( m_pContext, payload );
 		return true;
 	}
+
 	uint32_t deliveredCount( void ) const noexcept
 	{
 		return m_nDelivered;
@@ -67,4 +72,4 @@ private:
 	uint32_t m_nDelivered;
 };
 
-#endif // __SIR_EVENTFILTER_H__
+#endif // __SIR_EVENT_FILTER_H__

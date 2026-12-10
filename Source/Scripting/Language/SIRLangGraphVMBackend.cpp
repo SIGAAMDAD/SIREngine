@@ -17,13 +17,13 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <string.h>
 
-static sirLangGraphVMProgramSlot_t *sirLangBackendProgram( sirLangGraphVMBackend_t *pBackend, uint64_t nToken ) noexcept
+static SIRLangGraphVMProgramSlot *sirLangBackendProgram( SIRLangGraphVMBackend *pBackend, uint64_t nToken ) noexcept
 {
 	if ( pBackend == nullptr || pBackend->pPrograms == nullptr || nToken == 0 ) {
 		return nullptr;
 	}
 	for ( uint32_t iProgram = 0; iProgram < pBackend->nProgramCapacity; ++iProgram ) {
-		sirLangGraphVMProgramSlot_t *pProgram = &pBackend->pPrograms[iProgram];
+		SIRLangGraphVMProgramSlot *pProgram = &pBackend->pPrograms[iProgram];
 		if ( pProgram->bLoaded && pProgram->nToken == nToken ) {
 			return pProgram;
 		}
@@ -31,13 +31,13 @@ static sirLangGraphVMProgramSlot_t *sirLangBackendProgram( sirLangGraphVMBackend
 	return nullptr;
 }
 
-static sirLangGraphVMInstanceSlot_t *sirLangBackendInstance( sirLangGraphVMBackend_t *pBackend, uint64_t nToken ) noexcept
+static SIRLangGraphVMInstanceSlot *sirLangBackendInstance( SIRLangGraphVMBackend *pBackend, uint64_t nToken ) noexcept
 {
 	if ( pBackend == nullptr || pBackend->pInstances == nullptr || nToken == 0 ) {
 		return nullptr;
 	}
 	for ( uint32_t iInstance = 0; iInstance < pBackend->nInstanceCapacity; ++iInstance ) {
-		sirLangGraphVMInstanceSlot_t *pInstance = &pBackend->pInstances[iInstance];
+		SIRLangGraphVMInstanceSlot *pInstance = &pBackend->pInstances[iInstance];
 		if ( pInstance->bActive && pInstance->nToken == nToken ) {
 			return pInstance;
 		}
@@ -45,7 +45,7 @@ static sirLangGraphVMInstanceSlot_t *sirLangBackendInstance( sirLangGraphVMBacke
 	return nullptr;
 }
 
-static bool sirLangBackendNextToken( sirLangGraphVMBackend_t *pBackend, uint64_t *pToken ) noexcept
+static bool sirLangBackendNextToken( SIRLangGraphVMBackend *pBackend, uint64_t *pToken ) noexcept
 {
 	if ( pBackend->nTokenSequence == UINT64_MAX ) {
 		return false;
@@ -56,79 +56,79 @@ static bool sirLangBackendNextToken( sirLangGraphVMBackend_t *pBackend, uint64_t
 
 static SIRScriptResult sirLangBackendStart( void *pContext ) noexcept
 {
-	sirLangGraphVMBackend_t *pBackend = static_cast<sirLangGraphVMBackend_t *>(pContext);
+	SIRLangGraphVMBackend *pBackend = static_cast<SIRLangGraphVMBackend *>( pContext );
 	if ( pBackend == nullptr || pBackend->bStarted ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
-	if ( pBackend->pPrograms == nullptr || pBackend->pInstances == nullptr || pBackend->nProgramCapacity == 0 ||
-	     pBackend->nInstanceCapacity == 0 || pBackend->nFormatId == 0 || pBackend->nSchemaId == 0 || pBackend->nLayoutDigest == 0 ||
-	     pBackend->nBindingDigest == 0 || pBackend->nFuelPerInvoke == 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	if ( pBackend->pPrograms == nullptr || pBackend->pInstances == nullptr || pBackend->nProgramCapacity == 0 || pBackend->nInstanceCapacity == 0 ||
+		 pBackend->nFormatId == 0 || pBackend->nSchemaId == 0 || pBackend->nLayoutDigest == 0 || pBackend->nBindingDigest == 0 ||
+		 pBackend->nFuelPerInvoke == 0 ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	for ( uint32_t iProgram = 0; iProgram < pBackend->nProgramCapacity; ++iProgram ) {
 		if ( pBackend->pPrograms[iProgram].bLoaded ) {
-			return SIRScriptResult::SIR_SCRIPT_BUSY;
+			return SIRScriptResult::ScriptBusy;
 		}
 	}
 	for ( uint32_t iInstance = 0; iInstance < pBackend->nInstanceCapacity; ++iInstance ) {
 		if ( pBackend->pInstances[iInstance].bActive ) {
-			return SIRScriptResult::SIR_SCRIPT_BUSY;
+			return SIRScriptResult::ScriptBusy;
 		}
 	}
 	pBackend->bStarted = true;
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
 static void sirLangBackendStop( void *pContext ) noexcept
 {
-	sirLangGraphVMBackend_t *pBackend = static_cast<sirLangGraphVMBackend_t *>(pContext);
+	SIRLangGraphVMBackend *pBackend = static_cast<SIRLangGraphVMBackend *>( pContext );
 	if ( pBackend != nullptr ) {
 		pBackend->bStarted = false;
 	}
 }
 
-static SIRScriptResult sirLangBackendLoad( void *pContext, sirScriptProgramView_t view, uint64_t *pToken ) noexcept
+static SIRScriptResult sirLangBackendLoad( void *pContext, SIRScriptProgramView view, uint64_t *pToken ) noexcept
 {
-	sirLangGraphVMBackend_t *pBackend = static_cast<sirLangGraphVMBackend_t *>(pContext);
+	SIRLangGraphVMBackend *pBackend = static_cast<SIRLangGraphVMBackend *>( pContext );
 	if ( pBackend == nullptr || !pBackend->bStarted ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
 	if ( pToken == nullptr || view.nFormatId != pBackend->nFormatId || view.pData == nullptr || view.nBytes > UINT32_MAX ||
-	     view.nBytes < SIR_LANG_BYTECODE_HEADER_BYTES ) {
-		return SIRScriptResult::SIR_SCRIPT_TYPE_MISMATCH;
+		 view.nBytes < SIR_LANG_BYTECODE_HEADER_BYTES ) {
+		return SIRScriptResult::ScriptTypeMismatch;
 	}
 	*pToken = 0;
 	for ( uint32_t iProgram = 0; iProgram < pBackend->nProgramCapacity; ++iProgram ) {
-		sirLangGraphVMProgramSlot_t& slot = pBackend->pPrograms[iProgram];
+		SIRLangGraphVMProgramSlot& slot = pBackend->pPrograms[iProgram];
 		if ( slot.bLoaded ) {
 			continue;
 		}
-		const SIRLangVMError eDecode = SIRLangDecodeGraphVM( static_cast<const uint8_t *>(view.pData), static_cast<uint32_t>(view.nBytes), &slot.storage );
-		if ( eDecode != SIRLangVMError::SIR_LANG_VM_OK ) {
-			return SIRScriptResult::SIR_SCRIPT_TYPE_MISMATCH;
+		const SIRLangVMError eDecode = SIRLangDecodeGraphVM( static_cast<const uint8_t *>( view.pData ), static_cast<uint32_t>( view.nBytes ), &slot.storage );
+		if ( eDecode != SIRLangVMError::LangVmOk ) {
+			return SIRScriptResult::ScriptTypeMismatch;
 		}
-		const sirLangCIRProgram_t& program = slot.storage.program;
+		const SIRLangCIRProgram& program = slot.storage.program;
 		if ( program.nSchemaId != pBackend->nSchemaId || program.nLayoutDigest != pBackend->nLayoutDigest ||
-		     program.nBindingDigest != pBackend->nBindingDigest ) {
+			 program.nBindingDigest != pBackend->nBindingDigest ) {
 			slot.storage.program = {};
-			return SIRScriptResult::SIR_SCRIPT_TYPE_MISMATCH;
+			return SIRScriptResult::ScriptTypeMismatch;
 		}
 		if ( !sirLangBackendNextToken( pBackend, pToken ) ) {
 			slot.storage.program = {};
-			return SIRScriptResult::SIR_SCRIPT_CAPACITY_EXCEEDED;
+			return SIRScriptResult::ScriptCapacityExceeded;
 		}
 		slot.nToken = *pToken;
 		slot.nInstances = 0;
 		slot.bLoaded = true;
-		return SIRScriptResult::SIR_SCRIPT_OK;
+		return SIRScriptResult::ScriptOk;
 	}
-	return SIRScriptResult::SIR_SCRIPT_CAPACITY_EXCEEDED;
+	return SIRScriptResult::ScriptCapacityExceeded;
 }
 
 static void sirLangBackendUnload( void *pContext, uint64_t nToken ) noexcept
 {
-	sirLangGraphVMBackend_t *pBackend = static_cast<sirLangGraphVMBackend_t *>(pContext);
-	sirLangGraphVMProgramSlot_t *pProgram = sirLangBackendProgram( pBackend, nToken );
+	SIRLangGraphVMBackend *pBackend = static_cast<SIRLangGraphVMBackend *>( pContext );
+	SIRLangGraphVMProgramSlot *pProgram = sirLangBackendProgram( pBackend, nToken );
 	if ( pProgram == nullptr || pProgram->nInstances != 0 ) {
 		return;
 	}
@@ -137,25 +137,24 @@ static void sirLangBackendUnload( void *pContext, uint64_t nToken ) noexcept
 	pProgram->storage.program = {};
 }
 
-static SIRScriptResult sirLangBackendCreate( void *pContext, uint64_t nProgramToken, uint64_t nOwnerId,
-                                               uint64_t *pInstanceToken ) noexcept
+static SIRScriptResult sirLangBackendCreate( void *pContext, uint64_t nProgramToken, uint64_t nOwnerId, uint64_t *pInstanceToken ) noexcept
 {
-	sirLangGraphVMBackend_t *pBackend = static_cast<sirLangGraphVMBackend_t *>(pContext);
+	SIRLangGraphVMBackend *pBackend = static_cast<SIRLangGraphVMBackend *>( pContext );
 	if ( pBackend == nullptr || !pBackend->bStarted || pInstanceToken == nullptr || nOwnerId == 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	*pInstanceToken = 0;
-	sirLangGraphVMProgramSlot_t *pProgram = sirLangBackendProgram( pBackend, nProgramToken );
+	SIRLangGraphVMProgramSlot *pProgram = sirLangBackendProgram( pBackend, nProgramToken );
 	if ( pProgram == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_HANDLE;
+		return SIRScriptResult::ScriptInvalidHandle;
 	}
 	for ( uint32_t iInstance = 0; iInstance < pBackend->nInstanceCapacity; ++iInstance ) {
-		sirLangGraphVMInstanceSlot_t& slot = pBackend->pInstances[iInstance];
+		SIRLangGraphVMInstanceSlot& slot = pBackend->pInstances[iInstance];
 		if ( slot.bActive ) {
 			continue;
 		}
 		if ( !sirLangBackendNextToken( pBackend, pInstanceToken ) ) {
-			return SIRScriptResult::SIR_SCRIPT_CAPACITY_EXCEEDED;
+			return SIRScriptResult::ScriptCapacityExceeded;
 		}
 		slot.nToken = *pInstanceToken;
 		slot.nOwnerId = nOwnerId;
@@ -163,27 +162,27 @@ static SIRScriptResult sirLangBackendCreate( void *pContext, uint64_t nProgramTo
 		slot.bInitialized = false;
 		slot.bActive = true;
 		++pProgram->nInstances;
-		return SIRScriptResult::SIR_SCRIPT_OK;
+		return SIRScriptResult::ScriptOk;
 	}
-	return SIRScriptResult::SIR_SCRIPT_CAPACITY_EXCEEDED;
+	return SIRScriptResult::ScriptCapacityExceeded;
 }
 
 static SIRScriptResult sirLangBackendInitialize( void *pContext, uint64_t nToken ) noexcept
 {
-	sirLangGraphVMInstanceSlot_t *pInstance = sirLangBackendInstance( static_cast<sirLangGraphVMBackend_t *>(pContext), nToken );
+	SIRLangGraphVMInstanceSlot *pInstance = sirLangBackendInstance( static_cast<SIRLangGraphVMBackend *>( pContext ), nToken );
 	if ( pInstance == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_HANDLE;
+		return SIRScriptResult::ScriptInvalidHandle;
 	}
 	if ( pInstance->bInitialized ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
 	pInstance->bInitialized = true;
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
 static void sirLangBackendShutdown( void *pContext, uint64_t nToken ) noexcept
 {
-	sirLangGraphVMInstanceSlot_t *pInstance = sirLangBackendInstance( static_cast<sirLangGraphVMBackend_t *>(pContext), nToken );
+	SIRLangGraphVMInstanceSlot *pInstance = sirLangBackendInstance( static_cast<SIRLangGraphVMBackend *>( pContext ), nToken );
 	if ( pInstance != nullptr ) {
 		pInstance->bInitialized = false;
 	}
@@ -191,12 +190,12 @@ static void sirLangBackendShutdown( void *pContext, uint64_t nToken ) noexcept
 
 static void sirLangBackendDestroy( void *pContext, uint64_t nToken ) noexcept
 {
-	sirLangGraphVMBackend_t *pBackend = static_cast<sirLangGraphVMBackend_t *>(pContext);
-	sirLangGraphVMInstanceSlot_t *pInstance = sirLangBackendInstance( pBackend, nToken );
+	SIRLangGraphVMBackend *pBackend = static_cast<SIRLangGraphVMBackend *>( pContext );
+	SIRLangGraphVMInstanceSlot *pInstance = sirLangBackendInstance( pBackend, nToken );
 	if ( pInstance == nullptr ) {
 		return;
 	}
-	sirLangGraphVMProgramSlot_t& program = pBackend->pPrograms[pInstance->iProgram];
+	SIRLangGraphVMProgramSlot& program = pBackend->pPrograms[pInstance->iProgram];
 	if ( program.nInstances != 0 ) {
 		--program.nInstances;
 	}
@@ -206,18 +205,18 @@ static void sirLangBackendDestroy( void *pContext, uint64_t nToken ) noexcept
 	pInstance->nOwnerId = 0;
 }
 
-static SIRScriptResult sirLangBackendInvoke( void *pContext, const sirScriptInvokeRequest_t *pRequest ) noexcept
+static SIRScriptResult sirLangBackendInvoke( void *pContext, const SIRScriptInvokeRequest *pRequest ) noexcept
 {
-	sirLangGraphVMBackend_t *pBackend = static_cast<sirLangGraphVMBackend_t *>(pContext);
+	SIRLangGraphVMBackend *pBackend = static_cast<SIRLangGraphVMBackend *>( pContext );
 	if ( pBackend == nullptr || !pBackend->bStarted || pRequest == nullptr || pRequest->nMethodId == 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
-	sirLangGraphVMInstanceSlot_t *pInstance = sirLangBackendInstance( pBackend, pRequest->nInstanceToken );
+	SIRLangGraphVMInstanceSlot *pInstance = sirLangBackendInstance( pBackend, pRequest->nInstanceToken );
 	if ( pInstance == nullptr || !pInstance->bInitialized ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_HANDLE;
+		return SIRScriptResult::ScriptInvalidHandle;
 	}
-	const sirLangCIRProgram_t& program = pBackend->pPrograms[pInstance->iProgram].storage.program;
-	const sirLangCIRFunction_t *pFunction = nullptr;
+	const SIRLangCIRProgram& program = pBackend->pPrograms[pInstance->iProgram].storage.program;
+	const SIRLangCIRFunction *pFunction = nullptr;
 	for ( uint32_t iFunction = 0; iFunction < program.nFunctionCount; ++iFunction ) {
 		if ( program.pFunctions[iFunction].nFunctionId == pRequest->nMethodId ) {
 			pFunction = &program.pFunctions[iFunction];
@@ -225,23 +224,23 @@ static SIRScriptResult sirLangBackendInvoke( void *pContext, const sirScriptInvo
 		}
 	}
 	if ( pFunction == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_NOT_FOUND;
+		return SIRScriptResult::ScriptNotFound;
 	}
 
-	const uint32_t nExpectedBytes = pFunction->nParameterCount * sizeof( sirLangVMValue_t );
+	const uint32_t nExpectedBytes = pFunction->nParameterCount * sizeof( SIRLangVMValue );
 	if ( pRequest->arguments.nBytes != nExpectedBytes || ( nExpectedBytes > 0 && pRequest->arguments.pData == nullptr ) ||
-	     ( pFunction->eReturnType == SIRLangValueKind::SIR_LANG_VALUE_VOID && pRequest->result.nBytes != 0 ) ||
-	     ( pFunction->eReturnType != SIRLangValueKind::SIR_LANG_VALUE_VOID &&
-	       ( pRequest->result.nBytes != sizeof( sirLangVMValue_t ) || pRequest->result.pData == nullptr ) ) ) {
-		return SIRScriptResult::SIR_SCRIPT_TYPE_MISMATCH;
+		 ( pFunction->eReturnType == SIRLangValueKind::LangValueVoid && pRequest->result.nBytes != 0 ) ||
+		 ( pFunction->eReturnType != SIRLangValueKind::LangValueVoid &&
+			 ( pRequest->result.nBytes != sizeof( SIRLangVMValue ) || pRequest->result.pData == nullptr ) ) ) {
+		return SIRScriptResult::ScriptTypeMismatch;
 	}
-	sirLangVMValue_t szArguments[SIR_LANG_VM_MAX_PARAMETERS];
+	SIRLangVMValue szArguments[SIR_LANG_VM_MAX_PARAMETERS];
 	memset( szArguments, 0, sizeof( szArguments ) );
 	if ( nExpectedBytes > 0 ) {
 		memcpy( szArguments, pRequest->arguments.pData, nExpectedBytes );
 	}
 
-	sirLangVMInvocation_t invocation {};
+	SIRLangVMInvocation invocation{};
 	invocation.nFunctionId = pRequest->nMethodId;
 	invocation.pArguments = szArguments;
 	invocation.nArgumentCount = pFunction->nParameterCount;
@@ -251,19 +250,19 @@ static SIRScriptResult sirLangBackendInvoke( void *pContext, const sirScriptInvo
 	invocation.nExpectedLayoutDigest = pBackend->nLayoutDigest;
 	invocation.nExpectedBindingDigest = pBackend->nBindingDigest;
 	invocation.nOwnerLane = pBackend->nOwnerLane;
-	const sirLangVMRunResult_t result = SIRLangRunGraphVM( &program, invocation );
-	if ( result.eError != SIRLangVMError::SIR_LANG_VM_OK ) {
-		return result.eError == SIRLangVMError::SIR_LANG_VM_FUEL_EXHAUSTED ? SIRScriptResult::SIR_SCRIPT_CAPACITY_EXCEEDED : SIRScriptResult::SIR_SCRIPT_BACKEND_FAILURE;
+	const SIRLangVMRunResult result = SIRLangRunGraphVM( &program, invocation );
+	if ( result.eError != SIRLangVMError::LangVmOk ) {
+		return result.eError == SIRLangVMError::LangVmFuelExhausted ? SIRScriptResult::ScriptCapacityExceeded : SIRScriptResult::ScriptBackendFailure;
 	}
-	if ( pFunction->eReturnType != SIRLangValueKind::SIR_LANG_VALUE_VOID ) {
+	if ( pFunction->eReturnType != SIRLangValueKind::LangValueVoid ) {
 		memcpy( pRequest->result.pData, &result.result, sizeof( result.result ) );
 	}
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
-sirScriptBackendAPI_t SIRLangGraphVMBackendAPI( sirLangGraphVMBackend_t *pBackend ) noexcept
+SIRScriptBackendAPI SIRLangGraphVMBackendAPI( SIRLangGraphVMBackend *pBackend ) noexcept
 {
-	sirScriptBackendAPI_t api {};
+	SIRScriptBackendAPI api{};
 	api.nABIRevision = SIR_SCRIPT_BACKEND_ABI_REVISION;
 	api.pUser = pBackend;
 	api.pStart = sirLangBackendStart;

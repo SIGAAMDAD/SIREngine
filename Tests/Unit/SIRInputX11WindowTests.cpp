@@ -30,16 +30,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdlib.h>
 #include <unistd.h>
 
-typedef enum sirX11Fault_e : uint8_t
-{
-	SIR_X11_FAULT_NONE = 0,
-	SIR_X11_FAULT_CREATE_WINDOW,
-	SIR_X11_FAULT_CREATE_BITMAP,
-	SIR_X11_FAULT_CREATE_CURSOR,
-	SIR_X11_FAULT_GRAB_POINTER,
-	SIR_X11_FAULT_FILTER_EVENT,
-	SIR_X11_FAULT_GENERIC_EVENT
-} sirX11Fault_t;
+enum class SIRX11Fault : uint8_t {
+	None = 0,
+	CreateWindow,
+	CreateBitmap,
+	CreateCursor,
+	GrabPointer,
+	FilterEvent,
+	GenericEvent
+};
 
 
 static sirWindowResult sirAcquireTestLease( SIRWindowSystem& system, sirWindowHandle_t handle, SIRNativeWindowLease& lease, sirWindowNativeView_t& view ) noexcept
@@ -53,15 +52,15 @@ static sirWindowResult sirAcquireTestLease( SIRWindowSystem& system, sirWindowHa
     return result;
 }
 
-static sirX11Fault_t s_eX11Fault = SIR_X11_FAULT_NONE;
+static SIRX11Fault s_eX11Fault = SIRX11Fault::None;
 
 extern "C" Window __real_XCreateSimpleWindow( Display *pDisplay, Window hParent, int nX, int nY, unsigned int nWidth, unsigned int nHeight,
                                               unsigned int nBorderWidth, unsigned long nBorder, unsigned long nBackground );
 extern "C" Window __wrap_XCreateSimpleWindow( Display *pDisplay, Window hParent, int nX, int nY, unsigned int nWidth, unsigned int nHeight,
                                               unsigned int nBorderWidth, unsigned long nBorder, unsigned long nBackground )
 {
-	if ( s_eX11Fault == SIR_X11_FAULT_CREATE_WINDOW ) {
-		s_eX11Fault = SIR_X11_FAULT_NONE;
+	if ( s_eX11Fault == SIRX11Fault::CreateWindow ) {
+		s_eX11Fault = SIRX11Fault::None;
 		return 0;
 	}
 	return __real_XCreateSimpleWindow( pDisplay, hParent, nX, nY, nWidth, nHeight, nBorderWidth, nBorder, nBackground );
@@ -72,8 +71,8 @@ extern "C" Pixmap __real_XCreateBitmapFromData( Display *pDisplay, Drawable hDra
 extern "C" Pixmap __wrap_XCreateBitmapFromData( Display *pDisplay, Drawable hDrawable, const char *pszData, unsigned int nWidth,
                                                 unsigned int nHeight )
 {
-	if ( s_eX11Fault == SIR_X11_FAULT_CREATE_BITMAP ) {
-		s_eX11Fault = SIR_X11_FAULT_NONE;
+	if ( s_eX11Fault == SIRX11Fault::CreateBitmap ) {
+		s_eX11Fault = SIRX11Fault::None;
 		return 0;
 	}
 	return __real_XCreateBitmapFromData( pDisplay, hDrawable, pszData, nWidth, nHeight );
@@ -84,8 +83,8 @@ extern "C" Cursor __real_XCreatePixmapCursor( Display *pDisplay, Pixmap hSource,
 extern "C" Cursor __wrap_XCreatePixmapCursor( Display *pDisplay, Pixmap hSource, Pixmap hMask, XColor *pForeground, XColor *pBackground,
                                               unsigned int nHotX, unsigned int nHotY )
 {
-	if ( s_eX11Fault == SIR_X11_FAULT_CREATE_CURSOR ) {
-		s_eX11Fault = SIR_X11_FAULT_NONE;
+	if ( s_eX11Fault == SIRX11Fault::CreateCursor ) {
+		s_eX11Fault = SIRX11Fault::None;
 		return 0;
 	}
 	return __real_XCreatePixmapCursor( pDisplay, hSource, hMask, pForeground, pBackground, nHotX, nHotY );
@@ -96,8 +95,8 @@ extern "C" int __real_XGrabPointer( Display *pDisplay, Window hGrabWindow, Bool 
 extern "C" int __wrap_XGrabPointer( Display *pDisplay, Window hGrabWindow, Bool bOwnerEvents, unsigned int nEventMask, int ePointerMode,
                                     int eKeyboardMode, Window hConfineWindow, Cursor hCursor, Time nTime )
 {
-	if ( s_eX11Fault == SIR_X11_FAULT_GRAB_POINTER ) {
-		s_eX11Fault = SIR_X11_FAULT_NONE;
+	if ( s_eX11Fault == SIRX11Fault::GrabPointer ) {
+		s_eX11Fault = SIRX11Fault::None;
 		return AlreadyGrabbed;
 	}
 	return __real_XGrabPointer( pDisplay, hGrabWindow, bOwnerEvents, nEventMask, ePointerMode, eKeyboardMode, hConfineWindow, hCursor,
@@ -107,8 +106,8 @@ extern "C" int __wrap_XGrabPointer( Display *pDisplay, Window hGrabWindow, Bool 
 extern "C" Bool __real_XFilterEvent( XEvent *pEvent, Window hWindow );
 extern "C" Bool __wrap_XFilterEvent( XEvent *pEvent, Window hWindow )
 {
-	if ( s_eX11Fault == SIR_X11_FAULT_FILTER_EVENT ) {
-		s_eX11Fault = SIR_X11_FAULT_NONE;
+	if ( s_eX11Fault == SIRX11Fault::FilterEvent ) {
+		s_eX11Fault = SIRX11Fault::None;
 		return True;
 	}
 	return __real_XFilterEvent( pEvent, hWindow );
@@ -118,8 +117,8 @@ extern "C" int __real_XNextEvent( Display *pDisplay, XEvent *pEvent );
 extern "C" int __wrap_XNextEvent( Display *pDisplay, XEvent *pEvent )
 {
 	const int nResult = __real_XNextEvent( pDisplay, pEvent );
-	if ( s_eX11Fault == SIR_X11_FAULT_GENERIC_EVENT ) {
-		s_eX11Fault = SIR_X11_FAULT_NONE;
+	if ( s_eX11Fault == SIRX11Fault::GenericEvent ) {
+		s_eX11Fault = SIRX11Fault::None;
 		pEvent->type = GenericEvent;
 		pEvent->xcookie.extension = -1;
 	}
@@ -194,7 +193,7 @@ static bool sirTestX11NormalizedEvents( void ) noexcept
 	if ( !input.publish() ) {
 		return false;
 	}
-	const sirInputFrame_t *pFrame = input.frame();
+	const SIRInputFrame *pFrame = input.frame();
 	if ( pFrame == nullptr || pFrame->nCount < 10 ) {
 		return false;
 	}
@@ -240,9 +239,9 @@ static bool sirTestX11BackendFailureAndExtremeMotion( void ) noexcept
 	if ( !backend.processEvent( input, event ) ) {
 		return false;
 	}
-	sirInputDeviceId_t hKeyboard = {};
-	if ( !input.findDevice( SIR_INPUT_LINUX_X11, UINT64_C( 456 ) << 1, &hKeyboard ) ||
-	     !input.disconnect( SIR_INPUT_LINUX_X11, hKeyboard ) ) {
+	SIRInputDeviceId hKeyboard = {};
+	if ( !input.findDevice( InputLinuxX11, UINT64_C( 456 ) << 1, &hKeyboard ) ||
+	     !input.disconnect( InputLinuxX11, hKeyboard ) ) {
 		return false;
 	}
 	event.type = FocusOut;
@@ -269,14 +268,14 @@ static bool sirTestPortedNativeWindowAndInput( void ) noexcept
 	SIRX11InputBridge bridge;
 	SIRWindowDriverX11 driver;
 	SIRWindowSystem windows( driver );
-	if ( bridge.isBound() || bridge.setCursorMode( SIR_INPUT_CURSOR_CAPTURED ) || windows.initialize() != SIR_SYSTEM_OK ) {
+	if ( bridge.isBound() || bridge.setCursorMode( SIR_INPUT_CURSOR_CAPTURED ) || windows.initialize() != SystemOk ) {
 		return false;
 	}
 
 	const sirWindowCreateDesc_t desc = { "SIREngine native input", 800, 450 };
 	sirWindowHandle_t hWindow = {};
-	s_eX11Fault = SIR_X11_FAULT_CREATE_WINDOW;
-	if ( windows.createWindow( desc, &hWindow ) != sirWindowResult::SIR_WINDOW_NATIVE_FAILURE || s_eX11Fault != SIR_X11_FAULT_NONE ) {
+	s_eX11Fault = SIRX11Fault::CreateWindow;
+	if ( windows.createWindow( desc, &hWindow ) != sirWindowResult::SIR_WINDOW_NATIVE_FAILURE || s_eX11Fault != SIRX11Fault::None ) {
 		return false;
 	}
 	if ( windows.createWindow( desc, &hWindow ) != sirWindowResult::SIR_WINDOW_OK ) {
@@ -318,24 +317,24 @@ static bool sirTestPortedNativeWindowAndInput( void ) noexcept
 	key.xkey.root = DefaultRootWindow( pDisplay );
 	key.xkey.keycode = 38;
 	key.xkey.same_screen = True;
-	s_eX11Fault = SIR_X11_FAULT_FILTER_EVENT;
+	s_eX11Fault = SIRX11Fault::FilterEvent;
 	( void )XSendEvent( pDisplay, ( Window )view.nNativeWindow, False, KeyPressMask, &key );
 	XSync( pDisplay, False );
-	if ( windows.pumpEvents( 128 ) != sirWindowResult::SIR_WINDOW_OK || s_eX11Fault != SIR_X11_FAULT_NONE ) {
+	if ( windows.pumpEvents( 128 ) != sirWindowResult::SIR_WINDOW_OK || s_eX11Fault != SIRX11Fault::None ) {
 		return false;
 	}
-	s_eX11Fault = SIR_X11_FAULT_GENERIC_EVENT;
+	s_eX11Fault = SIRX11Fault::GenericEvent;
 	( void )XSendEvent( pDisplay, ( Window )view.nNativeWindow, False, KeyPressMask, &key );
 	XSync( pDisplay, False );
-	if ( windows.pumpEvents( 128 ) != sirWindowResult::SIR_WINDOW_OK || s_eX11Fault != SIR_X11_FAULT_NONE ) {
+	if ( windows.pumpEvents( 128 ) != sirWindowResult::SIR_WINDOW_OK || s_eX11Fault != SIRX11Fault::None ) {
 		return false;
 	}
-	s_eX11Fault = SIR_X11_FAULT_CREATE_BITMAP;
-	if ( bridge.setCursorMode( SIR_INPUT_CURSOR_HIDDEN ) || s_eX11Fault != SIR_X11_FAULT_NONE ) {
+	s_eX11Fault = SIRX11Fault::CreateBitmap;
+	if ( bridge.setCursorMode( SIR_INPUT_CURSOR_HIDDEN ) || s_eX11Fault != SIRX11Fault::None ) {
 		return false;
 	}
-	s_eX11Fault = SIR_X11_FAULT_CREATE_CURSOR;
-	if ( bridge.setCursorMode( SIR_INPUT_CURSOR_HIDDEN ) || s_eX11Fault != SIR_X11_FAULT_NONE ) {
+	s_eX11Fault = SIRX11Fault::CreateCursor;
+	if ( bridge.setCursorMode( SIR_INPUT_CURSOR_HIDDEN ) || s_eX11Fault != SIRX11Fault::None ) {
 		return false;
 	}
 	if ( !bridge.setCursorMode( SIR_INPUT_CURSOR_HIDDEN ) || bridge.cursorMode() != SIR_INPUT_CURSOR_HIDDEN ||
@@ -377,7 +376,7 @@ static bool sirTestPortedNativeWindowAndInput( void ) noexcept
 	bridge.unbind();
 	bridge.unbind();
 	if ( bridge.isBound() || bridge.setCursorMode( SIR_INPUT_CURSOR_FREE ) || lease.reset() != sirWindowResult::SIR_WINDOW_OK ||
-	     windows.destroyWindow( hWindow ) != sirWindowResult::SIR_WINDOW_OK || windows.shutdown() != SIR_SYSTEM_OK ) {
+	     windows.destroyWindow( hWindow ) != sirWindowResult::SIR_WINDOW_OK || windows.shutdown() != SystemOk ) {
 		return false;
 	}
 	input.shutdown();
@@ -397,7 +396,7 @@ static bool sirTestWindowDisplayUnavailable( void ) noexcept
 	}
 	SIRWindowDriverX11 driver;
 	SIRWindowSystem windows( driver );
-	const bool bRejected = windows.initialize() != SIR_SYSTEM_OK;
+	const bool bRejected = windows.initialize() != SystemOk;
 	const bool bRestored = setenv( "DISPLAY", szDisplay, 1 ) == 0;
 	return bRejected && bRestored;
 }

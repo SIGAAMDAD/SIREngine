@@ -20,32 +20,31 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdio.h>
 #include <string.h>
 
-typedef struct sirLangCompilerFixture_s
+struct SIRLangCompilerFixture
 {
-	sirLangToken_t szTokens[256];
-	sirLangSyntaxNode_t szNodes[256];
-	sirLangParseDiagnostic_t szParseDiagnostics[32];
-	sirLangSemanticSymbol_t szSymbols[256];
-	sirLangResolvedReference_t szReferences[256];
-	sirLangSemanticDiagnostic_t szSemanticDiagnostics[32];
-	sirLangFunctionSignature_t szFunctions[32];
-	sirLangSignatureParameter_t szParameters[64];
-	sirLangResolvedCall_t szCalls[64];
-	sirLangTypeIdentity_t szNodeTypes[256];
-	sirLangSignatureDiagnostic_t szSignatureDiagnostics[32];
-	sirLangHIRNode_t szHIR[256];
-	sirLangCIRFunction_t szCIRFunctions[32];
-	sirLangCIRInstruction_t szInstructions[512];
+	SIRLangToken szTokens[256];
+	SIRLangSyntaxNode szNodes[256];
+	SIRLangParseDiagnostic szParseDiagnostics[32];
+	SIRLangSemanticSymbol szSymbols[256];
+	SIRLangResolvedReference szReferences[256];
+	SIRLangSemanticDiagnostic szSemanticDiagnostics[32];
+	SIRLangFunctionSignature szFunctions[32];
+	SIRLangSignatureParameter szParameters[64];
+	SIRLangResolvedCall szCalls[64];
+	SIRLangTypeIdentity szNodeTypes[256];
+	SIRLangSignatureDiagnostic szSignatureDiagnostics[32];
+	SIRLangHIRNode szHIR[256];
+	SIRLangCIRFunction szCIRFunctions[32];
+	SIRLangCIRInstruction szInstructions[512];
 	sirLangValueKind_t szParameterTypes[128];
 	uint32_t szCallArguments[128];
-	sirLangEffectFunction_t szEffects[32];
-	sirLangCompileWorkspace_t workspace;
-} sirLangCompilerFixture_t;
-
-static void setupFixture( sirLangCompilerFixture_t *pFixture ) noexcept
+	SIRLangEffectFunction szEffects[32];
+	SIRLangCompileWorkspace workspace;
+};
+static void setupFixture( SIRLangCompilerFixture *pFixture ) noexcept
 {
 	*pFixture = {};
-	sirLangCompileWorkspace_t& workspace = pFixture->workspace;
+	SIRLangCompileWorkspace& workspace = pFixture->workspace;
 	workspace.syntax.pTokens = pFixture->szTokens;
 	workspace.syntax.nTokenCapacity = 256;
 	workspace.syntax.pNodes = pFixture->szNodes;
@@ -88,9 +87,9 @@ static void setupFixture( sirLangCompilerFixture_t *pFixture ) noexcept
 
 static bool sirTrySource( const char *pszSource, bool bExpected, uint64_t nExpectedResult ) noexcept
 {
-	sirLangCompilerFixture_t fixture = {};
+	SIRLangCompilerFixture fixture = {};
 	setupFixture( &fixture );
-	const sirLangSourceView_t view = { ( const uint8_t * )pszSource, ( uint32_t )strlen( pszSource ) };
+	const SIRLangSourceView view = { ( const uint8_t * )pszSource, ( uint32_t )strlen( pszSource ) };
 	const bool bCompiled = SIRLangCompileSource( view, &fixture.workspace );
 	if ( bCompiled != bExpected ) {
 		fprintf( stderr, "unexpected compile=%d phase=%u code=%u for %s\n", ( int )bCompiled, ( unsigned )fixture.workspace.report.ePhase,
@@ -115,18 +114,18 @@ static bool sirTrySource( const char *pszSource, bool bExpected, uint64_t nExpec
 		}
 		return fixture.workspace.cir.program.nFunctionCount == 0;
 	}
-	const sirLangCIRProgram_t& program = fixture.workspace.cir.program;
-	if ( SIRLangVerifyCIR( &program ) != SIR_LANG_VM_OK ) {
+	const SIRLangCIRProgram& program = fixture.workspace.cir.program;
+	if ( SIRLangVerifyCIR( &program ) != LangVmOk ) {
 		fprintf( stderr, "invalid CIR: %s\n", pszSource );
 		return false;
 	}
-	sirLangVMInvocation_t invocation = {};
+	SIRLangVMInvocation invocation = {};
 	invocation.nFunctionId = program.pFunctions[program.nFunctionCount - 1].nFunctionId;
 	invocation.nFuel = 100;
 	invocation.nExpectedLayoutDigest = program.nLayoutDigest;
 	invocation.nExpectedBindingDigest = program.nBindingDigest;
-	const sirLangVMRunResult_t actual = SIRLangRunGraphVM( &program, invocation );
-	if ( actual.eError != SIR_LANG_VM_OK || actual.result.nBits != nExpectedResult ) {
+	const SIRLangVMRunResult actual = SIRLangRunGraphVM( &program, invocation );
+	if ( actual.eError != LangVmOk || actual.result.nBits != nExpectedResult ) {
 		fprintf( stderr, "wrong execution result error=%u bits=%llu for %s\n", ( unsigned )actual.eError,
 		         ( unsigned long long )actual.result.nBits, pszSource );
 		return false;
@@ -135,25 +134,25 @@ static bool sirTrySource( const char *pszSource, bool bExpected, uint64_t nExpec
 	uint8_t szRepeated[32768] = {};
 	uint32_t nBytes = 0;
 	uint32_t nRepeated = 0;
-	if ( SIRLangEncodeGraphVM( &program, szBytecode, sizeof( szBytecode ), &nBytes ) != SIR_LANG_VM_OK ||
-	     SIRLangEncodeGraphVM( &program, szRepeated, sizeof( szRepeated ), &nRepeated ) != SIR_LANG_VM_OK || nBytes == 0 ||
+	if ( SIRLangEncodeGraphVM( &program, szBytecode, sizeof( szBytecode ), &nBytes ) != LangVmOk ||
+	     SIRLangEncodeGraphVM( &program, szRepeated, sizeof( szRepeated ), &nRepeated ) != LangVmOk || nBytes == 0 ||
 	     nBytes != nRepeated || memcmp( szBytecode, szRepeated, nBytes ) != 0 ) {
 		fprintf( stderr, "nondeterministic bytecode encoding: %s\n", pszSource );
 		return false;
 	}
-	sirLangCompilerFixture_t decoded = {};
+	SIRLangCompilerFixture decoded = {};
 	setupFixture( &decoded );
-	if ( SIRLangDecodeGraphVM( szBytecode, nBytes, &decoded.workspace.cir ) != SIR_LANG_VM_OK ) {
+	if ( SIRLangDecodeGraphVM( szBytecode, nBytes, &decoded.workspace.cir ) != LangVmOk ) {
 		fprintf( stderr, "valid bytecode rejected: %s\n", pszSource );
 		return false;
 	}
-	const sirLangVMRunResult_t restored = SIRLangRunGraphVM( &decoded.workspace.cir.program, invocation );
-	if ( restored.eError != SIR_LANG_VM_OK || restored.result.eType != actual.result.eType || restored.result.nBits != nExpectedResult ) {
+	const SIRLangVMRunResult restored = SIRLangRunGraphVM( &decoded.workspace.cir.program, invocation );
+	if ( restored.eError != LangVmOk || restored.result.eType != actual.result.eType || restored.result.nBits != nExpectedResult ) {
 		fprintf( stderr, "cooked bytecode changed execution: %s\n", pszSource );
 		return false;
 	}
 	szBytecode[nBytes - 1] ^= 1;
-	if ( SIRLangDecodeGraphVM( szBytecode, nBytes, &decoded.workspace.cir ) == SIR_LANG_VM_OK ) {
+	if ( SIRLangDecodeGraphVM( szBytecode, nBytes, &decoded.workspace.cir ) == LangVmOk ) {
 		fprintf( stderr, "tampered bytecode accepted: %s\n", pszSource );
 		return false;
 	}

@@ -13,27 +13,29 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LANGLEXER_H__
-#define __SIR_LANGLEXER_H__
+#ifndef __SIR_LANG_LEXER_H__
+#define __SIR_LANG_LEXER_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Scripting/Language/SIRLangToken.h>
 
 // Initializes bounded, allocation-free state. A nonempty source must have
 // valid bytes; the first call to Next reports an invalid source otherwise.
-void SIRLangLexerInit( sirLangLexer_t *pLexer, const sirLangSourceView_t& source ) noexcept;
+void SIRLangLexerInit( SIRLangLexer *pLexer, const SIRLangSourceView& source ) noexcept;
 
-// Returns a token with byte-oriented source location. After SIR_LANG_TOKEN_END
+// Returns a token with byte-oriented source location. After LangTokenEnd
 // the lexer remains at END. Any ERROR token is recoverable except INVALID_SOURCE.
-sirLangToken_t SIRLangLexerNext( sirLangLexer_t *pLexer ) noexcept;
+SIRLangToken SIRLangLexerNext( SIRLangLexer *pLexer ) noexcept;
 
 // Draft v1 keyword classification. Grammar selection can refine this list
 // without changing the lexer/source-span representation.
 bool SIRLangIsKeyword( const uint8_t *pBytes, uint32_t nBytes ) noexcept;
 
-#endif // __SIR_LANGLEXER_H__
+#endif // __SIR_LANG_LEXER_H__

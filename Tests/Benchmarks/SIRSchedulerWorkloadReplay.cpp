@@ -23,15 +23,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // substitute for native rendering/Jolt/FMOD/Terrain3D provider measurements.
 // All policies perform identical useful work for a given profile.
 
-typedef struct sirReplayRange_s
+struct SIRReplayRange
 {
 	const uint64_t *pInput;
 	uint64_t nBegin;
 	uint64_t nEnd;
 	uint64_t nOutput;
 	uint32_t nProfile;
-} sirReplayRange_t;
-
+};
 static uint64_t sirReplayCompute( uint64_t nSeed, uint32_t nProfile, uint32_t nIndex ) noexcept
 {
 	uint64_t nValue = nSeed + 1;
@@ -64,27 +63,27 @@ static uint64_t sirReplayCompute( uint64_t nSeed, uint32_t nProfile, uint32_t nI
 	return nValue;
 }
 
-static sirTaskResult_t sirReplayTask( void *pContext, sirTaskHandle_t ) noexcept
+static sirTaskResult_t sirReplayTask( void *pContext, SIRTaskHandle ) noexcept
 {
-	sirReplayRange_t *pRange = ( sirReplayRange_t * )pContext;
+	SIRReplayRange *pRange = ( SIRReplayRange * )pContext;
 	uint64_t nResult = 0;
 	for ( uint64_t i = pRange->nBegin; i < pRange->nEnd; ++i ) {
 		nResult += sirReplayCompute( pRange->pInput[i], pRange->nProfile, ( uint32_t )i );
 	}
 	pRange->nOutput = nResult;
-	return SIR_TASK_RESULT_SUCCESS;
+	return TaskResultSuccess;
 }
 
 // Workload IDs: 0 renderer, 1 terrain, 2 AI, 3 physics, 4 streaming, 5 audio/events.
 // Run each with equal input count and constant result checksum across all policies.
-static void SIRBenchmarkExperimentReplay( benchmark::State& state )
+static void SIRBenchmarkExperimentReplay( benchmark::SIRState& state )
 {
 	const uint32_t nProfile = ( uint32_t )state.range( 0 );
 	const uint32_t nWorkers = ( uint32_t )state.range( 1 );
 	const uint32_t nChunk = ( uint32_t )state.range( 2 );
 	constexpr uint32_t N_ITEMS = 8192;
 	const uint32_t nTasks = ( N_ITEMS + nChunk - 1 ) / nChunk;
-	const sirMemoryConfig_t config = { 128ULL * 1024 * 1024, 64ULL * 1024 * 1024, 32ULL * 1024 * 1024, 32 };
+	const SIRMemoryConfig config = { 128ULL * 1024 * 1024, 64ULL * 1024 * 1024, 32ULL * 1024 * 1024, 32 };
 	SIRMemoryManager memory;
 	if ( !memory.init( config ) ) {
 		state.SkipWithError( "synthetic replay memory initialization failed" );
@@ -97,8 +96,8 @@ static void SIRBenchmarkExperimentReplay( benchmark::State& state )
 		return;
 	}
 	std::vector<uint64_t> szData( N_ITEMS );
-	std::vector<sirReplayRange_t> ranges( nTasks );
-	std::vector<sirTaskHandle_t> handles( nTasks );
+	std::vector<SIRReplayRange> ranges( nTasks );
+	std::vector<SIRTaskHandle> handles( nTasks );
 	uint64_t nExpected = 0;
 	for ( uint32_t i = 0; i < N_ITEMS; ++i ) {
 		szData[i] = ( uint64_t )i * UINT64_C( 0x9e3779b97f4a7c15 );
@@ -113,7 +112,7 @@ static void SIRBenchmarkExperimentReplay( benchmark::State& state )
 	for ( auto _ : state ) {
 		( void )_;
 		for ( uint32_t i = 0; i < nTasks; ++i ) {
-			if ( !scheduler.submit( { sirReplayTask, &ranges[i], SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU }, &handles[i] ) ) {
+			if ( !scheduler.submit( { sirReplayTask, &ranges[i], TaskPriorityNormal, TaskExecCpu }, &handles[i] ) ) {
 				bFailed = true;
 				break;
 			}

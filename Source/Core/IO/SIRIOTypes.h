@@ -13,47 +13,93 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_IOTYPES_H__
-#define __SIR_IOTYPES_H__
+#ifndef __SIR_IO_TYPES_H__
+#define __SIR_IO_TYPES_H__
 
 #include <Core/SIRPCH.h>
 
-typedef struct sirIOHandle_s { uint32_t nSlot; uint32_t nGeneration; } sirIOHandle_t;
-typedef struct sirIOBufferHandle_s { uint32_t nSlot; uint32_t nGeneration; } sirIOBufferHandle_t;
-typedef enum sirIOResult_e : uint8_t
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+struct SIRIOHandle
 {
-	SIR_IO_OK = 0, SIR_IO_INVALID_ARGUMENT, SIR_IO_OUT_OF_CAPACITY, SIR_IO_NOT_READY, SIR_IO_STALE_HANDLE,
-	SIR_IO_CANCELLED, SIR_IO_TRUNCATED, SIR_IO_FAILED, SIR_IO_BUSY
-} sirIOResult_t;
-typedef struct sirIOBytes_s { uint8_t *pData; uint64_t nSize; } sirIOBytes_t;
-typedef struct sirIOBufferLease_s { sirIOBufferHandle_t handle; sirIOBytes_t bytes; } sirIOBufferLease_t;
-typedef sirIOResult_t ( *sirIOReadAtCallback_t )( void *pSource, uint64_t nOffset, sirIOBytes_t destination, uint64_t *pTransferred ) noexcept;
-typedef struct sirIORequest_s
+	uint32_t nSlot;
+	uint32_t nGeneration;
+};
+
+struct SIRIOBufferHandle
+{
+	uint32_t nSlot;
+	uint32_t nGeneration;
+};
+enum class SIRIOResult : uint8_t
+{
+	Ok = 0,
+	InvalidArgument,
+	OutOfCapacity,
+	NotReady,
+	StaleHandle,
+	Cancelled,
+	Truncated,
+	Failed,
+	Busy
+};
+
+struct SIRIOBytes
+{
+	uint8_t *pData;
+	uint64_t nSize;
+};
+
+struct SIRIOBufferLease
+{
+	SIRIOBufferHandle handle;
+	SIRIOBytes bytes;
+};
+
+typedef SIRIOResult ( *sirIOReadAtCallback_t )( void *pSource, uint64_t nOffset, SIRIOBytes destination, uint64_t *pTransferred ) noexcept;
+
+struct SIRIORequest
 {
 	void *pSource;
 	sirIOReadAtCallback_t pReadAt;
-	sirIOBytes_t destination;
+	SIRIOBytes destination;
 	uint64_t nOffset;
 	uint64_t nBytes;
 	uint64_t nDeadlineTick;
 	uint8_t nPriority;
-} sirIORequest_t;
-typedef struct sirIOCompletion_s
+	uint32_t nSchedulingDomain;
+	uint64_t nFileGeneration;
+};
+
+struct SIRIOCompletion
 {
-	sirIOHandle_t handle;
-	sirIOResult_t eResult;
+	SIRIOHandle handle;
+	SIRIOResult eResult;
 	uint64_t nTransferred;
-} sirIOCompletion_t;
-typedef struct sirIOBatch_s { const sirIORequest_t *pRequests; uint32_t nCount; } sirIOBatch_t;
-typedef struct sirIOBufferPoolConfig_s
+	SIRFileResult eFileResult;
+	bool bFileResultValid;
+};
+
+struct SIRIOBatch
+{
+	const SIRIORequest *pRequests;
+	uint32_t nCount;
+};
+
+struct SIRIOBufferPoolConfig
 {
 	void *pStorage;
 	uint64_t nStorageBytes;
-	sirIOBufferLease_t *pLeaseStorage;
+	SIRIOBufferLease *pLeaseStorage;
 	uint32_t nLeaseCapacity;
 	uint32_t nMaxAlignment;
-} sirIOBufferPoolConfig_t;
-typedef struct sirIOPlanInput_s
+};
+
+struct SIRIOPlanInput
 {
 	const void *pSource;
 	uint64_t nWorkId;
@@ -61,28 +107,48 @@ typedef struct sirIOPlanInput_s
 	uint64_t nBytes;
 	uint64_t nDeadlineTick;
 	uint8_t nPriority;
-} sirIOPlanInput_t;
-typedef struct sirIOPlannerConfig_s
+	uint32_t nSchedulingDomain;
+	uint64_t nFileGeneration;
+};
+
+struct SIRIOPlannerConfig
 {
-	sirIOPlanInput_t *pPending;
+	SIRIOPlanInput *pPending;
 	uint32_t nPendingCapacity;
 	uint32_t nMaxMergeGap;
 	uint64_t nMaxMergedBytes;
-} sirIOPlannerConfig_t;
-typedef struct sirIOBatchBudget_s { uint64_t nBytes; uint32_t nRequests; uint64_t nTick; } sirIOBatchBudget_t;
-typedef struct sirIOPhysicalRange_s
+};
+
+struct SIRIOBatchBudget
+{
+	uint64_t nBytes;
+	uint32_t nRequests;
+	uint64_t nTick;
+};
+
+struct SIRIOPhysicalRange
 {
 	const void *pSource;
 	uint64_t nOffset;
 	uint64_t nBytes;
 	uint64_t nWorkId;
-} sirIOPhysicalRange_t;
-typedef struct sirIOPlannedBatch_s
+	uint32_t nSchedulingDomain;
+};
+
+struct SIRIOPlannedBatch
 {
-	sirIOPhysicalRange_t *pRanges;
+	SIRIOPhysicalRange *pRanges;
 	uint32_t nCapacity;
 	uint32_t nCount;
-	sirIOHandle_t handle;
-} sirIOPlannedBatch_t;
+	SIRIOHandle handle;
+};
 
-#endif // __SIR_IOTYPES_H__
+struct SIRStoragePolicy
+{
+	uint32_t nPreferredReadBytes;
+	uint32_t nReadAheadBytes;
+	uint32_t nMaxInFlight;
+	uint64_t nMaxInFlightBytes;
+};
+
+#endif // __SIR_IO_TYPES_H__

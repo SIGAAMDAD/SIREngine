@@ -13,12 +13,21 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_COMPOSED_SURFACE_STATIC_BASELINE_H__
+#define __SIR_TERRAIN_3D_COMPOSED_SURFACE_STATIC_BASELINE_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Cold, camera-independent subset of canonical V1 terrain material composition.
 // Source VT footprint/filtering is supplied by the offline VT reader. This
 // evaluator refuses view-dependent material configurations rather than baking
 // a result that differs from the raster shader.
-#ifndef TERRAIN3D_COMPOSED_SURFACE_STATIC_V1_H
-#define TERRAIN3D_COMPOSED_SURFACE_STATIC_V1_H
 
 #include "authoring/vt/build/terrain_3d_composed_surface_cooker.h"
 
@@ -58,14 +67,21 @@ struct t3dComposedStaticSample_t
 	float m_fHeight;
 };
 
-typedef bool ( *t3dCompSurfStaticPageFn )( void *pUser, const t3dComposedSurfaceCookPage_t& page,
-                                           t3dComposedStaticFootprint_t& rFootprint );
+typedef bool ( *t3dCompSurfStaticPageFn )( void *pUser, const t3dComposedSurfaceCookPage_t& page, t3dComposedStaticFootprint_t& rFootprint );
 typedef bool ( *t3dCompSurfStaticControlFn )( void *pUser, int32_t nX, int32_t nY, uint32_t& rControl );
 // The editor takes immutable height/normal snapshots at the composed page's
 // output sample positions. A callback is required only for explicit auto cells.
 typedef bool ( *t3dCompSurfStaticSurfaceFn )( void *pUser, uint32_t nX, uint32_t nY, float& rHeight, float& rNormalY );
-typedef bool ( *t3dCompSurfStaticSourceFn )( void *pUser, uint32_t nAllocation, const float *pUv, const float *pGradX, const float *pGradY,
-                                             float fLodBias, uint32_t nFiltering, t3dComposedStaticSample_t& rSample );
+typedef bool ( *t3dCompSurfStaticSourceFn )(
+	void *pUser,
+	uint32_t nAllocation,
+	const float *pUv,
+	const float *pGradX,
+	const float *pGradY,
+	float fLodBias,
+	uint32_t nFiltering,
+	t3dComposedStaticSample_t& rSample
+);
 
 struct t3dComposedStaticSource_t
 {
@@ -102,16 +118,19 @@ struct t3dComposedStaticSource_t
 };
 
 bool t3d_comp_surf_static_baseline_eligible( const t3dComposedStaticSource_t& source );
-bool t3d_comp_surf_static_baseline_evaluate( void *pUser, const t3dComposedSurfaceCookPage_t& page, uint32_t nChannel, uint8_t *pRgba,
-                                             uint32_t nBytes );
+bool t3d_comp_surf_static_baseline_evaluate( void *pUser, const t3dComposedSurfaceCookPage_t& page, uint32_t nChannel, uint8_t *pRgba, uint32_t nBytes );
 // Single evaluation per texel produces the complete three-channel page set.
-bool t3d_comp_surf_static_baseline_evaluate_all( void *pUser, const t3dComposedSurfaceCookPage_t& page, uint8_t *pRgbaAll,
-                                                 uint32_t nRgbaBytes );
+bool t3d_comp_surf_static_baseline_evaluate_all( void *pUser, const t3dComposedSurfaceCookPage_t& page, uint8_t *pRgbaAll, uint32_t nRgbaBytes );
 // P09 uncompressed pre-BC reference. nFloatCount is 136*136*4, not bytes.
 // Linear albedo, normalized tangent XYZ normal, or linear AO/R/M/AO-affect.
 // This independent diagnostic endpoint does not imply source/parity approval.
-bool t3d_comp_surf_static_baseline_evaluate_linear( void *pUser, const t3dComposedSurfaceCookPage_t& page, uint32_t nChannel,
-                                                    float *pLinear, uint32_t nFloatCount );
+bool t3d_comp_surf_static_baseline_evaluate_linear(
+	void *pUser,
+	const t3dComposedSurfaceCookPage_t& page,
+	uint32_t nChannel,
+	float *pLinear,
+	uint32_t nFloatCount
+);
 
 // Connects this evaluator to the existing cold sidecar cooker and BC encoder;
 // it never raises the material-parity flag on behalf of the caller.
@@ -122,9 +141,15 @@ struct t3dComposedStaticCookAdapter_t
 	void *m_pEncoderUser;
 };
 
-bool t3d_comp_surf_static_baseline_encode( void *pUser, uint32_t nChannel, const uint8_t *pRgba, uint32_t nRgbaBytes, uint8_t *pCompressed,
-                                           uint32_t nCapacity, uint32_t& rWritten );
-bool t3d_comp_surf_static_baseline_make_cook_source( t3dComposedStaticCookAdapter_t& rAdapter, uint64_t nFingerprint,
-                                                     t3dComposedSurfaceCookSource_t& rCook );
+bool t3d_comp_surf_static_baseline_encode(
+	void *pUser,
+	uint32_t nChannel,
+	const uint8_t *pRgba,
+	uint32_t nRgbaBytes,
+	uint8_t *pCompressed,
+	uint32_t nCapacity,
+	uint32_t& rWritten
+);
+bool t3d_comp_surf_static_baseline_make_cook_source( t3dComposedStaticCookAdapter_t& rAdapter, uint64_t nFingerprint, t3dComposedSurfaceCookSource_t& rCook );
 
-#endif
+#endif // __SIR_TERRAIN_3D_COMPOSED_SURFACE_STATIC_BASELINE_H__

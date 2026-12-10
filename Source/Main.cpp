@@ -16,7 +16,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/SIRApplication.h>
 #include <Scripting/Core/SIRScriptServer.h>
 #include <limits.h>
-#include <Core/Platform/Shared/Window/SIRNativeWindowHost.h>
+#include <Core/Platform/Shared/SIRNativeWindowHost.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,13 +53,13 @@ static int sirRunHeadless( uint64_t nMaxFrames ) noexcept
 	}
 	const SIRAppRunResult eRun = application.run( nMaxFrames );
 	const SIRSystemResult eShutdown = application.shutdown();
-	return eRun == SIRAppRunResult::SIR_APP_RUN_OK && eShutdown == SIRSystemResult::SIR_SYSTEM_OK ? 0 : 1;
+	return eRun == SIRAppRunResult::AppRunOk && eShutdown == SIRSystemResult::SystemOk ? 0 : 1;
 }
 
 static int sirRunNativeScriptingSmoke( void )
 {
 	SIRScriptServer scripting;
-	if ( scripting.bindings().publish() != SIRScriptResult::SIR_SCRIPT_OK ) {
+	if ( scripting.bindings().publish() != SIRScriptResult::ScriptOk ) {
 		fputs( "Scripting binding publication failed\n", stderr );
 		return 1;
 	}
@@ -80,8 +80,10 @@ int main( int nArgs, char **pszArgs )
 		return 0;
 	}
 	if ( nArgs == 2 && strcmp( pszArgs[1], "--help" ) == 0 ) {
-		puts( "Usage: SIREngine [--version|--help|--scripting-smoke|--headless --frames N|--frames "
-		      "N|--input-window|--input-multi|--window-no-input|--window-multi]" );
+		puts(
+			"Usage: SIREngine [--version|--help|--scripting-smoke|--headless --frames N|--frames "
+			"N|--input-window|--input-multi|--window-no-input|--window-multi]"
+		);
 		return 0;
 	}
 	if ( nArgs == 2 && strcmp( pszArgs[1], "--scripting-smoke" ) == 0 ) {
@@ -108,8 +110,8 @@ int main( int nArgs, char **pszArgs )
 			return 2;
 		}
 	}
-	const uint32_t nModes =
-	    static_cast<uint32_t>(bInputWindow) + static_cast<uint32_t>(bInputMulti) + static_cast<uint32_t>(bWindowNoInput) + static_cast<uint32_t>(bWindowMulti) + static_cast<uint32_t>(bHeadless);
+	const uint32_t nModes = static_cast<uint32_t>( bInputWindow ) + static_cast<uint32_t>( bInputMulti ) + static_cast<uint32_t>( bWindowNoInput ) +
+							static_cast<uint32_t>( bWindowMulti ) + static_cast<uint32_t>( bHeadless );
 	if ( nModes > 1 || ( bHeadless && nFrames == 0 ) || ( ( bWindowNoInput || bWindowMulti ) && nFrames != 0 ) ) {
 		fputs( "Invalid window mode or frame count\n", stderr );
 		return 2;

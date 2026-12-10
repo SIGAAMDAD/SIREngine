@@ -24,11 +24,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Platform/Shared/Window/SIRNativeInputDriver.h>
-#include <Core/Containers/SIRArray.h>
-#include <Core/Containers/SIRVector.h>
+#include <Core/Platform/Shared/Input/SIRNativeInputDriver.h>
+#include <Core/Containers/Sequences/SIRArray.h>
+#include <Core/Containers/Sequences/SIRVector.h>
 
-#include "SIRNativeInputEvdevGamepadDriver.h"
+#include "Core/Platform/Linux/Input/SIRNativeInputEvdevGamepadDriver.h"
 
 struct _XDisplay;
 union _XEvent;
@@ -36,13 +36,14 @@ union _XEvent;
 class SIRNativeInputDriverX11 final : public SIRNativeInputDriver
 {
 public:
-	explicit SIRNativeInputDriverX11( SIRSPSCEventRing<SIREventData>& eventQueue ) noexcept;
+	explicit SIRNativeInputDriverX11( SIRSPSCEventRing<SIREventData, 0>& eventQueue ) noexcept;
 	~SIRNativeInputDriverX11() noexcept;
 	SIRNativeInputDriverX11( const SIRNativeInputDriverX11& ) = delete;
 	SIRNativeInputDriverX11& operator=( const SIRNativeInputDriverX11& ) = delete;
 
 	// Borrow the window driver's connection. The platform owner must
 	// route X11 input events here and detach before window destruction.
+	bool configureStorage( SIRLinearAllocator& rArena, const SIRContainerAllocator& rAllocator, uint32_t nGamepads, uint32_t nContacts ) noexcept;
 	bool attachWindow( _XDisplay *pDisplay, unsigned long hWindow, uint32_t nWindowId ) noexcept;
 	void detachWindow( bool bConnectionLost = false ) noexcept;
 	static void eventSink( const _XEvent& eventData, void *pContext ) noexcept;
@@ -67,6 +68,7 @@ private:
 	SIRArray<SIRKeyboardEvent, 256> m_szKeys{};
 
 	SIRVector<SIRTouchFingerEvent> m_Contacts;
+	uint32_t m_nContactCapacity{};
 
 	uint32_t m_nDroppedEvents = 0;
 	SIRNativeInputEvdevGamepadDriver m_Gamepads;

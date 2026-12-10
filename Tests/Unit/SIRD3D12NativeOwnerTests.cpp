@@ -9,7 +9,7 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D12/SIRD3D12Pipelines.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Pipelines.h>
 #include <type_traits>
 
 static_assert( !std::is_copy_constructible<SIRD3D12ScopedVirtualAllocation>::value, "Native owner must be noncopyable" );
@@ -18,7 +18,7 @@ static_assert( !std::is_copy_assignable<SIRD3D12ScopedVirtualAllocation>::value,
 static bool sirIsCommittedVirtualMemory( void *pAddress ) noexcept
 {
 	MEMORY_BASIC_INFORMATION info = {};
-	return VirtualQuery( pAddress, &info, sizeof( info ) ) == sizeof( info ) && info.State == MEM_COMMIT;
+	return VirtualQuery( pAddress, &info, sizeof( info ) ) == sizeof( info ) && info.SIRState == MEM_COMMIT;
 }
 
 int main( void )

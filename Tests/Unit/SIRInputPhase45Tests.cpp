@@ -27,7 +27,7 @@ class SIRInputUIHapticBackend final : public SIRInputBackend
 public:
 	sirInputBackendId_t id( void ) const noexcept override
 	{
-		return SIR_INPUT_TEST;
+		return InputTest;
 	}
 	void sample( SIRInputService& service ) noexcept override
 	{
@@ -37,7 +37,7 @@ public:
 	{
 		( void )service;
 	}
-	bool vibrate( sirInputDeviceId_t hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
+	bool vibrate( SIRInputDeviceId hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
 	{
 		m_hLastDevice = hDevice;
 		m_nLastLeft = nLeft;
@@ -45,7 +45,7 @@ public:
 		++m_nRumbleCalls;
 		return true;
 	}
-	uint32_t hapticCapabilities( sirInputDeviceId_t hDevice ) const noexcept override
+	uint32_t hapticCapabilities( SIRInputDeviceId hDevice ) const noexcept override
 	{
 		( void )hDevice;
 		return SIR_INPUT_HAPTIC_CAP_RUMBLE;
@@ -55,14 +55,14 @@ public:
 		( void )service;
 		++m_nStops;
 	}
-	sirInputDeviceId_t m_hLastDevice = {};
+	SIRInputDeviceId m_hLastDevice = {};
 	uint16_t m_nLastLeft = 0;
 	uint16_t m_nLastRight = 0;
 	uint32_t m_nRumbleCalls = 0;
 	uint32_t m_nStops = 0;
 };
 
-typedef struct sirInputUIHapticRecorder_s
+struct SIRInputUIHapticRecorder
 {
 	uint32_t nTextCount;
 	uint32_t nCodepoint;
@@ -76,18 +76,17 @@ typedef struct sirInputUIHapticRecorder_s
 	uint16_t nLeft;
 	uint16_t nRight;
 	uint32_t nRumbleCalls;
-} sirInputUIHapticRecorder_t;
-
+};
 static void sirRecordUIAction( void *pContext, const sirInputActionState_t *pState ) noexcept
 {
-	sirInputUIHapticRecorder_t *pRecord = ( sirInputUIHapticRecorder_t * )pContext;
+	SIRInputUIHapticRecorder *pRecord = ( SIRInputUIHapticRecorder * )pContext;
 	++pRecord->nActions;
 	pRecord->bActionPressed = pState->bPressed;
 }
 
 static void sirRecordUIText( void *pContext, uint32_t nCodepoint ) noexcept
 {
-	sirInputUIHapticRecorder_t *pRecord = ( sirInputUIHapticRecorder_t * )pContext;
+	SIRInputUIHapticRecorder *pRecord = ( SIRInputUIHapticRecorder * )pContext;
 	++pRecord->nTextCount;
 	pRecord->nCodepoint = nCodepoint;
 }
@@ -98,30 +97,30 @@ static void sirRecordUIPreedit( void *pContext, const uint32_t *pCodepoints, uin
 	( void )pCodepoints;
 	( void )nCaret;
 	( void )nSelection;
-	sirInputUIHapticRecorder_t *pRecord = ( sirInputUIHapticRecorder_t * )pContext;
+	SIRInputUIHapticRecorder *pRecord = ( SIRInputUIHapticRecorder * )pContext;
 	++pRecord->nPreeditCalls;
 	pRecord->nPreeditLength = nCount;
 }
 
 static void sirRecordUIFocus( void *pContext, bool bFocused ) noexcept
 {
-	sirInputUIHapticRecorder_t *pRecord = ( sirInputUIHapticRecorder_t * )pContext;
+	SIRInputUIHapticRecorder *pRecord = ( SIRInputUIHapticRecorder * )pContext;
 	++pRecord->nFocusCalls;
 	pRecord->bFocused = bFocused;
 }
 
-static void sirRecordUIPointer( void *pContext, const sirInputEvent_t *pEvent ) noexcept
+static void sirRecordUIPointer( void *pContext, const SIRInputEvent *pEvent ) noexcept
 {
-	sirInputUIHapticRecorder_t *pRecord = ( sirInputUIHapticRecorder_t * )pContext;
-	if ( pEvent->eSignal == SIR_INPUT_MOTION ) {
+	SIRInputUIHapticRecorder *pRecord = ( SIRInputUIHapticRecorder * )pContext;
+	if ( pEvent->eSignal == InputMotion ) {
 		++pRecord->nPointerCalls;
 	}
 }
 
-static bool sirRecordRumble( void *pContext, sirInputDeviceId_t hDevice, uint16_t nLeft, uint16_t nRight ) noexcept
+static bool sirRecordRumble( void *pContext, SIRInputDeviceId hDevice, uint16_t nLeft, uint16_t nRight ) noexcept
 {
 	( void )hDevice;
-	sirInputUIHapticRecorder_t *pRecord = ( sirInputUIHapticRecorder_t * )pContext;
+	SIRInputUIHapticRecorder *pRecord = ( SIRInputUIHapticRecorder * )pContext;
 	pRecord->nLeft = nLeft;
 	pRecord->nRight = nRight;
 	++pRecord->nRumbleCalls;
@@ -133,12 +132,12 @@ static bool sirTestTextAndUIRoute( void )
 	SIRInputService input;
 	SIRInputUIHapticBackend backend;
 	SIRInputUIDispatch bridge;
-	sirInputUIHapticRecorder_t recorder = {};
+	SIRInputUIHapticRecorder recorder = {};
 	if ( !input.attach( backend ) || !input.actions().addContext( 1, 0, 10, true ) || !input.actions().addAction( 42, 0 ) ) {
 		return false;
 	}
 	const sirInputActionBinding_t binding = {
-	    42, 1, 15, SIR_INPUT_NO_CHORD, 0, 0, 32767, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_NONE };
+	    42, 1, 15, SIR_INPUT_NO_CHORD, 0, 0, 32767, InputKeyboard, InputButton, SIR_INPUT_BIND_NONE };
 	if ( !input.actions().addBinding( binding ) ) {
 		return false;
 	}
@@ -147,13 +146,13 @@ static bool sirTestTextAndUIRoute( void )
 	if ( !input.begin( 1 ) || input.text().appendCodepoint( 0xd800 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t hKeyboard = {};
-	sirInputDeviceId_t hPointer = {};
-	const sirInputControlChange_t change = { SIR_INPUT_BUTTON, 15, 1 };
-	if ( !input.connect( { 0, 1234, SIR_INPUT_TEST, SIR_INPUT_KEYBOARD }, &hKeyboard ) ||
-	     !input.connect( { 0, 1235, SIR_INPUT_TEST, SIR_INPUT_POINTER }, &hPointer ) ||
-	     !input.emitControls( SIR_INPUT_TEST, hKeyboard, &change, 1 ) ||
-	     !input.emitPointer( SIR_INPUT_TEST, hPointer, SIR_INPUT_MOTION, 0, 2, -3 ) ) {
+	SIRInputDeviceId hKeyboard = {};
+	SIRInputDeviceId hPointer = {};
+	const SIRInputControlChange change = { InputButton, 15, 1 };
+	if ( !input.connect( { 0, 1234, InputTest, InputKeyboard }, &hKeyboard ) ||
+	     !input.connect( { 0, 1235, InputTest, InputPointer }, &hPointer ) ||
+	     !input.emitControls( InputTest, hKeyboard, &change, 1 ) ||
+	     !input.emitPointer( InputTest, hPointer, InputMotion, 0, 2, -3 ) ) {
 		return false;
 	}
 	const char szUtf8[4] = { 'A', ( char )0xe2, ( char )0x82, ( char )0xac };
@@ -275,8 +274,8 @@ static bool sirTestCookedControllerProfiles( void )
 static bool sirTestHapticMixing( void )
 {
 	SIRInputHaptics haptics;
-	sirInputUIHapticRecorder_t recorder = {};
-	const sirInputDeviceId_t hDevice = { 3, 5 };
+	SIRInputUIHapticRecorder recorder = {};
+	const SIRInputDeviceId hDevice = { 3, 5 };
 	const sirInputHapticRequest_t slow = { hDevice, 60000, 10000, 10, 20, 10, 1 };
 	sirInputHapticHandle_t hLow = {};
 	if ( !haptics.schedule( slow, 1000000000ULL, &hLow ) || haptics.activeCount() != 1 ||
@@ -312,8 +311,8 @@ static bool sirTestHapticDeviceLifecycle( void )
 		fputs( "haptic-lifecycle step 1 failed\n", stderr );
 		return false;
 	}
-	sirInputDeviceId_t hDevice = {};
-	if ( !input.connect( { 0, 51, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER }, &hDevice ) ||
+	SIRInputDeviceId hDevice = {};
+	if ( !input.connect( { 0, 51, InputTest, InputController }, &hDevice ) ||
 	     input.hapticCapabilities( hDevice ) != SIR_INPUT_HAPTIC_CAP_RUMBLE ) {
 		fputs( "haptic-lifecycle step 2 failed\n", stderr );
 		return false;
@@ -336,7 +335,7 @@ static bool sirTestHapticDeviceLifecycle( void )
 	}
 	input.setHapticsPaused( false );
 	input.sample();
-	if ( backend.m_nLastLeft != 32000 || !input.disconnect( SIR_INPUT_TEST, hDevice ) || input.activeHaptics() != 0 ||
+	if ( backend.m_nLastLeft != 32000 || !input.disconnect( InputTest, hDevice ) || input.activeHaptics() != 0 ||
 	     backend.m_nLastLeft != 0 ) {
 		fputs( "haptic-lifecycle step 6 failed\n", stderr );
 		return false;
@@ -352,23 +351,23 @@ static bool sirTestHapticDeviceLifecycle( void )
 int main( void )
 {
 	if ( !sirTestTextAndUIRoute() ) {
-		fputs( "SIRInputPhase45Tests text-and-ui FAILED\n", stderr );
+		fputs( "SIRInputPhase45Tests text-and-ui Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirTestTextValidationAndOverflow() ) {
-		fputs( "SIRInputPhase45Tests text-validation FAILED\n", stderr );
+		fputs( "SIRInputPhase45Tests text-validation Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirTestCookedControllerProfiles() ) {
-		fputs( "SIRInputPhase45Tests cooked-profiles FAILED\n", stderr );
+		fputs( "SIRInputPhase45Tests cooked-profiles Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirTestHapticMixing() ) {
-		fputs( "SIRInputPhase45Tests haptic-mixing FAILED\n", stderr );
+		fputs( "SIRInputPhase45Tests haptic-mixing Failed\n", stderr );
 		return 1;
 	}
 	if ( !sirTestHapticDeviceLifecycle() ) {
-		fputs( "SIRInputPhase45Tests haptic-lifecycle FAILED\n", stderr );
+		fputs( "SIRInputPhase45Tests haptic-lifecycle Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRInputPhase45Tests PASS" );

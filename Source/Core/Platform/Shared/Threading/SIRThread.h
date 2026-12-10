@@ -26,12 +26,17 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <atomic>
 
-#include <Core/Platform/Shared/Storage/SIRPlatformNativeStorage.h>
+#if SIR_PLATFORM_WIN32
+#elif PlatformLinux
+#include <pthread.h>
+#else
+#error "SIRThread currently supports Windows and Linux only"
+#endif
 
-typedef struct sirThreadId_s
+struct SIRThreadId
 {
 	uint64_t nValue;
-} sirThreadId_t;
+};
 
 // Thread object must outlive its callback. Destruction joins the worker.
 class SIRThread
@@ -47,7 +52,7 @@ public:
 	SIRThread& operator=( const SIRThread& ) = delete;
 	SIRThread& operator=( SIRThread&& ) = delete;
 
-	bool start( threadFunction_t pFunction, void *pUserData ) noexcept;
+	bool start( threadFunction_t pFunction, void *pUserData, size_t nStackBytes = 0 ) noexcept;
 	bool join( void ) noexcept;
 	bool isJoinable( void ) const noexcept;
 	bool isAlive( void ) const noexcept;
@@ -55,16 +60,20 @@ public:
 	static void cpuRelax( void ) noexcept;
 	static void yieldThread( void ) noexcept;
 	static void sleepThread( uint32_t nMilliseconds ) noexcept;
-	static sirThreadId_t currentThreadId( void ) noexcept;
-	static bool isCurrentThread( sirThreadId_t hThread ) noexcept;
+	static SIRThreadId currentThreadId( void ) noexcept;
+	static bool isCurrentThread( SIRThreadId hThread ) noexcept;
 
 private:
-#if defined( _WIN32 )
-	static unsigned long __stdcall threadEntry( void *pUserData );
-#else
+#if SIR_PLATFORM_WIN32
+	static DWORD WINAPI threadEntry( LPVOID pUserData );
+	HANDLE m_hThread;
+	DWORD m_nThreadId;
+#elif PlatformLinux
 	static void *threadEntry( void *pUserData );
+	pthread_t m_hThread;
+#else
+#error "SIRThread currently supports Windows and Linux only"
 #endif
-	sirPlatformNativeStorage_t m_Native;
 	threadFunction_t m_pFunction;
 	void *m_pUserData;
 	std::atomic<bool> m_bAlive;

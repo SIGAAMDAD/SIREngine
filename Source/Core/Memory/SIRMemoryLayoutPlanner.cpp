@@ -14,9 +14,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Memory/SIRMemoryLayoutPlanner.h>
+#include <Core/Algorithms/SIRArithmeticOps.h>
 #include <Core/Memory/SIRMemorySegment.h>
 #include <Core/Memory/Allocators/SIRCompactBucketAllocator.h>
-#include <Core/SIRMath.h>
+#include <Core/Math/SIRMath.h>
 #include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
 #include <limits>
 
@@ -29,11 +30,15 @@ static bool sirAddLayoutBytes( uint64_t *pTotal, uint64_t nBytes )
 	return true;
 }
 
-bool SIRMemoryLayoutPlanner::preflight( const sirMemoryConfig_t& config, const sirMemoryBudgetProfile_t& budget,
-                                        const sirMemoryLayoutEntry_t *pEntries, uint32_t nEntryCount, sirMemoryLayoutResult_t *pResult )
+bool SIRMemoryLayoutPlanner::preflight(
+	const SIRMemoryConfig& config,
+	const SIRMemoryBudgetProfile& budget,
+	const SIRMemoryLayoutEntry *pEntries,
+	uint32_t nEntryCount,
+	SIRMemoryLayoutResult *pResult
+)
 {
-	if ( pResult == nullptr || ( pEntries == nullptr && nEntryCount != 0 ) || nEntryCount > config.nMaxSegments ||
-	     config.nMaxSegments == 0 ) {
+	if ( pResult == nullptr || ( pEntries == nullptr && nEntryCount != 0 ) || nEntryCount > config.nMaxSegments || config.nMaxSegments == 0 ) {
 		return false;
 	}
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
@@ -42,52 +47,48 @@ bool SIRMemoryLayoutPlanner::preflight( const sirMemoryConfig_t& config, const s
 	if ( !SIR_IS_POWER_OF_TWO( nPage ) ) {
 		return false;
 	}
-	if ( !SIR_IS_POWER_OF_TWO( nPage ) || static_cast<uint64_t>( nPage ) > UINTPTR_MAX ||
-	     static_cast<uint64_t>( config.nReserveBytes ) > UINTPTR_MAX - ( static_cast<uint64_t>( nPage )-1 ) ) {
+	if ( !SIRArithmeticOps::alignAddress( config.nReserveBytes, nPage, &nReserve ) ) {
 		return false;
 	}
-	nReserve = SIR_ALIGN_UP( config.nReserveBytes, nPage );
-	if ( !SIR_IS_POWER_OF_TWO( nPage ) || static_cast<uint64_t>( nPage ) > UINTPTR_MAX ||
-	     static_cast<uint64_t>( config.nMetadataBytes ) > UINTPTR_MAX - ( static_cast<uint64_t>( nPage )-1 ) ) {
+	if ( !SIRArithmeticOps::alignAddress( config.nMetadataBytes, nPage, &nMetadata ) ) {
 		return false;
 	}
-	nMetadata = SIR_ALIGN_UP( config.nMetadataBytes, nPage );
 	if ( nMetadata == 0 || nReserve <= nMetadata || budget.nInitialCommitBudgetBytes == 0 ||
-	     budget.nInitialCommitBudgetBytes > budget.nMaximumCommitBudgetBytes || budget.nMaximumCommitBudgetBytes > nReserve ||
-	     ( budget.nInitialCommitBudgetBytes % nPage ) != 0 || ( budget.nMaximumCommitBudgetBytes % nPage ) != 0 ) {
+		 budget.nInitialCommitBudgetBytes > budget.nMaximumCommitBudgetBytes || budget.nMaximumCommitBudgetBytes > nReserve ||
+		 ( budget.nInitialCommitBudgetBytes % nPage ) != 0 || ( budget.nMaximumCommitBudgetBytes % nPage ) != 0 ) {
 		return false;
 	}
 	uint64_t nRequiredMetadata = static_cast<uint64_t>( config.nMaxSegments ) * sizeof( SIRMemorySegment );
 	uint64_t nTotalData = 0;
 	for ( uint32_t i = 0; i < nEntryCount; ++i ) {
-		const sirMemoryLayoutEntry_t& entry = pEntries[i];
+		const SIRMemoryLayoutEntry& entry = pEntries[i];
 		uint64_t nBytes = 0;
 		if ( entry.nReserveBytes == 0 ) {
 			return false;
 		}
-		if ( !SIR_IS_POWER_OF_TWO( nPage ) || static_cast<uint64_t>( nPage ) > UINTPTR_MAX ||
-		     static_cast<uint64_t>( entry.nReserveBytes ) > UINTPTR_MAX - ( static_cast<uint64_t>( nPage )-1 ) ) {
+		if ( !SIRArithmeticOps::alignAddress( entry.nReserveBytes, nPage, &nBytes ) ) {
 			return false;
 		}
-		nBytes = SIR_ALIGN_UP( entry.nReserveBytes, nPage );
 		if ( ( entry.bUse32BitOffsets && nBytes > UINT32_MAX ) || ( entry.bBuddyPowerOfTwo && !SIR_IS_POWER_OF_TWO( nBytes ) ) ) {
 			return false;
 		}
 		uint64_t nLimit = nBytes;
 		if ( entry.nCommitLimitBytes != 0 ) {
-			if ( !SIR_IS_POWER_OF_TWO( nPage ) || static_cast<uint64_t>( nPage ) > UINTPTR_MAX ||
-			     static_cast<uint64_t>( entry.nCommitLimitBytes ) > UINTPTR_MAX - ( static_cast<uint64_t>( nPage )-1 ) ) {
+			if ( !SIRArithmeticOps::alignAddress( entry.nCommitLimitBytes, nPage, &nLimit ) ) {
 				return false;
 			}
-			nLimit = SIR_ALIGN_UP( entry.nCommitLimitBytes, nPage );
 			if ( nLimit > nBytes ) {
 				return false;
 			}
 		}
+		const uint64_t nAlignment = entry.nPlacementAlignment == 0 ? nPage : entry.nPlacementAlignment;
+		if ( !SIR_IS_POWER_OF_TWO( nAlignment ) || nAlignment < nPage || !sirAddLayoutBytes( &nTotalData, nAlignment - nPage ) ) {
+			return false;
+		}
 		const uint64_t nPageCount = nBytes / nPage;
 		const uint64_t nWords = nPageCount / 64 + ( nPageCount % 64 != 0 );
-		if ( !sirAddLayoutBytes( &nTotalData, nBytes ) || !sirAddLayoutBytes( &nRequiredMetadata, nWords * 8 + 8 ) ||
-		     !sirAddLayoutBytes( &nRequiredMetadata, entry.nAllocatorMetadataBytes ) || !sirAddLayoutBytes( &nRequiredMetadata, 64 ) ) {
+		if ( !sirAddLayoutBytes( &nTotalData, nBytes ) || !sirAddLayoutBytes( &nRequiredMetadata, nWords * 16 + 8 ) ||
+			 !sirAddLayoutBytes( &nRequiredMetadata, entry.nAllocatorMetadataBytes ) || !sirAddLayoutBytes( &nRequiredMetadata, 64 ) ) {
 			return false;
 		}
 	}
@@ -98,17 +99,15 @@ bool SIRMemoryLayoutPlanner::preflight( const sirMemoryConfig_t& config, const s
 	return true;
 }
 
-uint64_t SIRMemoryLayoutPlanner::estimateCompactBucketMetadata( uint64_t nSegmentBytes, uint32_t nSlabBytes, uint32_t nWorkerSeats,
-                                                                uint32_t nAlignment )
+uint64_t SIRMemoryLayoutPlanner::estimateCompactBucketMetadata( uint64_t nSegmentBytes, uint32_t nSlabBytes, uint32_t nWorkerSeats, uint32_t nAlignment )
 {
-	const sirCompactBucketConfig_t config = { 2048, nAlignment, nSlabBytes, nWorkerSeats, 0 };
+	const SIRCompactBucketConfig config = { 2048, nAlignment, nSlabBytes, nWorkerSeats, 0 };
 	return SIRCompactBucketAllocator::getRequiredMetadataBytes( nSegmentBytes, config );
 }
 
-uint64_t SIRMemoryLayoutPlanner::estimateCompactBucketColdMetadata( uint64_t nSegmentBytes, uint32_t nSlabBytes, uint32_t nWorkerSeats,
-                                                                    uint32_t nAlignment )
+uint64_t SIRMemoryLayoutPlanner::estimateCompactBucketColdMetadata( uint64_t nSegmentBytes, uint32_t nSlabBytes, uint32_t nWorkerSeats, uint32_t nAlignment )
 {
-	const sirCompactBucketConfig_t config = { 2048, nAlignment, nSlabBytes, nWorkerSeats, 0 };
+	const SIRCompactBucketConfig config = { 2048, nAlignment, nSlabBytes, nWorkerSeats, 0 };
 	if ( SIRCompactBucketAllocator::getRequiredMetadataBytes( nSegmentBytes, config ) == 0 ) {
 		return 0;
 	}
@@ -118,4 +117,56 @@ uint64_t SIRMemoryLayoutPlanner::estimateCompactBucketColdMetadata( uint64_t nSe
 	const uint64_t nSlotsPerSlab = nSlabBytes / nAlignment;
 	const uint64_t nStateUpper = nSlabs * ( ( ( ( ( nSlotsPerSlab + 31 ) / 32 ) * 8 + 63 ) & ~63ull ) + 64 );
 	return estimateCompactBucketMetadata( nSegmentBytes, nSlabBytes, nWorkerSeats, nAlignment ) - nStateUpper;
+}
+
+bool SIRMemoryLayoutPlanner::planLifetimes( const SIRLifetimeLayoutEntry *pEntries, uint32_t nCount, uint64_t *pOffsets, SIRLifetimeLayout *pResult )
+{
+	if ( pResult == nullptr || ( nCount != 0 && pEntries == nullptr ) || ( nCount != 0 && pOffsets == nullptr ) ) {
+		return false;
+	}
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		const SIRLifetimeLayoutEntry& entry = pEntries[i];
+		if ( entry.nBytes == 0 || entry.nBegin >= entry.nEnd || !SIR_IS_POWER_OF_TWO( entry.nAlignment ) ) {
+			return false;
+		}
+	}
+	SIRLifetimeLayout layout = { 0, 1 };
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		const SIRLifetimeLayoutEntry& entry = pEntries[i];
+		uint64_t nCandidate = 0;
+		for ( ;; ) {
+			if ( nCandidate > UINT64_MAX - ( entry.nAlignment - 1 ) ) {
+				return false;
+			}
+			nCandidate = ( nCandidate + entry.nAlignment - 1 ) & ~( entry.nAlignment - 1 );
+			if ( entry.nBytes > UINT64_MAX - nCandidate ) {
+				return false;
+			}
+			const uint64_t nEnd = nCandidate + entry.nBytes;
+			uint64_t nAdvance = nCandidate;
+			for ( uint32_t j = 0; j < i; ++j ) {
+				const SIRLifetimeLayoutEntry& other = pEntries[j];
+				if ( entry.nBegin >= other.nEnd || other.nBegin >= entry.nEnd ) {
+					continue;
+				}
+				const uint64_t nOtherEnd = pOffsets[j] + other.nBytes;
+				if ( nCandidate < nOtherEnd && pOffsets[j] < nEnd && nOtherEnd > nAdvance ) {
+					nAdvance = nOtherEnd;
+				}
+			}
+			if ( nAdvance == nCandidate ) {
+				pOffsets[i] = nCandidate;
+				if ( nEnd > layout.nBytes ) {
+					layout.nBytes = nEnd;
+				}
+				break;
+			}
+			nCandidate = nAdvance;
+		}
+		if ( entry.nAlignment > layout.nAlignment ) {
+			layout.nAlignment = entry.nAlignment;
+		}
+	}
+	*pResult = layout;
+	return true;
 }

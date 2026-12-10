@@ -1,246 +1,133 @@
-/*
-===========================================================================
-SIREngine MPLv2 Source Code
-Copyright (C) 2023-2027 Noah Van Til
+#include "SIRD3D11Device.h"
 
-This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. If a copy of the MPL was not distributed with this
-file, You can obtain one at https://mozilla.org/MPL/2.0/.
-
-This software is provided "as is", without warranty of any kind,
-express or implied, including but not limited to the warranties
-of merchantability, fitness for a particular purpose and noninfringement.
-===========================================================================
-*/
-
-#include <Renderer/Drivers/D3D11/SIRD3D11Device.h>
-
-#include <d3d11.h>
-
-SIRD3D11Device::SIRD3D11Device( const sirD3D11NativeDeviceInit_t& init ) noexcept
-    : m_pNativeDevice( init.pNativeDevice ), m_pImmediateContext( init.pImmediateContext ), m_profile( init.profile ),
-      m_handles( init.nDeviceGeneration ), m_nResidentBudgetBytes( init.nResidentBudgetBytes ), m_nFramesInFlight( init.nFramesInFlight ),
-      m_nDeviceGeneration( init.nDeviceGeneration ), m_bSoftwareAdapter( init.nSoftwareAdapter != 0 )
+SIRRenderResult SIRD3D11Device::initializeNative( void ) noexcept
 {
-}
+	DXGI_SWAP_CHAIN_DESC swapChainDesc{};
+	swapChainDesc.BufferDesc.Width = 0;
+	swapChainDesc.BufferDesc.Height = 0;
+	swapChainDesc.BufferDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+	swapChainDesc.BufferDesc.RefreshRate.Numerator = 0;
+	swapChainDesc.BufferDesc.RefreshRate.Denominator = 0;
+	swapChainDesc.BufferDesc.Scaling = DXGI_MODE_SCALING_UNSPECIFIED;
+	swapChainDesc.BufferDesc.ScanlineOrdering = DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED;
+	swapChainDesc.SampleDesc.Count = 1;
+	swapChainDesc.SampleDesc.Quality = 0;
+	swapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+	swapChainDesc.BufferCount = 1;
+	swapChainDesc.OutputWindow = m_hWindow;
+	swapChainDesc.Windowed = TRUE;
+	swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+	swapChainDesc.Flags = 0;
 
-SIRD3D11Device::~SIRD3D11Device( void ) noexcept
-{
-	static_cast<void>(shutdown());
-}
+	D3D_FEATURE_LEVEL featureLevel;
 
-SIRGraphicsBackend SIRD3D11Device::getBackend( void ) const noexcept
-{
-	return SIRGraphicsBackend::SIR_GRAPHICS_BACKEND_D3D11;
-}
+	D3D11CreateDeviceAndSwapChain(
+		nullptr,
+		D3D_DRIVER_TYPE_HARDWARE,
+		nullptr,
+		0,
+		nullptr,
+		0,
+		D3D11_SDK_VERSION,
+		&swapChainDesc,
+		m_pSwapChain.GetAddressOf(),
+		m_pDevice.GetAddressOf(),
+		&featureLevel,
+		m_pImmediateContext.GetAddressOf()
+	);
 
-uint32_t SIRD3D11Device::getDeviceGeneration( void ) const noexcept
-{
-	return m_pNativeDevice != nullptr ? m_nDeviceGeneration : 0U;
-}
+	ID3D11Resource *pBackBuffer = nullptr;
 
-static uint32_t sirD3D11MaximumColorSamples( void *pNativeDevice ) noexcept
-{
-	sirD3D11FormatSupport_t support {};
-	support.nSize = sizeof( support );
-	if ( sirD3D11QueryFormatSupport( pNativeDevice, SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_RGBA8_UNORM, &support ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
-		return 1;
-	}
-	const uint32_t nSamples = sirD3D11GetMaxSampleCount( &support );
-	return nSamples > 0 ? nSamples : 1;
-}
+	D3D11_RENDER_TARGET_VIEW_DESC rtvDesc{};
+	rtvDesc.Format = swapChainDesc.BufferDesc.Format;
+	rtvDesc.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
+	rtvDesc.Texture2D.MipSlice = 0;
 
-SIRGraphicsResult SIRD3D11Device::queryCapabilities( sirGraphicsCapabilities_t *pCapabilities ) const noexcept
-{
-	if ( pCapabilities == nullptr ) {
-		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
-	}
-	*pCapabilities = {};
-	if ( m_pNativeDevice == nullptr ) {
-		return SIRGraphicsResult::SIR_GRAPHICS_DEVICE_LOST;
-	}
+	m_pSwapChain->GetBuffer( 0, __uuidof( ID3D11Resource ), reinterpret_cast<void **>( &pBackBuffer ) );
+	m_pDevice->CreateRenderTargetView( pBackBuffer, &rtvDesc, m_pRenderTarget.GetAddressOf() );
+	pBackBuffer->Release();
 
-	pCapabilities->eBackend = SIRGraphicsBackend::SIR_GRAPHICS_BACKEND_D3D11;
-	pCapabilities->nApiVersion = { 11, m_profile.nD3D11_1InterfaceAvailable != 0 ? 1U : 0U, 0 };
-	pCapabilities->nFeatureMask = m_profile.nEnabledFeatures;
-	pCapabilities->nQueueMask = m_profile.nDirectQueueMask;
-	pCapabilities->nPipelineModelMask = m_profile.nPipelineModelMask;
-	pCapabilities->nMaximumTextureDimension = m_profile.nMaximumTexture2D;
-	pCapabilities->nMaximumColorAttachments = m_profile.nMaximumColorTargets;
-	pCapabilities->nMaximumFramesInFlight = m_nFramesInFlight;
-	pCapabilities->nMaximumBindingSlots = m_profile.nMaximumShaderResourceSlots;
-	pCapabilities->nMaximumSampleCount = sirD3D11MaximumColorSamples( m_pNativeDevice );
-	pCapabilities->nDeviceGeneration = m_nDeviceGeneration;
-	pCapabilities->bSoftwareAdapter = m_bSoftwareAdapter;
-	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
-}
+	D3D11_TEXTURE2D_DESC depthStencilDesc{};
+	depthStencilDesc.Width = swapChainDesc.BufferDesc.Width;
+	depthStencilDesc.Height = swapChainDesc.BufferDesc.Height;
+	depthStencilDesc.MipLevels = 1;
+	depthStencilDesc.ArraySize = 1;
+	depthStencilDesc.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+	depthStencilDesc.SampleDesc.Count = swapChainDesc.SampleDesc.Count;
+	depthStencilDesc.SampleDesc.Quality = swapChainDesc.SampleDesc.Quality;
+	depthStencilDesc.Usage = D3D11_USAGE_DEFAULT;
+	depthStencilDesc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+	depthStencilDesc.CPUAccessFlags = 0;
+	depthStencilDesc.MiscFlags = 0;
 
-SIRGraphicsResult SIRD3D11Device::queryPipelineModelCaps( SIRGraphicsPipelineModel eModel,
-                                                            sirGraphicsABIPipelineModelCaps_t *pCaps ) const noexcept
-{
-	if ( pCaps == nullptr || pCaps->nSize < sizeof( *pCaps ) ) {
-		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
-	}
-	if ( m_pNativeDevice == nullptr ) {
-		return SIRGraphicsResult::SIR_GRAPHICS_DEVICE_LOST;
-	}
-	if ( eModel != SIRGraphicsPipelineModel::SIR_GRAPHICS_PIPELINE_MODEL_PROGRAMMABLE ) {
-		return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
-	}
+	ID3D11Texture2D *pDepthStencilTexture = nullptr;
+	m_pDevice->CreateTexture2D( &depthStencilDesc, nullptr, &pDepthStencilTexture );
 
-	sirGraphicsABIPipelineModelCaps_t caps {};
-	caps.nSize = sizeof( caps );
-	caps.nDeviceGeneration = m_nDeviceGeneration;
-	caps.nModel = eModel;
-	caps.nExecutionModel = SIRGraphicsExecutionModel::SIR_GRAPHICS_EXECUTION_STATEFUL_SERIAL;
-	caps.nQueueMask = m_profile.nDirectQueueMask;
-	caps.nShaderFormatMask = 1U << ( SIRGraphicsShaderFormat::SIR_GRAPHICS_SHADER_DXBC - 1U );
-	caps.nShaderStageMask = SIRGraphicsShaderStage::SIR_GRAPHICS_STAGE_VERTEX | SIRGraphicsShaderStage::SIR_GRAPHICS_STAGE_FRAGMENT;
-	if ( ( m_profile.nEnabledFeatures & SIRGraphicsFeature::SIR_GRAPHICS_FEATURE_GEOMETRY_SHADER ) != 0 ) {
-		caps.nShaderStageMask |= SIRGraphicsShaderStage::SIR_GRAPHICS_STAGE_GEOMETRY;
-	}
-	if ( ( m_profile.nEnabledFeatures & SIRGraphicsFeature::SIR_GRAPHICS_FEATURE_TESSELLATION ) != 0 ) {
-		caps.nShaderStageMask |= SIRGraphicsShaderStage::SIR_GRAPHICS_STAGE_TESS_CONTROL | SIRGraphicsShaderStage::SIR_GRAPHICS_STAGE_TESS_EVALUATION;
-	}
-	if ( ( m_profile.nEnabledFeatures & SIRGraphicsFeature::SIR_GRAPHICS_FEATURE_COMPUTE ) != 0 ) {
-		caps.nShaderStageMask |= SIRGraphicsShaderStage::SIR_GRAPHICS_STAGE_COMPUTE;
-	}
-	caps.nMaximumTextureUnits = m_profile.nMaximumShaderResourceSlots;
-	caps.nMaximumBindings = m_profile.nMaximumShaderResourceSlots;
-	caps.nMaximumColorAttachments = m_profile.nMaximumColorTargets;
-	caps.nMaximumSamples = sirD3D11MaximumColorSamples( m_pNativeDevice );
-	caps.nMaximumTextureDimension = m_profile.nMaximumTexture2D;
-	caps.nMaximumVertexShaderProfile = m_profile.nShaderProfile;
-	caps.nMaximumFragmentShaderProfile = m_profile.nShaderProfile;
-	caps.nSupportsNPOT = m_profile.nFeatureLevel >= SIRD3D11FeatureLevel::SIR_D3D11_FEATURE_LEVEL_10_0 ? 1U : 0U;
-	*pCaps = caps;
-	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
+	D3D11_DEPTH_STENCIL_VIEW_DESC dsvDesc{};
+	dsvDesc.Format = depthStencilDesc.Format;
+	dsvDesc.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+	dsvDesc.Texture2D.MipSlice = 0;
+	dsvDesc.Flags = 0;
+
+	m_pDevice->CreateDepthStencilView( pDepthStencilTexture, &dsvDesc, m_pDepthStencilView.GetAddressOf() );
+	pDepthStencilTexture->Release();
+
+	D3D11_DEPTH_STENCIL_DESC dsStateDesc{};
+	dsStateDesc.DepthEnable = TRUE;
+	dsStateDesc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+	dsStateDesc.DepthFunc = D3D11_COMPARISON_GREATER;
+	dsStateDesc.StencilEnable = FALSE;
+
+	ID3D11DepthStencilState *pDepthStencilState = nullptr;
+	m_pDevice->CreateDepthStencilState( &dsStateDesc, &pDepthStencilState );
+
+	D3D11_VIEWPORT viewport{};
+	viewport.TopLeftX = 0;
+	viewport.TopLeftY = 0;
+	viewport.Width = static_cast<float>( swapChainDesc.BufferDesc.Width );
+	viewport.Height = static_cast<float>( swapChainDesc.BufferDesc.Height );
+	viewport.MinDepth = 1.0f;
+	viewport.MaxDepth = 0.0f;
+	m_pImmediateContext->RSSetViewports( 1, &viewport );
+
+	// bind the RTV to the output merger stage
+	m_pImmediateContext->OMSetRenderTargets( 1, m_pRenderTarget.GetAddressOf(), m_pDepthStencilView.Get() );
+	m_pImmediateContext->OMSetDepthStencilState( pDepthStencilState, 0 );
+
+	const float szClearColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+	m_pImmediateContext->ClearRenderTargetView( m_pRenderTarget.Get(), szClearColor );
+	m_pImmediateContext->ClearDepthStencilView( m_pDepthStencilView.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 0.0f, 0 );
 }
 
-SIRGraphicsResult SIRD3D11Device::queryNativeFormatSupport( SIRGraphicsFormat eFormat,
-                                                              sirD3D11FormatSupport_t *pSupport ) const noexcept
+SIRRenderResult SIRD3D11Device::shutdownNative( void ) noexcept
 {
-	if ( m_pNativeDevice == nullptr ) {
-		return SIRGraphicsResult::SIR_GRAPHICS_DEVICE_LOST;
+	if ( m_pSwapChain != nullptr ) {
+		m_pSwapChain->SetFullscreenState( FALSE, nullptr );
 	}
-	return sirD3D11QueryFormatSupport( m_pNativeDevice, eFormat, pSupport );
-}
 
-SIRGraphicsResult SIRD3D11Device::queryMemoryBudget( sirGraphicsMemoryBudget_t *pBudget ) const noexcept
-{
-	if ( pBudget == nullptr ) {
-		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
+	if ( m_pImmediateContext ) {
+		m_pImmediateContext->ClearState();
+		m_pImmediateContext->Flush();
 	}
-	*pBudget = {};
-	if ( m_pNativeDevice == nullptr ) {
-		return SIRGraphicsResult::SIR_GRAPHICS_DEVICE_LOST;
-	}
-	pBudget->nBudgetBytes = m_nResidentBudgetBytes;
-	pBudget->nCommittedBytes = m_handles.getAllocatedBytes();
-	// D3D11 does not expose physical residency for these opaque allocations.
-	pBudget->nResidentBytes = 0;
-	pBudget->nPeakCommittedBytes = m_nPeakCommittedBytes;
-	pBudget->nUploadMappedBytes = m_nUploadMappedBytes;
-	pBudget->nReadbackMappedBytes = m_nReadbackMappedBytes;
-	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
-}
 
-SIRGraphicsResult SIRD3D11Device::createPipeline( const sirGraphicsPipelineDesc_t&, sirGraphicsHandle_t *pHandle ) noexcept
-{
-	if ( pHandle != nullptr ) {
-		*pHandle = {};
-	}
-	return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
-}
-SIRGraphicsResult SIRD3D11Device::createBindingSet( sirGraphicsHandle_t, uint32_t, sirGraphicsHandle_t *pHandle ) noexcept
-{
-	if ( pHandle != nullptr ) {
-		*pHandle = {};
-	}
-	return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
-}
-SIRGraphicsResult SIRD3D11Device::updateBindings( sirGraphicsHandle_t, const sirGraphicsDescriptorWrite_t *, uint32_t ) noexcept
-{
-	return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
-}
-SIRGraphicsResult SIRD3D11Device::acquireCommands( SIRGraphicsQueue, SIRGraphicsCommandList **ppCommands ) noexcept
-{
-	if ( ppCommands != nullptr ) {
-		*ppCommands = nullptr;
-	}
-	return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
-}
-SIRGraphicsResult SIRD3D11Device::submit( SIRGraphicsQueue, const sirGraphicsSubmission_t&,
-                                            sirGraphicsCompletion_t *pCompletion ) noexcept
-{
-	if ( pCompletion != nullptr ) {
-		*pCompletion = {};
-	}
-	return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
-}
-SIRGraphicsResult SIRD3D11Device::poll( const sirGraphicsCompletion_t&, bool *pCompleted ) noexcept
-{
-	if ( pCompleted != nullptr ) {
-		*pCompleted = false;
-	}
-	return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
-}
-SIRGraphicsResult SIRD3D11Device::wait( const sirGraphicsCompletion_t&, uint64_t ) noexcept
-{
-	return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
-}
-SIRGraphicsResult SIRD3D11Device::createSurface( const sirGraphicsNativeSurface_t&, const sirGraphicsPresentDesc_t&,
-                                                   sirGraphicsHandle_t *pSurface ) noexcept
-{
-	if ( pSurface != nullptr ) {
-		*pSurface = {};
-	}
-	return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
-}
-SIRGraphicsResult SIRD3D11Device::resizeSurface( sirGraphicsHandle_t, const sirGraphicsNativeSurface_t&,
-                                                   const sirGraphicsPresentDesc_t& ) noexcept
-{
-	return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
-}
-SIRGraphicsResult SIRD3D11Device::acquireSurfaceImage( sirGraphicsHandle_t, sirGraphicsSurfaceImage_t *pImage ) noexcept
-{
-	if ( pImage != nullptr ) {
-		*pImage = {};
-	}
-	return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
-}
-SIRGraphicsResult SIRD3D11Device::present( const sirGraphicsSurfaceImage_t&, const sirGraphicsCompletion_t& ) noexcept
-{
-	return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
-}
+	// 1. Release all child resources (RTVs, DSVs, SRVs, buffers, shaders, states)
+	// Calling .Reset() explicitly ensures they drop before the device does
+	m_pRenderTarget.Reset();
+	m_pDepthStencilView.Reset();
+	// ... reset remaining resources ...
 
-SIRGraphicsResult SIRD3D11Device::shutdown( void ) noexcept
-{
-	if ( m_pImmediateContext != nullptr ) {
-		ID3D11DeviceContext *pContext = static_cast<ID3D11DeviceContext *>(m_pImmediateContext);
-		pContext->ClearState();
-		for ( uint32_t iSlot = 0; iSlot < SIRD3D11Handles::CAPACITY; ++iSlot ) {
-			sirD3D11ObjectSlot_t *pSlot = m_handles.getSlot( iSlot );
-			if ( pSlot->object.pNativeObject != nullptr && pSlot->nMapped != 0 ) {
-				pContext->Unmap( static_cast<ID3D11Resource *>(pSlot->object.pNativeObject), 0 );
-			}
-		}
-		pContext->Flush();
-		for ( uint32_t iSlot = 0; iSlot < SIRD3D11Handles::CAPACITY; ++iSlot ) {
-			sirD3D11ObjectSlot_t *pSlot = m_handles.getSlot( iSlot );
-			if ( pSlot->object.pNativeObject != nullptr ) {
-				static_cast<IUnknown *>(pSlot->object.pNativeObject)->Release();
-			}
-		}
-		m_handles.clear();
-		m_nUploadMappedBytes = 0;
-		m_nReadbackMappedBytes = 0;
-		pContext->Release();
-		m_pImmediateContext = nullptr;
+	// 2. Release core interfaces in reverse order of creation
+	m_pSwapChain.Reset();
+	m_pImmediateContext.Reset();
+
+#if defined( _DEBUG )
+	// Check for leaks right before releasing the final device reference
+	Microsoft::WRL::ComPtr<ID3D11Debug> d3dDebug;
+	if ( SUCCEEDED( m_pDevice.As( &d3dDebug ) ) ) {
+		d3dDebug->ReportLiveDeviceObjects( D3D11_RLDO_DETAIL | D3D11_RLDO_IGNORE_INTERNAL );
 	}
-	if ( m_pNativeDevice != nullptr ) {
-		static_cast<ID3D11Device *>(m_pNativeDevice)->Release();
-		m_pNativeDevice = nullptr;
-	}
-	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
+#endif
+
+	// 3. Release the device last
+	m_pDevice.Reset();
 }

@@ -37,7 +37,7 @@ int main( void )
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
 	REQUIRE( nPage > 0 );
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { nPage * 256, nPage * 96, nPage * 16, 8 };
+	const SIRMemoryConfig config = { nPage * 256, nPage * 96, nPage * 16, 8 };
 	REQUIRE( memory.init( config ) );
 	SIRMemorySegment *pEmpty = memory.createSegment( "stack.empty", nPage * 16 );
 	SIRMemorySegment *pExcess = memory.createSegment( "stack.excess", nPage * 16 );
@@ -46,11 +46,11 @@ int main( void )
 	REQUIRE( pEmpty != nullptr && pExcess != nullptr && pShutdown != nullptr && pTiny != nullptr );
 
 	SIRVirtualStackAllocator stack;
-	REQUIRE( !stack.init( nullptr, SIR_STACK_DECOMMIT_ON_EMPTY ) );
-	REQUIRE( !stack.init( pTiny, SIR_STACK_DECOMMIT_ON_EMPTY ) );
+	REQUIRE( !stack.init( nullptr, StackDecommitOnEmpty ) );
+	REQUIRE( !stack.init( pTiny, StackDecommitOnEmpty ) );
 	REQUIRE( !stack.init( pEmpty, ( sirStackDecommitMode_t )255 ) );
-	REQUIRE( stack.init( pEmpty, SIR_STACK_DECOMMIT_ON_EMPTY ) );
-	REQUIRE( !stack.init( pEmpty, SIR_STACK_DECOMMIT_ON_EMPTY ) );
+	REQUIRE( stack.init( pEmpty, StackDecommitOnEmpty ) );
+	REQUIRE( !stack.init( pEmpty, StackDecommitOnEmpty ) );
 	REQUIRE( stack.getCapacity() == nPage * 15 );
 	REQUIRE( stack.reset() );
 	REQUIRE( stack.precommit( nPage ) );
@@ -75,7 +75,7 @@ int main( void )
 	REQUIRE( stack.shutdown() );
 
 	SIRVirtualStackAllocator excess;
-	REQUIRE( excess.init( pExcess, SIR_STACK_DECOMMIT_EXCESS_ON_EMPTY ) );
+	REQUIRE( excess.init( pExcess, StackDecommitExcessOnEmpty ) );
 	REQUIRE( excess.precommit( nPage * 6 ) );
 	REQUIRE( excess.getCommittedBytes() >= nPage * 6 );
 	REQUIRE( excess.alloc( 32, 16 ) != nullptr );
@@ -86,7 +86,7 @@ int main( void )
 	REQUIRE( excess.shutdown() );
 
 	SIRVirtualStackAllocator retained;
-	REQUIRE( retained.init( pShutdown, SIR_STACK_DECOMMIT_ON_SHUTDOWN ) );
+	REQUIRE( retained.init( pShutdown, StackDecommitOnShutdown ) );
 	REQUIRE( retained.precommit( nPage * 3 ) );
 	REQUIRE( retained.alloc( 96, 16 ) != nullptr );
 	REQUIRE( retained.reset() );

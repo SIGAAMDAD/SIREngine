@@ -18,10 +18,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include "rendering/rd/vt/cutout/terrain_3d_cutout_contract.h"
 #include "rendering/rd/vhm/terrain_3d_st_sidecar_wire.h"
 
-bool Terrain3DCutoutCooker::cookRegionCold( const t3dStCutoutCookInput_t& rSource, std::vector<uint8_t>& rOutput )
+bool Terrain3DCutoutCooker::cookRegionCold( const SIRStCutoutCookInput& rSource, std::vector<uint8_t>& rOutput )
 {
-	if ( rSource.m_pControlLe == nullptr || rSource.m_pColorRgba8 == nullptr || rSource.m_nRegionIndex >= 1024u ||
-	     rSource.m_nGeneration == 0u || rSource.m_nSourceSignature == 0u || rSource.m_nRecipeSignature == 0u ) {
+	if ( rSource.m_pControlLe == nullptr || rSource.m_pColorRgba8 == nullptr || rSource.m_nRegionIndex >= 1024u || rSource.m_nGeneration == 0u ||
+		 rSource.m_nSourceSignature == 0u || rSource.m_nRecipeSignature == 0u ) {
 		return false;
 	}
 	std::vector<uint8_t> payload( T3D_ST_CUTOUT_ENTRIES_BYTES, 0u );
@@ -39,8 +39,7 @@ bool Terrain3DCutoutCooker::cookRegionCold( const t3dStCutoutCookInput_t& rSourc
 		for ( uint32_t y = 0u; y < T3D_ST_CUTOUT_PAGE_SIDE; ++y ) {
 			for ( uint32_t x = 0u; x < T3D_ST_CUTOUT_PAGE_SIDE; ++x ) {
 				const uint32_t texel = ( originY + y ) * T3D_ST_CUTOUT_SIDE + originX + x;
-				const uint32_t value =
-				    t3dStCutoutSourceValue( t3dStLoadLe32( rSource.m_pControlLe + texel * 4u ), rSource.m_pColorRgba8[texel * 4u + 3u] );
+				const uint32_t value = t3dStCutoutSourceValue( t3dStLoadLe32( rSource.m_pControlLe + texel * 4u ), rSource.m_pColorRgba8[texel * 4u + 3u] );
 				if ( x == 0u && y == 0u ) {
 					uniform = value;
 				} else if ( value != uniform ) {
@@ -66,7 +65,7 @@ bool Terrain3DCutoutCooker::cookRegionCold( const t3dStCutoutCookInput_t& rSourc
 			nPinnedWords += T3D_ST_CUTOUT_PAGE_WORDS;
 		}
 	}
-	t3dStSidecarInfo_t info {};
+	t3dStSidecarInfo_t info{};
 	info.m_nMagic = T3D_ST_SIDECAR_MASK_MAGIC;
 	info.m_nVersion = T3D_ST_SIDECAR_VERSION;
 	info.m_nRegionIndex = rSource.m_nRegionIndex;

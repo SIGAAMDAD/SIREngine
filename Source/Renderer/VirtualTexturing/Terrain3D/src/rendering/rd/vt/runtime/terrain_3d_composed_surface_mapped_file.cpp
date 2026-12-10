@@ -18,6 +18,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #if defined( _WIN32 )
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+
 static bool t3d_comp_surf_utf8_to_wide( const char *pUtf8, std::wstring& out )
 {
 	if ( !pUtf8 || !pUtf8[0] )
@@ -47,8 +48,7 @@ bool Terrain3DComposedSurfaceMappedFile::openCold( const char *pUtf8Path, const 
 	std::wstring wide;
 	if ( !t3d_comp_surf_utf8_to_wide( pUtf8Path, wide ) )
 		return false;
-	HANDLE file = CreateFileW( wide.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
-	                           FILE_ATTRIBUTE_NORMAL, nullptr );
+	HANDLE file = CreateFileW( wide.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr );
 	if ( file == INVALID_HANDLE_VALUE )
 		return false;
 	LARGE_INTEGER length{};
@@ -87,8 +87,7 @@ bool Terrain3DComposedSurfaceMappedFile::openCold( const char *pUtf8Path, const 
 	m_pMapping = const_cast<void *>( bytes );
 	m_nBytes = uint64_t( info.st_size );
 #endif
-	if ( !t3d_comp_surf_open_sidecar_cold( static_cast<const uint8_t *>( m_pMapping ), size_t( m_nBytes ), nExpectedFingerprint,
-	                                       m_view ) ) {
+	if ( !t3d_comp_surf_open_sidecar_cold( static_cast<const uint8_t *>( m_pMapping ), size_t( m_nBytes ), nExpectedFingerprint, m_view ) ) {
 		closeCold();
 		return false;
 	}

@@ -8,10 +8,10 @@ License, v2. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 ===========================================================================
 */
-#include <Core/Containers/SIRRankSelectBitVector.h>
-#include <Core/Containers/SIRSuccinctWaveletMatrix.h>
-#include <Core/Containers/SIRColony.h>
-#include <Core/Containers/SIRAdaptiveRoaringDirectory.h>
+#include <Core/Containers/Bitwise/SIRRankSelectBitVector.h>
+#include <Core/Containers/Bitwise/SIRSuccinctWaveletMatrix.h>
+#include <Core/Containers/Sequences/SIRColony.h>
+#include <Core/Containers/Bitwise/SIRAdaptiveRoaringDirectory.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,7 +32,7 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 		}                                                                                                                                  \
 	} while ( 0 )
 
-struct sirOptimizationDomain_t
+struct SIROptimizationDomain
 {
 	uint64_t nCurrent = 0;
 	uint64_t nPeak = 0;
@@ -42,7 +42,7 @@ struct sirOptimizationDomain_t
 
 static void *allocate( void *pContext, size_t nBytes, size_t nAlignment ) noexcept
 {
-	sirOptimizationDomain_t *pDomain = ( sirOptimizationDomain_t * )pContext;
+	SIROptimizationDomain *pDomain = ( SIROptimizationDomain * )pContext;
 	++pDomain->nAllocations;
 	if ( pDomain->nAllocations == pDomain->nFailureAt ) {
 		return nullptr;
@@ -73,7 +73,7 @@ static void deallocate( void *pContext, void *pMemory, size_t nBytes, size_t ) n
 	if ( pMemory == nullptr ) {
 		return;
 	}
-	sirOptimizationDomain_t *pDomain = ( sirOptimizationDomain_t * )pContext;
+	SIROptimizationDomain *pDomain = ( SIROptimizationDomain * )pContext;
 	REQUIRE( pDomain->nCurrent >= nBytes );
 	pDomain->nCurrent -= nBytes;
 #if defined( _MSC_VER )
@@ -83,12 +83,12 @@ static void deallocate( void *pContext, void *pMemory, size_t nBytes, size_t ) n
 #endif
 }
 
-static sirContainerAllocator_t makeAllocator( sirOptimizationDomain_t *pDomain ) noexcept
+static SIRContainerAllocator makeAllocator( SIROptimizationDomain *pDomain ) noexcept
 {
 	return { pDomain, allocate, deallocate, 91, 23 };
 }
 
-static void testRankSelect( const sirContainerAllocator_t *pAllocator, sirOptimizationDomain_t *pDomain )
+static void testRankSelect( const SIRContainerAllocator *pAllocator, SIROptimizationDomain *pDomain )
 {
 	std::mt19937 rng( 9123 );
 	constexpr uint32_t LENGTHS[] = { 0, 1, 2, 7, 8, 31, 32, 63, 64, 65, 127, 128, 129, 255, 256, 257, 4096 };
@@ -108,7 +108,7 @@ static void testRankSelect( const sirContainerAllocator_t *pAllocator, sirOptimi
 				}
 			}
 			SIRRankSelectBitVector bits( pAllocator );
-			REQUIRE( bits.tryBuild( words.empty() ? nullptr : words.data(), nBits ) == SIR_CONTAINER_OK );
+			REQUIRE( bits.tryBuild( words.empty() ? nullptr : words.data(), nBits ) == ContainerOk );
 			REQUIRE( bits.getSize() == nBits && bits.getOnes() == ones.size() );
 			uint32_t nSeen = 0;
 			for ( uint32_t iBit = 0; iBit < nBits; ++iBit ) {
@@ -133,16 +133,16 @@ static void testRankSelect( const sirContainerAllocator_t *pAllocator, sirOptimi
 	{
 		const uint64_t nInitial = ~uint64_t( 0 );
 		SIRRankSelectBitVector bits( pAllocator );
-		REQUIRE( bits.tryBuild( &nInitial, 64 ) == SIR_CONTAINER_OK );
+		REQUIRE( bits.tryBuild( &nInitial, 64 ) == ContainerOk );
 		const uint32_t nBefore = pDomain->nAllocations;
 		pDomain->nFailureAt = nBefore + 1;
-		REQUIRE( bits.tryBuild( &nInitial, 32 ) == SIR_CONTAINER_OUT_OF_MEMORY );
+		REQUIRE( bits.tryBuild( &nInitial, 32 ) == ContainerOutOfMemory );
 		pDomain->nFailureAt = 0;
 		REQUIRE( bits.getSize() == 64 && bits.getOnes() == 64 );
 	}
 }
 
-static void testWavelet( const sirContainerAllocator_t *pAllocator, sirOptimizationDomain_t *pDomain )
+static void testWavelet( const SIRContainerAllocator *pAllocator, SIROptimizationDomain *pDomain )
 {
 	std::mt19937 rng( 2135 );
 	constexpr uint32_t LENGTHS[] = { 0, 1, 2, 7, 64, 65, 128, 512, 4096 };
@@ -155,7 +155,7 @@ static void testWavelet( const sirContainerAllocator_t *pAllocator, sirOptimizat
 				values[iIndex] = ( uint32_t )rng() & nMask;
 			}
 			SIRSuccinctWaveletMatrix wavelet( pAllocator );
-			REQUIRE( wavelet.tryBuild( values.empty() ? nullptr : values.data(), nCount, nBits ) == SIR_CONTAINER_OK );
+			REQUIRE( wavelet.tryBuild( values.empty() ? nullptr : values.data(), nCount, nBits ) == ContainerOk );
 			REQUIRE( wavelet.getSize() == nCount && wavelet.access( nCount ) == UINT32_MAX );
 			for ( uint32_t iIndex = 0; iIndex < nCount; ++iIndex ) {
 				const uint32_t nValue = values[iIndex];
@@ -172,43 +172,43 @@ static void testWavelet( const sirContainerAllocator_t *pAllocator, sirOptimizat
 	}
 	SIRSuccinctWaveletMatrix wavelet( pAllocator );
 	const uint32_t values[] = { 5, 7, 5 };
-	REQUIRE( wavelet.tryBuild( values, 3, 3 ) == SIR_CONTAINER_OK );
+	REQUIRE( wavelet.tryBuild( values, 3, 3 ) == ContainerOk );
 	pDomain->nFailureAt = pDomain->nAllocations + 1;
-	REQUIRE( wavelet.tryBuild( values, 3, 3 ) == SIR_CONTAINER_OUT_OF_MEMORY );
+	REQUIRE( wavelet.tryBuild( values, 3, 3 ) == ContainerOutOfMemory );
 	pDomain->nFailureAt = 0;
 	REQUIRE( wavelet.select( 5, 1 ) == 2 && wavelet.select( 7, 0 ) == 1 );
-	REQUIRE( wavelet.tryBuild( values, 3, 0 ) == SIR_CONTAINER_INVALID_ARGUMENT );
-	REQUIRE( wavelet.tryBuild( values, 3, 33 ) == SIR_CONTAINER_INVALID_ARGUMENT );
+	REQUIRE( wavelet.tryBuild( values, 3, 0 ) == ContainerInvalidArgument );
+	REQUIRE( wavelet.tryBuild( values, 3, 33 ) == ContainerInvalidArgument );
 }
 
-struct alignas( 128 ) sirOptimizedObject_t
+struct alignas( 128 ) SIROptimizedObject
 {
 	static uint32_t s_nAlive;
 	static bool s_bThrow;
 	uint64_t m_nValue;
-	explicit sirOptimizedObject_t( uint64_t nValue ) : m_nValue( nValue )
+	explicit SIROptimizedObject( uint64_t nValue ) : m_nValue( nValue )
 	{
 		if ( s_bThrow ) {
 			throw std::runtime_error( "construction rejected" );
 		}
 		++s_nAlive;
 	}
-	~sirOptimizedObject_t( void ) noexcept
+	~SIROptimizedObject( void ) noexcept
 	{
 		--s_nAlive;
 	}
 };
-uint32_t sirOptimizedObject_t::s_nAlive = 0;
-bool sirOptimizedObject_t::s_bThrow = false;
+uint32_t SIROptimizedObject::s_nAlive = 0;
+bool SIROptimizedObject::s_bThrow = false;
 
 template <uint32_t N>
-static void testColonyPolicy( const sirContainerAllocator_t *pAllocator, sirOptimizationDomain_t *pDomain )
+static void testColonyPolicy( const SIRContainerAllocator *pAllocator, SIROptimizationDomain *pDomain )
 {
-	SIRColony<sirOptimizedObject_t, N> colony( pAllocator );
-	std::vector<sirOptimizedObject_t *> pointers( 1024 );
+	SIRColony<SIROptimizedObject, N> colony( pAllocator );
+	std::vector<SIROptimizedObject *> pointers( 1024 );
 	std::vector<bool> live( 1024, true );
 	for ( uint32_t iIndex = 0; iIndex < pointers.size(); ++iIndex ) {
-		REQUIRE( colony.tryEmplace( &pointers[iIndex], iIndex ) == SIR_CONTAINER_OK );
+		REQUIRE( colony.tryEmplace( &pointers[iIndex], iIndex ) == ContainerOk );
 		REQUIRE( ( ( uintptr_t )pointers[iIndex] % 128 ) == 0 );
 	}
 	REQUIRE( colony.getSize() == pointers.size() );
@@ -219,54 +219,54 @@ static void testColonyPolicy( const sirContainerAllocator_t *pAllocator, sirOpti
 	}
 	const uint32_t nAllocationsBefore = pDomain->nAllocations;
 	for ( uint32_t iIndex = 0; iIndex < pointers.size(); iIndex += 3 ) {
-		sirOptimizedObject_t *pNew = nullptr;
-		REQUIRE( colony.tryEmplace( &pNew, iIndex + 9999 ) == SIR_CONTAINER_OK );
+		SIROptimizedObject *pNew = nullptr;
+		REQUIRE( colony.tryEmplace( &pNew, iIndex + 9999 ) == ContainerOk );
 		REQUIRE( pNew != nullptr && pNew->m_nValue == iIndex + 9999 );
 	}
 	REQUIRE( colony.getSize() == pointers.size() );
 	REQUIRE( pDomain->nAllocations == nAllocationsBefore );
 	uint32_t nVisited = 0;
-	colony.forEach( [&]( const sirOptimizedObject_t& ) { ++nVisited; } );
+	colony.forEach( [&]( const SIROptimizedObject& ) { ++nVisited; } );
 	REQUIRE( nVisited == pointers.size() );
 	for ( uint32_t iIndex = 0; iIndex < pointers.size(); ++iIndex ) {
 		if ( live[iIndex] ) {
 			REQUIRE( pointers[iIndex]->m_nValue == iIndex );
 		}
 	}
-	sirOptimizedObject_t *pSentinel = nullptr;
-	sirOptimizedObject_t::s_bThrow = true;
+	SIROptimizedObject *pSentinel = nullptr;
+	SIROptimizedObject::s_bThrow = true;
 	bool bThrew = false;
 	try {
 		colony.tryEmplace( &pSentinel, 9 );
 	} catch ( const std::runtime_error& ) {
 		bThrew = true;
 	}
-	sirOptimizedObject_t::s_bThrow = false;
+	SIROptimizedObject::s_bThrow = false;
 	REQUIRE( bThrew && pSentinel == nullptr && colony.getSize() == pointers.size() );
 	const uint32_t nTotal = colony.getSize();
 	colony.clear();
-	REQUIRE( colony.getSize() == 0 && sirOptimizedObject_t::s_nAlive == 0 );
+	REQUIRE( colony.getSize() == 0 && SIROptimizedObject::s_nAlive == 0 );
 	REQUIRE( nTotal == 1024 );
 }
 
-static void testColonyFailure( const sirContainerAllocator_t *pAllocator, sirOptimizationDomain_t *pDomain )
+static void testColonyFailure( const SIRContainerAllocator *pAllocator, SIROptimizationDomain *pDomain )
 {
-	SIRColony<sirOptimizedObject_t, 1> colony( pAllocator );
-	sirOptimizedObject_t *pItem = nullptr;
+	SIRColony<SIROptimizedObject, 1> colony( pAllocator );
+	SIROptimizedObject *pItem = nullptr;
 	const uint32_t nBefore = pDomain->nAllocations;
 	pDomain->nFailureAt = nBefore + 1;
-	REQUIRE( colony.tryEmplace( &pItem, 1 ) == SIR_CONTAINER_OUT_OF_MEMORY );
+	REQUIRE( colony.tryEmplace( &pItem, 1 ) == ContainerOutOfMemory );
 	pDomain->nFailureAt = 0;
 	REQUIRE( colony.getSize() == 0 && pItem == nullptr );
-	REQUIRE( colony.tryEmplace( &pItem, 8 ) == SIR_CONTAINER_OK );
-	REQUIRE( colony.tryEmplace( nullptr, 9 ) == SIR_CONTAINER_INVALID_ARGUMENT );
+	REQUIRE( colony.tryEmplace( &pItem, 8 ) == ContainerOk );
+	REQUIRE( colony.tryEmplace( nullptr, 9 ) == ContainerInvalidArgument );
 	REQUIRE( colony.erase( pItem ) );
 	REQUIRE( !colony.erase( pItem ) );
 	colony.clear();
-	REQUIRE( sirOptimizedObject_t::s_nAlive == 0 );
+	REQUIRE( SIROptimizedObject::s_nAlive == 0 );
 }
 
-static void testRoaring( const sirContainerAllocator_t *pAllocator, sirOptimizationDomain_t *pDomain )
+static void testRoaring( const SIRContainerAllocator *pAllocator, SIROptimizationDomain *pDomain )
 {
 	std::mt19937 rng( 78125 );
 	SIRAdaptiveRoaringDirectory bitmap( pAllocator );
@@ -276,7 +276,7 @@ static void testRoaring( const sirContainerAllocator_t *pAllocator, sirOptimizat
 		const uint32_t nHigh = ( rng() % 4 ) << 16;
 		const uint32_t nKey = nHigh | nLow;
 		if ( ( rng() % 3 ) != 0 ) {
-			REQUIRE( bitmap.tryAdd( nKey ) == SIR_CONTAINER_OK );
+			REQUIRE( bitmap.tryAdd( nKey ) == ContainerOk );
 			oracle.insert( nKey );
 		} else {
 			REQUIRE( bitmap.erase( nKey ) == ( oracle.erase( nKey ) != 0 ) );
@@ -292,7 +292,7 @@ static void testRoaring( const sirContainerAllocator_t *pAllocator, sirOptimizat
 		}
 	}
 	for ( uint32_t iIndex = 0; iIndex < 8192; ++iIndex ) {
-		REQUIRE( bitmap.tryAdd( iIndex ) == SIR_CONTAINER_OK );
+		REQUIRE( bitmap.tryAdd( iIndex ) == ContainerOk );
 		oracle.insert( iIndex );
 	}
 	REQUIRE( bitmap.getSize() == oracle.size() );
@@ -303,17 +303,17 @@ static void testRoaring( const sirContainerAllocator_t *pAllocator, sirOptimizat
 	REQUIRE( bitmap.getSize() == oracle.size() );
 	const uint32_t nBefore = pDomain->nAllocations;
 	pDomain->nFailureAt = nBefore + 1;
-	REQUIRE( bitmap.tryAdd( UINT32_MAX ) == SIR_CONTAINER_OUT_OF_MEMORY );
+	REQUIRE( bitmap.tryAdd( UINT32_MAX ) == ContainerOutOfMemory );
 	pDomain->nFailureAt = 0;
 	REQUIRE( bitmap.getSize() == oracle.size() );
-	REQUIRE( bitmap.tryAdd( UINT32_MAX ) == SIR_CONTAINER_OK );
+	REQUIRE( bitmap.tryAdd( UINT32_MAX ) == ContainerOk );
 	REQUIRE( !bitmap.erase( UINT32_MAX - 1 ) && bitmap.erase( UINT32_MAX ) );
 }
 
 int main( void )
 {
-	sirOptimizationDomain_t state{};
-	const sirContainerAllocator_t domain = makeAllocator( &state );
+	SIROptimizationDomain state{};
+	const SIRContainerAllocator domain = makeAllocator( &state );
 	{
 		testRankSelect( &domain, &state );
 		testWavelet( &domain, &state );
@@ -324,6 +324,6 @@ int main( void )
 		testColonyFailure( &domain, &state );
 		testRoaring( &domain, &state );
 	}
-	REQUIRE( state.nCurrent == 0 && sirOptimizedObject_t::s_nAlive == 0 );
+	REQUIRE( state.nCurrent == 0 && SIROptimizedObject::s_nAlive == 0 );
 	return 0;
 }

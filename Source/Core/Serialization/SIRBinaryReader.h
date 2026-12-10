@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/SIRSpan.h>
+#include <Core/Containers/Views/SIRSpan.h>
 
 class SIRBinaryReader
 {
@@ -56,13 +56,13 @@ public:
 	SIRBinaryReader getSlice( size_t nOffset, size_t nCount ) const noexcept;
 
 private:
-	const SIRSpan<uint8_t> m_BufferRange;
-	uintptr_t m_nOffset;
+	const SIRSpan<uint8_t> m_BufferRange{};
+	uintptr_t m_nOffset{};
 };
 
 SIR_FORCEINLINE SIRBinaryReader::SIRBinaryReader( const SIRSpan<uint8_t>& memory ) noexcept
-    : m_BufferRange( memory ),
-      m_nOffset( 0 )
+	: m_BufferRange( memory ),
+	  m_nOffset( 0 )
 {
 }
 
@@ -156,7 +156,7 @@ SIR_FORCEINLINE bool SIRBinaryReader::readI64( int64_t& rValue ) noexcept
 
 SIR_FORCEINLINE const SIRSpan<uint8_t> SIRBinaryReader::readBytes( size_t nCount ) noexcept
 {
-	const SIRSpan<uint8_t> value = m_BufferRange.subSpan( m_nOffset, nCount );
+	const SIRSpan<uint8_t> value = m_BufferRange.subspan( m_nOffset, nCount );
 	m_nOffset += nCount;
 	return SIRSpan<uint8_t>( value );
 }
@@ -168,7 +168,7 @@ SIR_FORCEINLINE const SIRSpan<uint8_t>& SIRBinaryReader::getSpan( void ) const n
 
 SIR_FORCEINLINE size_t SIRBinaryReader::getSize( void ) const noexcept
 {
-	return m_BufferRange.getSize();
+	return m_BufferRange.size();
 }
 
 SIR_FORCEINLINE size_t SIRBinaryReader::getRemainingBytes( void ) const noexcept
@@ -178,7 +178,7 @@ SIR_FORCEINLINE size_t SIRBinaryReader::getRemainingBytes( void ) const noexcept
 
 SIR_FORCEINLINE SIRBinaryReader SIRBinaryReader::getSlice( size_t nOffset, size_t nCount ) const noexcept
 {
-	return SIRBinaryReader( m_BufferRange.subSpan( nOffset, nCount ) );
+	return SIRBinaryReader( m_BufferRange.subspan( nOffset, nCount ) );
 }
 
-#endif
+#endif // __SIR_BINARY_READER_H__

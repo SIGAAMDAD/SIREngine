@@ -22,7 +22,7 @@ class SIRInputActionTestBackend final : public SIRInputBackend
 public:
 	sirInputBackendId_t id( void ) const noexcept override
 	{
-		return SIR_INPUT_TEST;
+		return InputTest;
 	}
 	void sample( SIRInputService& input ) noexcept override
 	{
@@ -32,7 +32,7 @@ public:
 	{
 		( void )input;
 	}
-	bool vibrate( sirInputDeviceId_t hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
+	bool vibrate( SIRInputDeviceId hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
 	{
 		( void )hDevice;
 		( void )nLeft;
@@ -60,10 +60,10 @@ static bool sirReadAction( SIRInputService& input, uint32_t nAction, bool bHeld,
 	       state.bReleased == bReleased;
 }
 
-static bool sirEmitKey( SIRInputService& input, sirInputDeviceId_t hDevice, uint16_t nCode, bool bDown )
+static bool sirEmitKey( SIRInputService& input, SIRInputDeviceId hDevice, uint16_t nCode, bool bDown )
 {
-	const sirInputControlChange_t event = { SIR_INPUT_BUTTON, nCode, bDown ? 1 : 0 };
-	return input.emitControls( SIR_INPUT_TEST, hDevice, &event, 1 );
+	const SIRInputControlChange event = { InputButton, nCode, bDown ? 1 : 0 };
+	return input.emitControls( InputTest, hDevice, &event, 1 );
 }
 
 static bool sirTestContextsAndRebinding( void )
@@ -77,24 +77,24 @@ static bool sirTestContextsAndRebinding( void )
 	}
 
 	const sirInputActionBinding_t ui =
-	    sirTestBinding( 1, 10, 42, SIR_INPUT_NO_CHORD, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_CONSUME );
+	    sirTestBinding( 1, 10, 42, SIR_INPUT_NO_CHORD, InputKeyboard, InputButton, SIR_INPUT_BIND_CONSUME );
 	const sirInputActionBinding_t game =
-	    sirTestBinding( 2, 20, 42, SIR_INPUT_NO_CHORD, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_NONE );
+	    sirTestBinding( 2, 20, 42, SIR_INPUT_NO_CHORD, InputKeyboard, InputButton, SIR_INPUT_BIND_NONE );
 	if ( !actions.addBinding( ui ) || !actions.addBinding( game ) || actions.addBinding( ui ) || actions.addContext( 10, 0, 1, true ) ||
 	     actions.addAction( 1, 0 ) ) {
 		return false;
 	}
 
 	const sirInputActionBinding_t conflict =
-	    sirTestBinding( 2, 20, 42, SIR_INPUT_NO_CHORD, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_CONSUME );
+	    sirTestBinding( 2, 20, 42, SIR_INPUT_NO_CHORD, InputKeyboard, InputButton, SIR_INPUT_BIND_CONSUME );
 	if ( actions.addBinding( conflict ) || actions.rebind( 1, ui ) || actions.removeBinding( 2 ) ) {
 		return false;
 	}
 	if ( !input.begin( 1 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t hKeyboard = {};
-	if ( !input.connect( { 0, 17, SIR_INPUT_TEST, SIR_INPUT_KEYBOARD }, &hKeyboard ) || !sirEmitKey( input, hKeyboard, 42, true ) ||
+	SIRInputDeviceId hKeyboard = {};
+	if ( !input.connect( { 0, 17, InputTest, InputKeyboard }, &hKeyboard ) || !sirEmitKey( input, hKeyboard, 42, true ) ||
 	     !input.publish() || !sirReadAction( input, 1, true, true, false ) || !sirReadAction( input, 2, false, false, false ) ) {
 		return false;
 	}
@@ -141,17 +141,17 @@ static bool sirTestChordShortTransitionsAndToggle( void )
 		return false;
 	}
 
-	const sirInputActionBinding_t chord = sirTestBinding( 3, 20, 33, 17, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_NONE );
+	const sirInputActionBinding_t chord = sirTestBinding( 3, 20, 33, 17, InputKeyboard, InputButton, SIR_INPUT_BIND_NONE );
 	const sirInputActionBinding_t toggle =
-	    sirTestBinding( 4, 20, 50, SIR_INPUT_NO_CHORD, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_TOGGLE );
+	    sirTestBinding( 4, 20, 50, SIR_INPUT_NO_CHORD, InputKeyboard, InputButton, SIR_INPUT_BIND_TOGGLE );
 	const sirInputActionBinding_t tap =
-	    sirTestBinding( 5, 20, 60, SIR_INPUT_NO_CHORD, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_NONE );
+	    sirTestBinding( 5, 20, 60, SIR_INPUT_NO_CHORD, InputKeyboard, InputButton, SIR_INPUT_BIND_NONE );
 	if ( !actions.addBinding( chord ) || !actions.addBinding( toggle ) || !actions.addBinding( tap ) || !input.begin( 1 ) ) {
 		return false;
 	}
 
-	sirInputDeviceId_t hKeyboard = {};
-	if ( !input.connect( { 0, 19, SIR_INPUT_TEST, SIR_INPUT_KEYBOARD }, &hKeyboard ) || !sirEmitKey( input, hKeyboard, 33, true ) ||
+	SIRInputDeviceId hKeyboard = {};
+	if ( !input.connect( { 0, 19, InputTest, InputKeyboard }, &hKeyboard ) || !sirEmitKey( input, hKeyboard, 33, true ) ||
 	     !input.publish() || !sirReadAction( input, 3, false, false, false ) ) {
 		return false;
 	}
@@ -197,31 +197,31 @@ static bool sirTestControllerAxis( void )
 		return false;
 	}
 	sirInputActionBinding_t axis =
-	    sirTestBinding( 9, 30, SIR_INPUT_AXIS_LX, SIR_INPUT_NO_CHORD, SIR_INPUT_CONTROLLER, SIR_INPUT_AXIS, SIR_INPUT_BIND_NONE );
+	    sirTestBinding( 9, 30, SIR_INPUT_AXIS_LX, SIR_INPUT_NO_CHORD, InputController, InputAxis, SIR_INPUT_BIND_NONE );
 	axis.nDeadzone = 8000;
 	axis.nScale = -32767;
 	if ( !actions.addBinding( axis ) || !input.begin( 1 ) ) {
 		return false;
 	}
 
-	sirInputDeviceId_t hPad = {};
-	if ( !input.connect( { 0, 61, SIR_INPUT_TEST, SIR_INPUT_CONTROLLER }, &hPad ) || !input.pairUser( hPad, 0 ) ) {
+	SIRInputDeviceId hPad = {};
+	if ( !input.connect( { 0, 61, InputTest, InputController }, &hPad ) || !input.pairUser( hPad, 0 ) ) {
 		return false;
 	}
-	const sirInputControlChange_t below = { SIR_INPUT_AXIS, SIR_INPUT_AXIS_LX, 4000 };
-	if ( !input.emitControls( SIR_INPUT_TEST, hPad, &below, 1 ) || !input.publish() || !sirReadAction( input, 9, false, false, false ) ) {
+	const SIRInputControlChange below = { InputAxis, SIR_INPUT_AXIS_LX, 4000 };
+	if ( !input.emitControls( InputTest, hPad, &below, 1 ) || !input.publish() || !sirReadAction( input, 9, false, false, false ) ) {
 		return false;
 	}
 
-	const sirInputControlChange_t above = { SIR_INPUT_AXIS, SIR_INPUT_AXIS_LX, 25000 };
-	if ( !input.begin( 2 ) || !input.emitControls( SIR_INPUT_TEST, hPad, &above, 1 ) || !input.publish() ) {
+	const SIRInputControlChange above = { InputAxis, SIR_INPUT_AXIS_LX, 25000 };
+	if ( !input.begin( 2 ) || !input.emitControls( InputTest, hPad, &above, 1 ) || !input.publish() ) {
 		return false;
 	}
 	sirInputActionState_t state = {};
 	if ( !actions.query( 9, 0, &state ) || !state.bHeld || !state.bPressed || state.nValue >= -20000 ) {
 		return false;
 	}
-	if ( !input.begin( 3 ) || !input.disconnect( SIR_INPUT_TEST, hPad ) || !input.publish() ||
+	if ( !input.begin( 3 ) || !input.disconnect( InputTest, hPad ) || !input.publish() ||
 	     !sirReadAction( input, 9, false, false, true ) ) {
 		return false;
 	}
@@ -235,7 +235,7 @@ static bool sirTestProfileRoundTripAndRejection( void )
 	if ( !source.addAction( 12, 0 ) || !source.addContext( 55, 0, 20, true ) ) {
 		return false;
 	}
-	const sirInputActionBinding_t binding = sirTestBinding( 12, 55, 61, 17, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_CONSUME );
+	const sirInputActionBinding_t binding = sirTestBinding( 12, 55, 61, 17, InputKeyboard, InputButton, SIR_INPUT_BIND_CONSUME );
 	if ( !source.addBinding( binding ) ) {
 		return false;
 	}
@@ -281,15 +281,15 @@ static bool sirTestPhysicalRebindCapture( void )
 		return false;
 	}
 	const sirInputActionBinding_t first =
-	    sirTestBinding( 10, 77, 70, SIR_INPUT_NO_CHORD, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_NONE );
+	    sirTestBinding( 10, 77, 70, SIR_INPUT_NO_CHORD, InputKeyboard, InputButton, SIR_INPUT_BIND_NONE );
 	const sirInputActionBinding_t second =
-	    sirTestBinding( 11, 77, 71, SIR_INPUT_NO_CHORD, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_NONE );
+	    sirTestBinding( 11, 77, 71, SIR_INPUT_NO_CHORD, InputKeyboard, InputButton, SIR_INPUT_BIND_NONE );
 	if ( !actions.addBinding( first ) || !actions.addBinding( second ) || !actions.beginCapture( 0 ) || actions.beginCapture( 0 ) ||
 	     actions.captureStatus() != SIR_INPUT_CAPTURE_PENDING || !input.begin( 1 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t hKeyboard = {};
-	if ( !input.connect( { 0, 19, SIR_INPUT_TEST, SIR_INPUT_KEYBOARD }, &hKeyboard ) || !sirEmitKey( input, hKeyboard, 71, true ) ||
+	SIRInputDeviceId hKeyboard = {};
+	if ( !input.connect( { 0, 19, InputTest, InputKeyboard }, &hKeyboard ) || !sirEmitKey( input, hKeyboard, 71, true ) ||
 	     !input.publish() || actions.captureStatus() != SIR_INPUT_CAPTURE_CONFLICT ) {
 		return false;
 	}
@@ -325,7 +325,7 @@ static bool sirTestActionValidationBoundaries( void ) noexcept
 		return false;
 	}
 	const sirInputActionBinding_t base =
-	    sirTestBinding( 1, 1, 8, SIR_INPUT_NO_CHORD, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_NONE );
+	    sirTestBinding( 1, 1, 8, SIR_INPUT_NO_CHORD, InputKeyboard, InputButton, SIR_INPUT_BIND_NONE );
 	sirInputActionBinding_t invalid = base;
 	invalid.nActionId = 99;
 	if ( actions.addBinding( invalid ) ) {
@@ -337,7 +337,7 @@ static bool sirTestActionValidationBoundaries( void ) noexcept
 		return false;
 	}
 	invalid = base;
-	invalid.eSignal = SIR_INPUT_MOTION;
+	invalid.eSignal = InputMotion;
 	if ( actions.addBinding( invalid ) ) {
 		return false;
 	}
@@ -352,7 +352,7 @@ static bool sirTestActionValidationBoundaries( void ) noexcept
 		return false;
 	}
 	invalid = base;
-	invalid.eSignal = SIR_INPUT_AXIS;
+	invalid.eSignal = InputAxis;
 	invalid.nControl = SIR_INPUT_AXIS_CAPACITY;
 	if ( actions.addBinding( invalid ) ) {
 		return false;
@@ -386,7 +386,7 @@ static bool sirTestActionValidationBoundaries( void ) noexcept
 		return false;
 	}
 	invalid = base;
-	invalid.eSignal = SIR_INPUT_AXIS;
+	invalid.eSignal = InputAxis;
 	invalid.nFlags = SIR_INPUT_BIND_TOGGLE;
 	if ( actions.addBinding( invalid ) ) {
 		return false;
@@ -456,7 +456,7 @@ int main( void )
 {
 	if ( !sirTestContextsAndRebinding() || !sirTestChordShortTransitionsAndToggle() || !sirTestControllerAxis() ||
 	     !sirTestProfileRoundTripAndRejection() || !sirTestPhysicalRebindCapture() || !sirTestActionValidationBoundaries() ) {
-		fputs( "SIRInputActionTests FAILED\n", stderr );
+		fputs( "SIRInputActionTests Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRInputActionTests PASS" );

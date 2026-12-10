@@ -20,7 +20,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 int main( int nArgs, const char *const *pszArgs )
 {
 	std::string sProfile;
-	std::string sOutput;
+	std::string SIRSOutput;
 	std::string sInput;
 	bool bCorrupt = false;
 	bool bWrongVersion = false;
@@ -32,7 +32,7 @@ int main( int nArgs, const char *const *pszArgs )
 			if ( sArgument == "/T" ) {
 				sProfile = sValue;
 			} else if ( sArgument == "/Fo" ) {
-				sOutput = sValue;
+				SIRSOutput = sValue;
 			} else if ( sArgument == "/E" && sValue != "main" ) {
 				return 2;
 			} else if ( sArgument == "/D" ) {
@@ -48,7 +48,7 @@ int main( int nArgs, const char *const *pszArgs )
 			return 2;
 		}
 	}
-	if ( sOutput.empty() || sInput.empty() || sProfile.size() != 6 ||
+	if ( SIRSOutput.empty() || sInput.empty() || sProfile.size() != 6 ||
 	     ( sProfile.substr( 0, 3 ) != "vs_" && sProfile.substr( 0, 3 ) != "ps_" ) ||
 	     ( sProfile != "vs_2_0" && sProfile != "vs_3_0" && sProfile != "ps_2_0" && sProfile != "ps_3_0" ) ) {
 		return 2;
@@ -63,7 +63,7 @@ int main( int nArgs, const char *const *pszArgs )
 		nVersion = 0;
 	}
 	const uint32_t nEnd = 0x0000ffffU;
-	std::ofstream output( sOutput, std::ios::binary );
+	std::ofstream output( SIRSOutput, std::ios::binary );
 	output.write( reinterpret_cast<const char *>( &nVersion ), sizeof( nVersion ) );
 	output.write( reinterpret_cast<const char *>( &nEnd ), sizeof( nEnd ) );
 	return output ? 0 : 5;

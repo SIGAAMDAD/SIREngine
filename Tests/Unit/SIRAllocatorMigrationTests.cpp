@@ -156,7 +156,7 @@ static bool testHandleAllocator( SIRMemoryManager& memory, uint64_t nPage )
 	SIR_CHECK( pSegment != nullptr );
 	SIRHandleHeap heap;
 	SIR_CHECK( heap.init( pSegment, 64 ) );
-	sirMemoryHandle_t handle = {};
+	SIRMemoryHandle handle = {};
 	void *pData = heap.alloc( 128, 16, &handle );
 	SIR_CHECK( pData != nullptr && heap.resolve( handle ) != nullptr );
 	SIR_CHECK( heap.pin( handle ) != nullptr );
@@ -172,7 +172,7 @@ static bool testOtherAllocators( void )
 {
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { nPage * 8192, nPage * 4096, nPage * 512, 32 };
+	const SIRMemoryConfig config = { nPage * 8192, nPage * 4096, nPage * 512, 32 };
 	SIR_CHECK( memory.init( config ) );
 
 	SIRMemorySegment *pHighLow = memory.createSegment( "test.highlow", nPage * 24 );
@@ -191,7 +191,7 @@ static bool testOtherAllocators( void )
 	SIR_CHECK( highlow.reset() && highlow.shutdown() );
 
 	SIRVirtualStackAllocator stack;
-	SIR_CHECK( stack.init( pStack, SIR_STACK_DECOMMIT_ON_EMPTY ) );
+	SIR_CHECK( stack.init( pStack, StackDecommitOnEmpty ) );
 	{
 		auto bookmark = stack.createScopedBookmark();
 		SIR_CHECK( stack.alloc( 128, 16 ) != nullptr );
@@ -202,7 +202,7 @@ static bool testOtherAllocators( void )
 	SIRJobScratchAllocator scratch;
 	SIRMemorySegment *szJobSegments[1] = { pJob };
 	SIR_CHECK( scratch.init( szJobSegments, 1 ) );
-	sirJobScratchToken_t token = scratch.beginJob( 0 );
+	SIRJobScratchToken token = scratch.beginJob( 0 );
 	SIR_CHECK( scratch.alloc( token, 128, 16 ) != nullptr );
 	SIR_CHECK( scratch.completeJob( token ) );
 	SIR_CHECK( scratch.alloc( token, 128, 16 ) == nullptr );
@@ -222,7 +222,7 @@ static bool testOtherAllocators( void )
 
 	SIRCacheAllocator cache;
 	SIR_CHECK( cache.init( pCache, 16 ) );
-	sirCacheHandle_t handle = {};
+	SIRCacheHandle handle = {};
 	void *pCached = cache.alloc( 300, 16, &handle );
 	SIR_CHECK( pCached && cache.resolve( handle ) );
 	SIR_CHECK( cache.pin( handle ) );
@@ -237,7 +237,7 @@ static bool testSizeClasses( void )
 {
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { nPage * 4096, nPage * 2048, nPage * 512, 32 };
+	const SIRMemoryConfig config = { nPage * 4096, nPage * 2048, nPage * 512, 32 };
 	SIR_CHECK( memory.init( config ) );
 	SIRMemorySegment *szSegments[SIRSizeClassAllocator::SIR_SIZE_CLASS_COUNT] = {};
 	for ( uint32_t iClass = 0; iClass < SIRSizeClassAllocator::SIR_SIZE_CLASS_COUNT; ++iClass ) {
@@ -262,11 +262,11 @@ static bool testCompactBucket( void )
 {
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { nPage * 2048, nPage * 1024, nPage * 256, 8 };
+	const SIRMemoryConfig config = { nPage * 2048, nPage * 1024, nPage * 256, 8 };
 	SIR_CHECK( memory.init( config ) );
 	SIRMemorySegment *pSegment = memory.createSegment( "test.bucket", nPage * 256 );
 	SIR_CHECK( pSegment != nullptr );
-	sirCompactBucketConfig_t configBucket = { 256, 16, 16384, 2, 1, 0 };
+	SIRCompactBucketConfig configBucket = { 256, 16, 16384, 2, 1, 0 };
 	SIRCompactBucketAllocator bucket;
 	SIR_CHECK( bucket.init( pSegment, configBucket ) );
 	SIR_CHECK( bucket.attach() );
@@ -286,7 +286,7 @@ int main( void )
 	}
 
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { nPage * 4096, nPage * 2048, nPage * 256, 32 };
+	const SIRMemoryConfig config = { nPage * 4096, nPage * 2048, nPage * 256, 32 };
 	if ( !memory.init( config ) ) {
 		fputs( "SIR allocator test: manager initialization failed\n", stderr );
 		return 1;

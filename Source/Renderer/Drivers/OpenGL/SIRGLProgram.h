@@ -20,24 +20,26 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-    #pragma once
+	#pragma once
 #endif
 // clang-format on
 
 #include "SIRGLShared.h"
 #include <Renderer/RHI/SIRRenderProgram.h>
 #include <Renderer/RHI/SIRRenderDevice.h>
-#include <Core/Containers/SIRString.h>
+#include <Core/Strings/SIRString.h>
 
 class SIRGLProgram final : public SIRRenderProgram
 {
 public:
-	explicit SIRGLProgram( const SIRSharedPtr<SIRRenderDevice>& device, const SIRString&  ) noexcept;
+	explicit SIRGLProgram( const SIRSharedPtr<SIRRenderDevice>& pDevice ) noexcept;
 	~SIRGLProgram() noexcept override;
 
+	void bind( void ) const noexcept;
+	void unbind( void ) const noexcept;
+
 private:
-	GLuint m_hProgramId;
+	GLuint m_hProgramID;
 };
 
-
-#endif
+#endif // __SIR_GL_PROGRAM_H__

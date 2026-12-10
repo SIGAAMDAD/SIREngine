@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_AUDIOTYPES_H__
-#define __SIR_AUDIOTYPES_H__
+#ifndef __SIR_AUDIO_TYPES_H__
+#define __SIR_AUDIO_TYPES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,141 +24,148 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-enum class SIRAudioResult : uint8_t {
-	SIR_AUDIO_OK = 0,
-	SIR_AUDIO_PENDING = 1,
-	SIR_AUDIO_INVALID_HANDLE = 2,
-	SIR_AUDIO_CAPACITY = 3,
-	SIR_AUDIO_UNSUPPORTED = 4,
-	SIR_AUDIO_BACKEND_ERROR = 5,
-	SIR_AUDIO_INVALID_ARGUMENT = 6,
-	SIR_AUDIO_NOT_INITIALIZED = 7,
-	SIR_AUDIO_BUSY = 8,
-	SIR_AUDIO_CANCELLED = 9
+enum class SIRAudioResult : uint8_t
+{
+	AudioOk = 0,
+	AudioPending = 1,
+	AudioInvalidHandle = 2,
+	AudioCapacity = 3,
+	AudioUnsupported = 4,
+	AudioBackendError = 5,
+	AudioInvalidArgument = 6,
+	AudioNotInitialized = 7,
+	AudioBusy = 8,
+	AudioCancelled = 9
 };
 
-enum class SIRAudioPlaybackState : uint8_t {
-	SIR_AUDIO_PLAYBACK_FREE = 0,
-	SIR_AUDIO_PLAYBACK_QUEUED = 1,
-	SIR_AUDIO_PLAYBACK_PLAYING = 2,
-	SIR_AUDIO_PLAYBACK_STOPPING = 3,
-	SIR_AUDIO_PLAYBACK_FINISHED = 4,
-	SIR_AUDIO_PLAYBACK_FAILED = 5
+enum class SIRAudioPlaybackState : uint8_t
+{
+	AudioPlaybackFree = 0,
+	AudioPlaybackQueued = 1,
+	AudioPlaybackPlaying = 2,
+	AudioPlaybackStopping = 3,
+	AudioPlaybackFinished = 4,
+	AudioPlaybackFailed = 5
 };
 
-enum class SIRAudioControlScope : uint8_t {
-	SIR_AUDIO_CONTROL_GLOBAL = 0,
-	SIR_AUDIO_CONTROL_EMITTER = 1,
-	SIR_AUDIO_CONTROL_PLAYING = 2
+enum class SIRAudioControlScope : uint8_t
+{
+	AudioControlGlobal = 0,
+	AudioControlEmitter = 1,
+	AudioControlPlaying = 2
 };
 
-enum class SIRAudioControlType : uint8_t {
-	SIR_AUDIO_CONTROL_FLOAT = 0,
-	SIR_AUDIO_CONTROL_BOOLEAN = 1,
-	SIR_AUDIO_CONTROL_DISCRETE = 2
+enum class SIRAudioControlType : uint8_t
+{
+	AudioControlFloat = 0,
+	AudioControlBoolean = 1,
+	AudioControlDiscrete = 2
 };
 
-enum class SIRAudioCommandType : uint8_t {
-	SIR_AUDIO_COMMAND_PLAY = 1,
-	SIR_AUDIO_COMMAND_STOP = 2,
-	SIR_AUDIO_COMMAND_SET_PARAMETER = 3,
-	SIR_AUDIO_COMMAND_SET_EMITTER_PARAMETER = 4,
-	SIR_AUDIO_COMMAND_SET_GLOBAL_PARAMETER = 5,
-	SIR_AUDIO_COMMAND_SET_ATTRIBUTES = 6,
-	SIR_AUDIO_COMMAND_SHUTDOWN = 7,
-	SIR_AUDIO_COMMAND_RELEASE_EMITTER = 8,
-	SIR_AUDIO_COMMAND_RELEASE_LISTENER = 9,
-	SIR_AUDIO_COMMAND_SET_LISTENER_ATTRIBUTES = 10,
-	SIR_AUDIO_COMMAND_SET_BUS_VOLUME = 11,
-	SIR_AUDIO_COMMAND_SET_BUS_MUTE = 12,
-	SIR_AUDIO_COMMAND_SET_VCA_VOLUME = 13,
-	SIR_AUDIO_COMMAND_START_SNAPSHOT = 14,
-	SIR_AUDIO_COMMAND_STOP_SNAPSHOT = 15,
-	SIR_AUDIO_COMMAND_SET_PLAYING_VOLUME = 16,
-	SIR_AUDIO_COMMAND_SET_PLAYING_PITCH = 17,
-	SIR_AUDIO_COMMAND_SET_PLAYING_PAUSED = 18,
-	SIR_AUDIO_COMMAND_SEEK_PLAYING_TIMELINE = 19
+enum class SIRAudioCommandType : uint8_t
+{
+	AudioCommandPlay = 1,
+	AudioCommandStop = 2,
+	AudioCommandSetParameter = 3,
+	AudioCommandSetEmitterParameter = 4,
+	AudioCommandSetGlobalParameter = 5,
+	AudioCommandSetAttributes = 6,
+	AudioCommandShutdown = 7,
+	AudioCommandReleaseEmitter = 8,
+	AudioCommandReleaseListener = 9,
+	AudioCommandSetListenerAttributes = 10,
+	AudioCommandSetBusVolume = 11,
+	AudioCommandSetBusMute = 12,
+	AudioCommandSetVcaVolume = 13,
+	AudioCommandStartSnapshot = 14,
+	AudioCommandStopSnapshot = 15,
+	AudioCommandSetPlayingVolume = 16,
+	AudioCommandSetPlayingPitch = 17,
+	AudioCommandSetPlayingPaused = 18,
+	AudioCommandSeekPlayingTimeline = 19
 };
 
-enum class SIRAudioCompletionType : uint8_t {
-	SIR_AUDIO_COMPLETION_STARTED = 1,
-	SIR_AUDIO_COMPLETION_FINISHED = 2,
-	SIR_AUDIO_COMPLETION_STOPPED = 3,
-	SIR_AUDIO_COMPLETION_FAILED = 4
+enum class SIRAudioCompletionType : uint8_t
+{
+	AudioCompletionStarted = 1,
+	AudioCompletionFinished = 2,
+	AudioCompletionStopped = 3,
+	AudioCompletionFailed = 4
 };
 
-enum class SIRAudioStopMode : uint8_t {
-	SIR_AUDIO_STOP_ALLOW_FADE = 0,
-	SIR_AUDIO_STOP_IMMEDIATE = 1
+enum class SIRAudioStopMode : uint8_t
+{
+	AudioStopAllowFade = 0,
+	AudioStopImmediate = 1
 };
 
-typedef struct sirAudioPlayingHandle_s
+struct SIRAudioPlayingHandle
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
 	uint64_t nEpoch;
-} sirAudioPlayingHandle_t;
+};
 
-typedef struct sirAudioEmitterHandle_s
+struct SIRAudioEmitterHandle
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
 	uint64_t nEpoch;
-} sirAudioEmitterHandle_t;
+};
 
-typedef struct sirAudioListenerHandle_s
+struct SIRAudioListenerHandle
 {
 	uint32_t nSlot;
 	uint32_t nGeneration;
 	uint64_t nEpoch;
-} sirAudioListenerHandle_t;
+};
 
-typedef struct sirAudioAttributes_s
+struct SIRAudioAttributes
 {
 	float fPosition[3];
 	float fVelocity[3];
 	float fForward[3];
 	float fUp[3];
-} sirAudioAttributes_t;
+};
 
-typedef struct sirAudioCommand_s
+struct SIRAudioCommand
 {
 	uint64_t nSequence;
 	uint64_t nEventId;
 	uint64_t nControlId;
-	sirAudioPlayingHandle_t hPlaying;
-	sirAudioEmitterHandle_t hEmitter;
+	SIRAudioPlayingHandle hPlaying;
+	SIRAudioEmitterHandle hEmitter;
 	float fValue;
 	SIRAudioCommandType eType;
 	SIRAudioStopMode eStopMode;
 	uint8_t nReserved[2];
-} sirAudioCommand_t;
+};
 
-typedef struct sirAudioCompletion_s
+struct SIRAudioCompletion
 {
-	sirAudioPlayingHandle_t hPlaying;
+	SIRAudioPlayingHandle hPlaying;
 	uint64_t nSequence;
 	SIRAudioResult eResult;
 	SIRAudioCompletionType eType;
 	uint8_t nReserved[6];
-} sirAudioCompletion_t;
+};
 
 // Invoked on the audio update owner after an accepted completion mutates
 // the logical playing state. The callback borrows the completion only
 // through its invocation; it must not synchronously destroy SIRAudioSystem.
-typedef struct sirAudioLifecycleCallback_s
+struct SIRAudioLifecycleCallback
 {
 	void *pUserData;
-	void ( *pfnNotify )( void *pUserData, const sirAudioCompletion_t *pCompletion ) noexcept;
-} sirAudioLifecycleCallback_t;
+	void ( *pfnNotify )( void *pUserData, const SIRAudioCompletion *pCompletion ) noexcept;
+};
 
-typedef struct sirAudioBackendConfig_s
+struct SIRAudioBackendConfig
 {
 	uint32_t nMaxVoices;
 	uint32_t nCompletionCapacity;
-} sirAudioBackendConfig_t;
+};
 
-typedef struct sirAudioSystemConfig_s
+struct SIRAudioSystemConfig
 {
 	uint32_t nMaxPlaying;
 	uint32_t nMaxEmitters;
@@ -166,9 +173,9 @@ typedef struct sirAudioSystemConfig_s
 	uint32_t nCriticalCapacity;
 	uint32_t nCompletionCapacity;
 	uint32_t nMaxListeners;
-} sirAudioSystemConfig_t;
+};
 
-typedef struct sirAudioControlBinding_s
+struct SIRAudioControlBinding
 {
 	uint64_t nControlId;
 	uint64_t nProviderControlId;
@@ -179,12 +186,12 @@ typedef struct sirAudioControlBinding_s
 	SIRAudioControlType eType;
 	uint8_t bSupported;
 	uint8_t nReserved;
-} sirAudioControlBinding_t;
+};
 
 // Wave A wire-message layout: fixed, pointer-free, and stable across the
 // supported Windows/Linux 64-bit ABI. Any change requires a version bump.
-static_assert( sizeof( sirAudioPlayingHandle_t ) == 16, "Audio handle ABI changed" );
-static_assert( sizeof( sirAudioCommand_t ) == 64, "Audio command ABI changed" );
-static_assert( sizeof( sirAudioCompletion_t ) == 32, "Audio completion ABI changed" );
+static_assert( sizeof( SIRAudioPlayingHandle ) == 16, "Audio handle ABI changed" );
+static_assert( sizeof( SIRAudioCommand ) == 64, "Audio command ABI changed" );
+static_assert( sizeof( SIRAudioCompletion ) == 32, "Audio completion ABI changed" );
 
-#endif // __SIR_AUDIOTYPES_H__
+#endif // __SIR_AUDIO_TYPES_H__

@@ -27,23 +27,23 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <thread>
 #include <vector>
 
-static sirTaskResult_t sirBenchmarkNoop( void *, sirTaskHandle_t ) noexcept
+static sirTaskResult_t sirBenchmarkNoop( void *, SIRTaskHandle ) noexcept
 {
-	return SIR_TASK_RESULT_SUCCESS;
+	return TaskResultSuccess;
 }
 
-static sirTaskResult_t sirBenchmarkDeferred( void *, sirTaskHandle_t ) noexcept
+static sirTaskResult_t sirBenchmarkDeferred( void *, SIRTaskHandle ) noexcept
 {
-	return SIR_TASK_RESULT_PENDING;
+	return TaskResultPending;
 }
 
 static bool sirInitBenchmarkMemory( SIRMemoryManager& memory ) noexcept
 {
-	const sirMemoryConfig_t config = { 64ULL * 1024 * 1024, 32ULL * 1024 * 1024, 8ULL * 1024 * 1024, 32 };
+	const SIRMemoryConfig config = { 64ULL * 1024 * 1024, 32ULL * 1024 * 1024, 8ULL * 1024 * 1024, 32 };
 	return memory.init( config );
 }
 
-static void SIRBenchmarkTaskSubmitPumpRelease( benchmark::State& state )
+static void SIRBenchmarkTaskSubmitPumpRelease( benchmark::SIRState& state )
 {
 	SIRMemoryManager memory;
 	if ( !sirInitBenchmarkMemory( memory ) ) {
@@ -57,8 +57,8 @@ static void SIRBenchmarkTaskSubmitPumpRelease( benchmark::State& state )
 	}
 	for ( auto _ : state ) {
 		( void )_;
-		sirTaskHandle_t task = {};
-		if ( !scheduler.submit( { sirBenchmarkNoop, nullptr, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU }, &task ) ||
+		SIRTaskHandle task = {};
+		if ( !scheduler.submit( { sirBenchmarkNoop, nullptr, TaskPriorityNormal, TaskExecCpu }, &task ) ||
 		     scheduler.pumpCPU( 1 ) != 1 || !scheduler.releaseTask( task ) ) {
 			state.SkipWithError( "SIR CPU task completion failed" );
 			break;
@@ -71,7 +71,7 @@ static void SIRBenchmarkTaskSubmitPumpRelease( benchmark::State& state )
 	memory.shutdown();
 }
 
-static void SIRBenchmarkTaskBatch( benchmark::State& state )
+static void SIRBenchmarkTaskBatch( benchmark::SIRState& state )
 {
 	SIRMemoryManager memory;
 	if ( !sirInitBenchmarkMemory( memory ) ) {
@@ -84,11 +84,11 @@ static void SIRBenchmarkTaskBatch( benchmark::State& state )
 		return;
 	}
 	const uint32_t nTasks = ( uint32_t )state.range( 0 );
-	sirTaskBatchTask_t tasks[64] = {};
-	sirTaskBatchEdge_t edges[63] = {};
-	sirTaskHandle_t handles[64] = {};
+	SIRTaskBatchTask tasks[64] = {};
+	SIRTaskBatchEdge edges[63] = {};
+	SIRTaskHandle handles[64] = {};
 	for ( uint32_t i = 0; i < nTasks; ++i ) {
-		tasks[i] = { sirBenchmarkNoop, nullptr, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU };
+		tasks[i] = { sirBenchmarkNoop, nullptr, TaskPriorityNormal, TaskExecCpu };
 		if ( i != 0 ) {
 			edges[i - 1] = { i - 1, i };
 		}
@@ -113,7 +113,7 @@ static void SIRBenchmarkTaskBatch( benchmark::State& state )
 	memory.shutdown();
 }
 
-static void SIRBenchmarkFenceAcknowledgement( benchmark::State& state )
+static void SIRBenchmarkFenceAcknowledgement( benchmark::SIRState& state )
 {
 	SIRMemoryManager memory;
 	if ( !sirInitBenchmarkMemory( memory ) ) {
@@ -126,19 +126,19 @@ static void SIRBenchmarkFenceAcknowledgement( benchmark::State& state )
 		return;
 	}
 	SIRTaskFenceTracker tracker;
-	if ( !tracker.init( &memory, &scheduler, SIR_TASK_EXEC_RENDER, 128 ) ) {
+	if ( !tracker.init( &memory, &scheduler, TaskExecRender, 128 ) ) {
 		state.SkipWithError( "SIR fence tracker initialization failed" );
 		return;
 	}
 	uint64_t nFence = 0;
 	for ( auto _ : state ) {
 		( void )_;
-		sirTaskHandle_t task = {};
+		SIRTaskHandle task = {};
 		uint32_t nAcknowledged = 0;
 		++nFence;
-		if ( !scheduler.submit( { sirBenchmarkDeferred, nullptr, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_RENDER }, &task ) ||
-		     scheduler.pumpProvider( SIR_TASK_EXEC_RENDER, 1 ) != 1 || !tracker.track( task, nFence ) ||
-		     !tracker.advanceCompleted( nFence, SIR_TASK_RESULT_SUCCESS, &nAcknowledged ) || nAcknowledged != 1 ||
+		if ( !scheduler.submit( { sirBenchmarkDeferred, nullptr, TaskPriorityNormal, TaskExecRender }, &task ) ||
+		     scheduler.pumpProvider( TaskExecRender, 1 ) != 1 || !tracker.track( task, nFence ) ||
+		     !tracker.advanceCompleted( nFence, TaskResultSuccess, &nAcknowledged ) || nAcknowledged != 1 ||
 		     !scheduler.releaseTask( task ) ) {
 			state.SkipWithError( "SIR fence acknowledgement failed" );
 			break;
@@ -159,25 +159,24 @@ BENCHMARK( SIRBenchmarkFenceAcknowledgement );
 // release. Each benchmark owns all task metadata outside the measured loop.
 // These are CPU scheduler measurements, never GPU/physics/audio device times.
 
-typedef struct sirBenchmarkWorkerContext_s
+struct SIRBenchmarkWorkerContext
 {
 	std::atomic<uint32_t> *pCompleted;
 	uint32_t nWork;
-} sirBenchmarkWorkerContext_t;
-
-static sirTaskResult_t sirBenchmarkWorkerJob( void *pContext, sirTaskHandle_t task ) noexcept
+};
+static sirTaskResult_t sirBenchmarkWorkerJob( void *pContext, SIRTaskHandle task ) noexcept
 {
-	sirBenchmarkWorkerContext_t *pWork = ( sirBenchmarkWorkerContext_t * )pContext;
+	SIRBenchmarkWorkerContext *pWork = ( SIRBenchmarkWorkerContext * )pContext;
 	uint64_t nValue = task.nSlot + 1;
 	for ( uint32_t iWork = 0; iWork < pWork->nWork; ++iWork ) {
 		nValue = nValue * UINT64_C( 6364136223846793005 ) + UINT64_C( 1442695040888963407 );
 	}
 	benchmark::DoNotOptimize( nValue );
 	pWork->pCompleted->fetch_add( 1, std::memory_order_relaxed );
-	return SIR_TASK_RESULT_SUCCESS;
+	return TaskResultSuccess;
 }
 
-static void SIRBenchmarkWorkerBatch( benchmark::State& state )
+static void SIRBenchmarkWorkerBatch( benchmark::SIRState& state )
 {
 	const uint32_t nWorkers = ( uint32_t )state.range( 0 );
 	const uint32_t nTasks = ( uint32_t )state.range( 1 );
@@ -193,14 +192,14 @@ static void SIRBenchmarkWorkerBatch( benchmark::State& state )
 		return;
 	}
 	std::atomic<uint32_t> nCompleted( 0 );
-	sirBenchmarkWorkerContext_t context = { &nCompleted, nWork };
-	std::vector<sirTaskHandle_t> handles( nTasks );
+	SIRBenchmarkWorkerContext context = { &nCompleted, nWork };
+	std::vector<SIRTaskHandle> handles( nTasks );
 	bool bFailed = false;
 	const uint64_t nInitialSteals = scheduler.getStats().nStealSucceeded;
 	for ( auto _ : state ) {
 		( void )_;
 		for ( uint32_t iTask = 0; iTask < nTasks; ++iTask ) {
-			if ( !scheduler.submit( { sirBenchmarkWorkerJob, &context, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU }, &handles[iTask] ) ) {
+			if ( !scheduler.submit( { sirBenchmarkWorkerJob, &context, TaskPriorityNormal, TaskExecCpu }, &handles[iTask] ) ) {
 				bFailed = true;
 				break;
 			}
@@ -231,7 +230,7 @@ static void SIRBenchmarkWorkerBatch( benchmark::State& state )
 
 // Pre-created producers avoid measuring OS thread creation. Their wakeup
 // cost is intentionally included in end-to-end multi-producer throughput.
-static void SIRBenchmarkConcurrentProducers( benchmark::State& state )
+static void SIRBenchmarkConcurrentProducers( benchmark::SIRState& state )
 {
 	const uint32_t nProducers = ( uint32_t )state.range( 0 );
 	const uint32_t nWorkers = ( uint32_t )state.range( 1 );
@@ -248,8 +247,8 @@ static void SIRBenchmarkConcurrentProducers( benchmark::State& state )
 		return;
 	}
 	std::atomic<uint32_t> nCompleted( 0 );
-	sirBenchmarkWorkerContext_t context = { &nCompleted, 64 };
-	std::vector<sirTaskHandle_t> handles( nTasks );
+	SIRBenchmarkWorkerContext context = { &nCompleted, 64 };
+	std::vector<SIRTaskHandle> handles( nTasks );
 	std::atomic<uint32_t> nEpoch( 0 );
 	std::atomic<uint32_t> nFinished( 0 );
 	std::atomic<bool> bStop( false );
@@ -272,7 +271,7 @@ static void SIRBenchmarkConcurrentProducers( benchmark::State& state )
 				nObserved = nEpoch.load( std::memory_order_acquire );
 				lock.unlock();
 				for ( uint32_t iTask = 0; iTask < TASKS_PER_PRODUCER; ++iTask ) {
-					if ( !scheduler.submit( { sirBenchmarkWorkerJob, &context, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU },
+					if ( !scheduler.submit( { sirBenchmarkWorkerJob, &context, TaskPriorityNormal, TaskExecCpu },
 					                        &handles[iProducer * TASKS_PER_PRODUCER + iTask] ) ) {
 						bRejected.store( true, std::memory_order_release );
 						break;
@@ -321,7 +320,7 @@ static void SIRBenchmarkConcurrentProducers( benchmark::State& state )
 	memory.shutdown();
 }
 
-static void SIRBenchmarkWorkerFanInOut( benchmark::State& state )
+static void SIRBenchmarkWorkerFanInOut( benchmark::SIRState& state )
 {
 	const uint32_t nWorkers = ( uint32_t )state.range( 0 );
 	const uint32_t nChildren = ( uint32_t )state.range( 1 );
@@ -337,12 +336,12 @@ static void SIRBenchmarkWorkerFanInOut( benchmark::State& state )
 		return;
 	}
 	std::atomic<uint32_t> nCompleted( 0 );
-	sirBenchmarkWorkerContext_t context = { &nCompleted, 256 };
-	std::vector<sirTaskBatchTask_t> tasks( nTasks );
-	std::vector<sirTaskBatchEdge_t> edges( nChildren * 2 );
-	std::vector<sirTaskHandle_t> handles( nTasks );
+	SIRBenchmarkWorkerContext context = { &nCompleted, 256 };
+	std::vector<SIRTaskBatchTask> tasks( nTasks );
+	std::vector<SIRTaskBatchEdge> edges( nChildren * 2 );
+	std::vector<SIRTaskHandle> handles( nTasks );
 	for ( uint32_t iTask = 0; iTask < nTasks; ++iTask ) {
-		tasks[iTask] = { sirBenchmarkWorkerJob, &context, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU };
+		tasks[iTask] = { sirBenchmarkWorkerJob, &context, TaskPriorityNormal, TaskExecCpu };
 	}
 	for ( uint32_t iChild = 0; iChild < nChildren; ++iChild ) {
 		edges[2 * iChild] = { 0, iChild + 1 };
@@ -375,7 +374,7 @@ static void SIRBenchmarkWorkerFanInOut( benchmark::State& state )
 	memory.shutdown();
 }
 
-static void SIRBenchmarkFenceBurst( benchmark::State& state )
+static void SIRBenchmarkFenceBurst( benchmark::SIRState& state )
 {
 	const uint32_t nTasks = ( uint32_t )state.range( 0 );
 	SIRMemoryManager memory;
@@ -389,11 +388,11 @@ static void SIRBenchmarkFenceBurst( benchmark::State& state )
 		return;
 	}
 	SIRTaskFenceTracker tracker;
-	if ( !tracker.init( &memory, &scheduler, SIR_TASK_EXEC_RENDER, nTasks ) ) {
+	if ( !tracker.init( &memory, &scheduler, TaskExecRender, nTasks ) ) {
 		state.SkipWithError( "SIR fence burst tracker initialization failed" );
 		return;
 	}
-	std::vector<sirTaskHandle_t> handles( nTasks );
+	std::vector<SIRTaskHandle> handles( nTasks );
 	uint64_t nFence = 0;
 	uint64_t nAcknowledgements = 0;
 	for ( auto _ : state ) {
@@ -401,12 +400,12 @@ static void SIRBenchmarkFenceBurst( benchmark::State& state )
 		++nFence;
 		bool bAccepted = true;
 		for ( uint32_t iTask = 0; iTask < nTasks; ++iTask ) {
-			if ( !scheduler.submit( { sirBenchmarkDeferred, nullptr, SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_RENDER }, &handles[iTask] ) ) {
+			if ( !scheduler.submit( { sirBenchmarkDeferred, nullptr, TaskPriorityNormal, TaskExecRender }, &handles[iTask] ) ) {
 				bAccepted = false;
 				break;
 			}
 		}
-		if ( !bAccepted || scheduler.pumpProvider( SIR_TASK_EXEC_RENDER, nTasks ) != nTasks ) {
+		if ( !bAccepted || scheduler.pumpProvider( TaskExecRender, nTasks ) != nTasks ) {
 			state.SkipWithError( "SIR fence burst dispatch failed" );
 			break;
 		}
@@ -417,7 +416,7 @@ static void SIRBenchmarkFenceBurst( benchmark::State& state )
 			}
 		}
 		uint32_t nAcknowledged = 0;
-		if ( !bAccepted || !tracker.advanceCompleted( nFence, SIR_TASK_RESULT_SUCCESS, &nAcknowledged ) || nAcknowledged != nTasks ) {
+		if ( !bAccepted || !tracker.advanceCompleted( nFence, TaskResultSuccess, &nAcknowledged ) || nAcknowledged != nTasks ) {
 			state.SkipWithError( "SIR fence burst acknowledgement failed" );
 			break;
 		}
@@ -447,24 +446,23 @@ BENCHMARK( SIRBenchmarkConcurrentProducers )->Args( { 2, 2 } )->Args( { 4, 4 } )
 BENCHMARK( SIRBenchmarkWorkerFanInOut )->Args( { 1, 32 } )->Args( { 4, 128 } )->Args( { 8, 256 } );
 BENCHMARK( SIRBenchmarkFenceBurst )->Arg( 32 )->Arg( 128 );
 
-typedef struct sirBenchmarkLatencyContext_s
+struct SIRBenchmarkLatencyContext
 {
 	std::chrono::steady_clock::time_point submitted;
 	uint64_t nObservedNanoseconds;
-} sirBenchmarkLatencyContext_t;
-
-static sirTaskResult_t sirBenchmarkLatencyJob( void *pContext, sirTaskHandle_t ) noexcept
+};
+static sirTaskResult_t sirBenchmarkLatencyJob( void *pContext, SIRTaskHandle ) noexcept
 {
-	sirBenchmarkLatencyContext_t *pLatency = ( sirBenchmarkLatencyContext_t * )pContext;
+	SIRBenchmarkLatencyContext *pLatency = ( SIRBenchmarkLatencyContext * )pContext;
 	const auto now = std::chrono::steady_clock::now();
 	pLatency->nObservedNanoseconds = ( uint64_t )std::chrono::duration_cast<std::chrono::nanoseconds>( now - pLatency->submitted ).count();
-	return SIR_TASK_RESULT_SUCCESS;
+	return TaskResultSuccess;
 }
 
 // Measures submit-to-callback-start latency under real worker contention.
 // Reported p50/p95/p99 are per-batch order statistics, averaged across runs.
 // Timestamp reads are part of the measured task workload; sorting is excluded.
-static void SIRBenchmarkWorkerDispatchLatency( benchmark::State& state )
+static void SIRBenchmarkWorkerDispatchLatency( benchmark::SIRState& state )
 {
 	const uint32_t nWorkers = ( uint32_t )state.range( 0 );
 	constexpr uint32_t N_TASKS = 128;
@@ -478,8 +476,8 @@ static void SIRBenchmarkWorkerDispatchLatency( benchmark::State& state )
 		state.SkipWithError( "SIR latency benchmark scheduler initialization failed" );
 		return;
 	}
-	sirBenchmarkLatencyContext_t contexts[N_TASKS] = {};
-	sirTaskHandle_t handles[N_TASKS] = {};
+	SIRBenchmarkLatencyContext contexts[N_TASKS] = {};
+	SIRTaskHandle handles[N_TASKS] = {};
 	std::vector<uint64_t> szSamples( N_TASKS );
 	uint64_t nP50Total = 0;
 	uint64_t nP95Total = 0;
@@ -490,7 +488,7 @@ static void SIRBenchmarkWorkerDispatchLatency( benchmark::State& state )
 		bool bSuccess = true;
 		for ( uint32_t iTask = 0; iTask < N_TASKS; ++iTask ) {
 			contexts[iTask].submitted = std::chrono::steady_clock::now();
-			if ( !scheduler.submit( { sirBenchmarkLatencyJob, &contexts[iTask], SIR_TASK_PRIORITY_NORMAL, SIR_TASK_EXEC_CPU },
+			if ( !scheduler.submit( { sirBenchmarkLatencyJob, &contexts[iTask], TaskPriorityNormal, TaskExecCpu },
 			                        &handles[iTask] ) ) {
 				bSuccess = false;
 				break;

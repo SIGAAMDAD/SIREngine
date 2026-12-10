@@ -13,10 +13,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ARENAPTR_H__
-#define __SIR_ARENAPTR_H__
+#ifndef __SIR_ARENA_PTR_H__
+#define __SIR_ARENA_PTR_H__
 
 #include <Core/SIRPCH.h>
+#include <Core/Memory/Pointers/SIRPointerAccess.h>
+#include <Core/Memory/Pointers/SIRArenaPointerOps.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -35,7 +37,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // pointers conservatively, even if the rewound bytes are subsequently reused.
 // Linear allocator ownership and mutation remain single-threaded.
 template <typename T>
-class SIRArenaPtr
+class SIRArenaPtr : public SIRPointerAccess<SIRArenaPtr<T>, T, true>
 {
 public:
 	SIRArenaPtr( void ) noexcept = default;
@@ -44,22 +46,12 @@ public:
 	{
 		return isValid() ? m_pObject : nullptr;
 	}
-	T *operator->( void ) const noexcept
-	{
-		T *pObject = get();
-		if ( pObject == nullptr ) {
-			abort();
-		}
-		return pObject;
-	}
-	T& operator*( void ) const noexcept
-	{
-		return *operator->();
-	}
+
 	explicit operator bool( void ) const noexcept
 	{
 		return isValid();
 	}
+
 	bool isValid( void ) const noexcept
 	{
 		return m_pArena != nullptr && m_pObject != nullptr && m_pArena->getLifetimeGeneration() == m_nGeneration;
@@ -68,18 +60,15 @@ public:
 	template <typename... TArgs>
 	static SIRArenaPtr create( SIRLinearAllocator *pArena, TArgs&&...args ) noexcept
 	{
-		static_assert( std::is_trivially_destructible<T>::value, "Arena reset cannot run individual destructors" );
-		static_assert( std::is_nothrow_constructible<T, TArgs...>::value, "Arena constructors must not throw" );
 		SIRArenaPtr result;
 		if ( pArena == nullptr || pArena->getSegment() == nullptr ) {
 			return result;
 		}
 
-		void *pMemory = pArena->alloc( sizeof( T ), alignof( T ) );
-		if ( pMemory == nullptr ) {
+		result.m_pObject = SIRArenaPointerOps::construct<T>( *pArena, std::forward<TArgs>( args )... );
+		if ( result.m_pObject == nullptr ) {
 			return result;
 		}
-		result.m_pObject = ::new ( pMemory ) T( std::forward<TArgs>( args )... );
 		result.m_pArena = pArena;
 		result.m_nGeneration = pArena->getLifetimeGeneration();
 		return result;
@@ -91,4 +80,4 @@ private:
 	uint64_t m_nGeneration = 0;
 };
 
-#endif // __SIR_ARENAPTR_H__
+#endif // __SIR_ARENA_PTR_H__

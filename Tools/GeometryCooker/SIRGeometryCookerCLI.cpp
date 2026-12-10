@@ -33,25 +33,25 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <tuple>
 #include <vector>
 
-struct sirGeometryObjCorner_t
+struct SIRGeometryObjCorner
 {
 	int32_t nPosition = 0;
 	int32_t nTexcoord = -1;
 	int32_t nNormal = -1;
 
-	bool operator<( const sirGeometryObjCorner_t& other ) const noexcept
+	bool operator<( const SIRGeometryObjCorner& other ) const noexcept
 	{
 		return std::tie( nPosition, nTexcoord, nNormal ) < std::tie( other.nPosition, other.nTexcoord, other.nNormal );
 	}
 };
 
-struct sirGeometryObjData_t
+struct SIRGeometryObjData
 {
 	std::vector<float> positions;
 	std::vector<float> uv;
 	std::vector<float> normals;
 	std::vector<uint32_t> indices;
-	std::vector<sirGeometryCookMaterial_t> materials;
+	std::vector<SIRGeometryCookMaterial> materials;
 	bool bAllNormals = true;
 	bool bAnyUV = false;
 };
@@ -72,7 +72,7 @@ static bool sirGeometryResolveIndex( const std::string& token, size_t nAvailable
 	return true;
 }
 
-static bool sirGeometryParseCorner( const std::string& token, const sirGeometryObjData_t& raw, sirGeometryObjCorner_t *pCorner ) noexcept
+static bool sirGeometryParseCorner( const std::string& token, const SIRGeometryObjData& raw, SIRGeometryObjCorner *pCorner ) noexcept
 {
 	const size_t nFirstSlash = token.find( '/' );
 	const size_t nSecondSlash = nFirstSlash == std::string::npos ? std::string::npos : token.find( '/', nFirstSlash + 1 );
@@ -103,13 +103,13 @@ static uint32_t sirGeometryMaterialHash( const std::string& name ) noexcept
 	return nHash;
 }
 
-static bool sirGeometryReadObj( const char *pszPath, sirGeometryObjData_t *pOutput )
+static bool sirGeometryReadObj( const char *pszPath, SIRGeometryObjData *pOutput )
 {
 	std::ifstream stream( pszPath );
 	if ( !stream )
 		return false;
-	sirGeometryObjData_t raw;
-	std::map<sirGeometryObjCorner_t, uint32_t> dedup;
+	SIRGeometryObjData raw;
+	std::map<SIRGeometryObjCorner, uint32_t> dedup;
 	std::map<uint32_t, std::string> materialNames;
 	std::map<uint32_t, std::vector<uint32_t>> trianglesByMaterial;
 	uint32_t nCurrentMaterial = 0;
@@ -148,7 +148,7 @@ static bool sirGeometryReadObj( const char *pszPath, sirGeometryObjData_t *pOutp
 			std::vector<uint32_t> face;
 			std::string token;
 			while ( input >> token ) {
-				sirGeometryObjCorner_t corner;
+				SIRGeometryObjCorner corner;
 				if ( !sirGeometryParseCorner( token, raw, &corner ) )
 					return false;
 				auto existing = dedup.find( corner );
@@ -192,7 +192,7 @@ static bool sirGeometryReadObj( const char *pszPath, sirGeometryObjData_t *pOutp
 	for ( const auto& entry : trianglesByMaterial ) {
 		if ( entry.second.empty() )
 			continue;
-		sirGeometryCookMaterial_t material = {};
+		SIRGeometryCookMaterial material = {};
 		material.nMaterialId = entry.first;
 		material.nFirstIndex = ( uint32_t )pOutput->indices.size();
 		material.nIndexCount = ( uint32_t )entry.second.size();
@@ -231,7 +231,7 @@ static bool sirGeometryFileExists( const std::string& path )
 	return ( bool )stream;
 }
 
-static bool sirGeometryPublishPackage( const std::string& prefix, const sirGeometryCookOutput_t& cooked,
+static bool sirGeometryPublishPackage( const std::string& prefix, const SIRGeometryCookOutput& cooked,
                                        const std::vector<uint8_t>& sidecar )
 {
 	const std::array<std::string, 3> paths = { prefix + ".sirp", prefix + ".sirm", prefix + ".meshrecipe" };
@@ -366,8 +366,8 @@ static bool sirGeometryParseFinite( const char *pszText, float *pResult ) noexce
 	return true;
 }
 
-static std::vector<uint8_t> sirGeometryRecipeSidecar( const char *pszImagePath, const sirDisplacementRecipe_t& recipe,
-                                                      const sirDisplacementBakeResult_t& baked )
+static std::vector<uint8_t> sirGeometryRecipeSidecar( const char *pszImagePath, const SIRDisplacementRecipe& recipe,
+                                                      const SIRDisplacementBakeResult& baked )
 {
 	// Editor-only sidecar: this file is never registered in SIRPack.
 	std::ostringstream stream;
@@ -377,7 +377,7 @@ static std::vector<uint8_t> sirGeometryRecipeSidecar( const char *pszImagePath, 
 	stream << "midpoint=" << recipe.fMidpoint << "\n";
 	stream << "max-error=" << recipe.fMaxGeometricError << "\n";
 	stream << "depth=" << recipe.nMaxDepth << "\n";
-	stream << "sampler=" << ( recipe.sampler == SIR_DISPLACEMENT_REPEAT ? "repeat" : "clamp" ) << "\n";
+	stream << "sampler=" << ( recipe.sampler == SIRDisplacementSampler::Repeat ? "repeat" : "clamp" ) << "\n";
 	stream << "revision=" << baked.nRevision << "\n";
 	stream << "sha256=";
 	static const char digits[] = "0123456789abcdef";
@@ -396,12 +396,12 @@ int main( int argc, char **argv )
 		return 2;
 	}
 	try {
-		sirGeometryObjData_t obj;
+		SIRGeometryObjData obj;
 		if ( !sirGeometryReadObj( argv[1], &obj ) ) {
 			fprintf( stderr, "geometry cooker: invalid or unreadable OBJ\n" );
 			return 1;
 		}
-		sirGeometryCookInput_t input = {};
+		SIRGeometryCookInput input = {};
 		input.key.nAssetId = std::stoull( argv[3] );
 		input.key.nRevision = std::stoull( argv[4] );
 		uint32_t nextArg = 6;
@@ -425,7 +425,7 @@ int main( int argc, char **argv )
 		input.pNormalsXYZ = obj.bAllNormals ? obj.normals.data() : nullptr;
 
 		std::string imagePath;
-		sirDisplacementRecipe_t recipe = { 1.0f, 0.5f, 0.05f, 6, 1048576, 1048576, SIR_DISPLACEMENT_CLAMP };
+		SIRDisplacementRecipe recipe = { 1.0f, 0.5f, 0.05f, 6, 1048576, 1048576, SIRDisplacementSampler::Clamp };
 		for ( ; nextArg < ( uint32_t )argc; nextArg += 2 ) {
 			if ( nextArg + 1 >= ( uint32_t )argc ) {
 				fprintf( stderr, "geometry cooker: option requires a value\n" );
@@ -449,9 +449,9 @@ int main( int argc, char **argv )
 					return 2;
 			} else if ( option == "--sampler" ) {
 				if ( strcmp( pszValue, "repeat" ) == 0 )
-					recipe.sampler = SIR_DISPLACEMENT_REPEAT;
+					recipe.sampler = SIRDisplacementSampler::Repeat;
 				else if ( strcmp( pszValue, "clamp" ) == 0 )
-					recipe.sampler = SIR_DISPLACEMENT_CLAMP;
+					recipe.sampler = SIRDisplacementSampler::Clamp;
 				else
 					return 2;
 			} else {
@@ -460,7 +460,7 @@ int main( int argc, char **argv )
 			}
 		}
 		std::vector<float> heights;
-		sirDisplacementBakeResult_t baked = {};
+		SIRDisplacementBakeResult baked = {};
 		std::vector<uint8_t> recipeSidecar;
 		if ( !imagePath.empty() ) {
 			if ( input.pTexcoordsUV == nullptr ) {
@@ -472,9 +472,9 @@ int main( int argc, char **argv )
 				fprintf( stderr, "geometry cooker: malformed or missing ASCII PGM heightmap\n" );
 				return 1;
 			}
-			const sirDisplacementImage_t image = { heights.data(), width, height };
+			const SIRDisplacementImage image = { heights.data(), width, height };
 			const sirPackResult_t bakeResult = SIRDisplacementCooker::bake( input, image, recipe, &baked );
-			if ( bakeResult != SIR_PACK_OK ) {
+			if ( bakeResult != PackOk ) {
 				fprintf( stderr, "geometry cooker: displacement bake failed with code %u\n", ( unsigned )bakeResult );
 				return 1;
 			}
@@ -493,7 +493,7 @@ int main( int argc, char **argv )
 		// The output is screened against authoring-only source bytes and the
 		// original source path before any catalog or shard becomes visible.
 		std::vector<uint8_t> imageBytes;
-		std::vector<sirPackShippingPattern_t> sourcePatterns;
+		std::vector<SIRPackShippingPattern> sourcePatterns;
 		static const char pszRecipeMarker[] = "SIR-DISPLACEMENT-RECIPE-V1";
 		if ( !imagePath.empty() ) {
 			std::ifstream source( imagePath, std::ios::binary );
@@ -506,10 +506,10 @@ int main( int argc, char **argv )
 			sourcePatterns.push_back( { ( const uint8_t * )imagePath.data(), imagePath.size() } );
 			sourcePatterns.push_back( { ( const uint8_t * )pszRecipeMarker, sizeof( pszRecipeMarker ) - 1 } );
 		}
-		const sirPackShippingPolicy_t policy = { nullptr, 0, nullptr, 0, sourcePatterns.data(), ( uint32_t )sourcePatterns.size() };
-		sirGeometryCookOutput_t cooked;
+		const SIRPackShippingPolicy policy = { nullptr, 0, nullptr, 0, sourcePatterns.data(), ( uint32_t )sourcePatterns.size() };
+		SIRGeometryCookOutput cooked;
 		const sirPackResult_t result = SIRGeometryCooker::cookShipping( input, policy, &cooked );
-		if ( result != SIR_PACK_OK ) {
+		if ( result != PackOk ) {
 			fprintf( stderr, "geometry cooker: failed with code %u\n", ( unsigned )result );
 			return 1;
 		}

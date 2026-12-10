@@ -13,20 +13,22 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LANGDIAGNOSTICS_H__
-#define __SIR_LANGDIAGNOSTICS_H__
+#ifndef __SIR_LANG_DIAGNOSTICS_H__
+#define __SIR_LANG_DIAGNOSTICS_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Scripting/Language/SIRLangSourceCompiler.h>
 
 // Native editor/tooling projection of a compiler failure. All positions are
 // source-byte offsets. No UI toolkit types or editor-owned memory is stored.
-typedef struct sirLangEditorDiagnostic_s
+struct SIRLangEditorDiagnostic
 {
 	SIRLangCompilePhase ePhase;
 	uint32_t nCode;
@@ -35,16 +37,15 @@ typedef struct sirLangEditorDiagnostic_s
 	uint32_t nLine;
 	uint32_t nColumn;
 	bool bHasSourceLocation;
-} sirLangEditorDiagnostic_t;
+};
 
 // Writes up to nCapacity errors from the failed compilation in source order.
 // The return value counts written entries. If the failing stage has no
 // diagnostic array, one stage-level fallback is emitted. No heap allocation.
-uint32_t SIRLangCollectCompileDiagnostics( const sirLangCompileWorkspace_t *pWorkspace, sirLangEditorDiagnostic_t *pDiagnostics,
-                                           uint32_t nCapacity ) noexcept;
+uint32_t SIRLangCollectCompileDiagnostics( const SIRLangCompileWorkspace *pWorkspace, SIRLangEditorDiagnostic *pDiagnostics, uint32_t nCapacity ) noexcept;
 
 // Returns false only when the source has no failure to report or the caller
 // supplied an invalid destination. Never invokes a compiler pass.
-bool SIRLangGetCompileDiagnostic( const sirLangCompileWorkspace_t *pWorkspace, sirLangEditorDiagnostic_t *pDiagnostic ) noexcept;
+bool SIRLangGetCompileDiagnostic( const SIRLangCompileWorkspace *pWorkspace, SIRLangEditorDiagnostic *pDiagnostic ) noexcept;
 
-#endif // __SIR_LANGDIAGNOSTICS_H__
+#endif // __SIR_LANG_DIAGNOSTICS_H__

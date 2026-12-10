@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_HIGHLOWALLOCATOR_H__
-#define __SIR_HIGHLOWALLOCATOR_H__
+#ifndef __SIR_HIGH_LOW_ALLOCATOR_H__
+#define __SIR_HIGH_LOW_ALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -57,10 +57,13 @@ public:
 
 private:
 	SIRMemorySegment *m_pSegment;
-	uint64_t m_nLowUsed;
-	uint64_t m_nHighUsed;
-	uint64_t m_nLowCommittedEnd;
-	uint64_t m_nHighCommittedBegin;
+	uintptr_t m_nBase = 0;
+	uintptr_t m_nCapacity = 0;
+	uintptr_t m_nPageBytes = 0;
+	uintptr_t m_nLowUsed;
+	uintptr_t m_nHighUsed;
+	uintptr_t m_nLowCommittedEnd;
+	uintptr_t m_nHighCommittedBegin;
 };
 
-#endif // __SIR_HIGHLOWALLOCATOR_H__
+#endif // __SIR_HIGH_LOW_ALLOCATOR_H__

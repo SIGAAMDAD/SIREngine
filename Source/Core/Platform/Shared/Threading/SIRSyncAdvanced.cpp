@@ -14,14 +14,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Platform/Shared/Threading/SIRSyncAdvanced.h>
+
+#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 #include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
-#include <Core/Platform/Shared/Diagnostics/SIRPlatformTime.h>
-#include <Core/Platform/Shared/Diagnostics/SIRCPUInfo.h>
+#include <Core/Platform/Shared/System/SIRPlatformTime.h>
+#include <Core/Hardware/CPU/SIRCPUInfo.h>
 #include <Core/Platform/Shared/Threading/SIRThread.h>
 
 #include <assert.h>
 
-SIRTicketLock::SIRTicketLock( void ) noexcept : m_nNextTicket( 0 ), m_nServing( 0 )
+SIRTicketLock::SIRTicketLock( void ) noexcept
+	: m_nNextTicket( 0 ),
+	  m_nServing( 0 )
 {
 }
 
@@ -52,16 +56,17 @@ void SIRTicketLock::unlock( void ) noexcept
 	m_nServing.fetch_add( 1, std::memory_order_release );
 }
 
-SIRMCSLock::SIRMCSLock( void ) noexcept : m_pTail( nullptr )
+SIRMCSLock::SIRMCSLock( void ) noexcept
+	: m_pTail( nullptr )
 {
 }
 
-void SIRMCSLock::lock( sirMCSNode_t& node ) noexcept
+void SIRMCSLock::lock( SIRMCSNode& node ) noexcept
 {
 	node.pNext.store( nullptr, std::memory_order_relaxed );
 	node.bWaiting.store( true, std::memory_order_relaxed );
 
-	sirMCSNode_t *pPredecessor = m_pTail.exchange( &node, std::memory_order_acq_rel );
+	SIRMCSNode *pPredecessor = m_pTail.exchange( &node, std::memory_order_acq_rel );
 	if ( pPredecessor == nullptr ) {
 		return;
 	}
@@ -78,20 +83,20 @@ void SIRMCSLock::lock( sirMCSNode_t& node ) noexcept
 	}
 }
 
-bool SIRMCSLock::tryLock( sirMCSNode_t& node ) noexcept
+bool SIRMCSLock::tryLock( SIRMCSNode& node ) noexcept
 {
 	node.pNext.store( nullptr, std::memory_order_relaxed );
 	node.bWaiting.store( false, std::memory_order_relaxed );
 
-	sirMCSNode_t *pExpected = nullptr;
+	SIRMCSNode *pExpected = nullptr;
 	return m_pTail.compare_exchange_strong( pExpected, &node, std::memory_order_acquire, std::memory_order_relaxed );
 }
 
-void SIRMCSLock::unlock( sirMCSNode_t& node ) noexcept
+void SIRMCSLock::unlock( SIRMCSNode& node ) noexcept
 {
-	sirMCSNode_t *pSuccessor = node.pNext.load( std::memory_order_acquire );
+	SIRMCSNode *pSuccessor = node.pNext.load( std::memory_order_acquire );
 	if ( pSuccessor == nullptr ) {
-		sirMCSNode_t *pExpected = &node;
+		SIRMCSNode *pExpected = &node;
 		if ( m_pTail.compare_exchange_strong( pExpected, nullptr, std::memory_order_release, std::memory_order_relaxed ) ) {
 			return;
 		}
@@ -104,7 +109,9 @@ void SIRMCSLock::unlock( sirMCSNode_t& node ) noexcept
 	pSuccessor->bWaiting.store( false, std::memory_order_release );
 }
 
-SIRAdaptiveMutex::SIRAdaptiveMutex( void ) noexcept : m_nLocked( 0 ), m_nWaiters( 0 )
+SIRAdaptiveMutex::SIRAdaptiveMutex( void ) noexcept
+	: m_nLocked( 0 ),
+	  m_nWaiters( 0 )
 {
 }
 
@@ -184,7 +191,8 @@ void SIRShortMetadataMutex::unlock( void ) noexcept
 	m_Mutex.unlock();
 }
 
-SIRSingleWriterReadMostlyMutex::SIRSingleWriterReadMostlyMutex( void ) noexcept : m_nState( 0 )
+SIRSingleWriterReadMostlyMutex::SIRSingleWriterReadMostlyMutex( void ) noexcept
+	: m_nState( 0 )
 {
 }
 
@@ -217,7 +225,7 @@ void SIRSingleWriterReadMostlyMutex::lockRead( void ) noexcept
 void SIRSingleWriterReadMostlyMutex::unlockRead( void ) noexcept
 {
 	const uint32_t nPrevious = m_nState.fetch_sub( 1, std::memory_order_release );
-	assert( ( nPrevious & READER_MASK ) != 0 );
+	SIR_ASSERT( ( nPrevious & READER_MASK ) != 0 );
 	if ( ( nPrevious & READER_MASK ) != 1 || ( nPrevious & WRITER_PENDING ) == 0 ) {
 		return;
 	}
@@ -250,13 +258,16 @@ void SIRSingleWriterReadMostlyMutex::lock( void ) noexcept
 void SIRSingleWriterReadMostlyMutex::unlock( void ) noexcept
 {
 	m_WaitMutex.lock();
-	assert( m_nState.load( std::memory_order_relaxed ) == WRITER_PENDING );
+	SIR_ASSERT( m_nState.load( std::memory_order_relaxed ) == WRITER_PENDING );
 	m_nState.store( 0, std::memory_order_release );
 	m_ReadersReady.notifyAll();
 	m_WaitMutex.unlock();
 }
 
-SIRReadWriteMutex::SIRReadWriteMutex( void ) noexcept : m_nReaders( 0 ), m_nWaitingWriters( 0 ), m_bWriter( false )
+SIRReadWriteMutex::SIRReadWriteMutex( void ) noexcept
+	: m_nReaders( 0 ),
+	  m_nWaitingWriters( 0 ),
+	  m_bWriter( false )
 {
 }
 
@@ -284,7 +295,7 @@ bool SIRReadWriteMutex::tryLockRead( void ) noexcept
 void SIRReadWriteMutex::unlockRead( void ) noexcept
 {
 	m_Mutex.lock();
-	assert( m_nReaders != 0 );
+	SIR_ASSERT( m_nReaders != 0 );
 	--m_nReaders;
 	if ( m_nReaders == 0 && m_nWaitingWriters != 0 ) {
 		m_WritersReady.notifyOne();
@@ -318,7 +329,7 @@ bool SIRReadWriteMutex::tryLock( void ) noexcept
 void SIRReadWriteMutex::unlock( void ) noexcept
 {
 	m_Mutex.lock();
-	assert( m_bWriter );
+	SIR_ASSERT( m_bWriter );
 	m_bWriter = false;
 	if ( m_nWaitingWriters != 0 ) {
 		m_WritersReady.notifyOne();
@@ -328,7 +339,9 @@ void SIRReadWriteMutex::unlock( void ) noexcept
 	m_Mutex.unlock();
 }
 
-SIRReadMostlyMutex::SIRReadMostlyMutex( void ) noexcept : m_nState( 0 ), m_nWaitingWriters( 0 )
+SIRReadMostlyMutex::SIRReadMostlyMutex( void ) noexcept
+	: m_nState( 0 ),
+	  m_nWaitingWriters( 0 )
 {
 }
 
@@ -336,7 +349,7 @@ bool SIRReadMostlyMutex::tryLockRead( void ) noexcept
 {
 	uint32_t nState = m_nState.load( std::memory_order_relaxed );
 	while ( ( nState & ( WRITER_ACTIVE | WRITER_PENDING ) ) == 0 ) {
-		assert( ( nState & READER_MASK ) != READER_MASK );
+		SIR_ASSERT( ( nState & READER_MASK ) != READER_MASK );
 		if ( m_nState.compare_exchange_weak( nState, nState + 1, std::memory_order_acquire, std::memory_order_relaxed ) ) {
 			return true;
 		}
@@ -360,7 +373,7 @@ void SIRReadMostlyMutex::lockRead( void ) noexcept
 void SIRReadMostlyMutex::unlockRead( void ) noexcept
 {
 	const uint32_t nPrevious = m_nState.fetch_sub( 1, std::memory_order_release );
-	assert( ( nPrevious & READER_MASK ) != 0 );
+	SIR_ASSERT( ( nPrevious & READER_MASK ) != 0 );
 	if ( ( nPrevious & READER_MASK ) != 1 || ( nPrevious & WRITER_PENDING ) == 0 ) {
 		return;
 	}
@@ -401,7 +414,7 @@ void SIRReadMostlyMutex::lock( void ) noexcept
 void SIRReadMostlyMutex::unlock( void ) noexcept
 {
 	m_Mutex.lock();
-	assert( ( m_nState.load( std::memory_order_relaxed ) & WRITER_ACTIVE ) != 0 );
+	SIR_ASSERT( ( m_nState.load( std::memory_order_relaxed ) & WRITER_ACTIVE ) != 0 );
 	if ( m_nWaitingWriters != 0 ) {
 		m_nState.store( WRITER_PENDING, std::memory_order_release );
 		m_WritersReady.notifyOne();
@@ -412,7 +425,8 @@ void SIRReadMostlyMutex::unlock( void ) noexcept
 	m_Mutex.unlock();
 }
 
-SIRReadScopedLock::SIRReadScopedLock( SIRReadWriteMutex& mutex ) noexcept : m_Mutex( mutex )
+SIRReadScopedLock::SIRReadScopedLock( SIRReadWriteMutex& mutex ) noexcept
+	: m_Mutex( mutex )
 {
 	m_Mutex.lockRead();
 }
@@ -422,7 +436,8 @@ SIRReadScopedLock::~SIRReadScopedLock( void ) noexcept
 	m_Mutex.unlockRead();
 }
 
-SIRReadMostlyScopedLock::SIRReadMostlyScopedLock( SIRReadMostlyMutex& mutex ) noexcept : m_Mutex( mutex )
+SIRReadMostlyScopedLock::SIRReadMostlyScopedLock( SIRReadMostlyMutex& mutex ) noexcept
+	: m_Mutex( mutex )
 {
 	m_Mutex.lockRead();
 }
@@ -432,7 +447,8 @@ SIRReadMostlyScopedLock::~SIRReadMostlyScopedLock( void ) noexcept
 	m_Mutex.unlockRead();
 }
 
-SIRCountDownEvent::SIRCountDownEvent( uint32_t nCount ) noexcept : m_nRemaining( nCount )
+SIRCountDownEvent::SIRCountDownEvent( uint32_t nCount ) noexcept
+	: m_nRemaining( nCount )
 {
 }
 
@@ -478,9 +494,11 @@ bool SIRCountDownEvent::isComplete( void ) noexcept
 }
 
 SIRBarrier::SIRBarrier( uint32_t nParticipants ) noexcept
-    : m_nGeneration( 0 ), m_nParticipants( nParticipants == 0 ? 1 : nParticipants ), m_nArrived( 0 )
+	: m_nGeneration( 0 ),
+	  m_nParticipants( nParticipants == 0 ? 1 : nParticipants ),
+	  m_nArrived( 0 )
 {
-	assert( nParticipants != 0 );
+	SIR_ASSERT( nParticipants != 0 );
 }
 
 bool SIRBarrier::arriveAndWait( void ) noexcept

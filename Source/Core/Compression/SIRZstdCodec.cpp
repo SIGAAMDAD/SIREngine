@@ -19,7 +19,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 SIRCompressionType SIRZstdCodec::getType( void ) const noexcept
 {
-	return SIRCompressionType::SIR_COMPRESSION_TYPE_ZSTD;
+	return SIRCompressionType::CompressionTypeZstd;
 }
 
 uint64_t SIRZstdCodec::getMaximumEncodedSize( uint64_t nDecodedBytes ) const noexcept
@@ -31,75 +31,56 @@ uint64_t SIRZstdCodec::getMaximumEncodedSize( uint64_t nDecodedBytes ) const noe
 	return static_cast<uint64_t>( nBound );
 }
 
-uint64_t SIRZstdCodec::getScratchSize( void ) const noexcept
-{
-	return 0;
-}
-
 SIRCompressionResult SIRZstdCodec::encode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, size_t& nBytesWritten ) noexcept
 {
-	nBytesWritten = 0;
-	if ( ( rInput.getSize() != 0 && rInput.getData() == nullptr ) || ( rOutput.getSize() != 0 && rOutput.getData() == nullptr ) ) {
-		return SIRCompressionResult::SIR_COMPRESSION_INVALID_ARGUMENT;
+	if ( !prepareBuffers( rInput, rOutput, nBytesWritten ) ) {
+		return SIRCompressionResult::CompressionInvalidArgument;
 	}
-	const uint64_t nBound = getMaximumEncodedSize( rInput.getSize() );
-	if ( nBound == 0 || rOutput.getSize() < nBound ) {
-		return SIRCompressionResult::SIR_COMPRESSION_INSUFFICIENT_CAPACITY;
+	const uint64_t nBound = getMaximumEncodedSize( rInput.size() );
+	if ( nBound == 0 || rOutput.size() < nBound ) {
+		return SIRCompressionResult::CompressionInsufficientCapacity;
 	}
 	uint8_t nEmpty = 0;
-	const void *pInput = rInput.getData() == nullptr ? &nEmpty : rInput.getData();
-	const size_t nEncoded = ZSTD_compress( rOutput.getData(), rOutput.getSize(), pInput, rInput.getSize(), 3 );
+	const void *pInput = rInput.data() == nullptr ? &nEmpty : rInput.data();
+	const size_t nEncoded = ZSTD_compress( rOutput.data(), rOutput.size(), pInput, rInput.size(), 3 );
 	if ( ZSTD_isError( nEncoded ) ) {
 		if ( ZSTD_getErrorCode( nEncoded ) == ZSTD_error_memory_allocation ) {
-			return SIRCompressionResult::SIR_COMPRESSION_OUT_OF_MEMORY;
+			return SIRCompressionResult::CompressionOutOfMemory;
 		}
 		if ( ZSTD_getErrorCode( nEncoded ) == ZSTD_error_dstSize_tooSmall ) {
-			return SIRCompressionResult::SIR_COMPRESSION_INSUFFICIENT_CAPACITY;
+			return SIRCompressionResult::CompressionInsufficientCapacity;
 		}
-		return SIRCompressionResult::SIR_COMPRESSION_ENCODING_FAILED;
+		return SIRCompressionResult::CompressionEncodingFailed;
 	}
 	nBytesWritten = nEncoded;
-	return SIRCompressionResult::SIR_COMPRESSION_SUCCESS;
+	return SIRCompressionResult::CompressionSuccess;
 }
 
 SIRCompressionResult SIRZstdCodec::decode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, size_t& nBytesWritten ) noexcept
 {
-	nBytesWritten = 0;
-	if ( ( rInput.getSize() != 0 && rInput.getData() == nullptr ) || ( rOutput.getSize() != 0 && rOutput.getData() == nullptr ) ) {
-		return SIRCompressionResult::SIR_COMPRESSION_INVALID_ARGUMENT;
+	if ( !prepareBuffers( rInput, rOutput, nBytesWritten ) ) {
+		return SIRCompressionResult::CompressionInvalidArgument;
 	}
-	if ( rInput.getSize() == 0 ) {
-		return SIRCompressionResult::SIR_COMPRESSION_SUCCESS;
+	if ( rInput.size() == 0 ) {
+		return SIRCompressionResult::CompressionSuccess;
 	}
-	if ( rOutput.getSize() == 0 ) {
-		return SIRCompressionResult::SIR_COMPRESSION_INSUFFICIENT_CAPACITY;
+	if ( rOutput.size() == 0 ) {
+		return SIRCompressionResult::CompressionInsufficientCapacity;
 	}
-	const size_t nDecoded = ZSTD_decompress( rOutput.getData(), rOutput.getSize(), rInput.getData(), rInput.getSize() );
+	const size_t nDecoded = ZSTD_decompress( rOutput.data(), rOutput.size(), rInput.data(), rInput.size() );
 	if ( ZSTD_isError( nDecoded ) ) {
 		const ZSTD_ErrorCode eError = ZSTD_getErrorCode( nDecoded );
 		if ( eError == ZSTD_error_dstSize_tooSmall ) {
-			return SIRCompressionResult::SIR_COMPRESSION_INSUFFICIENT_CAPACITY;
+			return SIRCompressionResult::CompressionInsufficientCapacity;
 		}
 		if ( eError == ZSTD_error_srcSize_wrong ) {
-			return SIRCompressionResult::SIR_COMPRESSION_TRUNCATED_DATA;
+			return SIRCompressionResult::CompressionTruncatedData;
 		}
 		if ( eError == ZSTD_error_memory_allocation ) {
-			return SIRCompressionResult::SIR_COMPRESSION_OUT_OF_MEMORY;
+			return SIRCompressionResult::CompressionOutOfMemory;
 		}
-		return SIRCompressionResult::SIR_COMPRESSION_CORRUPTED_DATA;
+		return SIRCompressionResult::CompressionCorruptedData;
 	}
 	nBytesWritten = nDecoded;
-	return SIRCompressionResult::SIR_COMPRESSION_SUCCESS;
-}
-
-SIRCompressionResult SIRZstdCodec::encode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, SIRSpan<uint8_t>& rScratch, size_t& nBytesWritten ) noexcept
-{
-	static_cast<void>( rScratch );
-	return encode( rInput, rOutput, nBytesWritten );
-}
-
-SIRCompressionResult SIRZstdCodec::decode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, SIRSpan<uint8_t>& rScratch, size_t& nBytesWritten ) noexcept
-{
-	static_cast<void>( rScratch );
-	return decode( rInput, rOutput, nBytesWritten );
+	return SIRCompressionResult::CompressionSuccess;
 }

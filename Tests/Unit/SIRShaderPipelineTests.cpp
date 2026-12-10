@@ -44,7 +44,7 @@ static bool testFormatsAndStages( void ) noexcept
 
 static bool testCacheKeys( void ) noexcept
 {
-	sirShaderCacheDescriptor_t desc = {};
+	SIRShaderCacheDescriptor desc = {};
 	desc.nSchemaVersion = 1;
 	desc.nCompilerVersion = 23;
 	desc.nOptimizationFlags = 2;
@@ -54,8 +54,8 @@ static bool testCacheKeys( void ) noexcept
 	desc.nSourceHash = 0x1020304050607080ULL;
 	desc.nEntryPointHash = 123;
 	desc.nPermutationKey = 7;
-	sirShaderCacheKey_t first = {};
-	sirShaderCacheKey_t second = {};
+	SIRShaderCacheKey first = {};
+	SIRShaderCacheKey second = {};
 	if ( sirShaderBuildCacheKey( desc, &first ) != SIR_GRAPHICS_SUCCESS ||
 	     sirShaderBuildCacheKey( desc, &second ) != SIR_GRAPHICS_SUCCESS || first.nLow != second.nLow || first.nHigh != second.nHigh ||
 	     first.nLow == 0 || first.nHigh == 0 ) {
@@ -99,7 +99,7 @@ static bool testCacheKeys( void ) noexcept
 static bool testSelectionAndBridge( void ) noexcept
 {
 	const uint8_t szCode[] = { 1, 2, 3, 4, 5 };
-	sirShaderVariant_t variants[4] = {};
+	SIRShaderVariant variants[4] = {};
 	for ( uint32_t iVariant = 0; iVariant < 4; ++iVariant ) {
 		variants[iVariant].eBackend = SIR_GRAPHICS_BACKEND_VULKAN;
 		variants[iVariant].eFormat = SIR_GRAPHICS_SHADER_SPIRV;
@@ -118,7 +118,7 @@ static bool testSelectionAndBridge( void ) noexcept
 	variants[3].nDeviceId = 1234;
 	variants[3].nRequiredFeatures = SIR_GRAPHICS_FEATURE_COMPUTE;
 
-	sirShaderSelection_t selection = {};
+	SIRShaderSelection selection = {};
 	selection.eBackend = SIR_GRAPHICS_BACKEND_VULKAN;
 	selection.nStage = SIR_GRAPHICS_STAGE_COMPUTE;
 	selection.nAvailableFeatures = SIR_GRAPHICS_FEATURE_COMPUTE;
@@ -126,7 +126,7 @@ static bool testSelectionAndBridge( void ) noexcept
 	selection.nVendorId = 0x8086;
 	selection.nDeviceId = 1234;
 	selection.bAllowUber = true;
-	const sirShaderVariant_t *pResult = nullptr;
+	const SIRShaderVariant *pResult = nullptr;
 	if ( sirShaderSelectVariant( variants, 4, selection, &pResult ) != SIR_GRAPHICS_SUCCESS || pResult != &variants[3] ) {
 		return false;
 	}
@@ -188,19 +188,19 @@ static bool testSelectionAndBridge( void ) noexcept
 static bool testWarmup( void ) noexcept
 {
 	SIRShaderWarmupQueue queue;
-	sirShaderCacheKey_t invalid = {};
+	SIRShaderCacheKey invalid = {};
 	if ( queue.getCount() != 0 || queue.getCapacity() != 128 || queue.push( invalid, 5 ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     queue.tryPop( nullptr ) ) {
 		return false;
 	}
-	const sirShaderCacheKey_t first = { 1, 1 };
-	const sirShaderCacheKey_t second = { 2, 2 };
-	const sirShaderCacheKey_t third = { 3, 3 };
+	const SIRShaderCacheKey first = { 1, 1 };
+	const SIRShaderCacheKey second = { 2, 2 };
+	const SIRShaderCacheKey third = { 3, 3 };
 	if ( queue.push( first, 1 ) != SIR_GRAPHICS_SUCCESS || queue.push( second, 2 ) != SIR_GRAPHICS_SUCCESS ||
 	     queue.push( third, 2 ) != SIR_GRAPHICS_SUCCESS || queue.push( first, 10 ) != SIR_GRAPHICS_SUCCESS || queue.getCount() != 3 ) {
 		return false;
 	}
-	sirShaderWarmupItem_t item = {};
+	SIRShaderWarmupItem item = {};
 	if ( !queue.tryPop( &item ) || item.key.nLow != 1 || item.nPriority != 10 ) {
 		return false;
 	}
@@ -211,12 +211,12 @@ static bool testWarmup( void ) noexcept
 		return false;
 	}
 	for ( uint32_t iItem = 1; iItem <= queue.getCapacity(); ++iItem ) {
-		const sirShaderCacheKey_t key = { iItem, iItem };
+		const SIRShaderCacheKey key = { iItem, iItem };
 		if ( queue.push( key, iItem ) != SIR_GRAPHICS_SUCCESS ) {
 			return false;
 		}
 	}
-	const sirShaderCacheKey_t overflow = { 999, 999 };
+	const SIRShaderCacheKey overflow = { 999, 999 };
 	if ( queue.push( overflow, 0 ) != SIR_GRAPHICS_CAPACITY_EXCEEDED || queue.getCount() != queue.getCapacity() ) {
 		return false;
 	}

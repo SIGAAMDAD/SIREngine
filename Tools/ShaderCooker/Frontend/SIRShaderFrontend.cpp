@@ -32,10 +32,10 @@ static constexpr size_t SIR_COOK_MAX_EXPANDED_BYTES = 16U << 20;
 static constexpr size_t SIR_COOK_MAX_FILES = 256;
 static constexpr size_t SIR_COOK_MAX_DEPTH = 64;
 
-typedef struct sirShaderCookContext_s
+struct SIRShaderCookContext
 {
 	std::filesystem::path sCanonicalRoot;
-	sirShaderCookManifest_t *pManifest = nullptr;
+	SIRShaderCookManifest *pManifest = nullptr;
 	std::string *pDiagnostic = nullptr;
 	std::set<std::string> szActive;
 	std::set<std::string> szOnce;
@@ -43,8 +43,7 @@ typedef struct sirShaderCookContext_s
 	std::unordered_map<std::string, std::string> szCachedSources;
 	std::unordered_map<std::string, std::string> szMacros;
 	size_t nTotalBytes = 0;
-} sirShaderCookContext_t;
-
+};
 static uint64_t sirCookHash( uint64_t nHash, const std::string& sText ) noexcept
 {
 	for ( unsigned char nByte : sText ) {
@@ -157,13 +156,12 @@ static int32_t sirCookReadDirective( const std::string& sLine, std::string *pInc
 	return sirCookIsLogicalPath( *pInclude ) ? 1 : -1;
 }
 
-typedef struct sirShaderCookCondition_s
+struct SIRShaderCookCondition
 {
 	bool bParentActive = false;
 	bool bAnyTaken = false;
 	bool bElseSeen = false;
-} sirShaderCookCondition_t;
-
+};
 static std::string sirCookTrim( const std::string& sText )
 {
 	const size_t iStart = sText.find_first_not_of( " \t" );
@@ -193,7 +191,7 @@ static void sirCookSplitDirective( const std::string& sLine, std::string *pWord,
 	}
 }
 
-static bool sirCookEvaluateCondition( const std::string& sRaw, const sirShaderCookContext_t& context, bool *pValue )
+static bool sirCookEvaluateCondition( const std::string& sRaw, const SIRShaderCookContext& context, bool *pValue )
 {
 	const std::string sExpression = sirCookTrim( sRaw );
 	if ( sExpression == "0" || sExpression == "1" ) {
@@ -250,29 +248,29 @@ static bool sirCookEvaluateCondition( const std::string& sRaw, const sirShaderCo
 	return true;
 }
 
-static sirShaderCookResult_t sirCookExpand( sirShaderCookContext_t *pContext, const std::string& sLogicalPath, size_t nDepth )
+static SIRShaderCookResult sirCookExpand( SIRShaderCookContext *pContext, const std::string& sLogicalPath, size_t nDepth )
 {
 	if ( nDepth > SIR_COOK_MAX_DEPTH ) {
 		*pContext->pDiagnostic = "maximum shader include depth exceeded";
-		return SIR_SHADER_COOK_CAPACITY_EXCEEDED;
+		return SIRShaderCookResult::CapacityExceeded;
 	}
 	const std::string sPath = std::filesystem::path( sLogicalPath ).lexically_normal().generic_string();
 	if ( !sirCookIsLogicalPath( sPath ) ) {
 		*pContext->pDiagnostic = "invalid source path: " + sLogicalPath;
-		return SIR_SHADER_COOK_PATH_ESCAPE;
+		return SIRShaderCookResult::PathEscape;
 	}
 	std::error_code eError;
 	const std::filesystem::path sDiskFile = std::filesystem::weakly_canonical( pContext->sCanonicalRoot / sPath, eError );
 	if ( eError || !sirCookHasRootPrefix( pContext->sCanonicalRoot, sDiskFile ) ) {
 		*pContext->pDiagnostic = "shader include escapes source root: " + sPath;
-		return SIR_SHADER_COOK_PATH_ESCAPE;
+		return SIRShaderCookResult::PathEscape;
 	}
 	if ( pContext->szOnce.find( sPath ) != pContext->szOnce.end() ) {
-		return SIR_SHADER_COOK_OK;
+		return SIRShaderCookResult::Ok;
 	}
 	if ( pContext->szActive.find( sPath ) != pContext->szActive.end() ) {
 		*pContext->pDiagnostic = "shader include cycle: " + sPath;
-		return SIR_SHADER_COOK_INCLUDE_CYCLE;
+		return SIRShaderCookResult::IncludeCycle;
 	}
 	std::string sSource;
 	size_t nIndex = 0;
@@ -283,27 +281,27 @@ static sirShaderCookResult_t sirCookExpand( sirShaderCookContext_t *pContext, co
 	} else {
 		if ( !std::filesystem::is_regular_file( sDiskFile, eError ) || eError ) {
 			*pContext->pDiagnostic = "shader source is missing or not a file: " + sPath;
-			return SIR_SHADER_COOK_IO_ERROR;
+			return SIRShaderCookResult::IoError;
 		}
 		const auto nSize = std::filesystem::file_size( sDiskFile, eError );
 		if ( eError ) {
 			*pContext->pDiagnostic = "cannot stat shader source: " + sPath;
-			return SIR_SHADER_COOK_IO_ERROR;
+			return SIRShaderCookResult::IoError;
 		}
 		if ( nSize > SIR_COOK_MAX_FILE_BYTES || nSize > SIR_COOK_MAX_TOTAL_BYTES - pContext->nTotalBytes ||
 		     pContext->szKnownFiles.size() >= SIR_COOK_MAX_FILES ) {
 			*pContext->pDiagnostic = "shader source capacity exceeded: " + sPath;
-			return SIR_SHADER_COOK_CAPACITY_EXCEEDED;
+			return SIRShaderCookResult::CapacityExceeded;
 		}
 		std::ifstream stream( sDiskFile, std::ios::binary );
 		if ( !stream ) {
 			*pContext->pDiagnostic = "cannot open shader source: " + sPath;
-			return SIR_SHADER_COOK_IO_ERROR;
+			return SIRShaderCookResult::IoError;
 		}
 		const std::string sRaw( ( std::istreambuf_iterator<char>( stream ) ), std::istreambuf_iterator<char>() );
 		if ( stream.bad() || sRaw.size() != nSize || sRaw.find( '\0' ) != std::string::npos ) {
 			*pContext->pDiagnostic = "invalid or incomplete shader source: " + sPath;
-			return SIR_SHADER_COOK_IO_ERROR;
+			return SIRShaderCookResult::IoError;
 		}
 		pContext->nTotalBytes += sRaw.size();
 		sSource = sirCookNormalizeNewlines( sRaw );
@@ -315,7 +313,7 @@ static sirShaderCookResult_t sirCookExpand( sirShaderCookContext_t *pContext, co
 	pContext->szActive.insert( sPath );
 	pContext->pManifest->sExpandedSource += "#line 1 \"" + sPath + "\"\n";
 
-	std::vector<sirShaderCookCondition_t> szConditions;
+	std::vector<SIRShaderCookCondition> szConditions;
 	bool bActive = true;
 	bool bInBlockComment = false;
 	size_t iLine = 0;
@@ -337,12 +335,12 @@ static sirShaderCookResult_t sirCookExpand( sirShaderCookContext_t *pContext, co
 					if ( sWord == "if" ) {
 						if ( !sirCookEvaluateCondition( sArgument, *pContext, &bCondition ) ) {
 							*pContext->pDiagnostic = "unsupported conditional expression: " + sPath + ":" + std::to_string( nLine );
-							return SIR_SHADER_COOK_BAD_DIRECTIVE;
+							return SIRShaderCookResult::BadDirective;
 						}
 					} else {
 						if ( !sirCookIsIdentifier( sArgument ) ) {
 							*pContext->pDiagnostic = "invalid conditional identifier: " + sPath + ":" + std::to_string( nLine );
-							return SIR_SHADER_COOK_BAD_DIRECTIVE;
+							return SIRShaderCookResult::BadDirective;
 						}
 						bCondition = pContext->szMacros.find( sArgument ) != pContext->szMacros.end();
 						if ( sWord == "ifndef" ) {
@@ -355,16 +353,16 @@ static sirShaderCookResult_t sirCookExpand( sirShaderCookContext_t *pContext, co
 			} else {
 				if ( szConditions.empty() || ( sWord != "endif" && szConditions.back().bElseSeen ) ) {
 					*pContext->pDiagnostic = "unbalanced shader conditional: " + sPath + ":" + std::to_string( nLine );
-					return SIR_SHADER_COOK_BAD_DIRECTIVE;
+					return SIRShaderCookResult::BadDirective;
 				}
-				sirShaderCookCondition_t& condition = szConditions.back();
+				SIRShaderCookCondition& condition = szConditions.back();
 				if ( sWord == "endif" ) {
 					bActive = condition.bParentActive;
 					szConditions.pop_back();
 				} else if ( sWord == "else" ) {
 					if ( !sArgument.empty() ) {
 						*pContext->pDiagnostic = "invalid shader else directive";
-						return SIR_SHADER_COOK_BAD_DIRECTIVE;
+						return SIRShaderCookResult::BadDirective;
 					}
 					condition.bElseSeen = true;
 					bActive = condition.bParentActive && !condition.bAnyTaken;
@@ -373,7 +371,7 @@ static sirShaderCookResult_t sirCookExpand( sirShaderCookContext_t *pContext, co
 					bool bBranch = false;
 					if ( condition.bParentActive && !condition.bAnyTaken && !sirCookEvaluateCondition( sArgument, *pContext, &bBranch ) ) {
 						*pContext->pDiagnostic = "unsupported shader elif expression";
-						return SIR_SHADER_COOK_BAD_DIRECTIVE;
+						return SIRShaderCookResult::BadDirective;
 					}
 					bActive = condition.bParentActive && !condition.bAnyTaken && bBranch;
 					condition.bAnyTaken |= bActive;
@@ -387,7 +385,7 @@ static sirShaderCookResult_t sirCookExpand( sirShaderCookContext_t *pContext, co
 			const std::string sName = sArgument.substr( 0, iSpace );
 			if ( !sirCookIsIdentifier( sName ) ) {
 				*pContext->pDiagnostic = "invalid shader macro name";
-				return SIR_SHADER_COOK_BAD_DIRECTIVE;
+				return SIRShaderCookResult::BadDirective;
 			}
 			if ( sWord == "undef" ) {
 				pContext->szMacros.erase( sName );
@@ -401,7 +399,7 @@ static sirShaderCookResult_t sirCookExpand( sirShaderCookContext_t *pContext, co
 			const int32_t nDirective = bInBlockComment ? 0 : sirCookReadDirective( sLine, &sInclude );
 			if ( nDirective == -1 ) {
 				*pContext->pDiagnostic = "unsupported include directive: " + sPath + ":" + std::to_string( nLine );
-				return SIR_SHADER_COOK_BAD_DIRECTIVE;
+				return SIRShaderCookResult::BadDirective;
 			}
 			if ( nDirective == 2 ) {
 				pContext->szOnce.insert( sPath );
@@ -409,8 +407,8 @@ static sirShaderCookResult_t sirCookExpand( sirShaderCookContext_t *pContext, co
 			} else if ( nDirective == 1 ) {
 				const std::string sChild = ( std::filesystem::path( sPath ).parent_path() / sInclude ).lexically_normal().generic_string();
 				pContext->pManifest->szFiles[nIndex].szIncludes.push_back( sChild );
-				const sirShaderCookResult_t eResult = sirCookExpand( pContext, sChild, nDepth + 1 );
-				if ( eResult != SIR_SHADER_COOK_OK ) {
+				const SIRShaderCookResult eResult = sirCookExpand( pContext, sChild, nDepth + 1 );
+				if ( eResult != SIRShaderCookResult::Ok ) {
 					return eResult;
 				}
 				pContext->pManifest->sExpandedSource += "#line " + std::to_string( nLine + 1 ) + " \"" + sPath + "\"\n";
@@ -438,43 +436,43 @@ static sirShaderCookResult_t sirCookExpand( sirShaderCookContext_t *pContext, co
 		}
 		if ( pContext->pManifest->sExpandedSource.size() > SIR_COOK_MAX_EXPANDED_BYTES ) {
 			*pContext->pDiagnostic = "expanded shader source capacity exceeded";
-			return SIR_SHADER_COOK_CAPACITY_EXCEEDED;
+			return SIRShaderCookResult::CapacityExceeded;
 		}
 		++nLine;
 		iLine = iEnd == std::string::npos ? sSource.size() : iEnd + 1;
 	}
 	if ( !szConditions.empty() ) {
 		*pContext->pDiagnostic = "unterminated shader conditional: " + sPath;
-		return SIR_SHADER_COOK_BAD_DIRECTIVE;
+		return SIRShaderCookResult::BadDirective;
 	}
 	pContext->szActive.erase( sPath );
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }
 
-sirShaderCookResult_t sirShaderCookPreprocess( const sirShaderCookRequest_t& request, sirShaderCookManifest_t *pManifest,
+SIRShaderCookResult sirShaderCookPreprocess( const SIRShaderCookRequest& request, SIRShaderCookManifest *pManifest,
                                                std::string *pDiagnostic )
 {
 	if ( pManifest == nullptr || pDiagnostic == nullptr ) {
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
-	*pManifest = sirShaderCookManifest_t{};
+	*pManifest = SIRShaderCookManifest{};
 	pDiagnostic->clear();
 	if ( !sirCookIsLogicalPath( request.sEntryFile ) || !sirCookIsIdentifier( request.sEntryPoint ) || request.szDefines.size() > 64 ) {
 		*pDiagnostic = "invalid entry path, entry point or define count";
-		return SIR_SHADER_COOK_INVALID_ARGUMENT;
+		return SIRShaderCookResult::InvalidArgument;
 	}
-	sirShaderCookTarget_t target = {};
-	const sirShaderCookResult_t eTarget = sirShaderCookResolveTargetInfo( request.eBackend, request.nStage, &target );
-	if ( eTarget != SIR_SHADER_COOK_OK ) {
+	SIRShaderCookTarget target = {};
+	const SIRShaderCookResult eTarget = sirShaderCookResolveTargetInfo( request.eBackend, request.nStage, &target );
+	if ( eTarget != SIRShaderCookResult::Ok ) {
 		*pDiagnostic = "shader target or stage is unsupported";
 		return eTarget;
 	}
-	// Preserve the Wave 4 D3D9 SM2/SM3 override while using the
+	// Preserve the Wave 4 D3d9 SM2/SM3 override while using the
 	// shared graphics-era target metadata for all backends.
 	if ( request.nShaderMajor != 0 ) {
 		if ( request.eBackend != SIR_GRAPHICS_BACKEND_D3D9 || ( request.nShaderMajor != 2 && request.nShaderMajor != 3 ) ) {
 			*pDiagnostic = "shader model override unsupported for this backend";
-			return SIR_SHADER_COOK_UNSUPPORTED;
+			return SIRShaderCookResult::Unsupported;
 		}
 		target.sProfile[3] = char( '0' + request.nShaderMajor );
 	}
@@ -489,15 +487,15 @@ sirShaderCookResult_t sirShaderCookPreprocess( const sirShaderCookRequest_t& req
 	std::sort( pManifest->szDefines.begin(), pManifest->szDefines.end(),
 	           []( const auto& left, const auto& right ) { return left.sName < right.sName; } );
 	for ( size_t iDefine = 0; iDefine < pManifest->szDefines.size(); ++iDefine ) {
-		const sirShaderCookDefine_t& definition = pManifest->szDefines[iDefine];
+		const SIRShaderCookDefine& definition = pManifest->szDefines[iDefine];
 		if ( !sirCookIsIdentifier( definition.sName ) || ( iDefine != 0 && pManifest->szDefines[iDefine - 1].sName == definition.sName ) ) {
 			*pDiagnostic = "invalid or duplicate shader define";
-			return SIR_SHADER_COOK_INVALID_ARGUMENT;
+			return SIRShaderCookResult::InvalidArgument;
 		}
 		for ( char nChar : definition.sValue ) {
 			if ( nChar < '!' || nChar > '~' || nChar == '"' || nChar == '\\' ) {
 				*pDiagnostic = "unsafe shader define value";
-				return SIR_SHADER_COOK_INVALID_ARGUMENT;
+				return SIRShaderCookResult::InvalidArgument;
 			}
 		}
 		pManifest->nDefinesHash = sirCookHash( pManifest->nDefinesHash == 0 ? SIR_COOK_FNV_BASIS : pManifest->nDefinesHash,
@@ -507,26 +505,26 @@ sirShaderCookResult_t sirShaderCookPreprocess( const sirShaderCookRequest_t& req
 		pManifest->nDefinesHash = SIR_COOK_FNV_BASIS;
 	}
 	std::error_code eError;
-	sirShaderCookContext_t context = {};
+	SIRShaderCookContext context = {};
 	context.sCanonicalRoot = std::filesystem::canonical( request.sRoot, eError );
 	if ( eError || !std::filesystem::is_directory( context.sCanonicalRoot ) ) {
 		*pDiagnostic = "shader root must be an existing directory";
-		return SIR_SHADER_COOK_IO_ERROR;
+		return SIRShaderCookResult::IoError;
 	}
 	context.pManifest = pManifest;
 	context.pDiagnostic = pDiagnostic;
-	for ( const sirShaderCookDefine_t& definition : pManifest->szDefines ) {
+	for ( const SIRShaderCookDefine& definition : pManifest->szDefines ) {
 		context.szMacros.emplace( definition.sName, definition.sValue );
 	}
-	const sirShaderCookResult_t eResult = sirCookExpand( &context, request.sEntryFile, 0 );
-	if ( eResult != SIR_SHADER_COOK_OK ) {
-				*pManifest = sirShaderCookManifest_t{};
+	const SIRShaderCookResult eResult = sirCookExpand( &context, request.sEntryFile, 0 );
+	if ( eResult != SIRShaderCookResult::Ok ) {
+				*pManifest = SIRShaderCookManifest{};
 		return eResult;
 	}
 	std::sort( pManifest->szFiles.begin(), pManifest->szFiles.end(),
 	           []( const auto& left, const auto& right ) { return left.sPath < right.sPath; } );
 	uint64_t nClosure = SIR_COOK_FNV_BASIS;
-	for ( sirShaderCookFile_t& file : pManifest->szFiles ) {
+	for ( SIRShaderCookFile& file : pManifest->szFiles ) {
 		std::sort( file.szIncludes.begin(), file.szIncludes.end() );
 		file.szIncludes.erase( std::unique( file.szIncludes.begin(), file.szIncludes.end() ), file.szIncludes.end() );
 		nClosure = sirCookHash( nClosure, file.sPath );
@@ -540,5 +538,5 @@ sirShaderCookResult_t sirShaderCookPreprocess( const sirShaderCookRequest_t& req
 	    sirCookHash( nClosure, request.sEntryPoint + ":" + pManifest->sProfile + ":" + std::to_string( pManifest->nDefinesHash ) + ":" +
 		                           std::to_string( ( uint32_t )request.eBackend ) + ":" + std::to_string( target.eCompiler ) + ":" +
 		                           std::to_string( SIR_COOK_RECIPE_VERSION ) );
-	return SIR_SHADER_COOK_OK;
+	return SIRShaderCookResult::Ok;
 }

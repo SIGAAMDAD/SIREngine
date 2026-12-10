@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. If a copy of the MPL was not distributed with this
+License, v2. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -19,37 +19,48 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/SIRPCH.h>
 
 // clang-format off
-#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+#ifndef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
-#include <Renderer/RHI/SIRRenderTypes.h>
 
-class SIRRenderSynchronization
+#include "SIRRenderResource.h"
+
+/**
+ * @brief Represents a synchronization primitive used for coordinating GPU and CPU operations.
+ * This class provides an interface for waiting, polling, and signaling synchronization objects.
+ */
+class SIRRenderSynchronization : public SIRRenderResource
 {
 public:
-	explicit SIRRenderSynchronization( const SIRRenderSynchronization& ) = delete;
-	explicit SIRRenderSynchronization( SIRRenderSynchronization&& ) = delete;
-	virtual ~SIRRenderSynchronization() noexcept = default;
-	SIRRenderSynchronization& operator=( const SIRRenderSynchronization& ) = delete;
-	SIRRenderSynchronization& operator=( SIRRenderSynchronization&& ) = delete;
+	SIRRenderSynchronization( const SIRRenderSynchronization& ) noexcept = delete;
+	SIRRenderSynchronization( SIRRenderSynchronization&& ) noexcept = delete;
+	virtual ~SIRRenderSynchronization() noexcept;
 
-	SIRRenderSynchronizationType getType( void ) const noexcept
-	{
-		return m_eType;
-	}
+	SIRRenderSynchronization& operator=( const SIRRenderSynchronization& ) noexcept = delete;
+	SIRRenderSynchronization& operator=( SIRRenderSynchronization&& ) noexcept = delete;
 
-	virtual SIRRenderResult signal( uint64_t nValue ) noexcept = 0;
-	virtual SIRRenderResult wait( uint64_t nValue, uint64_t nTimeoutNanoseconds ) noexcept = 0;
-	virtual uint64_t getCompletedValue( void ) const noexcept = 0;
+	/**
+	 * @brief Waits for the synchronization object to be signaled, or until the timeout expires.
+	 * @param nTimeoutNS The timeout in nanoseconds. Defaults to infinite.
+	 */
+	virtual void wait( uint64_t nTimeoutNS = std::numeric_limits<uint64_t>::max() ) noexcept = 0;
+
+	/**
+	 * @brief Polls the synchronization object to check if it is signaled.
+	 * @return True if the object is signaled, false otherwise.
+	 */
+	virtual bool poll( void ) noexcept = 0;
+
+	/**
+	 * @brief Signals the synchronization object.
+	 */
+	virtual void signal( void ) noexcept = 0;
 
 protected:
-	explicit SIRRenderSynchronization( SIRRenderSynchronizationType eType ) noexcept
-	    : m_eType( eType )
-	{
-	}
+	explicit SIRRenderSynchronization( const SIRSharedPtr<SIRRenderDevice>& pDevice ) noexcept;
 
-private:
-	SIRRenderSynchronizationType m_eType;
+	using SIRRenderResource::SIRRenderResource;
 };
+
 #endif // __SIR_RENDER_SYNCHRONIZATION_H__

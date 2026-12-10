@@ -25,15 +25,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include "SIRWindowTypes.h"
-#include "SIREventTypes.h"
-#include <Core/Events/SIRSPSCEventRing.h>
+#include "Core/Platform/Shared/SIREventTypes.h"
+#include <Core/Events/Queues/SIRSPSCEventRing.h>
 #include <Core/Memory/Pointers/SIRSharedPtr.h>
 
 /// The primary manager of the window instances.
 class SIRNativeWindowDriver
 {
 public:
-	explicit SIRNativeWindowDriver( SIRSPSCEventRing<SIREventData>& eventQueue ) noexcept;
+	explicit SIRNativeWindowDriver( SIRSPSCEventRing<SIREventData, 0>& eventQueue ) noexcept;
 	constexpr SIRNativeWindowDriver( const SIRNativeWindowDriver& ) noexcept = delete;
 	constexpr SIRNativeWindowDriver( SIRNativeWindowDriver&& ) noexcept = delete;
 	virtual ~SIRNativeWindowDriver() noexcept = default;
@@ -55,10 +55,10 @@ public:
 
 protected:
 	// Borrowed from the platform host; the queue outlives every native driver.
-	SIRSPSCEventRing<SIREventData>& m_EventQueue;
+	SIRSPSCEventRing<SIREventData, 0>& m_EventQueue;
 };
 
-SIR_FORCEINLINE SIRNativeWindowDriver::SIRNativeWindowDriver( SIRSPSCEventRing<SIREventData>& eventQueue ) noexcept
+SIR_FORCEINLINE SIRNativeWindowDriver::SIRNativeWindowDriver( SIRSPSCEventRing<SIREventData, 0>& eventQueue ) noexcept
 	: m_EventQueue( eventQueue )
 {
 }

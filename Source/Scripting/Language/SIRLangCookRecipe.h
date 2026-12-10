@@ -13,14 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LANGCOOKRECIPE_H__
-#define __SIR_LANGCOOKRECIPE_H__
+#ifndef __SIR_LANG_COOK_RECIPE_H__
+#define __SIR_LANG_COOK_RECIPE_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Scripting/Core/SIRScriptArtifactCache.h>
 #include <Scripting/Language/SIRLangGraphVM.h>
@@ -28,7 +30,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // Immutable, canonical inputs to one cooked script program. SourceDigest is
 // SHA-256 of source bytes and imports are already in stable module-ID order.
 // Runtime executable code never derives cache identity from pointer addresses.
-typedef struct sirLangCookIdentity_s
+struct SIRLangCookIdentity
 {
 	uint64_t nModuleId;
 	uint64_t nSchemaId;
@@ -38,18 +40,22 @@ typedef struct sirLangCookIdentity_s
 	uint64_t nToolchainId;
 	uint64_t nOptimizationFlags;
 	uint8_t szSourceDigest[32];
-} sirLangCookIdentity_t;
+};
 
-typedef struct sirLangCookImport_s
+struct SIRLangCookImport
 {
 	uint64_t nModuleId;
 	uint8_t szDigest[32];
-} sirLangCookImport_t;
+};
 
 // Returns a fixed-order content-addressable key over the complete cook input.
 // A source importer/cooker must calculate the transitive import digests and
 // reject dependency cycles before providing this immutable array.
-SIRScriptResult SIRLangMakeCookKey( const sirLangCookIdentity_t& identity, const sirLangCookImport_t *pImports, uint32_t nImportCount,
-                                      sirScriptCacheKey_t *pKey ) noexcept;
+SIRScriptResult SIRLangMakeCookKey(
+	const SIRLangCookIdentity& identity,
+	const SIRLangCookImport *pImports,
+	uint32_t nImportCount,
+	SIRScriptCacheKey *pKey
+) noexcept;
 
-#endif // __SIR_LANGCOOKRECIPE_H__
+#endif // __SIR_LANG_COOK_RECIPE_H__

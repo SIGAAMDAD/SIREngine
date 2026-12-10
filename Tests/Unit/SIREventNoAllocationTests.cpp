@@ -56,12 +56,12 @@ static void sirEventNoAllocSum( void *pContext, const uint32_t& nValue ) noexcep
 	*( ( uint64_t * )pContext ) += nValue;
 }
 
-static void sirEventNoAllocDirty( void *pContext, sirCompactEventRef_t ref ) noexcept
+static void sirEventNoAllocDirty( void *pContext, SIRCompactEventRef ref ) noexcept
 {
 	*( ( uint64_t * )pContext ) += ref.nSlot;
 }
 
-static void sirEventNoAllocPhase( void *pContext, sirEventTargetRef_t, const uint32_t& nValue ) noexcept
+static void sirEventNoAllocPhase( void *pContext, SIREventTargetRef, const uint32_t& nValue ) noexcept
 {
 	*( ( uint64_t * )pContext ) += nValue;
 }
@@ -99,7 +99,7 @@ int main( void )
 			return 7;
 		if ( !phases.enqueue( 0, nValue ) || phases.pumpPhase( 0, &nSum, sirEventNoAllocPhase, nullptr ) != 1 )
 			return 8;
-		sirEventScheduleHandle_t handle{};
+		SIREventScheduleHandle handle{};
 		if ( !wheel.schedule( &nSum, sirEventNoAllocSum, nValue, n, 1, 0, handle ) || wheel.pump( n + 1 ) != 1 )
 			return 9;
 		staticEvent.publish( nValue );
@@ -108,14 +108,14 @@ int main( void )
 	// Exercise full admission, indexed cancellation, ordering, and reuse.
 	{
 		SIREventScheduler<uint32_t, 4> scheduler;
-		sirEventScheduleHandle_t szHandles[4] = {};
+		SIREventScheduleHandle szHandles[4] = {};
 		const uint64_t nPreviousSum = nSum;
 		for ( uint32_t iTimer = 0; iTimer < 4; ++iTimer ) {
 			if ( !scheduler.schedule( &nSum, sirEventNoAllocSum, iTimer + 1, 100, iTimer + 1, 0, szHandles[iTimer] ) ) {
 				return 10;
 			}
 		}
-		sirEventScheduleHandle_t rejected = {};
+		SIREventScheduleHandle rejected = {};
 		if ( scheduler.pendingCount() != 4 || scheduler.schedule( &nSum, sirEventNoAllocSum, 5, 100, 5, 0, rejected ) ) {
 			return 11;
 		}

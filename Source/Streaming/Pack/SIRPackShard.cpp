@@ -15,12 +15,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Streaming/Pack/SIRPack.h>
 #include <Streaming/Pack/SIRPackShard.h>
-#include <string.h>
+#include <Core/Serialization/SIRBinaryReader.h>
 
 SIRPackShard::SIRPackShard( void ) noexcept
-    : m_nSize( 0 ),
-      m_iShard( 0 ),
-      m_bOpen( false )
+	: m_nSize( 0 ),
+	  m_iShard( 0 ),
+	  m_bOpen( false )
 {
 }
 
@@ -44,84 +44,94 @@ uint64_t SIRPackShard::getSize( void ) const noexcept
 	return m_nSize;
 }
 
-SIRPackResult SIRPackShard::open( const sirPackShardOpenDesc_t& desc ) noexcept
+SIRPackResult SIRPackShard::open( const SIRPackShardOpenDesc& desc ) noexcept
 {
-	if ( isOpen() )
-		return SIRPackResult::SIR_PACK_BUSY;
-	if ( desc.pRoot == nullptr || desc.pszPath == nullptr || desc.nPackageId == 0 || desc.nGeneration == 0 )
-		return SIRPackResult::SIR_PACK_INVALID_ARGUMENT;
-	if ( desc.pRoot->openRead( desc.pszPath, &m_File ) != sirFileResult::SIR_FILE_OK )
-		return SIRPackResult::SIR_PACK_NOT_FOUND;
-	uint64_t nSize = 0;
-	if ( m_File.getSize( &nSize ) != sirFileResult::SIR_FILE_OK || nSize != desc.expected.nBytes ) {
-		m_File.close();
-		return SIRPackResult::SIR_PACK_TRUNCATED;
+	if ( isOpen() ) {
+		return SIRPackResult::PackBusy;
 	}
+	if ( desc.pRoot == nullptr || desc.pszPath == nullptr || desc.nPackageId == 0 || desc.nGeneration == 0 ) {
+		return SIRPackResult::PackInvalidArgument;
+	}
+	if ( desc.pRoot->openRead( desc.pszPath, &m_File ) != SIRFileResult::FileOk ) {
+		return SIRPackResult::PackNotFound;
+	}
+
+	uint64_t nSize = 0;
+	if ( m_File.getSize( &nSize ) != SIRFileResult::FileOk || nSize != desc.expected.nBytes ) {
+		m_File.close();
+		return SIRPackResult::PackTruncated;
+	}
+
 	m_nSize = nSize;
 	m_iShard = desc.expected.nIndex;
 	m_bOpen = true;
+
 	uint8_t header[SIR_PACK_SHARD_HEADER_BYTES] = {};
 	uint64_t nRead = 0;
-	if ( m_File.readAt( 0, header, sizeof( header ), &nRead ) != sirFileResult::SIR_FILE_OK || nRead != sizeof( header ) ) {
+	if ( m_File.readAt( 0, header, sizeof( header ), &nRead ) != SIRFileResult::FileOk || nRead != sizeof( header ) ) {
 		close();
-		return SIRPackResult::SIR_PACK_TRUNCATED;
+		return SIRPackResult::PackTruncated;
 	}
+
 	if ( header[0] != 'S' || header[1] != 'I' || header[2] != 'R' || header[3] != 'P' || sirPackRead16( header + 4 ) != SIR_PACK_VERSION ||
-	     sirPackRead32( header + 12 ) != m_iShard || sirPackRead64( header + 16 ) != desc.nPackageId || sirPackRead64( header + 24 ) != desc.nGeneration ||
-	     sirPackRead64( header + 32 ) != nSize ) {
+		 sirPackRead32( header + 12 ) != m_iShard || sirPackRead64( header + 16 ) != desc.nPackageId || sirPackRead64( header + 24 ) != desc.nGeneration ||
+		 sirPackRead64( header + 32 ) != nSize ) {
 		close();
-		return SIRPackResult::SIR_PACK_STALE_SOURCE;
+		return SIRPackResult::PackStaleSource;
 	}
-	sirPackSha256State_t hash{};
+
+	SIRPackSha256State hash{};
 	sirPackSha256Init( &hash );
 	uint8_t block[64 * 1024];
 	uint64_t nOffset = 0;
 	while ( nOffset < nSize ) {
 		const uint64_t nRequest = ( nSize - nOffset ) < sizeof( block ) ? ( nSize - nOffset ) : sizeof( block );
 		nRead = 0;
-		if ( m_File.readAt( nOffset, block, nRequest, &nRead ) != sirFileResult::SIR_FILE_OK || nRead != nRequest ) {
+		if ( m_File.readAt( nOffset, block, nRequest, &nRead ) != SIRFileResult::FileOk || nRead != nRequest ) {
 			close();
-			return SIRPackResult::SIR_PACK_TRUNCATED;
+			return SIRPackResult::PackTruncated;
 		}
 		sirPackSha256Update( &hash, block, nRead );
 		nOffset += nRead;
 	}
+
 	uint8_t digest[32] = {};
 	sirPackSha256Final( &hash, digest );
 	if ( memcmp( digest, desc.expected.szDigest, sizeof( digest ) ) != 0 ) {
 		close();
-		return SIRPackResult::SIR_PACK_BAD_DIGEST;
+		return SIRPackResult::PackBadDigest;
 	}
-	return SIRPackResult::SIR_PACK_OK;
+
+	return SIRPackResult::PackOk;
 }
 
 SIRPackResult SIRPackShard::close( void ) noexcept
 {
 	if ( !isOpen() )
-		return SIRPackResult::SIR_PACK_OK;
-	if ( m_File.close() != sirFileResult::SIR_FILE_OK )
-		return SIRPackResult::SIR_PACK_BUSY;
+		return SIRPackResult::PackOk;
+	if ( m_File.close() != SIRFileResult::FileOk )
+		return SIRPackResult::PackBusy;
 	m_nSize = 0;
 	m_bOpen = false;
-	return SIRPackResult::SIR_PACK_OK;
+	return SIRPackResult::PackOk;
 }
 
 SIRPackResult SIRPackShard::validateRange( uint64_t nOffset, uint64_t nBytes ) const noexcept
 {
 	if ( !isOpen() || nBytes == 0 || nOffset > m_nSize || nBytes > m_nSize - nOffset )
-		return SIRPackResult::SIR_PACK_INVALID_ARGUMENT;
-	return SIRPackResult::SIR_PACK_OK;
+		return SIRPackResult::PackInvalidArgument;
+	return SIRPackResult::PackOk;
 }
 
 SIRPackResult SIRPackShard::readAt( uint64_t nOffset, void *pDestination, uint64_t nBytes, uint64_t *pTransferred ) const noexcept
 {
 	if ( pTransferred == nullptr )
-		return SIRPackResult::SIR_PACK_INVALID_ARGUMENT;
+		return SIRPackResult::PackInvalidArgument;
 	*pTransferred = 0;
-	if ( pDestination == nullptr || validateRange( nOffset, nBytes ) != SIRPackResult::SIR_PACK_OK )
-		return SIRPackResult::SIR_PACK_INVALID_ARGUMENT;
-	const sirFileResult eRead = m_File.readAt( nOffset, pDestination, nBytes, pTransferred );
-	if ( eRead != sirFileResult::SIR_FILE_OK )
-		return eRead == sirFileResult::SIR_FILE_END_OF_FILE ? SIRPackResult::SIR_PACK_TRUNCATED : SIRPackResult::SIR_PACK_IO_ERROR;
-	return *pTransferred == nBytes ? SIRPackResult::SIR_PACK_OK : SIRPackResult::SIR_PACK_TRUNCATED;
+	if ( pDestination == nullptr || validateRange( nOffset, nBytes ) != SIRPackResult::PackOk )
+		return SIRPackResult::PackInvalidArgument;
+	const SIRFileResult eRead = m_File.readAt( nOffset, pDestination, nBytes, pTransferred );
+	if ( eRead != SIRFileResult::FileOk )
+		return eRead == SIRFileResult::FileEndOfFile ? SIRPackResult::PackTruncated : SIRPackResult::PackIoError;
+	return *pTransferred == nBytes ? SIRPackResult::PackOk : SIRPackResult::PackTruncated;
 }

@@ -41,13 +41,13 @@ static uint64_t t3dVtTicksUsec( void )
 
 static void *t3dVtRuntimePackAllocate( void *const pUser, const size_t nBytes, const size_t nAlignment )
 {
-	Terrain3DMemoryZone *const pZone = static_cast<Terrain3DMemoryZone *>(pUser);
+	Terrain3DMemoryZone *const pZone = static_cast<Terrain3DMemoryZone *>( pUser );
 	return pZone != NULL ? pZone->allocate( nBytes, nAlignment ) : NULL;
 }
 
 static void t3dVtRuntimePackFree( void *const pUser, void *const pMemory )
 {
-	Terrain3DMemoryZone *const pZone = static_cast<Terrain3DMemoryZone *>(pUser);
+	Terrain3DMemoryZone *const pZone = static_cast<Terrain3DMemoryZone *>( pUser );
 	if ( pZone != NULL && pMemory != NULL ) {
 		pZone->deallocate( pMemory );
 	}
@@ -62,7 +62,7 @@ static t3dVTPackRuntimeAllocator_t t3dVtRuntimePackAllocator( Terrain3DMemoryZon
 	return Allocator;
 }
 
-struct t3dVtWarmPackAllocator_t
+struct SIRVtWarmPackAllocator
 {
 	Terrain3DMemoryZone *m_pZone;
 	bool m_bDenied = false;
@@ -70,7 +70,7 @@ struct t3dVtWarmPackAllocator_t
 
 static void *t3dVtWarmPackAllocate( void *const pUser, const size_t nBytes, const size_t nAlignment )
 {
-	auto& allocator = *static_cast<t3dVtWarmPackAllocator_t *>(pUser);
+	auto& allocator = *static_cast<SIRVtWarmPackAllocator *>( pUser );
 	void *const memory = allocator.m_pZone->allocate( nBytes, nAlignment );
 	allocator.m_bDenied |= memory == NULL;
 	return memory;
@@ -78,7 +78,7 @@ static void *t3dVtWarmPackAllocate( void *const pUser, const size_t nBytes, cons
 
 static void t3dVtWarmPackFree( void *const pUser, void *const pMemory )
 {
-	static_cast<t3dVtWarmPackAllocator_t *>(pUser)->m_pZone->deallocate( pMemory );
+	static_cast<SIRVtWarmPackAllocator *>( pUser )->m_pZone->deallocate( pMemory );
 }
 
 Terrain3DVirtualTexture::Terrain3DVirtualTexture()
@@ -188,8 +188,8 @@ bool Terrain3DVirtualTexture::bindRuntimeAllocator( Terrain3DMemoryZone *const p
 
 bool Terrain3DVirtualTexture::configure_streaming_limits_cold( const t3dVTStreamingLimits_t& pLimits )
 {
-	if ( m_bInitialized || pLimits.nMaxUploadBytesPerFrame == 0u || pLimits.nMaxPageSetsPerFrame == 0u ||
-	     pLimits.nMaxInFlightIoJobs == 0u || pLimits.nMaxAdmittedRequestsPerFrame == 0u ) {
+	if ( m_bInitialized || pLimits.nMaxUploadBytesPerFrame == 0u || pLimits.nMaxPageSetsPerFrame == 0u || pLimits.nMaxInFlightIoJobs == 0u ||
+		 pLimits.nMaxAdmittedRequestsPerFrame == 0u ) {
 		return false;
 	}
 	m_StreamingLimits = pLimits;
@@ -273,28 +273,27 @@ void Terrain3DVirtualTexture::cancel_startup_cold( const uint32_t nGeneration )
 	if ( eStage == T3D_STARTUP_FAILED || eStage == T3D_STARTUP_CANCELLED ) {
 		return;
 	}
-	static_cast<void>(t3dStartupDomainCancel( m_startupState, nGeneration, t3dVtTicksUsec() ));
+	static_cast<void>( t3dStartupDomainCancel( m_startupState, nGeneration, t3dVtTicksUsec() ) );
 }
 
 godot::Dictionary Terrain3DVirtualTexture::get_startup_diagnostics() const
 {
 	Terrain3DScopedLock packageLock( m_packageMutex );
 	godot::Dictionary result;
-	result["fragment_requests_accepted"] = static_cast<int64_t>(m_Gpu.get_fragment_feedback_consumed());
-	result["fragment_requests_dropped"] = static_cast<int64_t>(m_Gpu.get_fragment_feedback_dropped());
-	result["fragment_misses"] = static_cast<int64_t>(m_Gpu.get_fragment_feedback_misses());
-	result["fragment_hash_overflow"] = static_cast<int64_t>(m_Gpu.get_fragment_feedback_overflow());
-	result["spatial_demand_cells"] = static_cast<int64_t>(m_spatialDemand.getCellCount());
-	result["spatial_demand_version"] = static_cast<int64_t>(m_spatialDemand.getVersion());
-	result["spatial_demand_mapped_records"] = static_cast<int64_t>(m_spatialDemand.getMappedRecordCount());
+	result["fragment_requests_accepted"] = static_cast<int64_t>( m_Gpu.get_fragment_feedback_consumed() );
+	result["fragment_requests_dropped"] = static_cast<int64_t>( m_Gpu.get_fragment_feedback_dropped() );
+	result["fragment_misses"] = static_cast<int64_t>( m_Gpu.get_fragment_feedback_misses() );
+	result["fragment_hash_overflow"] = static_cast<int64_t>( m_Gpu.get_fragment_feedback_overflow() );
+	result["spatial_demand_cells"] = static_cast<int64_t>( m_spatialDemand.getCellCount() );
+	result["spatial_demand_version"] = static_cast<int64_t>( m_spatialDemand.getVersion() );
+	result["spatial_demand_mapped_records"] = static_cast<int64_t>( m_spatialDemand.getMappedRecordCount() );
 	result["spatial_demand_primary"] = m_spatialDemand.hasBoundPredictor();
 	result["spatial_demand_source"] = m_demandIndexSourceIdentity;
-	result["spatial_demand_prefetch_attempts"] = static_cast<int64_t>(m_nSpatialDemandAttempts);
-	result["spatial_demand_incomplete_fallbacks"] = static_cast<int64_t>(m_nSpatialDemandIncompleteFallbacks);
+	result["spatial_demand_prefetch_attempts"] = static_cast<int64_t>( m_nSpatialDemandAttempts );
+	result["spatial_demand_incomplete_fallbacks"] = static_cast<int64_t>( m_nSpatialDemandIncompleteFallbacks );
 	result["spatial_demand_current_cell_complete"] = m_bSpatialDemandCurrentCellComplete;
-	result["fragment_feedback_mask_uploads_saved"] = static_cast<int64_t>(m_Gpu.get_predicted_mask_uploads_saved());
-	result["spatial_demand_package_match"] =
-	    m_Residency.pDatabase != NULL && m_spatialDemand.isValidFor( m_Residency.pDatabase->nPackageContentSignature );
+	result["fragment_feedback_mask_uploads_saved"] = static_cast<int64_t>( m_Gpu.get_predicted_mask_uploads_saved() );
+	result["spatial_demand_package_match"] = m_Residency.pDatabase != NULL && m_spatialDemand.isValidFor( m_Residency.pDatabase->nPackageContentSignature );
 	const t3dStartupDomainSnapshot_t startup = t3dStartupDomainSnapshot( m_startupState );
 	result["startup_generation"] = static_cast<int64_t>( m_nStartupGeneration );
 	const t3dStartupStage_t eStartupStage = startup.m_eStage;
@@ -319,16 +318,16 @@ godot::Dictionary Terrain3DVirtualTexture::get_startup_diagnostics() const
 	result["gpu_storage_ready"] = m_bGpuStoragePrepared;
 	result["gpu_ready"] = m_bExecutableBound;
 	result["initial_published"] = m_bInitialPublished;
-	result["warm_publication_attempt_count"] = static_cast<int64_t>(m_nWarmPublicationAttemptCount);
-	result["warm_publication_success_count"] = static_cast<int64_t>(m_nWarmPublicationSuccessCount);
-	result["warm_publication_failure_count"] = static_cast<int64_t>(m_nWarmPublicationFailureCount);
-	result["vt_identical_republish_skips"] = static_cast<int64_t>(m_nIdenticalRepublishSkips);
-	result["warm_publication_usec_last"] = static_cast<int64_t>(m_nWarmPublicationUsecLast);
-	result["package_publication_generation"] = static_cast<int64_t>(m_nPackagePublicationGeneration);
+	result["warm_publication_attempt_count"] = static_cast<int64_t>( m_nWarmPublicationAttemptCount );
+	result["warm_publication_success_count"] = static_cast<int64_t>( m_nWarmPublicationSuccessCount );
+	result["warm_publication_failure_count"] = static_cast<int64_t>( m_nWarmPublicationFailureCount );
+	result["vt_identical_republish_skips"] = static_cast<int64_t>( m_nIdenticalRepublishSkips );
+	result["warm_publication_usec_last"] = static_cast<int64_t>( m_nWarmPublicationUsecLast );
+	result["package_publication_generation"] = static_cast<int64_t>( m_nPackagePublicationGeneration );
 	result["warm_package_pending"] = m_bWarmPackagePending;
 	result["warm_resource_rebuild_required"] = m_bWarmResourceRebuildRequired;
 	result["warm_rollback_ready"] = m_bWarmRollbackReady;
-	result["physical_bank_prepare_count"] = static_cast<int64_t>(m_nStartupGpuStoragePrepareCount);
+	result["physical_bank_prepare_count"] = static_cast<int64_t>( m_nStartupGpuStoragePrepareCount );
 	result["initial_publication_count"] = static_cast<int64_t>( m_nStartupInitialPublicationCount );
 	result["initial_publication_usec_last"] = static_cast<int64_t>( m_nStartupInitialPublicationUsecLast );
 	result["vt_cpu_ready"] = m_bCpuPrepared;
@@ -338,9 +337,9 @@ godot::Dictionary Terrain3DVirtualTexture::get_startup_diagnostics() const
 	result["vt_package_file_backed"] = m_bRuntimePackLoaded && m_RuntimePack.pFileSource != NULL;
 	result["vt_package_metadata_bytes"] = static_cast<int64_t>( m_bRuntimePackLoaded ? m_RuntimePack.nOwnedBytes : 0u );
 	result["vt_package_file_bytes"] = static_cast<int64_t>( m_bRuntimePackLoaded ? m_RuntimePack.nPackageBytes : 0u );
-	result["vt_gpu_bytes"] = static_cast<int64_t>(  get_gpu_reserved_bytes()  );
+	result["vt_gpu_bytes"] = static_cast<int64_t>( get_gpu_reserved_bytes() );
 	const uint64_t nNowUsec = t3dVtTicksUsec();
-	result["vt_elapsed_ms"] = static_cast<double>(  t3dStartupDomainElapsedUsec( startup, nNowUsec )  ) / 1000.0;
+	result["vt_elapsed_ms"] = static_cast<double>( t3dStartupDomainElapsedUsec( startup, nNowUsec ) ) / 1000.0;
 	return result;
 }
 
@@ -357,9 +356,9 @@ bool Terrain3DVirtualTexture::loadPackageCold( const void *const pPackageBytes, 
 		t3dStartupDomainSetStage( m_startupState, T3D_STARTUP_PREPARING );
 	}
 	++m_nStartupPackagePrepareCount;
-	t3dVTPackRuntimeStorage_t Candidate;
-	t3d_vt_pack_runtime_clear( Candidate );
-	if ( !open_package_candidate( pPackageBytes, nPackageBytes, Candidate ) ) {
+	t3dVTPackRuntimeStorage_t SIRCandidate;
+	t3d_vt_pack_runtime_clear( SIRCandidate );
+	if ( !open_package_candidate( pPackageBytes, nPackageBytes, SIRCandidate ) ) {
 		m_nStartupPackagePrepareUsecLast = t3dVtTicksUsec() - nPrepareStartedUsec;
 		return false;
 	}
@@ -367,8 +366,8 @@ bool Terrain3DVirtualTexture::loadPackageCold( const void *const pPackageBytes, 
 		const t3dVTPackRuntimeAllocator_t Allocator = t3dVtRuntimePackAllocator( m_pRuntimeAllocatorZone );
 		t3d_vt_pack_runtime_release_cold( Allocator, m_RuntimePack );
 	}
-	if ( !t3d_vt_pack_runtime_transfer( m_RuntimePack, Candidate ) ) {
-		t3d_vt_pack_runtime_release_cold( t3dVtRuntimePackAllocator( m_pRuntimeAllocatorZone ), Candidate );
+	if ( !t3d_vt_pack_runtime_transfer( m_RuntimePack, SIRCandidate ) ) {
+		t3d_vt_pack_runtime_release_cold( t3dVtRuntimePackAllocator( m_pRuntimeAllocatorZone ), SIRCandidate );
 		return false;
 	}
 	m_bRuntimePackLoaded = true;
@@ -379,8 +378,15 @@ bool Terrain3DVirtualTexture::loadPackageCold( const void *const pPackageBytes, 
 	}
 	++m_nQualityGeneration;
 	m_nStartupPackagePrepareUsecLast = t3dVtTicksUsec() - nPrepareStartedUsec;
-	godot::UtilityFunctions::print( "[Terrain3D][Startup][VT] PACKAGE PREP generation=", m_nStartupGeneration, " bytes=", nPackageBytes,
-	                                " elapsed=", m_nStartupPackagePrepareUsecLast, " us" );
+	godot::UtilityFunctions::print(
+		"[Terrain3D][Startup][VT] PACKAGE PREP generation=",
+		m_nStartupGeneration,
+		" bytes=",
+		nPackageBytes,
+		" elapsed=",
+		m_nStartupPackagePrepareUsecLast,
+		" us"
+	);
 	return true;
 }
 
@@ -414,17 +420,16 @@ bool Terrain3DVirtualTexture::loadPackageFileCold( const godot::String& rPath )
 	return true;
 }
 
-bool Terrain3DVirtualTexture::open_package_candidate( const void *const pBytes, const uint64_t nBytes,
-                                                      t3dVTPackRuntimeStorage_t& rCandidate )
+bool Terrain3DVirtualTexture::open_package_candidate( const void *const pBytes, const uint64_t nBytes, t3dVTPackRuntimeStorage_t& rCandidate )
 {
 	const t3dVTPackRuntimeAllocator_t Allocator = t3dVtRuntimePackAllocator( m_pRuntimeAllocatorZone );
 	if ( !t3d_vt_pack_runtime_open_cold( pBytes, nBytes, Allocator, rCandidate ) ) {
 		return false;
 	}
 	t3dVTQualityRuntimeStats_t Quality{};
-	if ( !t3d_vt_pack_runtime_apply_quality_profile( rCandidate.Database, rCandidate.pRuntimeAllocations,
-	                                                 rCandidate.Database.pHeader->nAllocationCount, m_nRequestedQualityProfile,
-	                                                 Quality ) ) {
+	if ( !t3d_vt_pack_runtime_apply_quality_profile(
+			 rCandidate.Database, rCandidate.pRuntimeAllocations, rCandidate.Database.pHeader->nAllocationCount, m_nRequestedQualityProfile, Quality
+		 ) ) {
 		t3d_vt_pack_runtime_release_cold( Allocator, rCandidate );
 		return false;
 	}
@@ -433,14 +438,14 @@ bool Terrain3DVirtualTexture::open_package_candidate( const void *const pBytes, 
 
 bool Terrain3DVirtualTexture::stagePackageWarm( const void *const pBytes, const uint64_t nBytes )
 {
-	if ( !m_bInitialized || !m_bInitialPublished || !m_bWarmRollbackReady || m_bWarmPackagePending || m_pRuntimeAllocatorZone == NULL ||
-	     m_pResources == NULL || ( pBytes == NULL ) != ( nBytes == 0u ) ) {
+	if ( !m_bInitialized || !m_bInitialPublished || !m_bWarmRollbackReady || m_bWarmPackagePending || m_pRuntimeAllocatorZone == NULL || m_pResources == NULL ||
+		 ( pBytes == NULL ) != ( nBytes == 0u ) ) {
 		return false;
 	}
 	++m_nWarmPublicationAttemptCount;
 	m_bWarmResourceRebuildRequired = false;
 	m_bWarmCandidateNeutral = nBytes == 0u;
-	t3dVtWarmPackAllocator_t allocation{ m_pRuntimeAllocatorZone };
+	SIRVtWarmPackAllocator allocation{ m_pRuntimeAllocatorZone };
 	const t3dVTPackRuntimeAllocator_t allocator{ &allocation, t3dVtWarmPackAllocate, t3dVtWarmPackFree };
 	bool bValid = m_bWarmCandidateNeutral || t3d_vt_pack_runtime_open_cold( pBytes, nBytes, allocator, m_WarmCandidate );
 	const char *failure_stage = allocation.m_bDenied ? "candidate runtime storage capacity" : "candidate package validation";
@@ -451,17 +456,20 @@ bool Terrain3DVirtualTexture::stagePackageWarm( const void *const pBytes, const 
 	}
 	if ( bValid && !m_bWarmCandidateNeutral ) {
 		t3dVTQualityRuntimeStats_t quality{};
-		bValid = t3d_vt_pack_runtime_apply_quality_profile( m_WarmCandidate.Database, m_WarmCandidate.pRuntimeAllocations,
-		                                                    m_WarmCandidate.Database.pHeader->nAllocationCount, m_nRequestedQualityProfile,
-		                                                    quality );
+		bValid = t3d_vt_pack_runtime_apply_quality_profile(
+			m_WarmCandidate.Database,
+			m_WarmCandidate.pRuntimeAllocations,
+			m_WarmCandidate.Database.pHeader->nAllocationCount,
+			m_nRequestedQualityProfile,
+			quality
+		);
 		failure_stage = "candidate quality profile";
 	}
 	if ( bValid && !m_bWarmCandidateNeutral ) {
 		uint32_t nHeight = 0u;
 		const bool bLimitsFit = validate_package_limits( m_WarmCandidate );
-		const bool bTailsFit =
-		    t3d_vt_compute_active_tail_height_cold( m_WarmCandidate.pRuntimeTails, m_WarmCandidate.Database.nRuntimeTailCount, nHeight ) &&
-		    nHeight <= m_Gpu.get_cpu_resource_plan().nVtTailAtlasHeight;
+		const bool bTailsFit = t3d_vt_compute_active_tail_height_cold( m_WarmCandidate.pRuntimeTails, m_WarmCandidate.Database.nRuntimeTailCount, nHeight ) &&
+							   nHeight <= m_Gpu.get_cpu_resource_plan().nVtTailAtlasHeight;
 		m_bWarmResourceRebuildRequired = !bLimitsFit || !bTailsFit;
 		failure_stage = !bLimitsFit ? "runtime table capacity" : "tail atlas capacity";
 		bValid = bLimitsFit && bTailsFit;
@@ -469,10 +477,18 @@ bool Terrain3DVirtualTexture::stagePackageWarm( const void *const pBytes, const 
 	if ( !bValid ) {
 		t3d_vt_pack_runtime_release_cold( t3dVtRuntimePackAllocator( m_pRuntimeAllocatorZone ), m_WarmCandidate );
 		++m_nWarmPublicationFailureCount;
-		godot::UtilityFunctions::print( "[Terrain3D][VT] WARM PACKAGE REJECTED publication_generation=", m_nPackagePublicationGeneration,
-		                                " resource_rebuild_required=", m_bWarmResourceRebuildRequired, " reason=", failure_stage,
-		                                " candidate_bytes=", nBytes,
-		                                " runtime_free_extent_bytes=", m_pRuntimeAllocatorZone->freeExtentBytes() );
+		godot::UtilityFunctions::print(
+			"[Terrain3D][VT] WARM PACKAGE REJECTED publication_generation=",
+			m_nPackagePublicationGeneration,
+			" resource_rebuild_required=",
+			m_bWarmResourceRebuildRequired,
+			" reason=",
+			failure_stage,
+			" candidate_bytes=",
+			nBytes,
+			" runtime_free_extent_bytes=",
+			m_pRuntimeAllocatorZone->freeExtentBytes()
+		);
 		return false;
 	}
 	m_bWarmPackagePending = true;
@@ -481,28 +497,31 @@ bool Terrain3DVirtualTexture::stagePackageWarm( const void *const pBytes, const 
 
 bool Terrain3DVirtualTexture::stagePackageFileWarm( const godot::String& rPath )
 {
-	if ( !m_bInitialized || !m_bInitialPublished || !m_bWarmRollbackReady || m_bWarmPackagePending || m_pRuntimeAllocatorZone == NULL ||
-	     m_pResources == NULL || rPath.is_empty() ) {
+	if ( !m_bInitialized || !m_bInitialPublished || !m_bWarmRollbackReady || m_bWarmPackagePending || m_pRuntimeAllocatorZone == NULL || m_pResources == NULL ||
+		 rPath.is_empty() ) {
 		return false;
 	}
 	++m_nWarmPublicationAttemptCount;
 	m_bWarmResourceRebuildRequired = false;
 	m_bWarmCandidateNeutral = false;
-	t3dVtWarmPackAllocator_t allocation{ m_pRuntimeAllocatorZone };
+	SIRVtWarmPackAllocator allocation{ m_pRuntimeAllocatorZone };
 	const t3dVTPackRuntimeAllocator_t allocator{ &allocation, t3dVtWarmPackAllocate, t3dVtWarmPackFree };
 	bool valid = t3d_vt_pack_runtime_open_file_cold( rPath, allocator, m_WarmCandidate );
 	if ( valid ) {
 		t3dVTQualityRuntimeStats_t quality{};
-		valid = t3d_vt_pack_runtime_apply_quality_profile( m_WarmCandidate.Database, m_WarmCandidate.pRuntimeAllocations,
-		                                                   m_WarmCandidate.Database.pHeader->nAllocationCount, m_nRequestedQualityProfile,
-		                                                   quality );
+		valid = t3d_vt_pack_runtime_apply_quality_profile(
+			m_WarmCandidate.Database,
+			m_WarmCandidate.pRuntimeAllocations,
+			m_WarmCandidate.Database.pHeader->nAllocationCount,
+			m_nRequestedQualityProfile,
+			quality
+		);
 	}
 	if ( valid ) {
 		uint32_t height = 0u;
-		valid =
-		    validate_package_limits( m_WarmCandidate ) &&
-		    t3d_vt_compute_active_tail_height_cold( m_WarmCandidate.pRuntimeTails, m_WarmCandidate.Database.nRuntimeTailCount, height ) &&
-		    height <= m_Gpu.get_cpu_resource_plan().nVtTailAtlasHeight;
+		valid = validate_package_limits( m_WarmCandidate ) &&
+				t3d_vt_compute_active_tail_height_cold( m_WarmCandidate.pRuntimeTails, m_WarmCandidate.Database.nRuntimeTailCount, height ) &&
+				height <= m_Gpu.get_cpu_resource_plan().nVtTailAtlasHeight;
 		m_bWarmResourceRebuildRequired = !valid;
 	}
 	if ( valid ) {
@@ -519,9 +538,13 @@ bool Terrain3DVirtualTexture::stagePackageFileWarm( const godot::String& rPath )
 	return true;
 }
 
-bool Terrain3DVirtualTexture::publish_package_state_warm( const t3dVTDatabaseView_t& rDatabase, const bool bNeutral,
-                                                          const uint64_t nMaxBytes, const uint32_t nMaxWorkUnits,
-                                                          bool *const pMutationStarted )
+bool Terrain3DVirtualTexture::publish_package_state_warm(
+	const t3dVTDatabaseView_t& rDatabase,
+	const bool bNeutral,
+	const uint64_t nMaxBytes,
+	const uint32_t nMaxWorkUnits,
+	bool *const pMutationStarted
+)
 {
 	if ( !m_Gpu.begin_package_publication_warm() ) {
 		return false;
@@ -547,7 +570,7 @@ bool Terrain3DVirtualTexture::publish_package_state_warm( const t3dVTDatabaseVie
 		}
 	} while ( m_Gpu.is_database_upload_pending_warm() );
 	return bNeutral ? ( m_Gpu.upload_neutral_page_set_warm( m_Residency, 0u ) && t3d_vt_finalize_neutral_publication_warm( m_Residency ) )
-	                : t3d_vt_finalize_package_publication_warm( m_Residency );
+					: t3d_vt_finalize_package_publication_warm( m_Residency );
 }
 
 bool Terrain3DVirtualTexture::servicePackageRepublishWarm( const uint64_t nMaxBytes, const uint32_t nMaxWorkUnits )
@@ -570,13 +593,12 @@ bool Terrain3DVirtualTexture::servicePackageRepublishWarm( const uint64_t nMaxBy
 	// identity and quality policy must all agree before preserving GPU mappings.
 	// Non-identical/neutral publications retain the original transactional rebuild.
 	if ( m_bIdenticalPackageReuse && !m_bWarmCandidateNeutral && m_bRuntimePackLoaded && m_bWarmRollbackReady &&
-	     m_Residency.pDatabase == &m_RuntimePack.Database && CandidateDatabase.nRuntimeKind == m_RuntimePack.Database.nRuntimeKind &&
-	     CandidateDatabase.nPackageGeneration != 0u && CandidateDatabase.nPackageGeneration == m_RuntimePack.Database.nPackageGeneration &&
-	     CandidateDatabase.nPackageContentSignature != 0u &&
-	     CandidateDatabase.nPackageContentSignature == m_RuntimePack.Database.nPackageContentSignature && CandidateDatabase.pHeader &&
-	     m_RuntimePack.Database.pHeader && CandidateDatabase.pHeader->nPageCount == m_RuntimePack.Database.pHeader->nPageCount &&
-	     CandidateDatabase.pHeader->nAllocationCount == m_RuntimePack.Database.pHeader->nAllocationCount &&
-	     m_QualityStats.nRequestedProfile == m_nRequestedQualityProfile ) {
+		 m_Residency.pDatabase == &m_RuntimePack.Database && CandidateDatabase.nRuntimeKind == m_RuntimePack.Database.nRuntimeKind &&
+		 CandidateDatabase.nPackageGeneration != 0u && CandidateDatabase.nPackageGeneration == m_RuntimePack.Database.nPackageGeneration &&
+		 CandidateDatabase.nPackageContentSignature != 0u && CandidateDatabase.nPackageContentSignature == m_RuntimePack.Database.nPackageContentSignature &&
+		 CandidateDatabase.pHeader && m_RuntimePack.Database.pHeader && CandidateDatabase.pHeader->nPageCount == m_RuntimePack.Database.pHeader->nPageCount &&
+		 CandidateDatabase.pHeader->nAllocationCount == m_RuntimePack.Database.pHeader->nAllocationCount &&
+		 m_QualityStats.nRequestedProfile == m_nRequestedQualityProfile ) {
 		++m_nIdenticalRepublishSkips;
 		++m_nWarmPublicationSuccessCount;
 		m_nWarmPublicationUsecLast = t3dVtTicksUsec() - nStartedUsec;
@@ -586,31 +608,29 @@ bool Terrain3DVirtualTexture::servicePackageRepublishWarm( const uint64_t nMaxBy
 	// Preserve the current file-backed atlas before the live upload state is reset.
 	m_Gpu.backup_file_tails_warm( m_bRuntimePackLoaded ? m_RuntimePack.Database : m_NeutralDatabase );
 	bool bMutationStarted = false;
-	const bool bPublished =
-	    publish_package_state_warm( CandidateDatabase, m_bWarmCandidateNeutral, nMaxBytes, nMaxWorkUnits, &bMutationStarted );
+	const bool bPublished = publish_package_state_warm( CandidateDatabase, m_bWarmCandidateNeutral, nMaxBytes, nMaxWorkUnits, &bMutationStarted );
 	if ( bPublished ) {
 		t3dVTPackRuntimeStorage_t Previous;
 		t3d_vt_pack_runtime_clear( Previous );
 		// The neutral package has no owned block; clear it without transferring.
 		if ( m_bRuntimePackLoaded ) {
-			static_cast<void>(t3d_vt_pack_runtime_transfer( Previous, m_RuntimePack ));
+			static_cast<void>( t3d_vt_pack_runtime_transfer( Previous, m_RuntimePack ) );
 		}
 		if ( !m_bWarmCandidateNeutral ) {
-			static_cast<void>(t3d_vt_pack_runtime_transfer( m_RuntimePack, m_WarmCandidate ));
+			static_cast<void>( t3d_vt_pack_runtime_transfer( m_RuntimePack, m_WarmCandidate ) );
 		}
 		m_bRuntimePackLoaded = !m_bWarmCandidateNeutral;
 		rebuildFarRegionAllocationTableCold();
 		m_Residency.pDatabase = m_bRuntimePackLoaded ? &m_RuntimePack.Database : &m_NeutralDatabase;
 		m_Gpu.set_database_view_warm( m_Residency.pDatabase );
-		static_cast<void>(apply_quality_profile_state_v1( m_pAllocations, m_Residency.nAllocationCount ));
+		static_cast<void>( apply_quality_profile_state_v1( m_pAllocations, m_Residency.nAllocationCount ) );
 		++m_nQualityGeneration;
 		++m_nPackagePublicationGeneration;
 		++m_nWarmPublicationSuccessCount;
 		t3d_vt_pack_runtime_release_cold( t3dVtRuntimePackAllocator( m_pRuntimeAllocatorZone ), Previous );
 	} else {
 		const t3dVTDatabaseView_t& PreviousDatabase = m_bRuntimePackLoaded ? m_RuntimePack.Database : m_NeutralDatabase;
-		m_bWarmRollbackReady =
-		    !bMutationStarted || publish_package_state_warm( PreviousDatabase, !m_bRuntimePackLoaded, UINT64_MAX, UINT32_MAX );
+		m_bWarmRollbackReady = !bMutationStarted || publish_package_state_warm( PreviousDatabase, !m_bRuntimePackLoaded, UINT64_MAX, UINT32_MAX );
 		m_Residency.nDatabaseGeneration = nPreviousDatabaseGeneration;
 		m_Residency.nPageTableGeneration = nPreviousTableGeneration;
 		++m_nWarmPublicationFailureCount;
@@ -631,9 +651,16 @@ bool Terrain3DVirtualTexture::servicePackageRepublishWarm( const uint64_t nMaxBy
 	if ( !m_bWarmRollbackReady ) {
 		m_bInitialized = false;
 	}
-	godot::UtilityFunctions::print( "[Terrain3D][VT] WARM PACKAGE PUBLICATION publication_generation=", m_nPackagePublicationGeneration,
-	                                " elapsed=", m_nWarmPublicationUsecLast, " us ready=", bPublished,
-	                                " rollback_ready=", m_bWarmRollbackReady );
+	godot::UtilityFunctions::print(
+		"[Terrain3D][VT] WARM PACKAGE PUBLICATION publication_generation=",
+		m_nPackagePublicationGeneration,
+		" elapsed=",
+		m_nWarmPublicationUsecLast,
+		" us ready=",
+		bPublished,
+		" rollback_ready=",
+		m_bWarmRollbackReady
+	);
 	return bPublished;
 }
 
@@ -683,7 +710,7 @@ bool Terrain3DVirtualTexture::findMaterialAllocationCold( const uint64_t nStable
 	return true;
 }
 
-bool Terrain3DVirtualTexture::snapshotMaterialReadStateCold( t3dVTMaterialReadSnapshot_t& rSnapshot ) const
+bool Terrain3DVirtualTexture::snapshotMaterialReadStateCold( SIRVTMaterialReadSnapshot& rSnapshot ) const
 {
 	Terrain3DScopedLock packageLock( m_packageMutex );
 	memset( &rSnapshot, 0, sizeof( rSnapshot ) );
@@ -696,26 +723,28 @@ bool Terrain3DVirtualTexture::snapshotMaterialReadStateCold( t3dVTMaterialReadSn
 	rSnapshot.nPackageGeneration = pDatabase != NULL ? pDatabase->nPackageGeneration : 0u;
 	rSnapshot.nPackageContentSignature = pDatabase != NULL ? pDatabase->nPackageContentSignature : 0u;
 	rSnapshot.nPackagePublicationGeneration = m_nPackagePublicationGeneration.load( T3D_MEMORY_ORDER_ACQUIRE );
-	rSnapshot.nMaterialCount = MIN( m_Limits.nMaxMaterials, static_cast<uint32_t>(T3D_RD_MATERIAL_LAYER_COUNT) );
+	rSnapshot.nMaterialCount = MIN( m_Limits.nMaxMaterials, static_cast<uint32_t>( T3D_RD_MATERIAL_LAYER_COUNT ) );
 	if ( !m_bRuntimePackLoaded ) {
 		return true;
 	}
 	for ( uint32_t i = 0u; i < rSnapshot.nMaterialCount; ++i ) {
 		uint32_t nAllocation = T3D_VT_INVALID_ALLOCATION;
 		if ( t3d_vt_pack_runtime_find_allocation_by_stable_key( m_RuntimePack, t3d_vt_terrain_material_stable_key( i ), nAllocation ) ) {
-			rSnapshot.nMaterialAllocation[i] = m_RuntimePack.Database.nRuntimeKind == T3D_VT_RUNTIME_DATABASE_PACK
-			                                       ? t3d_vt_runtime_allocation_base( nAllocation )
-			                                       : nAllocation;
+			rSnapshot.nMaterialAllocation[i] =
+				m_RuntimePack.Database.nRuntimeKind == T3D_VT_RUNTIME_DATABASE_PACK ? t3d_vt_runtime_allocation_base( nAllocation ) : nAllocation;
 		}
 	}
 	return true;
 }
 
-bool Terrain3DVirtualTexture::snapshotTerrainMegaVTReadStateCold( uint32_t *const pAllocationIds, uint32_t *const pCookedGenerations,
-                                                                  uint8_t *const pCookedValid, const uint32_t nCount ) const
+bool Terrain3DVirtualTexture::snapshotTerrainMegaVTReadStateCold(
+	uint32_t *const pAllocationIds,
+	uint32_t *const pCookedGenerations,
+	uint8_t *const pCookedValid,
+	const uint32_t nCount
+) const
 {
-	if ( pAllocationIds == NULL || pCookedGenerations == NULL || pCookedValid == NULL || nCount == 0u ||
-	     nCount > T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY ) {
+	if ( pAllocationIds == NULL || pCookedGenerations == NULL || pCookedValid == NULL || nCount == 0u || nCount > T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY ) {
 		return false;
 	}
 	Terrain3DScopedLock packageLock( m_packageMutex );
@@ -753,108 +782,115 @@ bool Terrain3DVirtualTexture::allocate_cpu_image_cold()
 	// Retired GPU multi-feedback pilot has no production shader or dispatch.
 	m_bMultiFeedbackParityRequested = false;
 	uint64_t nBytes = 0u;
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(nAllocationCapacity * sizeof(  t3dVTAllocation_t  ));
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(nAllocationCapacity * sizeof(  t3dVTTailMetadata_t  ));
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nMaxVtVirtualPages) * sizeof( t3dVTPageTableEntry_t );
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nMaxVtPhysicalPageSets) * sizeof( t3dVTPhysicalSlot_t );
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nMaxStreamJobs) * sizeof( t3dVTStreamJob_t );
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nMaxVtVirtualPages) * sizeof( uint16_t );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( nAllocationCapacity * sizeof( t3dVTAllocation_t ) );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( nAllocationCapacity * sizeof( t3dVTTailMetadata_t ) );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nMaxVtVirtualPages ) * sizeof( t3dVTPageTableEntry_t );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nMaxVtPhysicalPageSets ) * sizeof( t3dVTPhysicalSlot_t );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nMaxStreamJobs ) * sizeof( t3dVTStreamJob_t );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nMaxVtVirtualPages ) * sizeof( uint16_t );
 	for ( uint32_t i = 0u; i < 6u; ++i ) {
-		nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nMaxStreamJobs) * sizeof( uint16_t );
+		nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nMaxStreamJobs ) * sizeof( uint16_t );
 	}
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nMaxVtPhysicalPageSets) * sizeof( uint32_t );
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nMaxVtPhysicalPageSets) * sizeof( t3dVTRetiredPageSet_t );
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nMaxVtVirtualPages) * sizeof( uint32_t );
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nMaxVtVirtualPages) * sizeof( uint32_t );
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nMaxVtRequests) * sizeof( t3dVTStagedRequest_t );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nMaxVtPhysicalPageSets ) * sizeof( uint32_t );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nMaxVtPhysicalPageSets ) * sizeof( t3dVTRetiredPageSet_t );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nMaxVtVirtualPages ) * sizeof( uint32_t );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nMaxVtVirtualPages ) * sizeof( uint32_t );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nMaxVtRequests ) * sizeof( SIRVTStagedRequest );
 	// Sparse epoch-stamped histogram plus bounded top-K. All scratch is cold-owned.
 	for ( uint32_t i = 0u; i < 4u; ++i ) {
-		nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nMaxVtVirtualPages) * sizeof( uint32_t );
+		nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nMaxVtVirtualPages ) * sizeof( uint32_t );
 	}
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nMaxVtRequests) * sizeof( t3dVTFeedbackCandidate_t );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nMaxVtRequests ) * sizeof( SIRVTFeedbackCandidate );
 	if ( m_bMultiFeedbackParityRequested ) {
-		nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(T3D_VT_MULTI_PARITY_TOTAL_WORDS * sizeof(  uint32_t  ));
+		nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( T3D_VT_MULTI_PARITY_TOTAL_WORDS * sizeof( uint32_t ) );
 	}
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nStreamScratchLaneCount) * m_Limits.nStreamScratchBytesPerLane;
-	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>(m_Limits.nStreamScratchLaneCount) * sizeof( uint32_t );
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nStreamScratchLaneCount ) * m_Limits.nStreamScratchBytesPerLane;
+	nBytes = t3dAlignUpOrZero<uint64_t>( nBytes, 64u ) + static_cast<uint64_t>( m_Limits.nStreamScratchLaneCount ) * sizeof( uint32_t );
 	if ( nBytes == 0u || nBytes > SIZE_MAX ) {
 		return false;
 	}
-	m_pCpuImage = m_pRuntimeAllocatorZone->allocate( static_cast<size_t>(nBytes), 64u );
+	m_pCpuImage = m_pRuntimeAllocatorZone->allocate( static_cast<size_t>( nBytes ), 64u );
 	if ( m_pCpuImage == NULL ) {
 		return false;
 	}
 	m_nCpuImageBytes = nBytes;
-	memset( m_pCpuImage, 0, static_cast<size_t>(nBytes) );
-	uint8_t *const pBase = static_cast<uint8_t *>(m_pCpuImage);
+	memset( m_pCpuImage, 0, static_cast<size_t>( nBytes ) );
+	uint8_t *const pBase = static_cast<uint8_t *>( m_pCpuImage );
 	uint64_t nOffset = 0u;
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 	m_pAllocations = static_cast<t3dVTAllocation_t *>( pBase + nOffset );
-	nOffset += static_cast<uint64_t>(nAllocationCapacity * sizeof(  t3dVTAllocation_t  ));
+	nOffset += static_cast<uint64_t>( nAllocationCapacity * sizeof( t3dVTAllocation_t ) );
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 	m_pTailMetadata = static_cast<t3dVTTailMetadata_t *>( pBase + nOffset );
-	nOffset += static_cast<uint64_t>(nAllocationCapacity * sizeof(  t3dVTTailMetadata_t  ));
+	nOffset += static_cast<uint64_t>( nAllocationCapacity * sizeof( t3dVTTailMetadata_t ) );
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 	m_pPageTable = static_cast<t3dVTPageTableEntry_t *>( pBase + nOffset );
-	nOffset += static_cast<uint64_t>(m_Limits.nMaxVtVirtualPages) * sizeof( t3dVTPageTableEntry_t );
+	nOffset += static_cast<uint64_t>( m_Limits.nMaxVtVirtualPages ) * sizeof( t3dVTPageTableEntry_t );
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 	m_pPhysicalPageSets = static_cast<t3dVTPhysicalSlot_t *>( pBase + nOffset );
-	nOffset += static_cast<uint64_t>(m_Limits.nMaxVtPhysicalPageSets) * sizeof( t3dVTPhysicalSlot_t );
+	nOffset += static_cast<uint64_t>( m_Limits.nMaxVtPhysicalPageSets ) * sizeof( t3dVTPhysicalSlot_t );
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 	m_pStreamJobs = static_cast<t3dVTStreamJob_t *>( pBase + nOffset );
-	nOffset += static_cast<uint64_t>(m_Limits.nMaxStreamJobs) * sizeof( t3dVTStreamJob_t );
+	nOffset += static_cast<uint64_t>( m_Limits.nMaxStreamJobs ) * sizeof( t3dVTStreamJob_t );
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 	m_pStreamPageToJob = static_cast<uint16_t *>( pBase + nOffset );
-	nOffset += static_cast<uint64_t>(m_Limits.nMaxVtVirtualPages) * sizeof( uint16_t );
-	uint16_t **const pJobArrays[6] = { &m_pStreamFreeJobs,  &m_pStreamQueuedJobs,      &m_pStreamJobQueuePosition,
-	                                   &m_pStreamReadyJobs, &m_pStreamMergedWantedMip, &m_pStreamMergedPriority };
+	nOffset += static_cast<uint64_t>( m_Limits.nMaxVtVirtualPages ) * sizeof( uint16_t );
+	uint16_t **const pJobArrays[6] = {
+		&m_pStreamFreeJobs, &m_pStreamQueuedJobs, &m_pStreamJobQueuePosition, &m_pStreamReadyJobs, &m_pStreamMergedWantedMip, &m_pStreamMergedPriority };
 	for ( uint32_t i = 0u; i < 6u; ++i ) {
 		nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 		*pJobArrays[i] = static_cast<uint16_t *>( pBase + nOffset );
-		nOffset += static_cast<uint64_t>(m_Limits.nMaxStreamJobs) * sizeof( uint16_t );
+		nOffset += static_cast<uint64_t>( m_Limits.nMaxStreamJobs ) * sizeof( uint16_t );
 	}
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 	m_pFreePhysicalSlots = static_cast<uint32_t *>( pBase + nOffset );
-	nOffset += static_cast<uint64_t>(m_Limits.nMaxVtPhysicalPageSets) * sizeof( uint32_t );
+	nOffset += static_cast<uint64_t>( m_Limits.nMaxVtPhysicalPageSets ) * sizeof( uint32_t );
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 	m_pRetiredPageSets = static_cast<t3dVTRetiredPageSet_t *>( pBase + nOffset );
-	nOffset += static_cast<uint64_t>(m_Limits.nMaxVtPhysicalPageSets) * sizeof( t3dVTRetiredPageSet_t );
+	nOffset += static_cast<uint64_t>( m_Limits.nMaxVtPhysicalPageSets ) * sizeof( t3dVTRetiredPageSet_t );
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 	m_pLastEvictedFrame = static_cast<uint32_t *>( pBase + nOffset );
-	nOffset += static_cast<uint64_t>(m_Limits.nMaxVtVirtualPages) * sizeof( uint32_t );
+	nOffset += static_cast<uint64_t>( m_Limits.nMaxVtVirtualPages ) * sizeof( uint32_t );
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 	m_pStagedByPage = static_cast<uint32_t *>( pBase + nOffset );
-	nOffset += static_cast<uint64_t>(m_Limits.nMaxVtVirtualPages) * sizeof( uint32_t );
-	memset( m_pStagedByPage, 0xff, static_cast<size_t>(m_Limits.nMaxVtVirtualPages) * sizeof( uint32_t ) );
+	nOffset += static_cast<uint64_t>( m_Limits.nMaxVtVirtualPages ) * sizeof( uint32_t );
+	memset( m_pStagedByPage, 0xff, static_cast<size_t>( m_Limits.nMaxVtVirtualPages ) * sizeof( uint32_t ) );
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
-	m_pStagedRequests = static_cast<t3dVTStagedRequest_t *>( pBase + nOffset );
-	nOffset += static_cast<uint64_t>(m_Limits.nMaxVtRequests) * sizeof( t3dVTStagedRequest_t );
+	m_pStagedRequests = static_cast<SIRVTStagedRequest *>( pBase + nOffset );
+	nOffset += static_cast<uint64_t>( m_Limits.nMaxVtRequests ) * sizeof( SIRVTStagedRequest );
 	m_nStagedRequestCount = 0u;
 	m_nStagedRequestFrame = UINT32_MAX;
 	uint32_t **const feedbackArrays[4] = { &m_pFeedbackEpochs, &m_pFeedbackDirect, &m_pFeedbackAggregate, &m_pFeedbackTouched };
 	for ( uint32_t i = 0u; i < 4u; ++i ) {
 		nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 		*feedbackArrays[i] = static_cast<uint32_t *>( pBase + nOffset );
-		nOffset += static_cast<uint64_t>(m_Limits.nMaxVtVirtualPages) * sizeof( uint32_t );
+		nOffset += static_cast<uint64_t>( m_Limits.nMaxVtVirtualPages ) * sizeof( uint32_t );
 	}
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
-	m_pFeedbackCandidates = static_cast<t3dVTFeedbackCandidate_t *>( pBase + nOffset );
-	nOffset += static_cast<uint64_t>(m_Limits.nMaxVtRequests) * sizeof( t3dVTFeedbackCandidate_t );
-	m_feedbackReducer.bindCold( m_Limits.nMaxVtVirtualPages, m_Limits.nMaxVtRequests, m_pFeedbackEpochs, m_pFeedbackDirect,
-	                            m_pFeedbackAggregate, m_pFeedbackTouched, m_pFeedbackCandidates );
+	m_pFeedbackCandidates = static_cast<SIRVTFeedbackCandidate *>( pBase + nOffset );
+	nOffset += static_cast<uint64_t>( m_Limits.nMaxVtRequests ) * sizeof( SIRVTFeedbackCandidate );
+	m_feedbackReducer.bindCold(
+		m_Limits.nMaxVtVirtualPages,
+		m_Limits.nMaxVtRequests,
+		m_pFeedbackEpochs,
+		m_pFeedbackDirect,
+		m_pFeedbackAggregate,
+		m_pFeedbackTouched,
+		m_pFeedbackCandidates
+	);
 	if ( m_bMultiFeedbackParityRequested ) {
 		nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 		m_multiFeedbackParity.bindCold( static_cast<uint32_t *>( pBase + nOffset ), T3D_VT_MULTI_PARITY_TOTAL_WORDS );
-		nOffset += static_cast<uint64_t>(T3D_VT_MULTI_PARITY_TOTAL_WORDS * sizeof(  uint32_t  ));
+		nOffset += static_cast<uint64_t>( T3D_VT_MULTI_PARITY_TOTAL_WORDS * sizeof( uint32_t ) );
 	} else {
 		m_multiFeedbackParity.bindCold( NULL, 0u );
 	}
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 	m_pStreamScratch = pBase + nOffset;
-	nOffset += static_cast<uint64_t>(m_Limits.nStreamScratchLaneCount) * m_Limits.nStreamScratchBytesPerLane;
+	nOffset += static_cast<uint64_t>( m_Limits.nStreamScratchLaneCount ) * m_Limits.nStreamScratchBytesPerLane;
 	nOffset = t3dAlignUpOrZero<uint64_t>( nOffset, 64u );
 	m_pScratchLaneOwner = static_cast<uint32_t *>( pBase + nOffset );
-	return nOffset + static_cast<uint64_t>(m_Limits.nStreamScratchLaneCount) * sizeof( uint32_t ) <= nBytes;
+	return nOffset + static_cast<uint64_t>( m_Limits.nStreamScratchLaneCount ) * sizeof( uint32_t ) <= nBytes;
 }
 
 void Terrain3DVirtualTexture::release_cpu_image_cold()
@@ -917,7 +953,7 @@ bool Terrain3DVirtualTexture::prepare_neutral_legacy_cpu_cold()
 		allocation.nMip0WidthPages = 1u;
 		allocation.nMip0HeightPages = 1u;
 		allocation.nMipCount = 1u;
-		allocation.nChannel = static_cast<uint16_t>(c);
+		allocation.nChannel = static_cast<uint16_t>( c );
 		allocation.nFlags = T3D_VT_PAGE_NEUTRAL | T3D_VT_PAGE_ROOT;
 		allocation.nRootPage = c;
 		t3dVTPageFileRecord_t& page = m_NeutralPages[c];
@@ -927,7 +963,7 @@ bool Terrain3DVirtualTexture::prepare_neutral_legacy_cpu_cold()
 		page.nAllocationId = c;
 		page.nPayloadId = c;
 		page.nMip = 0u;
-		page.nChannel = static_cast<uint16_t>(c);
+		page.nChannel = static_cast<uint16_t>( c );
 		page.nFlags = T3D_VT_PAGE_NEUTRAL | T3D_VT_PAGE_ROOT;
 		page.nGeneration = 1u;
 		memset( &m_NeutralPayloads[c], 0, sizeof( m_NeutralPayloads[c] ) );
@@ -940,15 +976,15 @@ bool Terrain3DVirtualTexture::prepare_neutral_legacy_cpu_cold()
 	m_NeutralDatabase.pPages = m_NeutralPages;
 	m_NeutralDatabase.pPayloads = m_NeutralPayloads;
 	m_NeutralDatabase.pPayloadData = m_NeutralPayloadBytes;
-	m_NeutralDatabase.nFileBytes = sizeof( m_NeutralHeader ) + sizeof( m_NeutralAllocations ) + sizeof( m_NeutralPages ) +
-	                               sizeof( m_NeutralPayloads ) + sizeof( m_NeutralPayloadBytes );
+	m_NeutralDatabase.nFileBytes =
+		sizeof( m_NeutralHeader ) + sizeof( m_NeutralAllocations ) + sizeof( m_NeutralPages ) + sizeof( m_NeutralPayloads ) + sizeof( m_NeutralPayloadBytes );
 
 	return initialize_runtime_state_cold( m_NeutralDatabase, 1u );
 }
 
 bool Terrain3DVirtualTexture::initialize_runtime_state_cold( const t3dVTDatabaseView_t& rDatabase, const uint32_t nDatabaseGeneration )
 {
-	t3dVTResidencyBuffers_t ResidencyBuffers {};
+	t3dVTResidencyBuffers_t ResidencyBuffers{};
 	ResidencyBuffers.pAllocations = m_pAllocations;
 	ResidencyBuffers.nAllocationCapacity = t3d_vt_allocation_capacity( m_Limits.nMaxMaterials );
 	ResidencyBuffers.pPageTable = m_pPageTable;
@@ -960,19 +996,18 @@ bool Terrain3DVirtualTexture::initialize_runtime_state_cold( const t3dVTDatabase
 	ResidencyBuffers.pFreeSlots = m_pFreePhysicalSlots;
 	ResidencyBuffers.pRetiredPageSets = m_pRetiredPageSets;
 	ResidencyBuffers.pLastEvictedFrame = m_pLastEvictedFrame;
-	if ( !t3d_vt_initialize_residency_cold( rDatabase, ResidencyBuffers, nDatabaseGeneration, m_ResidencyPolicy.nRetireDelayFrames,
-	                                        m_Residency ) ) {
+	if ( !t3d_vt_initialize_residency_cold( rDatabase, ResidencyBuffers, nDatabaseGeneration, m_ResidencyPolicy.nRetireDelayFrames, m_Residency ) ) {
 		return false;
 	}
 	m_Residency.Policy = m_ResidencyPolicy;
 	m_Residency.nRetirementDelayFrames = m_ResidencyPolicy.nRetireDelayFrames;
 
-	t3dVTStreamingBuffers_t StreamBuffers {};
+	SIRVTStreamingBuffers StreamBuffers{};
 	StreamBuffers.pJobs = m_pStreamJobs;
 	StreamBuffers.nJobCapacity = m_Limits.nMaxStreamJobs;
 	StreamBuffers.pScratchBytes = m_pStreamScratch;
 	StreamBuffers.nScratchLaneCount = m_Limits.nStreamScratchLaneCount;
-	StreamBuffers.nScratchLaneBytes = static_cast<uint32_t>(m_Limits.nStreamScratchBytesPerLane);
+	StreamBuffers.nScratchLaneBytes = static_cast<uint32_t>( m_Limits.nStreamScratchBytesPerLane );
 	StreamBuffers.pScratchLaneOwner = m_pScratchLaneOwner;
 	StreamBuffers.pScratchLaneCompletion = m_ScratchLaneCompletion;
 	StreamBuffers.pPageToJob = m_pStreamPageToJob;
@@ -992,23 +1027,21 @@ bool Terrain3DVirtualTexture::initialize_runtime_state_cold( const t3dVTDatabase
 bool Terrain3DVirtualTexture::publish_neutral_legacy_warm()
 {
 	return m_Gpu.upload_database_warm( m_NeutralDatabase, m_Residency ) && m_Gpu.upload_neutral_page_set_warm( m_Residency, 0u ) &&
-	       t3d_vt_finalize_neutral_publication_warm( m_Residency );
+		   t3d_vt_finalize_neutral_publication_warm( m_Residency );
 }
 
 bool Terrain3DVirtualTexture::validate_package_limits( const t3dVTPackRuntimeStorage_t& rCandidate ) const
 {
 	const t3dVTDatabaseView_t& Database = rCandidate.Database;
 	if ( Database.pHeader == NULL || Database.nRuntimeKind != T3D_VT_RUNTIME_DATABASE_PACK || Database.pRuntimePayloads == NULL ||
-	     Database.pRuntimeAllocations == NULL || Database.pHeader->nAllocationCount == 0u ||
-	     Database.pHeader->nAllocationCount > t3d_vt_allocation_capacity( m_Limits.nMaxMaterials ) || Database.pHeader->nPageCount == 0u ||
-	     Database.pHeader->nPageCount > m_Limits.nMaxVtVirtualPages || Database.nRuntimeTailCount == 0u ||
-	     Database.nRuntimeTailCount > t3d_vt_allocation_capacity( m_Limits.nMaxMaterials ) ||
-	     m_Limits.nStreamScratchBytesPerLane > UINT32_MAX ) {
+		 Database.pRuntimeAllocations == NULL || Database.pHeader->nAllocationCount == 0u ||
+		 Database.pHeader->nAllocationCount > t3d_vt_allocation_capacity( m_Limits.nMaxMaterials ) || Database.pHeader->nPageCount == 0u ||
+		 Database.pHeader->nPageCount > m_Limits.nMaxVtVirtualPages || Database.nRuntimeTailCount == 0u ||
+		 Database.nRuntimeTailCount > t3d_vt_allocation_capacity( m_Limits.nMaxMaterials ) || m_Limits.nStreamScratchBytesPerLane > UINT32_MAX ) {
 		return false;
 	}
 	const uint32_t nV1Count = rCandidate.PackViewV1.m_pHeader->m_nAllocationCount;
-	if ( rCandidate.PackViewV1.m_pAllocations == NULL || rCandidate.pRuntimeTails == NULL ||
-	     nV1Count > UINT32_MAX / T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION )
+	if ( rCandidate.PackViewV1.m_pAllocations == NULL || rCandidate.pRuntimeTails == NULL || nV1Count > UINT32_MAX / T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION )
 		return false;
 	for ( uint32_t i = 0u; i < nV1Count; ++i ) {
 		const t3dVTPackAllocationRecord_t& source = rCandidate.PackViewV1.m_pAllocations[i];
@@ -1020,8 +1053,8 @@ bool Terrain3DVirtualTexture::validate_package_limits( const t3dVTPackRuntimeSto
 		const uint32_t base = t3d_vt_runtime_allocation_base( i );
 		for ( uint32_t c = 0u; c < T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION; ++c ) {
 			const t3dVTAllocation_t& allocation = rCandidate.pRuntimeAllocations[base + c];
-			if ( !allocation.m_nMipCount || allocation.m_nGeneration != source.m_nGeneration ||
-			     allocation.m_nTailIndex == T3D_VT_INVALID_TAIL || allocation.m_nTailIndex >= Database.nRuntimeTailCount )
+			if ( !allocation.m_nMipCount || allocation.m_nGeneration != source.m_nGeneration || allocation.m_nTailIndex == T3D_VT_INVALID_TAIL ||
+				 allocation.m_nTailIndex >= Database.nRuntimeTailCount )
 				return false;
 			const t3dVTTailMetadata_t& tail = rCandidate.pRuntimeTails[allocation.m_nTailIndex];
 			if ( !tail.m_nMipCount || !tail.m_nChannelMask || tail.m_nGeneration != source.m_nGeneration )
@@ -1049,8 +1082,7 @@ bool Terrain3DVirtualTexture::prepare_runtime_package_cpu_cold()
 		return false;
 	}
 
-	if ( m_spatialDemand.isValidFor( Database.nPackageContentSignature ) &&
-	     m_spatialDemand.getVersion() == T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION ) {
+	if ( m_spatialDemand.isValidFor( Database.nPackageContentSignature ) && m_spatialDemand.getVersion() == T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION ) {
 		const auto& view = m_RuntimePack.PackViewV1;
 		const uint32_t nKeys = view.m_pHeader->m_nAllocationCount;
 		std::vector<uint64_t> keys;
@@ -1061,7 +1093,7 @@ bool Terrain3DVirtualTexture::prepare_runtime_package_cpu_cold()
 			keys.push_back( view.m_pAllocationKeys[i].m_nStableKey );
 			ids.push_back( t3d_vt_runtime_allocation_base( view.m_pAllocationKeys[i].m_nAllocationId ) );
 		}
-		static_cast<void>(m_spatialDemand.bindStableKeysCold( keys.data(), ids.data(), nKeys ));
+		static_cast<void>( m_spatialDemand.bindStableKeysCold( keys.data(), ids.data(), nKeys ) );
 	}
 
 	// T04: on-demand v1 loading is cold and optional; an unreadable or stale
@@ -1070,7 +1102,7 @@ bool Terrain3DVirtualTexture::prepare_runtime_package_cpu_cold()
 	m_v1MaterialKeys.clear();
 	m_v1MaterialAllocations.clear();
 	if ( !m_v1DemandPath.is_empty() && m_nV1AssetIdentityHash != 0u &&
-	     m_v1Demand.openCold( m_v1DemandPath, Database.nPackageContentSignature, m_nV1AssetIdentityHash ) ) {
+		 m_v1Demand.openCold( m_v1DemandPath, Database.nPackageContentSignature, m_nV1AssetIdentityHash ) ) {
 		const auto& view = m_RuntimePack.PackViewV1;
 		{
 			const uint32_t nKeys = view.m_pHeader->m_nAllocationCount;
@@ -1113,13 +1145,12 @@ uint32_t Terrain3DVirtualTexture::count_physical_banks() const
 	}
 	uint32_t nCount = 0u;
 	for ( uint32_t c = 0u; c < T3D_VT_CHANNEL_COUNT; ++c ) {
-		nCount += m_pResources->get_vt_bank_countstatic_cast<t3dVTResourceChannel_t>(c);
+		nCount += m_pResources->get_vt_bank_countstatic_cast<t3dVTResourceChannel_t>( c );
 	}
 	return nCount;
 }
 
-bool Terrain3DVirtualTexture::stageDemandIndexCold( const uint8_t *const pBytes, const uint64_t nBytes,
-                                                    const godot::String& rSourceIdentity )
+bool Terrain3DVirtualTexture::stageDemandIndexCold( const uint8_t *const pBytes, const uint64_t nBytes, const godot::String& rSourceIdentity )
 {
 	if ( m_bInitialized || m_bHotSealed || m_bCpuPrepared ) {
 		return false;
@@ -1140,7 +1171,7 @@ bool Terrain3DVirtualTexture::stageDemandIndexCold( const uint8_t *const pBytes,
 	}
 	if ( m_spatialDemand.getVersion() == T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION ) {
 		const godot::CharString bytes = rSourceIdentity.utf8();
-		const uint64_t expected = t3d_vt_demand_hash( static_cast<const uint8_t *>(bytes.get_data(), bytes.length() ));
+		const uint64_t expected = t3d_vt_demand_hash( static_cast<const uint8_t *>( bytes.get_data(), bytes.length() ) );
 		if ( m_spatialDemand.getAssetIdentityHash() != expected ) {
 			m_spatialDemand.resetCold();
 			return false;
@@ -1161,7 +1192,7 @@ bool Terrain3DVirtualTexture::stageDemandV1Cold( const godot::String& path, cons
 	if ( path.is_empty() || sourceIdentity.is_empty() )
 		return true;
 	const godot::CharString utf8 = sourceIdentity.utf8();
-	m_nV1AssetIdentityHash = t3d_vt_demand_hash( static_cast<const uint8_t *>(utf8.get_data(), utf8.length() ));
+	m_nV1AssetIdentityHash = t3d_vt_demand_hash( static_cast<const uint8_t *>( utf8.get_data(), utf8.length() ) );
 	return m_nV1AssetIdentityHash != 0u;
 }
 
@@ -1178,22 +1209,28 @@ bool Terrain3DVirtualTexture::load_spatial_demand_index_cold( const uint8_t *con
 	return m_spatialDemand.loadCold( pBytes, nBytes );
 }
 
-uint32_t Terrain3DVirtualTexture::stage_v1_demand_hot( const float cameraX, const float cameraZ, const float forwardX, const float forwardZ,
-                                                       const uint32_t frame, const float fov, const uint32_t viewHeight )
+uint32_t Terrain3DVirtualTexture::stage_v1_demand_hot(
+	const float cameraX,
+	const float cameraZ,
+	const float forwardX,
+	const float forwardZ,
+	const uint32_t frame,
+	const float fov,
+	const uint32_t viewHeight
+)
 {
 	const t3dVTDatabaseView_t *const db = m_Residency.pDatabase;
-	if ( !m_bInitialized || !m_Streaming.bInitialized || !db || m_bWarmPackagePending ||
-	     !m_v1Demand.validFor( db->nPackageContentSignature ) || m_v1MaterialKeys.empty() || !viewHeight || m_nV1LastStageFrame == frame )
+	if ( !m_bInitialized || !m_Streaming.bInitialized || !db || m_bWarmPackagePending || !m_v1Demand.validFor( db->nPackageContentSignature ) ||
+		 m_v1MaterialKeys.empty() || !viewHeight || m_nV1LastStageFrame == frame )
 		return 0u;
 	m_nV1LastStageFrame = frame;
-	const float cell = static_cast<float>(T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_METERS);
-	const int32_t x = static_cast<int32_t>(floorf( cameraX / cell ));
-	const int32_t z = static_cast<int32_t>(floorf( cameraZ / cell ));
-	const int32_t lx = static_cast<int32_t>(floorf( ( cameraX + forwardX * cell ) / cell ));
-	const int32_t lz = static_cast<int32_t>(floorf( ( cameraZ + forwardZ * cell ) / cell ));
-	const uint8_t view =
-	    ( uint8_t )( ( static_cast<int32_t>(floorf( atan2f( forwardZ, forwardX ) * ( 4.0f / 3.14159265358979323846f ) + 0.5f ) ) & 7 ));
-	// Request current and look-ahead bundles first; cache miss is always a
+	const float cell = static_cast<float>( T3D_VT_DEMAND_BAKED_VISIBILITY_CELL_METERS );
+	const int32_t x = static_cast<int32_t>( floorf( cameraX / cell ) );
+	const int32_t z = static_cast<int32_t>( floorf( cameraZ / cell ) );
+	const int32_t lx = static_cast<int32_t>( floorf( ( cameraX + forwardX * cell ) / cell ) );
+	const int32_t lz = static_cast<int32_t>( floorf( ( cameraZ + forwardZ * cell ) / cell ) );
+	const uint8_t view = ( uint8_t )( ( static_cast<int32_t>( floorf( atan2f( forwardZ, forwardX ) * ( 4.0f / 3.14159265358979323846f ) + 0.5f ) ) & 7 ) );
+	// SIRRequest current and look-ahead bundles first; cache miss is always a
 	// nonblocking no-op in this render frame.
 	m_v1Demand.requestCellHot( x, z, 255u );
 	if ( lx != x || lz != z )
@@ -1208,24 +1245,26 @@ uint32_t Terrain3DVirtualTexture::stage_v1_demand_hot( const float cameraX, cons
 		if ( sector && lx == x && lz == z )
 			break;
 		uint32_t count = 0u, flags = 0u;
-		const t3dVTDemandBakedVisibilityRecord_t *const entries = m_v1Demand.findCellHot( sector ? lx : x, sector ? lz : z, count, flags );
+		const SIRVTDemandBakedVisibilityRecord *const entries = m_v1Demand.findCellHot( sector ? lx : x, sector ? lz : z, count, flags );
 		if ( !entries )
 			continue;
+
 		// Top eight scores only. A v1 bundle is sorted by stable key, not
 		// priority, and its truncated PARTIAL records need reactive fallback.
-		struct Candidate
+		struct SIRCandidate
 		{
 			uint32_t id, score, allocation;
 			uint16_t mip;
 		};
-		Candidate top[8]{};
+
+		SIRCandidate top[8]{};
 		uint32_t selected = 0u;
 		const uint32_t scanCount = MIN( count, 128u );
 		for ( uint32_t i = 0u; i < scanCount; ++i ) {
 			const auto& r = entries[i];
-			if ( r.m_nViewBin != view || ( r.m_nFlags & SIRVTVisibilityRecordFlag::T3D_VT_VISIBILITY_NO_VISIBLE ) != 0u )
+			if ( r.m_nViewBin != view || ( r.m_nFlags & SIRVTVisibilityRecordFlag::T3dVtVisibilityNoVisible ) != 0u )
 				continue;
-			uint32_t low = 0u, high = static_cast<uint32_t>(m_v1MaterialKeys.size());
+			uint32_t low = 0u, high = static_cast<uint32_t>( m_v1MaterialKeys.size() );
 			while ( low < high ) {
 				const uint32_t mid = low + ( high - low ) / 2u;
 				if ( m_v1MaterialKeys[mid] < r.m_nStableMaterialKey )
@@ -1241,14 +1280,14 @@ uint32_t Terrain3DVirtualTexture::stage_v1_demand_hot( const float cameraX, cons
 			const t3dVTAllocation_t& a = m_Residency.Buffers.pAllocations[allocationId];
 			if ( !a.m_nPageCount || !a.m_nMipCount )
 				continue;
-			const uint32_t sourceWidth = MAX( 1u, static_cast<uint32_t>(a.m_nMip0WidthPages) ) * T3D_VT_PAGE_INTERIOR;
+			const uint32_t sourceWidth = MAX( 1u, static_cast<uint32_t>( a.m_nMip0WidthPages ) ) * T3D_VT_PAGE_INTERIOR;
 			const uint16_t wanted = t3d_vt_demand_select_mip( r, m_v1Demand.configCold(), sourceWidth, viewHeight, fov, a.m_nMipCount );
 			if ( wanted == UINT16_MAX )
 				continue;
 			// Ignore single-bin outliers and use confidence as the principal
 			// score. Current-cell demand wins ties over speculative lookahead.
-			const uint32_t score = static_cast<uint32_t>(r.m_nCoverageConfidence) + MIN( 16383u, r.m_nSampleCount / 4u );
-			Candidate candidate = { i, score, allocationId, wanted };
+			const uint32_t score = static_cast<uint32_t>( r.m_nCoverageConfidence ) + MIN( 16383u, r.m_nSampleCount / 4u );
+			SIRCandidate candidate = { i, score, allocationId, wanted };
 			uint32_t pos = 0u;
 			while ( pos < selected && top[pos].score >= score )
 				++pos;
@@ -1271,13 +1310,23 @@ uint32_t Terrain3DVirtualTexture::stage_v1_demand_hot( const float cameraX, cons
 				width = ( width + 1u ) >> 1u;
 				++coarse;
 			}
-			const uint32_t actualMip = MAX( static_cast<uint32_t>(top[i].mip), coarse );
+			const uint32_t actualMip = MAX( static_cast<uint32_t>( top[i].mip ), coarse );
 			const uint32_t qualityBase = t3d_vt_allocation_quality_base_mip( a.m_nFlags );
 			const uint16_t relativeMip = static_cast<uint16_t>( actualMip > qualityBase ? actualMip - qualityBase : 0u );
 			const uint16_t priority =
-			    static_cast<uint16_t>(MIN( 65535u, ( sector ? T3D_VT_PRIORITY_NORMAL_MIN : T3D_VT_PRIORITY_NEAR_MIN ) + top[i].score / 8u ));
-			staged += stage_material_footprint_hot( top[i].allocation, frame, fullMin, fullMax, relativeMip, MIN( 2u, limit - staged ),
-			                                        priority, T3D_VT_REQUEST_PRODUCER_TERRAIN, frame / 3u + sector, NULL );
+				static_cast<uint16_t>( MIN( 65535u, ( sector ? T3D_VT_PRIORITY_NORMAL_MIN : T3D_VT_PRIORITY_NEAR_MIN ) + top[i].score / 8u ) );
+			staged += stage_material_footprint_hot(
+				top[i].allocation,
+				frame,
+				fullMin,
+				fullMax,
+				relativeMip,
+				MIN( 2u, limit - staged ),
+				priority,
+				T3D_VT_REQUEST_PRODUCER_TERRAIN,
+				frame / 3u + sector,
+				NULL
+			);
 		}
 		m_nV1HistogramRecords += selected;
 	}
@@ -1297,7 +1346,7 @@ void Terrain3DVirtualTexture::rebuildFarRegionAllocationTableCold()
 	m_nFarRegionLastStageFrame = UINT32_MAX;
 	m_nRegionalCameraFrame = UINT32_MAX;
 	if ( !m_bRuntimePackLoaded || m_RuntimePack.PackViewV1.m_pHeader == NULL || m_RuntimePack.PackViewV1.m_pAllocationKeys == NULL ||
-	     m_RuntimePack.PackViewV1.m_pAllocations == NULL )
+		 m_RuntimePack.PackViewV1.m_pAllocations == NULL )
 		return;
 	const t3dVTPackBaselineView_t& view = m_RuntimePack.PackViewV1;
 	for ( uint32_t i = 0u; i < view.m_pHeader->m_nAllocationCount; ++i ) {
@@ -1324,19 +1373,24 @@ void Terrain3DVirtualTexture::rebuildFarRegionAllocationTableCold()
 
 // Adaptively prefetch the already cooked regional page hierarchy, through
 // the same staged-request heap and residency/eviction path as source materials.
-uint32_t Terrain3DVirtualTexture::stage_region_surface_demand_hot( const float cameraX, const float cameraZ, const float forwardX,
-                                                                   const float forwardZ, const uint32_t frame, const float fov,
-                                                                   const uint32_t viewHeight )
+uint32_t Terrain3DVirtualTexture::stage_region_surface_demand_hot(
+	const float cameraX,
+	const float cameraZ,
+	const float forwardX,
+	const float forwardZ,
+	const uint32_t frame,
+	const float fov,
+	const uint32_t viewHeight
+)
 {
-	if ( !m_bInitialized || !m_Streaming.bInitialized || !m_Residency.pDatabase || m_bWarmPackagePending || !viewHeight ||
-	     m_nFarRegionLastStageFrame == frame )
+	if ( !m_bInitialized || !m_Streaming.bInitialized || !m_Residency.pDatabase || m_bWarmPackagePending || !viewHeight || m_nFarRegionLastStageFrame == frame )
 		return 0u;
-	const float cell = static_cast<float>(T3D_REGION_WORLD_SIZE_METERS);
+	const float cell = static_cast<float>( T3D_REGION_WORLD_SIZE_METERS );
 	// A teleport must not wait for the next quarter-frame prediction tick.
 	// All state is fixed-size and updated on the render lane; page admission
 	// and physical uploads remain governed by the existing VT budgets.
-	const bool bTeleport = m_nRegionalCameraFrame != UINT32_MAX &&
-	                       ( fabsf( cameraX - m_fRegionalCameraX ) > cell * 1.5f || fabsf( cameraZ - m_fRegionalCameraZ ) > cell * 1.5f );
+	const bool bTeleport =
+		m_nRegionalCameraFrame != UINT32_MAX && ( fabsf( cameraX - m_fRegionalCameraX ) > cell * 1.5f || fabsf( cameraZ - m_fRegionalCameraZ ) > cell * 1.5f );
 	m_nRegionalCameraFrame = frame;
 	m_fRegionalCameraX = cameraX;
 	m_fRegionalCameraZ = cameraZ;
@@ -1348,10 +1402,10 @@ uint32_t Terrain3DVirtualTexture::stage_region_surface_demand_hot( const float c
 		memset( m_szFarLastMipFrame, 0, sizeof( m_szFarLastMipFrame ) );
 	}
 	m_nFarRegionLastStageFrame = frame;
-	const int32_t regionsX[2] = { static_cast<int32_t>(floorf( cameraX / cell ), static_cast<int32_t>(floorf( ( cameraX + forwardX * cell ) / cell ))) };
-	const int32_t regionsZ[2] = { static_cast<int32_t>(floorf( cameraZ / cell ), static_cast<int32_t>(floorf( ( cameraZ + forwardZ * cell ) / cell ))) };
+	const int32_t regionsX[2] = { static_cast<int32_t>( floorf( cameraX / cell ), static_cast<int32_t>( floorf( ( cameraX + forwardX * cell ) / cell ) ) ) };
+	const int32_t regionsZ[2] = { static_cast<int32_t>( floorf( cameraZ / cell ), static_cast<int32_t>( floorf( ( cameraZ + forwardZ * cell ) / cell ) ) ) };
 	const float radians = CLAMP( fov, 30.0f, 140.0f ) * 0.00872664625997f;
-	const float focal = static_cast<float>(viewHeight) / ( 2.0f * tanf( radians ) );
+	const float focal = static_cast<float>( viewHeight ) / ( 2.0f * tanf( radians ) );
 	const float uvMin[2] = { 0.0f, 0.0f };
 	const float uvMax[2] = { 1.0f, 1.0f };
 	const uint32_t limit = MIN( 12u, MAX( 1u, m_nFrameRequestBudget / 6u ) );
@@ -1366,11 +1420,11 @@ uint32_t Terrain3DVirtualTexture::stage_region_surface_demand_hot( const float c
 				if ( rx < -T3D_REGION_MAP_HALF || rz < -T3D_REGION_MAP_HALF || rx >= T3D_REGION_MAP_HALF || rz >= T3D_REGION_MAP_HALF )
 					continue;
 				const uint32_t region =
-				    static_cast<uint32_t>( rz + T3D_REGION_MAP_HALF ) * T3D_REGION_MAP_SIZE + static_cast<uint32_t>( rx + T3D_REGION_MAP_HALF );
+					static_cast<uint32_t>( rz + T3D_REGION_MAP_HALF ) * T3D_REGION_MAP_SIZE + static_cast<uint32_t>( rx + T3D_REGION_MAP_HALF );
 				if ( !m_szComposedRegionAllocations[region] && ( m_bComposedOnlyRegionalDemand || !m_szFarRegionAllocations[region] ) )
 					continue;
-				const float dx = ( static_cast<float>(rx) + 0.5f ) * cell - cameraX;
-				const float dz = ( static_cast<float>(rz) + 0.5f ) * cell - cameraZ;
+				const float dx = ( static_cast<float>( rx ) + 0.5f ) * cell - cameraX;
+				const float dz = ( static_cast<float>( rz ) + 0.5f ) * cell - cameraZ;
 				const float distance = MAX( 16.0f, sqrtf( dx * dx + dz * dz ) - cell * 0.5f );
 				const uint32_t priority = ( sector == 0u && x == 0 && z == 0 ) ? T3D_VT_PRIORITY_NEAR_MIN : T3D_VT_PRIORITY_PREFETCH_MIN;
 				// One V1 admission queue and LRU. Prefer already-authored
@@ -1387,7 +1441,7 @@ uint32_t Terrain3DVirtualTexture::stage_region_surface_demand_hot( const float c
 						const t3dVTAllocation_t& alloc = m_Residency.Buffers.pAllocations[id];
 						if ( !alloc.m_nPageCount || !alloc.m_nMipCount )
 							continue;
-						const float texels = static_cast<float>(alloc.m_nMip0WidthPages) * T3D_VT_PAGE_INTERIOR;
+						const float texels = static_cast<float>( alloc.m_nMip0WidthPages ) * T3D_VT_PAGE_INTERIOR;
 						const float projected = MAX( 1.0f, cell * focal / distance );
 						uint16_t wanted = 0u;
 						for ( float ratio = texels / projected; ratio > 2.0f && wanted + 1u < alloc.m_nMipCount; ratio *= 0.5f )
@@ -1398,11 +1452,20 @@ uint32_t Terrain3DVirtualTexture::stage_region_surface_demand_hot( const float c
 							wanted = old;
 						if ( wanted != old )
 							m_szFarLastMipFrame[historySlot] = frame;
-						m_szFarLastMip[historySlot] = static_cast<uint8_t>(wanted);
+						m_szFarLastMip[historySlot] = static_cast<uint8_t>( wanted );
 						const uint32_t qualityBase = t3d_vt_allocation_quality_base_mip( alloc.m_nFlags );
 						const uint16_t relative = wanted > qualityBase ? static_cast<uint16_t>( wanted - qualityBase ) : 0u;
-						attempted += stage_material_footprint_hot( id, frame, uvMin, uvMax, relative, MIN( 2u, limit - attempted ),
-						                                           static_cast<uint16_t>(priority), T3D_VT_REQUEST_PRODUCER_TERRAIN, frame >> 2u );
+						attempted += stage_material_footprint_hot(
+							id,
+							frame,
+							uvMin,
+							uvMax,
+							relative,
+							MIN( 2u, limit - attempted ),
+							static_cast<uint16_t>( priority ),
+							T3D_VT_REQUEST_PRODUCER_TERRAIN,
+							frame >> 2u
+						);
 					}
 				}
 			}
@@ -1412,41 +1475,45 @@ uint32_t Terrain3DVirtualTexture::stage_region_surface_demand_hot( const float c
 	return attempted;
 }
 
-uint32_t Terrain3DVirtualTexture::stage_spatial_demand_hot( const float fCameraX, const float fCameraZ, const float fForwardX,
-                                                            const float fForwardZ, const uint32_t nFrameId, const float fFovDegrees,
-                                                            const uint32_t nViewportHeight )
+uint32_t Terrain3DVirtualTexture::stage_spatial_demand_hot(
+	const float fCameraX,
+	const float fCameraZ,
+	const float fForwardX,
+	const float fForwardZ,
+	const uint32_t nFrameId,
+	const float fFovDegrees,
+	const uint32_t nViewportHeight
+)
 {
 	T3D_STREAM_PROFILE_SCOPE( T3D_SP_VT_PREDICTION );
 	// V1 demand and V2 presence are separate bounded producers. V1 cannot
 	// disable normal fragment feedback or V2's periodic correction lane.
 	const uint32_t v1Requests = stage_v1_demand_hot( fCameraX, fCameraZ, fForwardX, fForwardZ, nFrameId, fFovDegrees, nViewportHeight );
-	const uint32_t farRequests =
-	    stage_region_surface_demand_hot( fCameraX, fCameraZ, fForwardX, fForwardZ, nFrameId, fFovDegrees, nViewportHeight );
+	const uint32_t farRequests = stage_region_surface_demand_hot( fCameraX, fCameraZ, fForwardX, fForwardZ, nFrameId, fFovDegrees, nViewportHeight );
 	const t3dVTDatabaseView_t *const db = m_Residency.pDatabase;
 	if ( !m_bInitialized || !m_Streaming.bInitialized || db == NULL || !m_spatialDemand.isValidFor( db->nPackageContentSignature ) ||
-	     m_nSpatialDemandLastStageFrame == nFrameId ) {
+		 m_nSpatialDemandLastStageFrame == nFrameId ) {
 		return v1Requests + farRequests;
 	}
 	if ( m_spatialDemand.getVersion() == T3D_VT_DEMAND_STABLE_MATERIAL_FORMAT_VERSION && !m_spatialDemand.hasBoundPredictor() ) {
 		return v1Requests + farRequests;
 	}
-	const float cell = static_cast<float>(m_spatialDemand.getCellMeters());
-	const int32_t x = static_cast<int32_t>(floorf( fCameraX / cell ));
-	const int32_t z = static_cast<int32_t>(floorf( fCameraZ / cell ));
+	const float cell = static_cast<float>( m_spatialDemand.getCellMeters() );
+	const int32_t x = static_cast<int32_t>( floorf( fCameraX / cell ) );
+	const int32_t z = static_cast<int32_t>( floorf( fCameraZ / cell ) );
 	const float octants = atan2f( fForwardZ, fForwardX ) * ( 4.0f / 3.14159265358979323846f );
-	const uint8_t mask = ( uint8_t )( 1u << ( ( static_cast<int32_t>(floorf( octants + 0.5f ) ) & 7 ) ));
+	const uint8_t mask = ( uint8_t )( 1u << ( ( static_cast<int32_t>( floorf( octants + 0.5f ) ) & 7 ) ) );
 	// Reuse the last predictive window while the camera stays in the same
 	// coverage cell/octant. Refresh every fourth frame for residency touches.
-	if ( m_nSpatialDemandLastCellX == x && m_nSpatialDemandLastCellZ == z && m_nSpatialDemandLastOctant == mask &&
-	     ( nFrameId & 3u ) != 0u ) {
+	if ( m_nSpatialDemandLastCellX == x && m_nSpatialDemandLastCellZ == z && m_nSpatialDemandLastOctant == mask && ( nFrameId & 3u ) != 0u ) {
 		return v1Requests + farRequests;
 	}
 	m_nSpatialDemandLastCellX = x;
 	m_nSpatialDemandLastCellZ = z;
 	m_nSpatialDemandLastOctant = mask;
 	m_nSpatialDemandLastStageFrame = nFrameId;
-	const int32_t lookX = static_cast<int32_t>(floorf( ( fCameraX + fForwardX * cell ) / cell ));
-	const int32_t lookZ = static_cast<int32_t>(floorf( ( fCameraZ + fForwardZ * cell ) / cell ));
+	const int32_t lookX = static_cast<int32_t>( floorf( ( fCameraX + fForwardX * cell ) / cell ) );
+	const int32_t lookZ = static_cast<int32_t>( floorf( ( fCameraZ + fForwardZ * cell ) / cell ) );
 	const int32_t cx[2] = { x, lookX };
 	const int32_t cz[2] = { z, lookZ };
 	const uint32_t cap = MIN( 48u, MAX( 1u, m_nFrameRequestBudget / 2u ) );
@@ -1460,9 +1527,9 @@ uint32_t Terrain3DVirtualTexture::stage_spatial_demand_hot( const float fCameraX
 			break;
 		}
 		uint32_t count = 0u;
-		const t3dVTDemandRecord_t *const records = m_spatialDemand.findCellHot( cx[sector], cz[sector], count );
+		const SIRVTDemandRecord *const records = m_spatialDemand.findCellHot( cx[sector], cz[sector], count );
 		for ( uint32_t i = 0u; records && i < count; ++i ) {
-			const t3dVTDemandRecord_t& item = records[i];
+			const SIRVTDemandRecord& item = records[i];
 			if ( ( item.nViewMask & mask ) == 0u ) {
 				continue;
 			}
@@ -1505,16 +1572,27 @@ uint32_t Terrain3DVirtualTexture::stage_spatial_demand_hot( const float fCameraX
 				}
 				continue;
 			}
-			const float uvMin[2] = { static_cast<float>(item.nUvMinX) / 65535.0f, static_cast<float>(item.nUvMinY) / 65535.0f };
-			const float uvMax[2] = { static_cast<float>(item.nUvMaxX) / 65535.0f, static_cast<float>(item.nUvMaxY) / 65535.0f };
-			const uint16_t priority = sector == 0u ? static_cast<uint16_t>(MIN( 65535u, T3D_VT_PRIORITY_NEAR_MIN + static_cast<uint32_t>(item.nCoverage) / 8u ))
-			                                       : ( uint16_t )( T3D_VT_PRIORITY_NORMAL_MIN + static_cast<uint32_t>(item.nCoverage) / 32u );
+			const float uvMin[2] = { static_cast<float>( item.nUvMinX ) / 65535.0f, static_cast<float>( item.nUvMinY ) / 65535.0f };
+			const float uvMax[2] = { static_cast<float>( item.nUvMaxX ) / 65535.0f, static_cast<float>( item.nUvMaxY ) / 65535.0f };
+			const uint16_t priority = sector == 0u
+										  ? static_cast<uint16_t>( MIN( 65535u, T3D_VT_PRIORITY_NEAR_MIN + static_cast<uint32_t>( item.nCoverage ) / 8u ) )
+										  : ( uint16_t )( T3D_VT_PRIORITY_NORMAL_MIN + static_cast<uint32_t>( item.nCoverage ) / 32u );
 			bool fullyStaged = false;
 			// A baked record does not prove that its requests fit this frame's
 			// admission budget. Only a complete current-cell sweep may suppress
 			// reactive demand or fragment feedback for covered terrain.
-			attempted += stage_material_footprint_hot( item.nAllocation, nFrameId, uvMin, uvMax, item.nMip, cap - attempted, priority,
-			                                           T3D_VT_REQUEST_PRODUCER_TERRAIN, nFrameId / 3u + sector, &fullyStaged );
+			attempted += stage_material_footprint_hot(
+				item.nAllocation,
+				nFrameId,
+				uvMin,
+				uvMax,
+				item.nMip,
+				cap - attempted,
+				priority,
+				T3D_VT_REQUEST_PRODUCER_TERRAIN,
+				nFrameId / 3u + sector,
+				&fullyStaged
+			);
 			if ( sector == 0u && ( !fullyStaged || item.nReserved1 != 0u ) ) {
 				currentCellComplete = false;
 				if ( tracked != UINT32_MAX ) {
@@ -1537,22 +1615,21 @@ uint32_t Terrain3DVirtualTexture::stage_spatial_demand_hot( const float fCameraX
 	return attempted + v1Requests + farRequests;
 }
 
-bool Terrain3DVirtualTexture::shouldScanTerrainAllocationHot( const float x, const float z, const uint32_t nAllocation,
-                                                              const uint32_t nFrameId )
+bool Terrain3DVirtualTexture::shouldScanTerrainAllocationHot( const float x, const float z, const uint32_t nAllocation, const uint32_t nFrameId )
 {
 	// Histogram material/mip visibility has no virtual-page coverage proof.
 	// Until T05/T07, the reactive VT discovery path must remain authoritative.
 	if ( m_Residency.pDatabase && m_v1Demand.validFor( m_Residency.pDatabase->nPackageContentSignature ) )
 		return true;
 	if ( !m_spatialDemand.hasBoundPredictor() || m_nSpatialDemandCoveredAllocationCount == 0u || m_Residency.pDatabase == NULL ||
-	     !m_spatialDemand.isValidFor( m_Residency.pDatabase->nPackageContentSignature ) ||
-	     ( m_nSpatialDemandLastStageFrame == UINT32_MAX || static_cast<uint32_t>( nFrameId - m_nSpatialDemandLastStageFrame ) > 3u ) ||
-	     ( nFrameId & 3u ) == 0u ) {
+		 !m_spatialDemand.isValidFor( m_Residency.pDatabase->nPackageContentSignature ) ||
+		 ( m_nSpatialDemandLastStageFrame == UINT32_MAX || static_cast<uint32_t>( nFrameId - m_nSpatialDemandLastStageFrame ) > 3u ) ||
+		 ( nFrameId & 3u ) == 0u ) {
 		return true;
 	}
-	const float cell = static_cast<float>(m_spatialDemand.getCellMeters());
-	const int32_t cellX = static_cast<int32_t>(floorf( x / cell ));
-	const int32_t cellZ = static_cast<int32_t>(floorf( z / cell ));
+	const float cell = static_cast<float>( m_spatialDemand.getCellMeters() );
+	const int32_t cellX = static_cast<int32_t>( floorf( x / cell ) );
+	const int32_t cellZ = static_cast<int32_t>( floorf( z / cell ) );
 	if ( cellX != m_nSpatialDemandLastCellX || cellZ != m_nSpatialDemandLastCellZ ) {
 		return true;
 	}
@@ -1564,8 +1641,7 @@ bool Terrain3DVirtualTexture::shouldScanTerrainAllocationHot( const float x, con
 	return true;
 }
 
-bool Terrain3DVirtualTexture::prepare_cpu_cold( const t3dWorldLimits_t& pLimits, const t3dVTGpuResourcePlan_t& pPlan,
-                                                const uint32_t nStartupGeneration )
+bool Terrain3DVirtualTexture::prepare_cpu_cold( const t3dWorldLimits_t& pLimits, const t3dVTGpuResourcePlan_t& pPlan, const uint32_t nStartupGeneration )
 {
 	if ( m_bInitialized || m_bCpuPrepared || m_pRuntimeAllocatorZone == NULL || !t3d_world_validate_limits( pLimits ) ) {
 		return false;
@@ -1580,9 +1656,9 @@ bool Terrain3DVirtualTexture::prepare_cpu_cold( const t3dWorldLimits_t& pLimits,
 		m_StreamingLimits.nMaxAdmittedRequestsPerFrame = pLimits.nMaxStreamJobs < 64u ? pLimits.nMaxStreamJobs : 64u;
 	}
 	if ( m_StreamingLimits.nMaxUploadBytesPerFrame == 0u || m_StreamingLimits.nMaxUploadBytesPerFrame > pLimits.nMaxUploadBytesPerFrame ||
-	     m_StreamingLimits.nMaxPageSetsPerFrame == 0u || m_StreamingLimits.nMaxPageSetsPerFrame > pLimits.nMaxStreamJobs ||
-	     m_StreamingLimits.nMaxInFlightIoJobs == 0u || m_StreamingLimits.nMaxInFlightIoJobs > pLimits.nStreamScratchLaneCount ||
-	     m_StreamingLimits.nMaxAdmittedRequestsPerFrame == 0u || m_StreamingLimits.nMaxAdmittedRequestsPerFrame > pLimits.nMaxStreamJobs ) {
+		 m_StreamingLimits.nMaxPageSetsPerFrame == 0u || m_StreamingLimits.nMaxPageSetsPerFrame > pLimits.nMaxStreamJobs ||
+		 m_StreamingLimits.nMaxInFlightIoJobs == 0u || m_StreamingLimits.nMaxInFlightIoJobs > pLimits.nStreamScratchLaneCount ||
+		 m_StreamingLimits.nMaxAdmittedRequestsPerFrame == 0u || m_StreamingLimits.nMaxAdmittedRequestsPerFrame > pLimits.nMaxStreamJobs ) {
 		return false;
 	}
 	m_Limits = pLimits;
@@ -1595,13 +1671,20 @@ bool Terrain3DVirtualTexture::prepare_cpu_cold( const t3dWorldLimits_t& pLimits,
 		t3dStartupDomainSetStage( m_startupState, T3D_STARTUP_PREPARING );
 	}
 	++m_nStartupCpuImagePrepareCount;
-	const bool bCpuReady =
-	    allocate_cpu_image_cold() && ( m_bRuntimePackLoaded ? prepare_runtime_package_cpu_cold() : prepare_neutral_legacy_cpu_cold() ) &&
-	    m_Gpu.prepare_cpu_cold( pPlan, pLimits ) &&
-	    ( !m_bRuntimePackLoaded || m_RuntimePack.Database.pFileSource == NULL || m_Gpu.prepare_file_tails_cold( m_RuntimePack.Database ) );
+	const bool bCpuReady = allocate_cpu_image_cold() && ( m_bRuntimePackLoaded ? prepare_runtime_package_cpu_cold() : prepare_neutral_legacy_cpu_cold() ) &&
+						   m_Gpu.prepare_cpu_cold( pPlan, pLimits ) &&
+						   ( !m_bRuntimePackLoaded || m_RuntimePack.Database.pFileSource == NULL || m_Gpu.prepare_file_tails_cold( m_RuntimePack.Database ) );
 	m_nStartupCpuImagePrepareUsecLast = t3dVtTicksUsec() - nCpuStartedUsec;
-	godot::UtilityFunctions::print( "[Terrain3D][Startup][VT] CPU PREP generation=", m_nStartupGeneration, " bytes=", m_nCpuImageBytes,
-	                                " elapsed=", m_nStartupCpuImagePrepareUsecLast, " us ready=", bCpuReady );
+	godot::UtilityFunctions::print(
+		"[Terrain3D][Startup][VT] CPU PREP generation=",
+		m_nStartupGeneration,
+		" bytes=",
+		m_nCpuImageBytes,
+		" elapsed=",
+		m_nStartupCpuImagePrepareUsecLast,
+		" us ready=",
+		bCpuReady
+	);
 	if ( !bCpuReady ) {
 		if ( bTrackStartup ) {
 			mark_startup_failed( m_nStartupGeneration );
@@ -1620,7 +1703,7 @@ bool Terrain3DVirtualTexture::prepare_cpu_cold( const t3dWorldLimits_t& pLimits,
 	if ( bTrackStartup ) {
 		t3dStartupDomainSetCompletedUnits( m_startupState, 1u );
 		t3dStartupDomainSetStage( m_startupState, T3D_STARTUP_CPU_READY );
-		godot::UtilityFunctions::print( "[Terrain3D][Startup][VT] CPU READY generation=", m_nStartupGeneration );
+		godot::UtilityFunctions::print( "[Terrain3D][Startup][VT] CPU Ready generation=", m_nStartupGeneration );
 	}
 	return true;
 }
@@ -1636,8 +1719,9 @@ bool Terrain3DVirtualTexture::prepare_gpu_storage_cold( Terrain3DVTResourceImage
 	++m_nStartupGpuStoragePrepareCount;
 	const bool bReady = m_Gpu.prepare_storage_cold( pResources, m_Limits );
 	m_nStartupGpuStoragePrepareUsecLast = t3dVtTicksUsec() - nStartedUsec;
-	godot::UtilityFunctions::print( "[Terrain3D][Startup][VT] GPU STORAGE generation=", m_nStartupGeneration,
-	                                " elapsed=", m_nStartupGpuStoragePrepareUsecLast, " us ready=", bReady );
+	godot::UtilityFunctions::print(
+		"[Terrain3D][Startup][VT] GPU STORAGE generation=", m_nStartupGeneration, " elapsed=", m_nStartupGpuStoragePrepareUsecLast, " us ready=", bReady
+	);
 	if ( !bReady ) {
 		if ( bTrackStartup )
 			mark_startup_failed( m_nStartupGeneration );
@@ -1648,7 +1732,7 @@ bool Terrain3DVirtualTexture::prepare_gpu_storage_cold( Terrain3DVTResourceImage
 	if ( bTrackStartup ) {
 		t3dStartupDomainSetCompletedUnits( m_startupState, 2u );
 		t3dStartupDomainSetStage( m_startupState, T3D_STARTUP_GPU_PENDING );
-		godot::UtilityFunctions::print( "[Terrain3D][Startup][VT] STORAGE READY generation=", m_nStartupGeneration );
+		godot::UtilityFunctions::print( "[Terrain3D][Startup][VT] STORAGE Ready generation=", m_nStartupGeneration );
 	}
 	return true;
 }
@@ -1689,7 +1773,7 @@ bool Terrain3DVirtualTexture::service_gpu_executable_cold( const uint32_t nMaxWo
 		if ( bTrackStartup ) {
 			t3dStartupDomainSetCompletedUnits( m_startupState, 3u );
 			t3dStartupDomainSetStage( m_startupState, T3D_STARTUP_GPU_READY );
-			godot::UtilityFunctions::print( "[Terrain3D][Startup][VT] GPU READY generation=", m_nStartupGeneration );
+			godot::UtilityFunctions::print( "[Terrain3D][Startup][VT] GPU Ready generation=", m_nStartupGeneration );
 		}
 	}
 	return true;
@@ -1707,8 +1791,7 @@ bool Terrain3DVirtualTexture::publish_initial_cold()
 
 bool Terrain3DVirtualTexture::service_initial_publication_cold( const uint64_t nMaxBytes, const uint32_t nMaxWorkUnits )
 {
-	if ( !m_bCpuPrepared || !m_bGpuStoragePrepared || !m_bExecutableBound || m_pResources == NULL || nMaxBytes == 0u ||
-	     nMaxWorkUnits == 0u ) {
+	if ( !m_bCpuPrepared || !m_bGpuStoragePrepared || !m_bExecutableBound || m_pResources == NULL || nMaxBytes == 0u || nMaxWorkUnits == 0u ) {
 		return false;
 	}
 	if ( m_bInitialPublished ) {
@@ -1735,8 +1818,7 @@ bool Terrain3DVirtualTexture::service_initial_publication_cold( const uint64_t n
 	if ( m_bRuntimePackLoaded ) {
 		bPublicationReady = t3d_vt_finalize_package_publication_warm( m_Residency );
 	} else if ( !m_Residency.bNeutralPublished ) {
-		bPublicationReady =
-		    m_Gpu.upload_neutral_page_set_warm( m_Residency, 0u ) && t3d_vt_finalize_neutral_publication_warm( m_Residency );
+		bPublicationReady = m_Gpu.upload_neutral_page_set_warm( m_Residency, 0u ) && t3d_vt_finalize_neutral_publication_warm( m_Residency );
 	}
 	m_nStartupInitialPublicationUsecLast += t3dVtTicksUsec() - nPublicationStartedUsec;
 	if ( !bPublicationReady ) {
@@ -1773,8 +1855,9 @@ bool Terrain3DVirtualTexture::service_initial_publication_cold( const uint64_t n
 		t3dStartupDomainSetCompletedUnits( m_startupState, 4u );
 		t3dStartupDomainFinish( m_startupState, T3D_STARTUP_COMMITTED, t3dVtTicksUsec() );
 	}
-	godot::UtilityFunctions::print( "[Terrain3D][Startup][VT] INITIAL PUBLICATION generation=", m_nStartupGeneration,
-	                                " elapsed=", m_nStartupInitialPublicationUsecLast, " us ready=true" );
+	godot::UtilityFunctions::print(
+		"[Terrain3D][Startup][VT] INITIAL PUBLICATION generation=", m_nStartupGeneration, " elapsed=", m_nStartupInitialPublicationUsecLast, " us ready=true"
+	);
 	return true;
 }
 
@@ -1851,7 +1934,7 @@ bool Terrain3DVirtualTexture::validate_hot_plateau_reference_debug()
 		return false;
 	}
 	if ( m_pResources->get_stats().nGpuCreateCount != m_Stats.nPhysicalCacheCreateEpoch ||
-	     m_pResources->get_stats().nGpuFreeCount != m_Stats.nPhysicalCacheFreeEpoch ) {
+		 m_pResources->get_stats().nGpuFreeCount != m_Stats.nPhysicalCacheFreeEpoch ) {
 		++m_Stats.nPhysicalCacheAllocationEventsAfterSeal;
 		++m_Stats.nHotViolationCount;
 		return false;
@@ -1863,30 +1946,37 @@ bool Terrain3DVirtualTexture::is_initialized() const
 {
 	return m_bInitialized;
 }
+
 bool Terrain3DVirtualTexture::is_cpu_ready() const
 {
 	return m_bCpuPrepared;
 }
+
 bool Terrain3DVirtualTexture::is_gpu_storage_ready() const
 {
 	return m_bGpuStoragePrepared;
 }
+
 bool Terrain3DVirtualTexture::is_gpu_ready() const
 {
 	return m_bExecutableBound;
 }
+
 bool Terrain3DVirtualTexture::is_initial_published() const
 {
 	return m_bInitialPublished;
 }
+
 bool Terrain3DVirtualTexture::is_hot_sealed() const
 {
 	return m_bHotSealed;
 }
+
 bool Terrain3DVirtualTexture::is_readback_enabled() const
 {
 	return m_Gpu.is_readback_enabled();
 }
+
 uint64_t Terrain3DVirtualTexture::get_cpu_image_bytes() const
 {
 	return m_nCpuImageBytes;
@@ -1896,6 +1986,7 @@ uint64_t Terrain3DVirtualTexture::get_gpu_reserved_bytes() const
 {
 	return m_Gpu.get_reserved_gpu_bytes();
 }
+
 uint32_t Terrain3DVirtualTexture::get_page_table_generation() const
 {
 	return m_Residency.nPageTableGeneration;
@@ -1931,9 +2022,7 @@ uint32_t Terrain3DVirtualTexture::getLoadedPackageTailAtlasHeightCold() const
 	if ( !m_bRuntimePackLoaded )
 		return T3D_VT_TAIL_TILE;
 	uint32_t nHeight = 0u;
-	return t3d_vt_compute_active_tail_height_cold( m_RuntimePack.pRuntimeTails, m_RuntimePack.Database.nRuntimeTailCount, nHeight )
-	           ? nHeight
-			   : 0u;
+	return t3d_vt_compute_active_tail_height_cold( m_RuntimePack.pRuntimeTails, m_RuntimePack.Database.nRuntimeTailCount, nHeight ) ? nHeight : 0u;
 }
 
 uint32_t Terrain3DVirtualTexture::getDatabaseGeneration() const
@@ -1966,8 +2055,7 @@ uint32_t Terrain3DVirtualTexture::getMaterialVTAllocationId( const uint32_t nMat
 		return T3D_VT_INVALID_ALLOCATION;
 	}
 	uint32_t nAllocationId = T3D_VT_INVALID_ALLOCATION;
-	return findMaterialAllocationCold( t3d_vt_terrain_material_stable_key( nMaterialId ), nAllocationId ) ? nAllocationId
-	                                                                                                      : T3D_VT_INVALID_ALLOCATION;
+	return findMaterialAllocationCold( t3d_vt_terrain_material_stable_key( nMaterialId ), nAllocationId ) ? nAllocationId : T3D_VT_INVALID_ALLOCATION;
 }
 
 bool Terrain3DVirtualTexture::supportsSparseV1() const
@@ -1981,29 +2069,25 @@ uint32_t Terrain3DVirtualTexture::getTerrainMegaVTAllocationBase() const
 	return m_Limits.nMaxMaterials * T3D_VT_CHANNEL_COUNT;
 }
 
-bool Terrain3DVirtualTexture::getComposedRegionAllocationCold( const uint32_t nRegionMapIndex, uint32_t& rAllocation,
-                                                               uint32_t& rGeneration ) const
+bool Terrain3DVirtualTexture::getComposedRegionAllocationCold( const uint32_t nRegionMapIndex, uint32_t& rAllocation, uint32_t& rGeneration ) const
 {
 	rAllocation = T3D_VT_INVALID_ALLOCATION;
 	rGeneration = 0u;
 	if ( nRegionMapIndex >= T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY )
 		return false;
 	Terrain3DScopedLock packageLock( m_packageMutex );
-	if ( !m_bInitialized || !m_bRuntimePackLoaded || m_bWarmPackagePending ||
-	     m_RuntimePack.Database.nRuntimeKind != T3D_VT_RUNTIME_DATABASE_PACK )
+	if ( !m_bInitialized || !m_bRuntimePackLoaded || m_bWarmPackagePending || m_RuntimePack.Database.nRuntimeKind != T3D_VT_RUNTIME_DATABASE_PACK )
 		return false;
 	uint32_t source = T3D_VT_INVALID_ALLOCATION;
-	if ( !t3d_vt_pack_runtime_find_allocation_by_stable_key( m_RuntimePack, t3d_vt_composed_region_stable_key( nRegionMapIndex ),
-	                                                         source ) ||
-	     m_RuntimePack.PackViewV1.m_pHeader == NULL || source >= m_RuntimePack.PackViewV1.m_pHeader->m_nAllocationCount )
+	if ( !t3d_vt_pack_runtime_find_allocation_by_stable_key( m_RuntimePack, t3d_vt_composed_region_stable_key( nRegionMapIndex ), source ) ||
+		 m_RuntimePack.PackViewV1.m_pHeader == NULL || source >= m_RuntimePack.PackViewV1.m_pHeader->m_nAllocationCount )
 		return false;
 	const t3dVTPackAllocationRecord_t& allocation = m_RuntimePack.PackViewV1.m_pAllocations[source];
 	if ( allocation.m_nConsumer != T3D_VT_CONSUMER_COMPOSED || allocation.m_nGeneration == 0u ||
-	     ( allocation.m_nChannelMask & T3D_VT_COMPOSED_REQUIRED_CHANNEL_MASK ) != T3D_VT_COMPOSED_REQUIRED_CHANNEL_MASK )
+		 ( allocation.m_nChannelMask & T3D_VT_COMPOSED_REQUIRED_CHANNEL_MASK ) != T3D_VT_COMPOSED_REQUIRED_CHANNEL_MASK )
 		return false;
 	const uint32_t runtimeAllocation = t3d_vt_runtime_allocation_base( source );
-	if ( runtimeAllocation > m_Residency.nAllocationCount ||
-	     m_Residency.nAllocationCount - runtimeAllocation < T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION )
+	if ( runtimeAllocation > m_Residency.nAllocationCount || m_Residency.nAllocationCount - runtimeAllocation < T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION )
 		return false;
 	rAllocation = runtimeAllocation;
 	rGeneration = allocation.m_nGeneration;
@@ -2017,16 +2101,16 @@ uint32_t Terrain3DVirtualTexture::getTerrainMegaVTAllocationId( const uint32_t n
 	}
 	uint32_t nAllocation = T3D_VT_INVALID_ALLOCATION;
 	return findMaterialAllocationCold( t3d_vt_terrain_region_stable_key( nRegionMapIndex ), nAllocation )
-	           ? nAllocation
+			   ? nAllocation
 			   : getTerrainMegaVTAllocationBase() + nRegionMapIndex * T3D_VT_RUNTIME_CHANNELS_PER_ALLOCATION;
 }
+
 bool Terrain3DVirtualTexture::getTerrainMegaVTCookedGenerationCold( const uint32_t nRegionMapIndex, uint32_t& rGeneration ) const
 {
 	Terrain3DScopedLock packageLock( m_packageMutex );
 	uint32_t nAllocation = 0u;
 	if ( !m_bRuntimePackLoaded || m_RuntimePack.Database.nRuntimeKind != T3D_VT_RUNTIME_DATABASE_PACK ||
-	     !t3d_vt_pack_runtime_find_allocation_by_stable_key( m_RuntimePack, t3d_vt_terrain_region_stable_key( nRegionMapIndex ),
-	                                                         nAllocation ) ) {
+		 !t3d_vt_pack_runtime_find_allocation_by_stable_key( m_RuntimePack, t3d_vt_terrain_region_stable_key( nRegionMapIndex ), nAllocation ) ) {
 		return false;
 	}
 	const auto& allocation = m_RuntimePack.PackViewV1.m_pAllocations[nAllocation];
@@ -2036,14 +2120,17 @@ bool Terrain3DVirtualTexture::getTerrainMegaVTCookedGenerationCold( const uint32
 	rGeneration = allocation.m_nGeneration;
 	return true;
 }
+
 const t3dVTDatabaseView_t *Terrain3DVirtualTexture::get_database() const
 {
 	return m_Residency.pDatabase;
 }
+
 const Terrain3DVTResourceImage *Terrain3DVirtualTexture::get_resource_image() const
 {
 	return m_bInitialized ? m_pResources : NULL;
 }
+
 bool Terrain3DVirtualTexture::apply_quality_profile_state_v1( t3dVTAllocation_t *const pAllocations, const uint32_t nAllocationCount )
 {
 	if ( !m_bRuntimePackLoaded || m_RuntimePack.Database.nRuntimeKind != T3D_VT_RUNTIME_DATABASE_PACK ) {
@@ -2051,8 +2138,7 @@ bool Terrain3DVirtualTexture::apply_quality_profile_state_v1( t3dVTAllocation_t 
 		m_QualityStats.nRequestedProfile = m_nRequestedQualityProfile;
 		return true;
 	}
-	return t3d_vt_pack_runtime_apply_quality_profile( m_RuntimePack.Database, pAllocations, nAllocationCount, m_nRequestedQualityProfile,
-	                                                  m_QualityStats );
+	return t3d_vt_pack_runtime_apply_quality_profile( m_RuntimePack.Database, pAllocations, nAllocationCount, m_nRequestedQualityProfile, m_QualityStats );
 }
 
 bool Terrain3DVirtualTexture::set_quality_profile( const uint32_t nProfile )
@@ -2083,14 +2169,14 @@ bool Terrain3DVirtualTexture::set_quality_profile( const uint32_t nProfile )
 	}
 
 	if ( m_bInitialized ) {
-		memcpy( m_Residency.Buffers.pAllocations, m_RuntimePack.pRuntimeAllocations,
-		        static_cast<size_t>(nAllocationCount * sizeof(  t3dVTAllocation_t  )) );
+		memcpy( m_Residency.Buffers.pAllocations, m_RuntimePack.pRuntimeAllocations, static_cast<size_t>( nAllocationCount * sizeof( t3dVTAllocation_t ) ) );
 		if ( !m_Gpu.update_allocation_quality_hot( m_Residency ) ) {
 			m_nRequestedQualityProfile = nOldRequestedProfile;
 			m_QualityStats = OldStats;
 			if ( apply_quality_profile_state_v1( m_RuntimePack.pRuntimeAllocations, nAllocationCount ) ) {
-				memcpy( m_Residency.Buffers.pAllocations, m_RuntimePack.pRuntimeAllocations,
-				        static_cast<size_t>(nAllocationCount * sizeof(  t3dVTAllocation_t  )) );
+				memcpy(
+					m_Residency.Buffers.pAllocations, m_RuntimePack.pRuntimeAllocations, static_cast<size_t>( nAllocationCount * sizeof( t3dVTAllocation_t ) )
+				);
 				m_Gpu.update_allocation_quality_hot( m_Residency );
 			}
 			m_QualityStats = OldStats;
@@ -2108,22 +2194,27 @@ uint32_t Terrain3DVirtualTexture::get_requested_quality_profile() const
 {
 	return m_nRequestedQualityProfile;
 }
+
 uint32_t Terrain3DVirtualTexture::get_package_fully_supported_profile_mask() const
 {
 	return m_QualityStats.nPackageFullySupportedProfileMask;
 }
+
 uint32_t Terrain3DVirtualTexture::get_quality_fallback_allocation_count() const
 {
 	return m_QualityStats.nFallbackAllocationCount;
 }
+
 uint32_t Terrain3DVirtualTexture::get_quality_generation() const
 {
 	return m_nQualityGeneration;
 }
+
 uint32_t Terrain3DVirtualTexture::get_allocations_by_highest_profile( const uint32_t nProfile ) const
 {
 	return nProfile < T3D_VT_QUALITY_PROFILE_COUNT ? m_QualityStats.nAllocationsByHighestProfile[nProfile] : 0u;
 }
+
 uint32_t Terrain3DVirtualTexture::get_allocations_by_resolved_profile( const uint32_t nProfile ) const
 {
 	return nProfile < T3D_VT_QUALITY_PROFILE_COUNT ? m_QualityStats.nAllocationsByResolvedProfile[nProfile] : 0u;
@@ -2133,34 +2224,42 @@ uint32_t Terrain3DVirtualTexture::getPhysicalFormatFamilyCountV1() const
 {
 	return T3D_VT_PHYSICAL_FORMAT_COUNT;
 }
+
 bool Terrain3DVirtualTexture::getPhysicalFormatFamilyBindingV1( const uint32_t nFamily, RID& rRid, uint32_t& rLayerCount ) const
 {
 	return m_bInitialized && m_Gpu.get_physical_family_binding_v1( nFamily, rRid, rLayerCount );
 }
+
 t3dVTResidencyState_t& Terrain3DVirtualTexture::get_residency()
 {
 	return m_Residency;
 }
+
 const t3dVTResidencyState_t& Terrain3DVirtualTexture::get_residency() const
 {
 	return m_Residency;
 }
-t3dVTStreamingState_t& Terrain3DVirtualTexture::get_streaming()
+
+SIRVTStreamingState& Terrain3DVirtualTexture::get_streaming()
 {
 	return m_Streaming;
 }
-const t3dVTStreamingState_t& Terrain3DVirtualTexture::get_streaming() const
+
+const SIRVTStreamingState& Terrain3DVirtualTexture::get_streaming() const
 {
 	return m_Streaming;
 }
+
 Terrain3DVTGpu& Terrain3DVirtualTexture::get_gpu()
 {
 	return m_Gpu;
 }
+
 const Terrain3DVTGpu& Terrain3DVirtualTexture::get_gpu() const
 {
 	return m_Gpu;
 }
+
 const t3dVirtualTextureStats_t& Terrain3DVirtualTexture::get_stats() const
 {
 	return m_Stats;
@@ -2168,89 +2267,88 @@ const t3dVirtualTextureStats_t& Terrain3DVirtualTexture::get_stats() const
 
 t3dVTFinalTelemetry_t Terrain3DVirtualTexture::get_final_telemetry_reference_debug() const
 {
-	t3dVTFinalTelemetry_t Result {};
+	t3dVTFinalTelemetry_t SIRResult{};
 	if ( !m_bInitialized || m_Residency.pDatabase == NULL || m_Residency.pDatabase->pHeader == NULL ) {
-		return Result;
+		return SIRResult;
 	}
-	Result.nAllocations = m_Residency.pDatabase->pHeader->nAllocationCount;
-	Result.nVirtualPages = m_Residency.pDatabase->pHeader->nPageCount;
-	Result.nPhysicalCapacity = m_Residency.Buffers.nPhysicalPageSetCapacity;
+	SIRResult.nAllocations = m_Residency.pDatabase->pHeader->nAllocationCount;
+	SIRResult.nVirtualPages = m_Residency.pDatabase->pHeader->nPageCount;
+	SIRResult.nPhysicalCapacity = m_Residency.Buffers.nPhysicalPageSetCapacity;
 	for ( uint32_t iSlot = 0u; iSlot < m_Residency.Buffers.nPhysicalPageSetCapacity; ++iSlot ) {
-		const t3dVTPhysicalSlot_t& Slot = m_Residency.Buffers.pPhysicalPageSets[iSlot];
-		const bool bResident = Slot.m_nVirtualPage != T3D_VT_INVALID_PAGE;
-		const bool bPending = ( Slot.m_nFlags & T3D_VT_SLOT_PENDING ) != 0u;
-		const bool bRetiring = ( Slot.m_nFlags & T3D_VT_SLOT_RETIRED ) != 0u;
-		Result.nPhysicalResident += bResident ? 1u : 0u;
-		Result.nPhysicalFree += !bResident && !bPending ? 1u : 0u;
-		Result.nPhysicalRetiring += bRetiring ? 1u : 0u;
+		const t3dVTPhysicalSlot_t& SIRSlot = m_Residency.Buffers.pPhysicalPageSets[iSlot];
+		const bool bResident = SIRSlot.m_nVirtualPage != T3D_VT_INVALID_PAGE;
+		const bool bPending = ( SIRSlot.m_nFlags & T3D_VT_SLOT_PENDING ) != 0u;
+		const bool bRetiring = ( SIRSlot.m_nFlags & T3D_VT_SLOT_RETIRED ) != 0u;
+		SIRResult.nPhysicalResident += bResident ? 1u : 0u;
+		SIRResult.nPhysicalFree += !bResident && !bPending ? 1u : 0u;
+		SIRResult.nPhysicalRetiring += bRetiring ? 1u : 0u;
 		if ( !bResident || bRetiring ) {
 			continue;
 		}
-		const uint16_t nCategory = t3d_vt_residency_category_reference_debug( *m_Residency.pDatabase, Slot.m_nVirtualPage );
+		const uint16_t nCategory = t3d_vt_residency_category_reference_debug( *m_Residency.pDatabase, SIRSlot.m_nVirtualPage );
 		switch ( nCategory ) {
 		case T3D_VT_RESIDENCY_CLUTTER:
-			++Result.nResidentClutter;
+			++SIRResult.nResidentClutter;
 			break;
 		case T3D_VT_RESIDENCY_GROUND_COVER:
-			++Result.nResidentGroundCover;
+			++SIRResult.nResidentGroundCover;
 			break;
 		case T3D_VT_RESIDENCY_OCCLUDER:
-			++Result.nResidentOccluder;
+			++SIRResult.nResidentOccluder;
 			break;
 		case T3D_VT_RESIDENCY_HLOD:
-			++Result.nResidentHlod;
+			++SIRResult.nResidentHlod;
 			break;
 		case T3D_VT_RESIDENCY_TERRAIN:
 		default:
-			++Result.nResidentTerrain;
+			++SIRResult.nResidentTerrain;
 			break;
 		}
 	}
 	const t3dVTGpuStats_t& GpuStats = m_Gpu.get_stats();
-	Result.nRequestCapacity = m_Limits.nMaxVtRequests;
-	Result.nRequestAttempts = GpuStats.nRequestAttempts;
-	Result.nRequestUnique = GpuStats.nRequestUnique;
-	Result.nRequestSameKey = GpuStats.nRequestSameKey;
-	Result.nRequestHashOverflow = GpuStats.nRequestHashOverflow;
-	Result.nRequestListOverflow = GpuStats.nRequestListOverflow;
-	Result.nRequestDropped = GpuStats.nRequestHashOverflow + GpuStats.nRequestListOverflow;
-	Result.nPageHits = m_Streaming.Stats.nPageHitCount;
-	Result.nPageMisses = m_Streaming.Stats.nPageMissCount;
-	Result.nParentFallbackHits = m_Residency.Stats.nAncestorFallbackCount;
-	Result.nTailFallbackHits = m_Residency.Stats.nTailFallbackCount;
-	Result.nResolverDepth0Samples = m_nResolverDepth0Samples;
-	Result.nResolverDepth1Samples = m_nResolverDepth1Samples;
-	Result.nResolverDepth2To3Samples = m_nResolverDepth2To3Samples;
-	Result.nResolverDepth4PlusSamples = m_nResolverDepth4PlusSamples;
-	Result.nResolverTailSamples = m_nResolverTailSamples;
-	Result.nIoJobsPending = m_Streaming.Stats.nActiveJobCount;
-	Result.nIoBytesTotal = m_Streaming.Stats.nIoBytesTotal;
+	SIRResult.nRequestCapacity = m_Limits.nMaxVtRequests;
+	SIRResult.nRequestAttempts = GpuStats.nRequestAttempts;
+	SIRResult.nRequestUnique = GpuStats.nRequestUnique;
+	SIRResult.nRequestSameKey = GpuStats.nRequestSameKey;
+	SIRResult.nRequestHashOverflow = GpuStats.nRequestHashOverflow;
+	SIRResult.nRequestListOverflow = GpuStats.nRequestListOverflow;
+	SIRResult.nRequestDropped = GpuStats.nRequestHashOverflow + GpuStats.nRequestListOverflow;
+	SIRResult.nPageHits = m_Streaming.Stats.nPageHitCount;
+	SIRResult.nPageMisses = m_Streaming.Stats.nPageMissCount;
+	SIRResult.nParentFallbackHits = m_Residency.Stats.nAncestorFallbackCount;
+	SIRResult.nTailFallbackHits = m_Residency.Stats.nTailFallbackCount;
+	SIRResult.nResolverDepth0Samples = m_nResolverDepth0Samples;
+	SIRResult.nResolverDepth1Samples = m_nResolverDepth1Samples;
+	SIRResult.nResolverDepth2To3Samples = m_nResolverDepth2To3Samples;
+	SIRResult.nResolverDepth4PlusSamples = m_nResolverDepth4PlusSamples;
+	SIRResult.nResolverTailSamples = m_nResolverTailSamples;
+	SIRResult.nIoJobsPending = m_Streaming.Stats.nActiveJobCount;
+	SIRResult.nIoBytesTotal = m_Streaming.Stats.nIoBytesTotal;
 	const godot::Time *const pTime = godot::Time::get_singleton();
 	if ( pTime != NULL && m_nTelemetryStartUsec != 0u ) {
 		const uint64_t nNowUsec = pTime->get_ticks_usec();
 		const uint64_t nElapsedUsec = nNowUsec > m_nTelemetryStartUsec ? nNowUsec - m_nTelemetryStartUsec : 0u;
-		if ( nElapsedUsec != 0u && Result.nIoBytesTotal <= UINT64_MAX / 1000000u ) {
-			Result.nIoBytesPerSecond = Result.nIoBytesTotal * 1000000u / nElapsedUsec;
+		if ( nElapsedUsec != 0u && SIRResult.nIoBytesTotal <= UINT64_MAX / 1000000u ) {
+			SIRResult.nIoBytesPerSecond = SIRResult.nIoBytesTotal * 1000000u / nElapsedUsec;
 		}
 	}
-	Result.nUploadPageSetsFrame = m_nTelemetryUploadPageSetsFrame;
-	Result.nUploadBytesFrame = m_nTelemetryUploadBytesFrame;
-	Result.nUploadBytesTotal = m_Streaming.Stats.nUploadedBytes;
-	Result.nEvictionsFrame = m_nTelemetryEvictionsFrame;
-	Result.nEvictionsTotal = m_Residency.Stats.nEvictionCount;
-	Result.nThrashCount = m_Residency.Stats.nThrashCount;
+	SIRResult.nUploadPageSetsFrame = m_nTelemetryUploadPageSetsFrame;
+	SIRResult.nUploadBytesFrame = m_nTelemetryUploadBytesFrame;
+	SIRResult.nUploadBytesTotal = m_Streaming.Stats.nUploadedBytes;
+	SIRResult.nEvictionsFrame = m_nTelemetryEvictionsFrame;
+	SIRResult.nEvictionsTotal = m_Residency.Stats.nEvictionCount;
+	SIRResult.nThrashCount = m_Residency.Stats.nThrashCount;
 	if ( m_bHotSealed && m_pResources != NULL ) {
 		const uint64_t nResourceCreates = m_pResources->get_stats().nGpuCreateCount;
 		const uint64_t nHelperCreates = GpuStats.nGpuCreateCount;
-		Result.nGpuResourceCreatesAfterSeal =
-		    ( nResourceCreates > m_Stats.nPhysicalCacheCreateEpoch ? nResourceCreates - m_Stats.nPhysicalCacheCreateEpoch : 0u ) +
-		    ( nHelperCreates > m_nGpuHelperCreateEpoch ? nHelperCreates - m_nGpuHelperCreateEpoch : 0u );
+		SIRResult.nGpuResourceCreatesAfterSeal =
+			( nResourceCreates > m_Stats.nPhysicalCacheCreateEpoch ? nResourceCreates - m_Stats.nPhysicalCacheCreateEpoch : 0u ) +
+			( nHelperCreates > m_nGpuHelperCreateEpoch ? nHelperCreates - m_nGpuHelperCreateEpoch : 0u );
 	}
-	return Result;
+	return SIRResult;
 }
 
-bool Terrain3DVirtualTexture::shouldRefreshMaterialDemandHot( const uint32_t nLane, const t3dRdForwardPassContext_s& rContext,
-                                                              const uint64_t nSourceSignature )
+bool Terrain3DVirtualTexture::shouldRefreshMaterialDemandHot( const uint32_t nLane, const SIRRdForwardPassContext& rContext, const uint64_t nSourceSignature )
 {
 	if ( nLane >= 3u || !m_bInitialized || m_bWarmPackagePending ) {
 		return false;
@@ -2268,10 +2366,9 @@ bool Terrain3DVirtualTexture::shouldRefreshMaterialDemandHot( const uint32_t nLa
 	signature = t3dHashFnv1a64( &rContext.m_renderSize, sizeof( rContext.m_renderSize ), signature );
 	// Exclude temporal projection jitter; a periodic sweep also covers FOV and
 	// demand that was displaced by admission limits, without forgetting evictions.
-	const uint32_t frame = static_cast<uint32_t>(rContext.m_nRenderFrame);
+	const uint32_t frame = static_cast<uint32_t>( rContext.m_nRenderFrame );
 	const uint32_t period = nLane == 1u ? 4u : 8u;
-	if ( m_szDemandRefreshFrame[nLane] != UINT32_MAX && m_szDemandSignature[nLane] == signature &&
-	     frame - m_szDemandRefreshFrame[nLane] < period ) {
+	if ( m_szDemandRefreshFrame[nLane] != UINT32_MAX && m_szDemandSignature[nLane] == signature && frame - m_szDemandRefreshFrame[nLane] < period ) {
 		return false;
 	}
 	m_szDemandSignature[nLane] = signature;
@@ -2279,10 +2376,10 @@ bool Terrain3DVirtualTexture::shouldRefreshMaterialDemandHot( const uint32_t nLa
 	return true;
 }
 
-static void t3dVtRestoreStagedPriorityHeap( t3dVTStagedRequest_t *requests, uint32_t *by_page, const uint32_t count, uint32_t index )
+static void t3dVtRestoreStagedPriorityHeap( SIRVTStagedRequest *requests, uint32_t *by_page, const uint32_t count, uint32_t index )
 {
 	auto swap_requests = [requests, by_page]( const uint32_t a, const uint32_t b ) {
-		const t3dVTStagedRequest_t temporary = requests[a];
+		const SIRVTStagedRequest temporary = requests[a];
 		requests[a] = requests[b];
 		requests[b] = temporary;
 		by_page[requests[a].Request.nVirtualPage] = a;
@@ -2314,18 +2411,24 @@ static void t3dVtRestoreStagedPriorityHeap( t3dVTStagedRequest_t *requests, uint
 	}
 }
 
-uint32_t Terrain3DVirtualTexture::stage_material_footprint_hot( const uint32_t nAllocationId, const uint32_t nFrameId,
-                                                                const float pUvMin[2], const float pUvMax[2], const uint16_t nWantedMip,
-                                                                const uint32_t nMaxRequests, const uint16_t nPriority,
-                                                                const t3dVTRequestProducer_t eProducer, const uint32_t nFootprintWindow,
-                                                                bool *const pFullyStaged )
+uint32_t Terrain3DVirtualTexture::stage_material_footprint_hot(
+	const uint32_t nAllocationId,
+	const uint32_t nFrameId,
+	const float pUvMin[2],
+	const float pUvMax[2],
+	const uint16_t nWantedMip,
+	const uint32_t nMaxRequests,
+	const uint16_t nPriority,
+	const t3dVTRequestProducer_t eProducer,
+	const uint32_t nFootprintWindow,
+	bool *const pFullyStaged
+)
 {
 	if ( pFullyStaged ) {
 		*pFullyStaged = false;
 	}
-	if ( !m_bInitialized || !m_Streaming.bInitialized || m_pStagedRequests == NULL || nMaxRequests == 0u ||
-	     nAllocationId >= m_Residency.nAllocationCount || m_Residency.Buffers.pAllocations == NULL ||
-	     eProducer >= T3D_VT_REQUEST_PRODUCER_COUNT ) {
+	if ( !m_bInitialized || !m_Streaming.bInitialized || m_pStagedRequests == NULL || nMaxRequests == 0u || nAllocationId >= m_Residency.nAllocationCount ||
+		 m_Residency.Buffers.pAllocations == NULL || eProducer >= T3D_VT_REQUEST_PRODUCER_COUNT ) {
 		return 0u;
 	}
 	if ( m_nStagedRequestFrame != nFrameId ) {
@@ -2337,12 +2440,10 @@ uint32_t Terrain3DVirtualTexture::stage_material_footprint_hot( const uint32_t n
 		return 0u;
 	}
 	const uint32_t nBaseMip = t3d_vt_allocation_quality_base_mip( allocation.m_nFlags );
-	const uint16_t nAdjustedMip =
-	    static_cast<uint16_t>( nBaseMip + nWantedMip < allocation.m_nMipCount ? nBaseMip + nWantedMip : allocation.m_nMipCount - 1u );
+	const uint16_t nAdjustedMip = static_cast<uint16_t>( nBaseMip + nWantedMip < allocation.m_nMipCount ? nBaseMip + nWantedMip : allocation.m_nMipCount - 1u );
 	t3dVTPredictedPageRect_t rect;
 	const bool bInstance = eProducer == T3D_VT_REQUEST_PRODUCER_INSTANCE;
-	if ( !t3d_vt_predict_page_rect_reference_debug( allocation, pUvMin, pUvMax, nAdjustedMip, bInstance ? UINT32_MAX : nMaxRequests,
-	                                                rect ) ) {
+	if ( !t3d_vt_predict_page_rect_reference_debug( allocation, pUvMin, pUvMax, nAdjustedMip, bInstance ? UINT32_MAX : nMaxRequests, rect ) ) {
 		return 0u;
 	}
 	// Admission can be full while visible resident pages still need a hot touch.
@@ -2356,8 +2457,8 @@ uint32_t Terrain3DVirtualTexture::stage_material_footprint_hot( const uint32_t n
 	// This avoids repeating the same page window when the scan period divides the rectangle size.
 	const uint32_t nWindow = nFootprintWindow == UINT32_MAX ? nFrameId : nFootprintWindow;
 	const uint32_t nStartPage = ( bInstance || nFootprintWindow != UINT32_MAX ) && nRectPages > nWindowPages
-	                                ? ( uint32_t )( static_cast<uint64_t>(nWindow) * nWindowPages % nRectPages )
-	                                : 0u;
+									? ( uint32_t )( static_cast<uint64_t>( nWindow ) * nWindowPages % nRectPages )
+									: 0u;
 	for ( uint32_t iPage = 0u; iPage < nWindowPages; ++iPage ) {
 		const uint32_t nRectPage = ( nStartPage + iPage ) % nRectPages;
 		const uint32_t x = rect.nMinPageX + nRectPage % nRectWidth;
@@ -2375,9 +2476,8 @@ uint32_t Terrain3DVirtualTexture::stage_material_footprint_hot( const uint32_t n
 			}
 			if ( m_nResolverTelemetrySamplesThisFrame < 32u ) {
 				++m_nResolverTelemetrySamplesThisFrame;
-				t3dVTResolveResult_t Resolve {};
-				if ( t3d_vt_resolve_allocation_page_reference_debug( m_Residency, nAllocationId, nVirtualPage, static_cast<uint16_t>(rect.nMip),
-				                                                     Resolve ) ) {
+				t3dVTResolveResult_t Resolve{};
+				if ( t3d_vt_resolve_allocation_page_reference_debug( m_Residency, nAllocationId, nVirtualPage, static_cast<uint16_t>( rect.nMip ), Resolve ) ) {
 					if ( ( Resolve.m_nFlags & T3D_VT_RESOLVE_TAIL ) != 0u ) {
 						++m_nResolverTailSamples;
 					} else if ( Resolve.m_nFallbackDepth == 0u ) {
@@ -2407,20 +2507,19 @@ uint32_t Terrain3DVirtualTexture::stage_material_footprint_hot( const uint32_t n
 		// Validate the index against this frame's array; old-frame and displaced
 		// entries need no full-table clear on the hot path.
 		if ( existing_index < m_nStagedRequestCount && m_pStagedRequests[existing_index].Request.nVirtualPage == nVirtualPage ) {
-			t3dVTStagedRequest_t& existing = m_pStagedRequests[existing_index];
+			SIRVTStagedRequest& existing = m_pStagedRequests[existing_index];
 			if ( nPriority > existing.Request.nPriority ) {
-				existing.nProducer = static_cast<uint16_t>(eProducer);
+				existing.nProducer = static_cast<uint16_t>( eProducer );
 			}
 			existing.Request.nPriority = MAX( existing.Request.nPriority, nPriority );
-			existing.Request.nWantedMip = MIN( existing.Request.nWantedMip, static_cast<uint16_t>(rect.nMip) );
+			existing.Request.nWantedMip = MIN( existing.Request.nWantedMip, static_cast<uint16_t>( rect.nMip ) );
 			t3dVtRestoreStagedPriorityHeap( m_pStagedRequests, m_pStagedByPage, m_nStagedRequestCount, existing_index );
 			continue;
 		}
 		uint32_t nStagedIndex = m_nStagedRequestCount;
 		if ( m_nStagedRequestCount >=
-		         ( m_nFrameRequestBudget -
-		           MIN( m_nFrameRequestBudget, m_nFragmentRequestFrame == nFrameId ? m_nFragmentRequestsUsed : 0u ) ) ||
-		     m_nStagedRequestCount >= m_Limits.nMaxVtRequests ) {
+				 ( m_nFrameRequestBudget - MIN( m_nFrameRequestBudget, m_nFragmentRequestFrame == nFrameId ? m_nFragmentRequestsUsed : 0u ) ) ||
+			 m_nStagedRequestCount >= m_Limits.nMaxVtRequests ) {
 			// Close visible demand may displace lower-priority prediction, within
 			// the same staging budget. Streaming still owns admission and eviction.
 			if ( m_nStagedRequestCount == 0u || m_pStagedRequests[0].Request.nPriority >= nPriority ) {
@@ -2437,11 +2536,11 @@ uint32_t Terrain3DVirtualTexture::stage_material_footprint_hot( const uint32_t n
 			++m_nStagedRequestCount;
 		}
 		m_pStagedByPage[nVirtualPage] = nStagedIndex;
-		t3dVTStagedRequest_t& staged = m_pStagedRequests[nStagedIndex];
+		SIRVTStagedRequest& staged = m_pStagedRequests[nStagedIndex];
 		staged.Request.nVirtualPage = nVirtualPage;
-		staged.Request.nWantedMip = static_cast<uint16_t>(rect.nMip);
+		staged.Request.nWantedMip = static_cast<uint16_t>( rect.nMip );
 		staged.Request.nPriority = nPriority;
-		staged.nProducer = static_cast<uint16_t>(eProducer);
+		staged.nProducer = static_cast<uint16_t>( eProducer );
 		staged.nReserved = 0u;
 		t3dVtRestoreStagedPriorityHeap( m_pStagedRequests, m_pStagedByPage, m_nStagedRequestCount, nStagedIndex );
 	}
@@ -2453,34 +2552,38 @@ uint32_t Terrain3DVirtualTexture::stage_material_footprint_hot( const uint32_t n
 
 static bool t3dVtFeedbackPageLookup( void *const pUser, const uint32_t nPage, uint32_t& rParent, uint16_t& rMip )
 {
-	const t3dVTResidencyState_t& residency = *static_cast<const t3dVTResidencyState_t *>(pUser);
-	if ( !residency.pDatabase || !residency.pDatabase->pHeader || !residency.Buffers.pPageTable ||
-	     nPage >= residency.pDatabase->pHeader->nPageCount )
+	const t3dVTResidencyState_t& residency = *static_cast<const t3dVTResidencyState_t *>( pUser );
+	if ( !residency.pDatabase || !residency.pDatabase->pHeader || !residency.Buffers.pPageTable || nPage >= residency.pDatabase->pHeader->nPageCount )
 		return false;
 	rParent = residency.Buffers.pPageTable[nPage].nParentPage;
 	rMip = residency.pDatabase->pPages ? residency.pDatabase->pPages[nPage].nMip : residency.Buffers.pPageTable[nPage].nResolvedMip;
 	return true;
 }
 
-bool Terrain3DVirtualTexture::configure_feedback_policy_cold( const t3dVTFeedbackPolicy_t& rPolicy, const uint32_t nPhysicalCapDivisor )
+bool Terrain3DVirtualTexture::configure_feedback_policy_cold( const SIRVTFeedbackPolicy& rPolicy, const uint32_t nPhysicalCapDivisor )
 {
-	if ( m_bHotSealed || rPolicy.m_nMinimumSamples == 0u || rPolicy.m_nMaxCandidates == 0u ||
-	     rPolicy.m_nMaxCandidates > m_Limits.nMaxVtRequests || rPolicy.m_nMotionLevel > 2u || nPhysicalCapDivisor > 64u )
+	if ( m_bHotSealed || rPolicy.m_nMinimumSamples == 0u || rPolicy.m_nMaxCandidates == 0u || rPolicy.m_nMaxCandidates > m_Limits.nMaxVtRequests ||
+		 rPolicy.m_nMotionLevel > 2u || nPhysicalCapDivisor > 64u )
 		return false;
 	m_feedbackPolicy = rPolicy;
 	m_nFeedbackPhysicalCapDivisor = nPhysicalCapDivisor;
 	return true;
 }
 
-void Terrain3DVirtualTexture::update_feedback_view_hot( const float fCameraX, const float fCameraZ, const float fForwardX,
-                                                        const float fForwardZ, const uint32_t nFrameId )
+void Terrain3DVirtualTexture::update_feedback_view_hot(
+	const float fCameraX,
+	const float fCameraZ,
+	const float fForwardX,
+	const float fForwardZ,
+	const uint32_t nFrameId
+)
 {
 	if ( m_nFeedbackViewFrame == nFrameId )
 		return;
 	uint32_t motion = 0u;
 	if ( m_nFeedbackViewFrame != UINT32_MAX && nFrameId > m_nFeedbackViewFrame ) {
 		const float dx = fCameraX - m_fFeedbackX, dz = fCameraZ - m_fFeedbackZ;
-		const float frameDelta = static_cast<float>(MAX( 1u, nFrameId - m_nFeedbackViewFrame ));
+		const float frameDelta = static_cast<float>( MAX( 1u, nFrameId - m_nFeedbackViewFrame ) );
 		const float motionSquared = ( dx * dx + dz * dz ) / ( frameDelta * frameDelta );
 		const float dot = fForwardX * m_fFeedbackForwardX + fForwardZ * m_fFeedbackForwardZ;
 		motion = motionSquared > 64.0f || dot < 0.25f ? 2u : motionSquared > 4.0f || dot < 0.8f ? 1u : 0u;
@@ -2493,8 +2596,7 @@ void Terrain3DVirtualTexture::update_feedback_view_hot( const float fCameraX, co
 	m_feedbackPolicy.m_nMotionLevel = motion;
 }
 
-bool Terrain3DVirtualTexture::stage_feedback_page_hot( const uint32_t nPage, const uint16_t nMip, const uint16_t nPriority,
-                                                       const uint32_t nFrameId )
+bool Terrain3DVirtualTexture::stage_feedback_page_hot( const uint32_t nPage, const uint16_t nMip, const uint16_t nPriority, const uint32_t nFrameId )
 {
 	if ( !m_pStagedRequests || !m_pStagedByPage || nPage >= m_Limits.nMaxVtVirtualPages )
 		return false;
@@ -2504,7 +2606,7 @@ bool Terrain3DVirtualTexture::stage_feedback_page_hot( const uint32_t nPage, con
 	}
 	const uint32_t existingIndex = m_pStagedByPage[nPage];
 	if ( existingIndex < m_nStagedRequestCount && m_pStagedRequests[existingIndex].Request.nVirtualPage == nPage ) {
-		t3dVTStagedRequest_t& entry = m_pStagedRequests[existingIndex];
+		SIRVTStagedRequest& entry = m_pStagedRequests[existingIndex];
 		if ( nPriority > entry.Request.nPriority )
 			entry.nProducer = T3D_VT_REQUEST_PRODUCER_FEEDBACK;
 		entry.Request.nPriority = MAX( entry.Request.nPriority, nPriority );
@@ -2527,7 +2629,7 @@ bool Terrain3DVirtualTexture::stage_feedback_page_hot( const uint32_t nPage, con
 		++m_nStagedRequestCount;
 	}
 	m_pStagedByPage[nPage] = index;
-	t3dVTStagedRequest_t& entry = m_pStagedRequests[index];
+	SIRVTStagedRequest& entry = m_pStagedRequests[index];
 	entry.Request = { nPage, nMip, nPriority };
 	entry.nProducer = T3D_VT_REQUEST_PRODUCER_FEEDBACK;
 	entry.nReserved = 0u;
@@ -2535,31 +2637,29 @@ bool Terrain3DVirtualTexture::stage_feedback_page_hot( const uint32_t nPage, con
 	return true;
 }
 
-bool Terrain3DVirtualTexture::service_feedback_grid_hot( const uint32_t nFrameId, const uint64_t nViewportKey,
-                                                         const uint32_t nDeviceGeneration )
+bool Terrain3DVirtualTexture::service_feedback_grid_hot( const uint32_t nFrameId, const uint64_t nViewportKey, const uint32_t nDeviceGeneration )
 {
-	if ( !m_bInitialized || !m_Streaming.bInitialized || !m_Gpu.is_feedback_grid_enabled() || !m_Residency.pDatabase ||
-	     !m_Residency.pDatabase->pHeader || m_bWarmPackagePending )
+	if ( !m_bInitialized || !m_Streaming.bInitialized || !m_Gpu.is_feedback_grid_enabled() || !m_Residency.pDatabase || !m_Residency.pDatabase->pHeader ||
+		 m_bWarmPackagePending )
 		return false;
 	const uint32_t pageCount = m_Residency.pDatabase->pHeader->nPageCount;
 	for ( uint32_t slot = 0u; slot < T3D_VT_FEEDBACK_GRID_SLOT_COUNT; ++slot ) {
-		t3dVTFeedbackGridHeader_t header{};
+		SIRVTFeedbackGridHeader header{};
 		const uint8_t *const words = m_Gpu.peek_feedback_grid_ready_hot( slot, header );
 		if ( !words )
 			continue;
 		if ( header.m_nDatabaseGeneration != m_Residency.nDatabaseGeneration || header.m_nDeviceGeneration != nDeviceGeneration ||
-		     header.m_nViewportKey != nViewportKey || header.m_nFrame > nFrameId ) {
-			static_cast<void>(m_Gpu.retire_feedback_grid_ready_hot( slot ));
+			 header.m_nViewportKey != nViewportKey || header.m_nFrame > nFrameId ) {
+			static_cast<void>( m_Gpu.retire_feedback_grid_ready_hot( slot ) );
 			continue;
 		}
-		t3dVTFeedbackReductionStats_t stats{};
-		t3dVTFeedbackPolicy_t policy = m_feedbackPolicy;
+		SIRVTFeedbackReductionStats stats{};
+		SIRVTFeedbackPolicy policy = m_feedbackPolicy;
 		const uint32_t physical = m_Residency.Buffers.nPhysicalPageSetCapacity;
-		const uint32_t physicalCap =
-		    m_nFeedbackPhysicalCapDivisor ? MAX( 1u, physical / m_nFeedbackPhysicalCapDivisor ) : m_Limits.nMaxVtRequests;
+		const uint32_t physicalCap = m_nFeedbackPhysicalCapDivisor ? MAX( 1u, physical / m_nFeedbackPhysicalCapDivisor ) : m_Limits.nMaxVtRequests;
 		policy.m_nMaxCandidates = MIN( policy.m_nMaxCandidates, MIN( physicalCap, MIN( m_nFrameRequestBudget, m_Limits.nMaxVtRequests ) ) );
 		if ( m_feedbackReducer.reduce( words, header.m_nWordCount, pageCount, t3dVtFeedbackPageLookup, &m_Residency, policy, stats ) ) {
-			static_cast<void>(m_multiFeedbackParity.capture( header, words ));
+			static_cast<void>( m_multiFeedbackParity.capture( header, words ) );
 			m_nFeedbackRejectedNoise += stats.m_nRejectedNoise;
 			m_nFeedbackGridDirectUniquePages += stats.m_nDirectUniquePages;
 			m_nFeedbackGridSelectedCandidates += stats.m_nCandidates;
@@ -2575,53 +2675,64 @@ bool Terrain3DVirtualTexture::service_feedback_grid_hot( const uint32_t nFrameId
 				}
 			}
 			for ( uint32_t i = 0u; i < m_feedbackReducer.getSelectedCount(); ++i ) {
-				const t3dVTFeedbackCandidate_t& candidate = m_feedbackReducer.getSelected( i );
+				const SIRVTFeedbackCandidate& candidate = m_feedbackReducer.getSelected( i );
 				const uint32_t page = candidate.m_nPage;
 				if ( page >= pageCount || ( m_Residency.Buffers.pPageTable[page].nFlags & T3D_VT_PAGE_RESIDENT ) != 0u )
 					continue;
-				const uint16_t priority = static_cast<uint16_t>(MIN( 65535u, T3D_VT_PRIORITY_NORMAL_MIN + candidate.m_nScore ));
+				const uint16_t priority = static_cast<uint16_t>( MIN( 65535u, T3D_VT_PRIORITY_NORMAL_MIN + candidate.m_nScore ) );
 				if ( stage_feedback_page_hot( page, candidate.m_nMip, priority, nFrameId ) )
 					++m_nFeedbackStagedRequests;
 			}
 			m_Gpu.record_feedback_grid_consumed_hot( stats.m_nValidSamples );
 		}
-		static_cast<void>(m_Gpu.retire_feedback_grid_ready_hot( slot ));
+		static_cast<void>( m_Gpu.retire_feedback_grid_ready_hot( slot ) );
 	}
 	return true;
 }
 
-void Terrain3DVirtualTexture::service_multi_feedback_shadow_hot( const uint32_t nFrameId, const uint64_t nViewportKey,
-                                                                 const uint32_t nDeviceGeneration )
+void Terrain3DVirtualTexture::service_multi_feedback_shadow_hot( const uint32_t nFrameId, const uint64_t nViewportKey, const uint32_t nDeviceGeneration )
 {
-	if ( !m_bInitialized || !m_Streaming.bInitialized || m_bWarmPackagePending || !m_Gpu.is_multi_feedback_ready() ||
-	     !m_Residency.pDatabase || !m_Residency.pDatabase->pHeader || !m_Residency.Buffers.pPageTable )
+	if ( !m_bInitialized || !m_Streaming.bInitialized || m_bWarmPackagePending || !m_Gpu.is_multi_feedback_ready() || !m_Residency.pDatabase ||
+		 !m_Residency.pDatabase->pHeader || !m_Residency.Buffers.pPageTable )
 		return;
 	for ( uint32_t slot = 0u; slot < T3D_VT_FEEDBACK_GRID_SLOT_COUNT; ++slot ) {
-		t3dVTFeedbackGridHeader_t header{};
+		SIRVTFeedbackGridHeader header{};
 		const uint8_t *const data = m_Gpu.peek_multi_feedback_ready_hot( slot, header );
 		if ( !data )
 			continue;
 		t3dVTFeedbackMultiParams_t params{};
 		params.m_nSlot = slot;
 		if ( !m_Gpu.get_multi_feedback_params_cold( slot, params ) ||
-		     !t3d_vt_feedback_multi_shadow_frame_valid( header, params, nFrameId, m_Gpu.get_feedback_epoch_hot(),
-		                                                m_Residency.nDatabaseGeneration, nDeviceGeneration, nViewportKey ) ) {
+			 !t3d_vt_feedback_multi_shadow_frame_valid(
+				 header, params, nFrameId, m_Gpu.get_feedback_epoch_hot(), m_Residency.nDatabaseGeneration, nDeviceGeneration, nViewportKey
+			 ) ) {
 			++m_multiFeedbackShadowStats.m_nStale;
-			static_cast<void>(m_Gpu.retire_multi_feedback_ready_hot( slot ));
+			static_cast<void>( m_Gpu.retire_multi_feedback_ready_hot( slot ) );
 			continue;
 		}
-		t3dVTFeedbackReductionStats_t stats{};
-		t3dVTFeedbackPolicy_t policy = m_feedbackPolicy;
+		SIRVTFeedbackReductionStats stats{};
+		SIRVTFeedbackPolicy policy = m_feedbackPolicy;
 		const uint32_t physical = m_Residency.Buffers.nPhysicalPageSetCapacity;
-		const uint32_t physicalCap =
-		    m_nFeedbackPhysicalCapDivisor ? MAX( 1u, physical / m_nFeedbackPhysicalCapDivisor ) : m_Limits.nMaxVtRequests;
+		const uint32_t physicalCap = m_nFeedbackPhysicalCapDivisor ? MAX( 1u, physical / m_nFeedbackPhysicalCapDivisor ) : m_Limits.nMaxVtRequests;
 		policy.m_nMaxCandidates = MIN( policy.m_nMaxCandidates, MIN( physicalCap, MIN( m_nFrameRequestBudget, m_Limits.nMaxVtRequests ) ) );
-		if ( t3d_vt_feedback_multi_reduce_capture( data, static_cast<size_t>(params.m_nSlotWords) * sizeof( uint32_t ), params, header.m_nFrame,
-		                                           header.m_nFeedbackEpoch, header.m_nDatabaseGeneration, header.m_nDeviceGeneration,
-		                                           header.m_nViewportKey, m_feedbackReducer, t3dVtFeedbackPageLookup, &m_Residency, policy,
-		                                           stats ) ) {
-			t3d_vt_feedback_multi_shadow_accept( m_multiFeedbackShadowStats, stats.m_nSamples, stats.m_nValidSamples,
-			                                     stats.m_nDirectUniquePages, stats.m_nCandidates );
+		if ( t3d_vt_feedback_multi_reduce_capture(
+				 data,
+				 static_cast<size_t>( params.m_nSlotWords ) * sizeof( uint32_t ),
+				 params,
+				 header.m_nFrame,
+				 header.m_nFeedbackEpoch,
+				 header.m_nDatabaseGeneration,
+				 header.m_nDeviceGeneration,
+				 header.m_nViewportKey,
+				 m_feedbackReducer,
+				 t3dVtFeedbackPageLookup,
+				 &m_Residency,
+				 policy,
+				 stats
+			 ) ) {
+			t3d_vt_feedback_multi_shadow_accept(
+				m_multiFeedbackShadowStats, stats.m_nSamples, stats.m_nValidSamples, stats.m_nDirectUniquePages, stats.m_nCandidates
+			);
 			t3dVTFeedbackMultiParitySample_t parity{};
 			if ( m_multiFeedbackParity.compare( header, m_Residency.pDatabase->pHeader->nPageCount, m_feedbackReducer, parity ) ) {
 				++m_multiFeedbackShadowStats.m_nPairedCaptures;
@@ -2636,12 +2747,11 @@ void Terrain3DVirtualTexture::service_multi_feedback_shadow_hot( const uint32_t 
 		}
 		// V1 never stages requests, touches resident pages or changes eviction.
 		m_feedbackReducer.discardCapture();
-		static_cast<void>(m_Gpu.retire_multi_feedback_ready_hot( slot ));
+		static_cast<void>( m_Gpu.retire_multi_feedback_ready_hot( slot ) );
 	}
 }
 
-bool Terrain3DVirtualTexture::flush_staged_material_requests_hot( const uint32_t nFrameId, uint32_t& rTerrainAccepted,
-                                                                  uint32_t& rInstanceAccepted )
+bool Terrain3DVirtualTexture::flush_staged_material_requests_hot( const uint32_t nFrameId, uint32_t& rTerrainAccepted, uint32_t& rInstanceAccepted )
 {
 	T3D_STREAM_PROFILE_SCOPE( T3D_SP_VT_REQUEST_ADMISSION );
 	rTerrainAccepted = 0u;
@@ -2679,8 +2789,7 @@ bool Terrain3DVirtualTexture::flush_staged_material_requests_hot( const uint32_t
 				remaining[producer] = 0u;
 				continue;
 			}
-			const t3dVTAdmissionStatus_t eStatus =
-			    t3d_vt_streaming_admit_request_hot( m_Streaming, m_pStagedRequests[cursor[producer]].Request, nFrameId );
+			const t3dVTAdmissionStatus_t eStatus = t3d_vt_streaming_admit_request_hot( m_Streaming, m_pStagedRequests[cursor[producer]].Request, nFrameId );
 			if ( eStatus == T3D_VT_ADMISSION_ACCEPTED_NEW ) {
 				if ( producer == T3D_VT_REQUEST_PRODUCER_TERRAIN ) {
 					++rTerrainAccepted;
@@ -2724,9 +2833,9 @@ uint64_t Terrain3DVirtualTexture::service_uploads_hot( const uint32_t pFrameId )
 	const uint32_t nConfiguredPageSets = m_Streaming.Limits.nMaxPageSetsPerFrame;
 	const uint32_t nCapacity = m_Residency.Buffers.nPhysicalPageSetCapacity;
 	const uint32_t nResident = m_Residency.Stats.nResidentCount;
-	const bool bQuiet = nPageMisses == m_nUploadCadenceLastPageMisses && nEvictionsBefore == m_nUploadCadenceLastEvictions &&
-	                    nThrash == m_nUploadCadenceLastThrash;
-	const bool bCacheWarm = nCapacity != 0u && static_cast<uint64_t>(nResident) * 4u >= static_cast<uint64_t>(nCapacity) * 3u;
+	const bool bQuiet =
+		nPageMisses == m_nUploadCadenceLastPageMisses && nEvictionsBefore == m_nUploadCadenceLastEvictions && nThrash == m_nUploadCadenceLastThrash;
+	const bool bCacheWarm = nCapacity != 0u && static_cast<uint64_t>( nResident ) * 4u >= static_cast<uint64_t>( nCapacity ) * 3u;
 	const bool bSmallBacklog = m_Streaming.nReadyJobCount <= nConfiguredPageSets;
 	if ( bQuiet && bCacheWarm && bSmallBacklog ) {
 		if ( m_nUploadCadenceStableFrames != UINT32_MAX ) {
@@ -2743,16 +2852,20 @@ uint64_t Terrain3DVirtualTexture::service_uploads_hot( const uint32_t pFrameId )
 	}
 	m_Streaming.Limits.nMaxPageSetsPerFrame = nEffectivePageSets;
 	const uint64_t nUploadedBytes = t3d_vt_streaming_service_uploads_batched_hot(
-	    m_Streaming, pFrameId, Terrain3DVTGpu::upload_batch_begin_callback, Terrain3DVTGpu::upload_commit_callback,
-	    Terrain3DVTGpu::upload_batch_end_callback, &m_Gpu );
+		m_Streaming,
+		pFrameId,
+		Terrain3DVTGpu::upload_batch_begin_callback,
+		Terrain3DVTGpu::upload_commit_callback,
+		Terrain3DVTGpu::upload_batch_end_callback,
+		&m_Gpu
+	);
 	m_Streaming.Limits.nMaxPageSetsPerFrame = nConfiguredPageSets;
 	m_nUploadCadenceLastPageMisses = nPageMisses;
 	m_nUploadCadenceLastEvictions = m_Residency.Stats.nEvictionCount;
 	m_nUploadCadenceLastThrash = nThrash;
 	const uint64_t nUploadedPageSets = m_Streaming.Stats.nUploadedPageCount;
 	const uint64_t nEvictions = m_Residency.Stats.nEvictionCount;
-	m_nTelemetryUploadPageSetsFrame =
-	    nUploadedPageSets >= m_nTelemetryLastUploadedPageSets ? nUploadedPageSets - m_nTelemetryLastUploadedPageSets : 0u;
+	m_nTelemetryUploadPageSetsFrame = nUploadedPageSets >= m_nTelemetryLastUploadedPageSets ? nUploadedPageSets - m_nTelemetryLastUploadedPageSets : 0u;
 	m_nTelemetryUploadBytesFrame = nUploadedBytes;
 	m_nTelemetryEvictionsFrame = nEvictions >= m_nTelemetryLastEvictions ? nEvictions - m_nTelemetryLastEvictions : 0u;
 	m_nTelemetryLastUploadedPageSets = nUploadedPageSets;
@@ -2775,43 +2888,47 @@ void Terrain3DVirtualTexture::service_fragment_feedback_hot( const uint32_t nFra
 	m_nFragmentRequestsUsed = m_Gpu.service_fragment_feedback_hot( m_Residency, m_Streaming, nFrameId, m_nFrameRequestBudget );
 }
 
-static bool t3dVtCopyResidentPackagePayloadHot( const t3dVTDatabaseView_t& rDatabase, const t3dVTStreamJob_t& rJob, uint8_t *pScratch,
-                                                const uint32_t nScratchBytes, uint32_t& rDecodedBytes, void * )
+static bool t3dVtCopyResidentPackagePayloadHot(
+	const t3dVTDatabaseView_t& rDatabase,
+	const t3dVTStreamJob_t& rJob,
+	uint8_t *pScratch,
+	const uint32_t nScratchBytes,
+	uint32_t& rDecodedBytes,
+	void *
+)
 {
 	T3D_STREAM_PROFILE_SCOPE( T3D_SP_VT_IO_READ_DECODE );
 	rDecodedBytes = 0u;
 	if ( rDatabase.pHeader == NULL || rDatabase.pPayloads == NULL || ( rDatabase.pPayloadData == NULL && rDatabase.pFileSource == NULL ) ||
-	     rJob.nPayloadId >= rDatabase.pHeader->nPayloadCount || rJob.nReadBytes > nScratchBytes ||
-	     rJob.nReadOffset > rDatabase.pHeader->nPayloadDataBytes ||
-	     rJob.nReadBytes > rDatabase.pHeader->nPayloadDataBytes - rJob.nReadOffset ) {
+		 rJob.nPayloadId >= rDatabase.pHeader->nPayloadCount || rJob.nReadBytes > nScratchBytes || rJob.nReadOffset > rDatabase.pHeader->nPayloadDataBytes ||
+		 rJob.nReadBytes > rDatabase.pHeader->nPayloadDataBytes - rJob.nReadOffset ) {
 		return false;
 	}
 	const t3dVTPayloadRecord_t& payload = rDatabase.pPayloads[rJob.nPayloadId];
 	if ( rDatabase.nRuntimeKind == T3D_VT_RUNTIME_DATABASE_PACK ) {
 		if ( rDatabase.pRuntimePayloads == NULL || rJob.nPayloadId >= rDatabase.nRuntimePayloadCount ||
-		     rDatabase.pHeader->nInteriorTexels != T3D_VT_PAGE_INTERIOR || rDatabase.pHeader->nGutterTexels != T3D_VT_PAGE_GUTTER ) {
+			 rDatabase.pHeader->nInteriorTexels != T3D_VT_PAGE_INTERIOR || rDatabase.pHeader->nGutterTexels != T3D_VT_PAGE_GUTTER ) {
 			return false;
 		}
 		const t3dVTRuntimePayloadRecord_t& physical = rDatabase.pRuntimePayloads[rJob.nPayloadId];
 		const uint32_t tile_bytes = t3d_vt_pack_expected_physical_tile_bytes( physical.nChannel );
-		if ( tile_bytes == 0u || physical.nChannel != rJob.nChannel || physical.nBytes != tile_bytes ||
-		     physical.nOffset != rJob.nReadOffset || rJob.nExpectedDecodedBytes != tile_bytes ) {
+		if ( tile_bytes == 0u || physical.nChannel != rJob.nChannel || physical.nBytes != tile_bytes || physical.nOffset != rJob.nReadOffset ||
+			 rJob.nExpectedDecodedBytes != tile_bytes ) {
 			return false;
 		}
 	}
 	// V1 raw clusters: disk-backed pages read directly into fixed scratch lanes.
 	// A per-payload checksum detects mutations after cold source validation.
 	if ( payload.nCodec != T3D_VT_PACK_CODEC_NONE || payload.nOffset != rJob.nReadOffset || payload.nCompressedBytes != rJob.nReadBytes ||
-	     payload.nDecodedBytes != rJob.nReadBytes || payload.nDecodedBytes != rJob.nExpectedDecodedBytes ) {
+		 payload.nDecodedBytes != rJob.nReadBytes || payload.nDecodedBytes != rJob.nExpectedDecodedBytes ) {
 		return false;
 	}
 	if ( rDatabase.pFileSource != NULL ) {
 		if ( rDatabase.pFileSource->nGeneration != rDatabase.nPackageGeneration ) {
 			return false;
 		}
-		if ( !t3d_vt_file_source_read_payload( *const_cast<t3dVTFileSource_s *>( rDatabase.pFileSource ), rJob.nReadOffset, pScratch,
-		                                       rJob.nReadBytes ) ||
-		     t3d_vt_pack_checksum32( pScratch, rJob.nReadBytes ) != payload.nChecksum ) {
+		if ( !t3d_vt_file_source_read_payload( *const_cast<SIRVTFileSource *>( rDatabase.pFileSource ), rJob.nReadOffset, pScratch, rJob.nReadBytes ) ||
+			 t3d_vt_pack_checksum32( pScratch, rJob.nReadBytes ) != payload.nChecksum ) {
 			return false;
 		}
 		T3D_STREAM_PROFILE_BYTES( T3D_SP_VT_IO_READ_DECODE, rJob.nReadBytes );
@@ -2840,7 +2957,7 @@ void Terrain3DVirtualTexture::streamWorkerMain( void )
 		}
 		// Only this claimed record and its fixed scratch lane are mutable here.
 		// The streaming executor release-publishes completion as its last access.
-		static_cast<void>(t3d_vt_streaming_execute_job_async( m_Streaming, job, t3dVtCopyResidentPackagePayloadHot, NULL ));
+		static_cast<void>( t3d_vt_streaming_execute_job_async( m_Streaming, job, t3dVtCopyResidentPackagePayloadHot, NULL ) );
 	}
 }
 
@@ -2881,10 +2998,10 @@ void Terrain3DVirtualTexture::service_streaming_hot( const uint32_t nFrameId )
 		return;
 	}
 	m_nStreamingServiceFrame = nFrameId;
-	static_cast<void>(service_retired_slots_hot( nFrameId ));
+	static_cast<void>( service_retired_slots_hot( nFrameId ) );
 	// Release completed scratch lanes before admitting replacement work.
-	static_cast<void>(service_uploads_hot( nFrameId ));
-	static_cast<void>(m_Gpu.service_ancestor_hints_hot( m_Residency ));
+	static_cast<void>( service_uploads_hot( nFrameId ) );
+	static_cast<void>( m_Gpu.service_ancestor_hints_hot( m_Residency ) );
 	uint64_t remaining = m_Streaming.Limits.nMaxUploadBytesPerFrame;
 	const uint32_t work_limit = MIN( m_Streaming.Limits.nMaxPageSetsPerFrame, m_Streaming.Limits.nMaxInFlightIoJobs );
 	for ( uint32_t i = 0u; i < work_limit; ++i ) {
@@ -2894,12 +3011,12 @@ void Terrain3DVirtualTexture::service_streaming_hot( const uint32_t nFrameId )
 		}
 		const uint32_t bytes = m_Streaming.Buffers.pJobs[job].nReadBytes;
 		if ( bytes > remaining ) {
-			static_cast<void>(cancel_stream_job_owner_hot( job ));
+			static_cast<void>( cancel_stream_job_owner_hot( job ) );
 			break;
 		}
 		remaining -= bytes;
 		if ( !dispatchStreamJobHot( job ) ) {
-			static_cast<void>(cancel_stream_job_owner_hot( job ));
+			static_cast<void>( cancel_stream_job_owner_hot( job ) );
 			break;
 		}
 	}

@@ -54,9 +54,6 @@ enum class SIRWindowResult : uint8_t
 // byte count permits a nonterminated caller buffer; WindowSystem copies and
 // terminates it before crossing the internal native driver boundary.
 constexpr const uint32_t MAX_NATIVE_WINDOW_NAME_LENGTH = 64;
-constexpr const uint32_t SIR_WINDOW_MAX_WINDOWS = 8;
-constexpr const uint32_t SIR_WINDOW_MAX_LEASES = 32;
-constexpr const uint32_t SIR_WINDOW_EVENT_CAPACITY = 64;
 
 struct SIRWindowHandle
 {

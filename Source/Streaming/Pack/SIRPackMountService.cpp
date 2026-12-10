@@ -17,21 +17,21 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <string.h>
 
-struct SIRPackMountService::MountRecord
+struct SIRPackMountService::SIRMountRecord
 {
 	SIRPack *pPackage;
-	sirVFSMountHandle_t handle;
+	SIRVFSMountHandle handle;
 	uint32_t nLeases;
 	bool bMounted;
 };
 
 SIRPackSourceLease::SIRPackSourceLease( void ) noexcept
-    : m_pOwner( nullptr ),
-      m_pPack( nullptr ),
-      m_Lease{},
-      m_NameSpace{},
-      m_Source{},
-      m_bHasChunk( false )
+	: m_pOwner( nullptr ),
+	  m_pPack( nullptr ),
+	  m_Lease{},
+	  m_NameSpace{},
+	  m_Source{},
+	  m_bHasChunk( false )
 {
 }
 
@@ -41,11 +41,11 @@ SIRPackSourceLease::~SIRPackSourceLease( void ) noexcept
 }
 
 SIRPackSourceLease::SIRPackSourceLease( SIRPackSourceLease&& other ) noexcept
-    : m_pOwner( other.m_pOwner ),
-      m_pPack( other.m_pPack ),
-      m_Lease( other.m_Lease ),
-      m_Source( other.m_Source ),
-      m_bHasChunk( other.m_bHasChunk )
+	: m_pOwner( other.m_pOwner ),
+	  m_pPack( other.m_pPack ),
+	  m_Lease( other.m_Lease ),
+	  m_Source( other.m_Source ),
+	  m_bHasChunk( other.m_bHasChunk )
 {
 	other.m_pOwner = nullptr;
 	other.m_pPack = nullptr;
@@ -88,7 +88,7 @@ const SIRPack *SIRPackSourceLease::getPack( void ) const noexcept
 	return isValid() ? m_pPack : nullptr;
 }
 
-const sirPackChunkSource_t& SIRPackSourceLease::getSource( void ) const noexcept
+const SIRPackChunkSource& SIRPackSourceLease::getSource( void ) const noexcept
 {
 	return m_Source;
 }
@@ -106,11 +106,11 @@ void SIRPackSourceLease::reset( void ) noexcept
 }
 
 SIRPackMountService::SIRPackMountService( void ) noexcept
-    : m_pVfs( nullptr ),
-      m_pCodecRegistry( nullptr ),
-      m_pRecords( nullptr ),
-      m_nCapacity( 0 ),
-      m_bInitialized( false )
+	: m_pVfs( nullptr ),
+	  m_pCodecRegistry( nullptr ),
+	  m_pRecords( nullptr ),
+	  m_nCapacity( 0 ),
+	  m_bInitialized( false )
 {
 }
 
@@ -121,30 +121,30 @@ SIRPackMountService::~SIRPackMountService( void ) noexcept
 
 uint64_t SIRPackMountService::requiredBytes( uint32_t nPackageCapacity ) noexcept
 {
-	return static_cast<uint64_t>( nPackageCapacity ) * sizeof( MountRecord );
+	return static_cast<uint64_t>( nPackageCapacity ) * sizeof( SIRMountRecord );
 }
 
-sirPackRuntimeResult_t SIRPackMountService::initialize( const sirPackMountConfig_t& config ) noexcept
+SIRPackRuntimeResult SIRPackMountService::initialize( const SIRPackMountConfig& config ) noexcept
 {
 	if ( m_bInitialized )
-		return SIR_PACK_RUNTIME_BUSY;
-	if ( config.pVfs == nullptr || config.pPackageStorage == nullptr || config.pCodecRegistry == nullptr || config.pRecordStorage == nullptr || config.nPackageCapacity == 0 ||
-	     config.nRecordStorageBytes < requiredBytes( config.nPackageCapacity ) )
-		return SIR_PACK_RUNTIME_INVALID_ARGUMENT;
+		return SIRPackRuntimeResult::Busy;
+	if ( config.pVfs == nullptr || config.pPackageStorage == nullptr || config.pCodecRegistry == nullptr || config.pRecordStorage == nullptr ||
+		 config.nPackageCapacity == 0 || config.nRecordStorageBytes < requiredBytes( config.nPackageCapacity ) )
+		return SIRPackRuntimeResult::InvalidArgument;
 	m_pVfs = config.pVfs;
 	m_pCodecRegistry = config.pCodecRegistry;
-	m_pRecords = static_cast<MountRecord *>( config.pRecordStorage );
+	m_pRecords = static_cast<SIRMountRecord *>( config.pRecordStorage );
 	for ( uint32_t i = 0; i < config.nPackageCapacity; ++i )
 		m_pRecords[i] = {};
 	m_nCapacity = config.nPackageCapacity;
 	m_bInitialized = true;
-	return SIR_PACK_RUNTIME_OK;
+	return SIRPackRuntimeResult::Ok;
 }
 
-sirPackRuntimeResult_t SIRPackMountService::mount( const sirPackMountDesc_t& desc, sirVFSMountHandle_t *pHandle ) noexcept
+SIRPackRuntimeResult SIRPackMountService::mount( const SIRPackMountDesc& desc, SIRVFSMountHandle *pHandle ) noexcept
 {
 	if ( !m_bInitialized || pHandle == nullptr || desc.pPackage == nullptr )
-		return SIR_PACK_RUNTIME_INVALID_ARGUMENT;
+		return SIRPackRuntimeResult::InvalidArgument;
 	uint32_t iFree = m_nCapacity;
 	for ( uint32_t i = 0; i < m_nCapacity; ++i )
 		if ( m_pRecords[i].pPackage == nullptr ) {
@@ -152,50 +152,50 @@ sirPackRuntimeResult_t SIRPackMountService::mount( const sirPackMountDesc_t& des
 			break;
 		}
 	if ( iFree == m_nCapacity )
-		return SIR_PACK_RUNTIME_OUT_OF_CAPACITY;
-	if ( desc.pPackage->open( desc.package ) != SIRPackResult::SIR_PACK_OK )
-		return SIR_PACK_RUNTIME_IO_ERROR;
+		return SIRPackRuntimeResult::OutOfCapacity;
+	if ( desc.pPackage->open( desc.package ) != SIRPackResult::PackOk )
+		return SIRPackRuntimeResult::IoError;
 	for ( uint32_t i = 0; i < desc.pPackage->getCatalog().getChunkCount(); ++i ) {
-		sirPackChunk_t chunk{};
-		if ( desc.pPackage->getCatalog().chunkAt( i, &chunk ) != SIRPackResult::SIR_PACK_OK ||
+		SIRPackChunk chunk{};
+		if ( desc.pPackage->getCatalog().chunkAt( i, &chunk ) != SIRPackResult::PackOk ||
 			 ( chunk.eCodec != SIR_PACK_CODEC_NONE && m_pCodecRegistry->find( chunk.eCodec ) == nullptr ) ) {
 			desc.pPackage->close();
-			return SIR_PACK_RUNTIME_FORBIDDEN;
+			return SIRPackRuntimeResult::Forbidden;
 		}
 	}
-	sirVFSMountDescriptor_t vfs = desc.vfs;
+	SIRVFSMountDescriptor vfs = desc.vfs;
 	vfs.nSourceId = desc.pPackage->getPackageId();
 	vfs.nSourceRevision = desc.pPackage->getGeneration();
-	vfs.eKind = SIRVFSBackendKind::SIR_VFS_BACKEND_SIRPACK;
-	if ( m_pVfs->mount( vfs, pHandle ) != SIRVFSResult::SIR_VFS_OK ) {
+	vfs.eKind = SIRVFSBackendKind::VfsBackendSirpack;
+	if ( m_pVfs->mount( vfs, pHandle ) != SIRVFSResult::VfsOk ) {
 		desc.pPackage->close();
-		return SIR_PACK_RUNTIME_FORBIDDEN;
+		return SIRPackRuntimeResult::Forbidden;
 	}
 	m_pRecords[iFree] = { desc.pPackage, *pHandle, 0, true };
-	return SIR_PACK_RUNTIME_OK;
+	return SIRPackRuntimeResult::Ok;
 }
 
-sirPackRuntimeResult_t SIRPackMountService::unmount( sirVFSMountHandle_t handle ) noexcept
+SIRPackRuntimeResult SIRPackMountService::unmount( SIRVFSMountHandle handle ) noexcept
 {
 	if ( !m_bInitialized )
-		return SIR_PACK_RUNTIME_NOT_READY;
+		return SIRPackRuntimeResult::NotReady;
 	for ( uint32_t i = 0; i < m_nCapacity; ++i ) {
-		MountRecord& record = m_pRecords[i];
+		SIRMountRecord& record = m_pRecords[i];
 		if ( record.pPackage != nullptr && record.handle.nSlot == handle.nSlot && record.handle.nGeneration == handle.nGeneration ) {
-			if ( m_pVfs->unmount( handle ) != SIRVFSResult::SIR_VFS_OK )
-				return SIR_PACK_RUNTIME_STALE_SOURCE;
+			if ( m_pVfs->unmount( handle ) != SIRVFSResult::VfsOk )
+				return SIRPackRuntimeResult::StaleSource;
 			record.bMounted = false;
 			if ( record.nLeases == 0 ) {
 				record.pPackage->close();
 				record = {};
 			}
-			return SIR_PACK_RUNTIME_OK;
+			return SIRPackRuntimeResult::Ok;
 		}
 	}
-	return SIR_PACK_RUNTIME_STALE_SOURCE;
+	return SIRPackRuntimeResult::StaleSource;
 }
 
-static SIRPackMountService::MountRecord *sirPackFindRecord( SIRPackMountService::MountRecord *pRecords, uint32_t nCapacity, uint64_t nSourceId ) noexcept
+static SIRPackMountService::SIRMountRecord *sirPackFindRecord( SIRPackMountService::SIRMountRecord *pRecords, uint32_t nCapacity, uint64_t nSourceId ) noexcept
 {
 	for ( uint32_t i = 0; i < nCapacity; ++i ) {
 		if ( pRecords[i].pPackage != nullptr && pRecords[i].pPackage->getPackageId() == nSourceId ) {
@@ -205,22 +205,22 @@ static SIRPackMountService::MountRecord *sirPackFindRecord( SIRPackMountService:
 	return nullptr;
 }
 
-sirPackRuntimeResult_t SIRPackMountService::resolveResource( const sirPackLookup_t& lookup, sirPackResource_t *pResource, SIRPackSourceLease *pLease ) noexcept
+SIRPackRuntimeResult SIRPackMountService::resolveResource( const SIRPackLookup& lookup, SIRPackResource *pResource, SIRPackSourceLease *pLease ) noexcept
 {
 	if ( !m_bInitialized || pResource == nullptr || pLease == nullptr ) {
-		return SIR_PACK_RUNTIME_INVALID_ARGUMENT;
+		return SIRPackRuntimeResult::InvalidArgument;
 	}
 
 	pLease->reset();
-	sirVFSCandidateList_t candidates{};
-	if ( m_pVfs->acquireCandidates( lookup.nameSpace, static_cast<uint32_t>( SIRVFSAccess::SIR_VFS_ACCESS_READ ), &candidates ) != SIRVFSResult::SIR_VFS_OK ) {
-		return SIR_PACK_RUNTIME_NOT_FOUND;
+	SIRVFSCandidateList candidates{};
+	if ( m_pVfs->acquireCandidates( lookup.nameSpace, static_cast<uint32_t>( SIRVFSAccess::VfsAccessRead ), &candidates ) != SIRVFSResult::VfsOk ) {
+		return SIRPackRuntimeResult::NotFound;
 	}
 
 	for ( uint32_t i = 0; i < candidates.nCount; ++i ) {
-		MountRecord *pRecord = sirPackFindRecord( m_pRecords, m_nCapacity, candidates.szCandidates[i].descriptor.nSourceId );
-		sirPackResource_t resource{};
-		if ( pRecord != nullptr && pRecord->pPackage->findResource( lookup.key, &resource ) == SIRPackResult::SIR_PACK_OK ) {
+		SIRMountRecord *pRecord = sirPackFindRecord( m_pRecords, m_nCapacity, candidates.szCandidates[i].descriptor.nSourceId );
+		SIRPackResource resource{};
+		if ( pRecord != nullptr && pRecord->pPackage->findResource( lookup.key, &resource ) == SIRPackResult::PackOk ) {
 			for ( uint32_t j = i + 1; j < candidates.nCount; ++j ) {
 				m_pVfs->release( candidates.szCandidates[j].lease );
 			}
@@ -234,36 +234,36 @@ sirPackRuntimeResult_t SIRPackMountService::resolveResource( const sirPackLookup
 			pLease->m_NameSpace = lookup.nameSpace;
 			pLease->m_Source.key = lookup.key;
 			*pResource = resource;
-			return SIR_PACK_RUNTIME_OK;
+			return SIRPackRuntimeResult::Ok;
 		}
 		m_pVfs->release( candidates.szCandidates[i].lease );
 	}
-	return SIR_PACK_RUNTIME_NOT_FOUND;
+	return SIRPackRuntimeResult::NotFound;
 }
 
-sirPackRuntimeResult_t SIRPackMountService::resolveChunk( const sirPackLookup_t& lookup, uint32_t nChunkId, SIRPackSourceLease *pLease ) noexcept
+SIRPackRuntimeResult SIRPackMountService::resolveChunk( const SIRPackLookup& lookup, uint32_t nChunkId, SIRPackSourceLease *pLease ) noexcept
 {
-	sirPackResource_t resource{};
-	sirPackRuntimeResult_t result = resolveResource( lookup, &resource, pLease );
-	if ( result != SIR_PACK_RUNTIME_OK )
+	SIRPackResource resource{};
+	SIRPackRuntimeResult result = resolveResource( lookup, &resource, pLease );
+	if ( result != SIRPackRuntimeResult::Ok )
 		return result;
-	sirPackChunkSource_t source{};
-	if ( pLease->m_pPack->resolveChunk( lookup.key, nChunkId, &source ) != SIRPackResult::SIR_PACK_OK ) {
+	SIRPackChunkSource source{};
+	if ( pLease->m_pPack->resolveChunk( lookup.key, nChunkId, &source ) != SIRPackResult::PackOk ) {
 		pLease->reset();
-		return SIR_PACK_RUNTIME_NOT_FOUND;
+		return SIRPackRuntimeResult::NotFound;
 	}
 	source.source.mount = { pLease->m_Lease.nSlot, pLease->m_Lease.nGeneration };
 	pLease->m_Source = source;
 	pLease->m_bHasChunk = true;
-	return SIR_PACK_RUNTIME_OK;
+	return SIRPackRuntimeResult::Ok;
 }
 
 bool SIRPackMountService::isCurrent( const SIRPackSourceLease& lease ) const noexcept
 {
 	if ( !lease.isValid() )
 		return false;
-	sirVFSCandidateList_t candidates{};
-	if ( m_pVfs->acquireCandidates( lease.m_NameSpace, static_cast<uint32_t>( SIRVFSAccess::SIR_VFS_ACCESS_READ ), &candidates ) != SIRVFSResult::SIR_VFS_OK )
+	SIRVFSCandidateList candidates{};
+	if ( m_pVfs->acquireCandidates( lease.m_NameSpace, static_cast<uint32_t>( SIRVFSAccess::VfsAccessRead ), &candidates ) != SIRVFSResult::VfsOk )
 		return false;
 	bool bCurrent = false;
 	for ( uint32_t i = 0; i < candidates.nCount; ++i ) {
@@ -281,7 +281,7 @@ void SIRPackMountService::releaseLease( SIRPackSourceLease& lease ) noexcept
 	m_pVfs->release( lease.m_Lease );
 	for ( uint32_t i = 0; i < m_nCapacity; ++i )
 		if ( m_pRecords[i].pPackage == lease.m_pPack ) {
-			MountRecord& record = m_pRecords[i];
+			SIRMountRecord& record = m_pRecords[i];
 			if ( record.nLeases != 0 )
 				--record.nLeases;
 			if ( !record.bMounted && record.nLeases == 0 ) {
@@ -304,17 +304,17 @@ uint32_t SIRPackMountService::collectRetired( uint32_t nMaximum ) noexcept
 	return nCollected;
 }
 
-sirPackRuntimeResult_t SIRPackMountService::shutdown( void ) noexcept
+SIRPackRuntimeResult SIRPackMountService::shutdown( void ) noexcept
 {
 	if ( !m_bInitialized )
-		return SIR_PACK_RUNTIME_OK;
+		return SIRPackRuntimeResult::Ok;
 	for ( uint32_t i = 0; i < m_nCapacity; ++i )
 		if ( m_pRecords[i].pPackage != nullptr && ( m_pRecords[i].bMounted || m_pRecords[i].nLeases != 0 ) )
-			return SIR_PACK_RUNTIME_BUSY;
+			return SIRPackRuntimeResult::Busy;
 	m_pRecords = nullptr;
 	m_nCapacity = 0;
 	m_pVfs = nullptr;
 	m_pCodecRegistry = nullptr;
 	m_bInitialized = false;
-	return SIR_PACK_RUNTIME_OK;
+	return SIRPackRuntimeResult::Ok;
 }

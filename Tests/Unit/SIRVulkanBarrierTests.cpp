@@ -19,7 +19,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 int main( void )
 {
-	sirVulkanImage_t image = {};
+	SIRVulkanImage image = {};
 	image.eType = VK_IMAGE_TYPE_2D;
 	image.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	image.nMips = 2;
@@ -34,7 +34,7 @@ int main( void )
 	barrier.nMipCount = 1;
 	barrier.nBaseLayer = 1;
 	barrier.nLayerCount = 1;
-	sirVulkanImageBarrier_t native = {};
+	SIRVulkanImageBarrier native = {};
 	if ( sirVulkanPlanImageBarrier( barrier, &image, &native ) != SIR_GRAPHICS_SUCCESS || native.eBefore != VK_IMAGE_LAYOUT_UNDEFINED ||
 	     native.eAfter != VK_IMAGE_LAYOUT_GENERAL || native.nMip != 1 || native.nLayer != 1 || native.bUav ||
 	     !sirVulkanSetSubresourceLayout( &image, 1, 1, VK_IMAGE_LAYOUT_GENERAL ) ) {
@@ -115,8 +115,8 @@ int main( void )
 	     sirVulkanPlanImageBarrier( barrier, &image, nullptr ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return 15;
 	}
-	// Range planning must check every mip and layer before accepting a transition.
-	sirVulkanImage_t range = {};
+	// SIRRange planning must check every mip and layer before accepting a transition.
+	SIRVulkanImage range = {};
 	range.eType = VK_IMAGE_TYPE_2D;
 	range.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	range.nMips = 2;
@@ -147,7 +147,7 @@ int main( void )
 	}
 	rangeBarrier.nBaseLayer = 0;
 
-	sirVulkanImage_t uploaded = {};
+	SIRVulkanImage uploaded = {};
 	uploaded.eType = VK_IMAGE_TYPE_2D;
 	uploaded.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	uploaded.nMips = 2;
@@ -172,7 +172,7 @@ int main( void )
 		return 22;
 	}
 	// Transfer layouts remain valid final states across separate command submissions.
-	sirVulkanImage_t copyImage = {};
+	SIRVulkanImage copyImage = {};
 	copyImage.eType = VK_IMAGE_TYPE_2D;
 	copyImage.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	copyImage.nMips = 1;
@@ -219,7 +219,7 @@ int main( void )
 	// Depth-only and packed depth/stencil transitions must use format-correct aspects.
 	const VkFormat szDepthFormats[3] = { VK_FORMAT_D16_UNORM, VK_FORMAT_D32_SFLOAT, VK_FORMAT_D24_UNORM_S8_UINT };
 	for ( uint32_t iFormat = 0; iFormat < 3; ++iFormat ) {
-		sirVulkanImage_t depth = {};
+		SIRVulkanImage depth = {};
 		depth.eFormat = szDepthFormats[iFormat];
 		depth.eType = VK_IMAGE_TYPE_2D;
 		depth.nMips = 2;
@@ -284,16 +284,16 @@ int main( void )
 		}
 	}
 	// An incompatible depth layout cannot be bound to a color image.
-	sirVulkanImage_t onlyColor = {};
+	SIRVulkanImage onlyColor = {};
 	onlyColor.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	onlyColor.nMips = 1;
 	onlyColor.nLayers = 1;
 	onlyColor.nUsage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-	sirVulkanImageBarrier_t impossible = { VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 0, 0, 1, 1, false };
+	SIRVulkanImageBarrier impossible = { VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, 0, 0, 1, 1, false };
 	if ( sirVulkanValidateNativeImageBarrier( &onlyColor, impossible ) || sirVulkanValidateNativeImageBarrier( nullptr, impossible ) ) {
 		return 39;
 	}
-	sirVulkanImage_t onlyDepth = {};
+	SIRVulkanImage onlyDepth = {};
 	onlyDepth.eFormat = VK_FORMAT_D32_SFLOAT;
 	onlyDepth.nMips = 1;
 	onlyDepth.nLayers = 1;
@@ -303,7 +303,7 @@ int main( void )
 		return 40;
 	}
 	// Color-attachment layout transitions use the portable graphics state and color usage.
-	sirVulkanImage_t color = {};
+	SIRVulkanImage color = {};
 	color.eFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	color.eType = VK_IMAGE_TYPE_2D;
 	color.nMips = 1;
@@ -341,7 +341,7 @@ int main( void )
 	if ( sirVulkanPlanImageBarrier( attachment, &color, &native ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return 45;
 	}
-	sirVulkanImageBarrier_t invalidAttachment = { VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL, 0, 0, 1, 1, false };
+	SIRVulkanImageBarrier invalidAttachment = { VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL, 0, 0, 1, 1, false };
 	if ( sirVulkanValidateNativeImageBarrier( &color, invalidAttachment ) ) {
 		return 46;
 	}

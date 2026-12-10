@@ -16,9 +16,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Renderer/Visibility/SIRHiZDispatch.h>
 #include <stdio.h>
 
-static sirHiZDepthInput_t sirHiZTestSource( uint32_t nWidth, uint32_t nHeight ) noexcept
+static SIRHiZDepthInput sirHiZTestSource( uint32_t nWidth, uint32_t nHeight ) noexcept
 {
-	sirHiZDepthInput_t depth = {};
+	SIRHiZDepthInput depth = {};
 	depth.texture = { nWidth,
 	                  nHeight,
 	                  1,
@@ -30,7 +30,7 @@ static sirHiZDepthInput_t sirHiZTestSource( uint32_t nWidth, uint32_t nHeight ) 
 	                  SIR_GRAPHICS_FORMAT_D32_FLOAT,
 	                  SIR_GRAPHICS_MEMORY_GPU_LOCAL };
 	depth.viewport = { 0, 0, ( int32_t )nWidth, ( int32_t )nHeight };
-	depth.eConvention = SIR_VISIBILITY_REVERSE_Z;
+	depth.eConvention = VisibilityReverseZ;
 	return depth;
 }
 
@@ -39,12 +39,12 @@ static bool sirHiZTestPlan( void ) noexcept
 	constexpr uint32_t szWidths[] = { 1, 1, 7, 13, 1920, 2560, 3840 };
 	constexpr uint32_t szHeights[] = { 1, 17, 1, 9, 1080, 1440, 2160 };
 	for ( uint32_t iCase = 0; iCase < sizeof( szWidths ) / sizeof( szWidths[0] ); ++iCase ) {
-		sirHiZLayout_t layout = {};
+		SIRHiZLayout layout = {};
 		if ( sirHiZCalculateLayout( szWidths[iCase], szHeights[iCase], &layout ) != SIR_GRAPHICS_SUCCESS ) {
 			return false;
 		}
-		const sirHiZDepthInput_t depth = sirHiZTestSource( szWidths[iCase], szHeights[iCase] );
-		sirHiZDispatchPlan_t plan = {};
+		const SIRHiZDepthInput depth = sirHiZTestSource( szWidths[iCase], szHeights[iCase] );
+		SIRHiZDispatchPlan plan = {};
 		if ( sirHiZPlanDispatches( layout, depth, &plan ) != SIR_GRAPHICS_SUCCESS || plan.nPassCount != layout.nMipCount ) {
 			return false;
 		}
@@ -55,7 +55,7 @@ static bool sirHiZTestPlan( void ) noexcept
 			return false;
 		}
 		for ( uint32_t iMip = 0; iMip < plan.nPassCount; ++iMip ) {
-			const sirHiZDispatch_t *pPass = &plan.szPasses[iMip];
+			const SIRHiZDispatch *pPass = &plan.szPasses[iMip];
 			if ( pPass->nDestinationMip != iMip || pPass->nSourceMip != ( iMip == 0 ? 0 : iMip - 1 ) ||
 			     pPass->bCopyDepth != ( iMip == 0 ) ) {
 				return false;
@@ -84,13 +84,13 @@ static bool sirHiZTestPlan( void ) noexcept
 
 static bool sirHiZTestInvalid( void ) noexcept
 {
-	sirHiZLayout_t layout = {};
+	SIRHiZLayout layout = {};
 	if ( sirHiZCalculateLayout( 13, 9, &layout ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirHiZDepthInput_t depth = sirHiZTestSource( 128, 64 );
+	SIRHiZDepthInput depth = sirHiZTestSource( 128, 64 );
 	depth.viewport = { 27, 11, 40, 20 };
-	sirHiZDispatchPlan_t plan = {};
+	SIRHiZDispatchPlan plan = {};
 	if ( sirHiZPlanDispatches( layout, depth, &plan ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
@@ -98,7 +98,7 @@ static bool sirHiZTestInvalid( void ) noexcept
 	     plan.szPasses[0].parameters.nSourceWidth != 128 || plan.szPasses[1].parameters.nSourceOriginX != 0 ) {
 		return false;
 	}
-	const sirHiZDispatchPlan_t expected = plan;
+	const SIRHiZDispatchPlan expected = plan;
 	if ( sirHiZPlanDispatches( layout, depth, nullptr ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
@@ -112,11 +112,11 @@ static bool sirHiZTestInvalid( void ) noexcept
 		return false;
 	}
 	depth.texture.nSampleCount = 1;
-	depth.eConvention = SIR_VISIBILITY_FORWARD_Z;
+	depth.eConvention = VisibilityForwardZ;
 	if ( sirHiZPlanDispatches( layout, depth, &plan ) != SIR_GRAPHICS_UNSUPPORTED ) {
 		return false;
 	}
-	depth.eConvention = SIR_VISIBILITY_REVERSE_Z;
+	depth.eConvention = VisibilityReverseZ;
 	depth.texture.eFormat = SIR_GRAPHICS_FORMAT_R32_FLOAT;
 	if ( sirHiZPlanDispatches( layout, depth, &plan ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;

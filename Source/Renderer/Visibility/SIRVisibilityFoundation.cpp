@@ -15,26 +15,26 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Renderer/Visibility/SIRVisibilityFoundation.h>
 
-SIRGraphicsResult sirVisibilityValidateMethod( const sirVisibilityMethodDesc_t& method,
+SIRGraphicsResult sirVisibilityValidateMethod( const SIRVisibilityMethodDesc& method,
                                                  const sirGraphicsCapabilities_t& capabilities ) noexcept
 {
-	if ( method.eMode > SIRVisibilityMode::SIR_VISIBILITY_AUTO || method.eDepthConvention > SIRVisibilityDepthConvention::SIR_VISIBILITY_FORWARD_Z ) {
+	if ( method.eMode > SIRVisibilityMode::VisibilityAuto || method.eDepthConvention > SIRVisibilityDepthConvention::VisibilityForwardZ ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 	if ( method.eDepthFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D16_UNORM && method.eDepthFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D24_UNORM_S8_UINT &&
 	     method.eDepthFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D32_FLOAT ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	if ( method.eMode == SIRVisibilityMode::SIR_VISIBILITY_AUTO ) {
+	if ( method.eMode == SIRVisibilityMode::VisibilityAuto ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	if ( method.eMode == SIRVisibilityMode::SIR_VISIBILITY_DISABLED ) {
+	if ( method.eMode == SIRVisibilityMode::VisibilityDisabled ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 	}
 	if ( method.nMaximumCandidates == 0 || method.nMaximumDraws == 0 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	if ( method.eDepthConvention != SIRVisibilityDepthConvention::SIR_VISIBILITY_REVERSE_Z ) {
+	if ( method.eDepthConvention != SIRVisibilityDepthConvention::VisibilityReverseZ ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
 	}
 	constexpr uint64_t REQUIRED = static_cast<uint64_t>(SIRGraphicsFeature::SIR_GRAPHICS_FEATURE_COMPUTE) | static_cast<uint64_t>(SIRGraphicsFeature::SIR_GRAPHICS_FEATURE_SHADER_STORAGE) | static_cast<uint64_t>(SIRGraphicsFeature::SIR_GRAPHICS_FEATURE_INDIRECT_DRAW);
@@ -44,7 +44,7 @@ SIRGraphicsResult sirVisibilityValidateMethod( const sirVisibilityMethodDesc_t& 
 	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 }
 
-bool sirVisibilityCanReuseHistory( const sirVisibilityView_t& previous, const sirVisibilityView_t& current ) noexcept
+bool sirVisibilityCanReuseHistory( const SIRVisibilityView& previous, const SIRVisibilityView& current ) noexcept
 {
 	if ( previous.nViewId == 0 || current.bCameraCut || previous.bCameraCut ) {
 		return false;
@@ -65,17 +65,17 @@ bool sirVisibilityCanReuseHistory( const sirVisibilityView_t& previous, const si
 	     previous.nSampleCount == 0 || previous.nSampleCount != current.nSampleCount ) {
 		return false;
 	}
-	return previous.eDepthFormat == current.eDepthFormat && previous.eDepthConvention == SIRVisibilityDepthConvention::SIR_VISIBILITY_REVERSE_Z &&
+	return previous.eDepthFormat == current.eDepthFormat && previous.eDepthConvention == SIRVisibilityDepthConvention::VisibilityReverseZ &&
 	       previous.eDepthConvention == current.eDepthConvention;
 }
 
-SIRGraphicsResult sirHiZCalculateLayout( uint32_t nWidth, uint32_t nHeight, sirHiZLayout_t *pLayout ) noexcept
+SIRGraphicsResult sirHiZCalculateLayout( uint32_t nWidth, uint32_t nHeight, SIRHiZLayout *pLayout ) noexcept
 {
 	if ( pLayout == nullptr || nWidth == 0 || nHeight == 0 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 
-	sirHiZLayout_t result {};
+	SIRHiZLayout result {};
 	result.nWidth = nWidth;
 	result.nHeight = nHeight;
 	uint32_t nLevelWidth = nWidth;
@@ -113,9 +113,9 @@ static bool sirVisibilityRangesOverlap( const void *pFirst, uint64_t nFirstBytes
 	return static_cast<uint64_t>( nFirst - nSecond ) < nSecondBytes;
 }
 
-static bool sirHiZLayoutMatches( const sirHiZLayout_t& layout ) noexcept
+static bool sirHiZLayoutMatches( const SIRHiZLayout& layout ) noexcept
 {
-	sirHiZLayout_t expected {};
+	SIRHiZLayout expected {};
 	if ( sirHiZCalculateLayout( layout.nWidth, layout.nHeight, &expected ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
@@ -123,8 +123,8 @@ static bool sirHiZLayoutMatches( const sirHiZLayout_t& layout ) noexcept
 		return false;
 	}
 	for ( uint32_t iMip = 0; iMip < layout.nMipCount; ++iMip ) {
-		const sirHiZMip_t& actual = layout.szMips[iMip];
-		const sirHiZMip_t& reference = expected.szMips[iMip];
+		const SIRHiZMip& actual = layout.szMips[iMip];
+		const SIRHiZMip& reference = expected.szMips[iMip];
 		if ( actual.nOffset != reference.nOffset || actual.nWidth != reference.nWidth || actual.nHeight != reference.nHeight ) {
 			return false;
 		}
@@ -132,7 +132,7 @@ static bool sirHiZLayoutMatches( const sirHiZLayout_t& layout ) noexcept
 	return true;
 }
 
-SIRGraphicsResult sirHiZBuildReference( const sirHiZLayout_t& layout, const sirHiZSource_t& source, float *pOutput,
+SIRGraphicsResult sirHiZBuildReference( const SIRHiZLayout& layout, const SIRHiZSource& source, float *pOutput,
                                           uint64_t nOutputTexels ) noexcept
 {
 	if ( !sirHiZLayoutMatches( layout ) || source.pDepth == nullptr || pOutput == nullptr || source.pDepth == pOutput ) {
@@ -163,8 +163,8 @@ SIRGraphicsResult sirHiZBuildReference( const sirHiZLayout_t& layout, const sirH
 		        static_cast<size_t>(layout.nWidth) * sizeof( float ) );
 	}
 	for ( uint32_t iMip = 1; iMip < layout.nMipCount; ++iMip ) {
-		const sirHiZMip_t& previous = layout.szMips[iMip - 1];
-		const sirHiZMip_t& current = layout.szMips[iMip];
+		const SIRHiZMip& previous = layout.szMips[iMip - 1];
+		const SIRHiZMip& current = layout.szMips[iMip];
 		for ( uint32_t nY = 0; nY < current.nHeight; ++nY ) {
 			for ( uint32_t nX = 0; nX < current.nWidth; ++nX ) {
 				float fMinimum = 1.0f;
@@ -191,8 +191,8 @@ SIRGraphicsResult sirHiZBuildReference( const sirHiZLayout_t& layout, const sirH
 	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 }
 
-SIRGraphicsResult sirHiZTestRectangle( const sirHiZLayout_t& layout, const float *pPyramid, uint64_t nPyramidTexels,
-                                         sirHiZTest_t *pTest ) noexcept
+SIRGraphicsResult sirHiZTestRectangle( const SIRHiZLayout& layout, const float *pPyramid, uint64_t nPyramidTexels,
+                                         SIRHiZTest *pTest ) noexcept
 {
 	if ( pTest == nullptr ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -222,7 +222,7 @@ SIRGraphicsResult sirHiZTestRectangle( const sirHiZLayout_t& layout, const float
 		}
 	}
 	pTest->nSelectedMip = iMip;
-	const sirHiZMip_t& mip = layout.szMips[iMip];
+	const SIRHiZMip& mip = layout.szMips[iMip];
 	const uint32_t nX0 = pTest->nMinX >> iMip;
 	const uint32_t nY0 = pTest->nMinY >> iMip;
 	const uint32_t nX1 = ( pTest->nMaxX - 1 ) >> iMip;
@@ -242,14 +242,14 @@ SIRGraphicsResult sirHiZTestRectangle( const sirHiZLayout_t& layout, const float
 	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 }
 
-static SIRGraphicsResult sirVisibilityClassifyCandidate( const sirVisibilityCullDesc_t& desc, const sirVisibilityCandidate_t& candidate,
+static SIRGraphicsResult sirVisibilityClassifyCandidate( const SIRVisibilityCullDesc& desc, const SIRVisibilityCandidate& candidate,
                                                            bool *pVisible ) noexcept
 {
 	*pVisible = true;
 	if ( candidate.bForceVisible || !desc.bHistoryValid ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 	}
-	sirHiZTest_t query = candidate.bounds;
+	SIRHiZTest query = candidate.bounds;
 	const SIRGraphicsResult eResult = sirHiZTestRectangle( *desc.pLayout, desc.pPyramid, desc.nPyramidTexels, &query );
 	if ( eResult == SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		*pVisible = !query.bOccluded;
@@ -257,7 +257,7 @@ static SIRGraphicsResult sirVisibilityClassifyCandidate( const sirVisibilityCull
 	return eResult;
 }
 
-SIRGraphicsResult sirVisibilityCullReference( const sirVisibilityCullDesc_t& desc, sirVisibilityOutput_t *pOutput ) noexcept
+SIRGraphicsResult sirVisibilityCullReference( const SIRVisibilityCullDesc& desc, SIRVisibilityOutput *pOutput ) noexcept
 {
 	if ( pOutput == nullptr || desc.pLayout == nullptr || !sirHiZLayoutMatches( *desc.pLayout ) ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -276,12 +276,12 @@ SIRGraphicsResult sirVisibilityCullReference( const sirVisibilityCullDesc_t& des
 		return SIRGraphicsResult::SIR_GRAPHICS_CAPACITY_EXCEEDED;
 	}
 #if UINTPTR_MAX == UINT32_MAX
-	if ( desc.nCandidateCount > static_cast<uint64_t>(SIZE_MAX) / sizeof( sirVisibilityCandidate_t ) ) {
+	if ( desc.nCandidateCount > static_cast<uint64_t>(SIZE_MAX) / sizeof( SIRVisibilityCandidate ) ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_CAPACITY_EXCEEDED;
 	}
 #endif
 
-	const uint64_t nCandidateBytes = static_cast<uint64_t>(desc.nCandidateCount) * sizeof( sirVisibilityCandidate_t );
+	const uint64_t nCandidateBytes = static_cast<uint64_t>(desc.nCandidateCount) * sizeof( SIRVisibilityCandidate );
 	const uint64_t nPyramidBytes = desc.bHistoryValid ? desc.pLayout->nTexelCount * sizeof( float ) : 0;
 	uint32_t nVisibleCount = 0;
 	uint32_t nRejectedCount = 0;

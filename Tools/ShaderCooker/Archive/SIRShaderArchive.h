@@ -38,33 +38,30 @@ constexpr uint64_t SIR_SHADER_ARCHIVE_MAX_BYTES = 64ULL * 1024ULL * 1024ULL;
 
 // Offline inputs are borrowed. An archive physically stores each distinct
 // (format, exact-byte-string) stage blob once and keeps references separately.
-typedef struct sirShaderArchiveStageInput_s
+struct SIRShaderArchiveStageInput
 {
 	sirGraphicsShaderFormat_t eFormat;
 	uint32_t nStageMask;
 	uint64_t nEntryPointHash;
 	const uint8_t *pBytes;
 	uint32_t nByteCount;
-} sirShaderArchiveStageInput_t;
-
-typedef struct sirShaderArchiveBuildDesc_s
+};
+struct SIRShaderArchiveBuildDesc
 {
 	uint64_t nArchiveId;
 	uint32_t nTargetAbiVersion;
-	const sirShaderArchiveStageInput_t *pEntries;
+	const SIRShaderArchiveStageInput *pEntries;
 	uint32_t nEntryCount;
-} sirShaderArchiveBuildDesc_t;
-
-typedef struct sirShaderArchiveBuildResult_s
+};
+struct SIRShaderArchiveBuildResult
 {
 	uint64_t nRequiredBytes;
 	uint32_t nUniqueCount;
 	uint64_t nManifestHash;
-} sirShaderArchiveBuildResult_t;
-
+};
 // Source pointer is borrowed from the caller's validated packed archive,
 // or from an active GRDG read scope when that archive is GRDG-owned.
-typedef struct sirShaderArchiveStageView_s
+struct SIRShaderArchiveStageView
 {
 	sirGraphicsShaderFormat_t eFormat;
 	uint32_t nStageMask;
@@ -72,12 +69,11 @@ typedef struct sirShaderArchiveStageView_s
 	uint64_t nBinaryHash;
 	const uint8_t *pBytes;
 	uint32_t nByteCount;
-} sirShaderArchiveStageView_t;
-
-sirShaderCookResult_t sirShaderArchiveBuild( const sirShaderArchiveBuildDesc_t& desc, void *pDestination, uint64_t nCapacity,
-                                             sirShaderArchiveBuildResult_t *pOut ) noexcept;
-sirShaderCookResult_t sirShaderArchiveValidate( const void *pArchive, uint64_t nBytes ) noexcept;
-sirShaderCookResult_t sirShaderArchiveResolve( const void *pArchive, uint64_t nBytes, uint32_t iEntry,
-                                               sirShaderArchiveStageView_t *pOut ) noexcept;
+};
+SIRShaderCookResult sirShaderArchiveBuild( const SIRShaderArchiveBuildDesc& desc, void *pDestination, uint64_t nCapacity,
+                                             SIRShaderArchiveBuildResult *pOut ) noexcept;
+SIRShaderCookResult sirShaderArchiveValidate( const void *pArchive, uint64_t nBytes ) noexcept;
+SIRShaderCookResult sirShaderArchiveResolve( const void *pArchive, uint64_t nBytes, uint32_t iEntry,
+                                               SIRShaderArchiveStageView *pOut ) noexcept;
 
 #endif // __SIRENGINE_SIRSHADERARCHIVE_H__

@@ -64,7 +64,7 @@ static void sirD3D10TestLog( void *pContext, uint32_t nSeverity, const char *psz
 
 int main( void )
 {
-	static_assert( sizeof( void * ) == 8, "D3D10 module ABI requires x64" );
+	static_assert( sizeof( void * ) == 8, "D3d10 module ABI requires x64" );
 	static_assert( sizeof( sirGraphicsHandle_t ) == 16, "graphics resource handle ABI drift" );
 	sirGraphicsABIHost_t host = {};
 	host.nSize = sizeof( host );

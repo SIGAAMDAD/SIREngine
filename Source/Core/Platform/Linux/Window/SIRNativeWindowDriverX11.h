@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_WINDOW_X11_H__
-#define __SIR_NATIVE_WINDOW_X11_H__
+#ifndef __SIR_NATIVE_WINDOW_DRIVER_X11_H__
+#define __SIR_NATIVE_WINDOW_DRIVER_X11_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Platform/Shared/Window/SIRNativeWindowDriver.h>
-#include <Core/Platform/Shared/Window/SIREventTypes.h>
+#include <Core/Platform/Shared/SIREventTypes.h>
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 
@@ -34,7 +34,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRNativeWindowDriverX11 final : public SIRNativeWindowDriver
 {
 public:
-	explicit SIRNativeWindowDriverX11( SIRSPSCEventRing<SIREventData>& eventQueue ) noexcept;
+	explicit SIRNativeWindowDriverX11( SIRSPSCEventRing<SIREventData, 0>& eventQueue ) noexcept;
 	~SIRNativeWindowDriverX11() noexcept override;
 
 	SIRWindowResult initialize( void ) noexcept override;
@@ -96,4 +96,4 @@ private:
 	bool m_bHandlerRegistered = false;
 };
 
-#endif // __SIR_NATIVE_WINDOW_X11_H__
+#endif // __SIR_NATIVE_WINDOW_DRIVER_X11_H__

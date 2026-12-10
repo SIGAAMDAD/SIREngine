@@ -13,12 +13,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef TERRAIN3D_VT_VISIBILITY_AGGREGATOR_H
-#define TERRAIN3D_VT_VISIBILITY_AGGREGATOR_H
+#ifndef __SIR_TERRAIN_3D_VT_VISIBILITY_AGGREGATOR_H__
+#define __SIR_TERRAIN_3D_VT_VISIBILITY_AGGREGATOR_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include "authoring/vt/visibility/terrain_3d_vt_visibility_baker.h"
 
-struct t3dVTVisibilityAggregateStats_t
+struct SIRVTVisibilityAggregateStats
 {
 	uint32_t m_nCells = 0u;
 	uint32_t m_nProbes = 0u;
@@ -35,9 +43,17 @@ public:
 	// Cold-only, deterministic. Per-bin MAX across camera probes retains the
 	// union of visible mip urgency; zero bins do not fabricate mip demand.
 	// A bound is imposed per cell, and every truncated cell is PARTIAL.
-	static bool reduce( const t3dVTVisibilityProbeResult_t *pProbes, uint32_t nProbes, const uint64_t *pSortedStableKeys,
-	                    uint32_t nMaterials, uint32_t nPerCellLimit, bool bForcedPartial, std::vector<t3dVTDemandVisibilityCell_t>& rCells,
-	                    std::vector<t3dVTDemandBakedVisibilityRecord_t>& rRecords, t3dVTVisibilityAggregateStats_t& rStats );
+	static bool reduce(
+		const SIRVTVisibilityProbeResult *pProbes,
+		uint32_t nProbes,
+		const uint64_t *pSortedStableKeys,
+		uint32_t nMaterials,
+		uint32_t nPerCellLimit,
+		bool bForcedPartial,
+		std::vector<SIRVTDemandVisibilityCell>& rCells,
+		std::vector<SIRVTDemandBakedVisibilityRecord>& rRecords,
+		SIRVTVisibilityAggregateStats& rStats
+	);
 };
 
-#endif
+#endif // __SIR_TERRAIN_3D_VT_VISIBILITY_AGGREGATOR_H__

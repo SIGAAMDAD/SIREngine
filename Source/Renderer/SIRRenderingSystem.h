@@ -15,6 +15,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #ifndef __SIR_RENDERING_SYSTEM_H__
 #define __SIR_RENDERING_SYSTEM_H__
+
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -22,6 +23,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 	#pragma once
 #endif
 // clang-format on
+
 #include <Core/Systems/SIREngineSystem.h>
 #include <Core/Memory/Pointers/SIRSharedPtr.h>
 #include <Renderer/RHI/SIRRenderDevice.h>
@@ -36,7 +38,7 @@ class SIRRenderingSystem : public SIREngineSystem
 {
 public:
 	explicit SIRRenderingSystem( const SIRRenderingSystemConfig& config ) noexcept
-	    : m_Config( config )
+		: m_Config( config )
 	{
 	}
 
@@ -56,6 +58,8 @@ protected:
 	~SIRRenderingSystem() noexcept override = default;
 
 private:
+	SIRSharedPtr<SIRRenderDevice> createGLDevice( void ) const noexcept;
+
 	const SIRRenderingSystemConfig m_Config;
 	SIRSharedPtr<SIRRenderDevice> m_pDevice;
 };

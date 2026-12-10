@@ -13,9 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_CUTOUT_CONTRACT_H__
+#define __SIR_TERRAIN_3D_CUTOUT_CONTRACT_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // Copyright 2026 Terrain3D contributors.
-#ifndef TERRAIN3D_CUTOUT_CONTRACT_H
-#define TERRAIN3D_CUTOUT_CONTRACT_H
 
 #include <stdint.h>
 #include <stddef.h>
@@ -35,23 +44,25 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define T3D_ST_CUTOUT_UNIFORM 0x80000000u
 #define T3D_ST_CUTOUT_HOLE_BIT 0x4u
 
-struct t3dStCutoutEntry_t
+struct SIRStCutoutEntry
 {
 	uint32_t m_nPhysicalSlot;
 	uint32_t m_nPinnedWordOffset;
 	uint32_t m_nGeneration;
 	uint32_t m_nPackedState;
 };
-static_assert( sizeof( t3dStCutoutEntry_t ) == T3D_ST_CUTOUT_ENTRY_BYTES, "ST03 frozen entry" );
+
+static_assert( sizeof( SIRStCutoutEntry ) == T3D_ST_CUTOUT_ENTRY_BYTES, "ST03 frozen entry" );
 
 static inline uint8_t t3dStCutoutSourceValue( const uint32_t nControl, const uint8_t nAlpha )
 {
 	const uint32_t alpha2 = ( uint32_t( nAlpha ) * 3u + 127u ) / 255u;
 	return uint8_t( uint32_t( ( nControl & T3D_ST_CUTOUT_HOLE_BIT ) == 0u ) | ( alpha2 << 1u ) );
 }
+
 static inline uint32_t t3dStCutoutRegionPageId( const uint32_t nRegion, const uint32_t nPageX, const uint32_t nPageY )
 {
-	return nRegion < 1024u && nPageX < 2u && nPageY < 2u ? nRegion * T3D_ST_CUTOUT_PAGES_PER_REGION + nPageY * 2u + nPageX
-	                                                     : T3D_ST_CUTOUT_INVALID;
+	return nRegion < 1024u && nPageX < 2u && nPageY < 2u ? nRegion * T3D_ST_CUTOUT_PAGES_PER_REGION + nPageY * 2u + nPageX : T3D_ST_CUTOUT_INVALID;
 }
-#endif // TERRAIN3D_CUTOUT_CONTRACT_H
+
+#endif // __SIR_TERRAIN_3D_CUTOUT_CONTRACT_H__

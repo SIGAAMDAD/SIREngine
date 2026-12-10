@@ -13,16 +13,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_HAZARDPTR_H__
-#define __SIR_HAZARDPTR_H__
+#ifndef __SIR_HAZARD_PTR_H__
+#define __SIR_HAZARD_PTR_H__
 
 #include <Core/SIRPCH.h>
+#include <Core/Memory/Pointers/SIRReaderPointer.h>
+#include <Core/Memory/Pointers/SIRWriterRetireList.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
+
+#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 
 #include <atomic>
 #include <stdint.h>
@@ -33,9 +37,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRHazardRecord
 {
 public:
-	SIRHazardRecord( void ) noexcept : m_pProtected( nullptr ), m_nClaimed( 0 )
+	SIRHazardRecord( void ) noexcept
+		: m_pProtected( nullptr ),
+		  m_nClaimed( 0 )
 	{
 	}
+
 	SIRHazardRecord( const SIRHazardRecord& ) = delete;
 	SIRHazardRecord& operator=( const SIRHazardRecord& ) = delete;
 
@@ -47,17 +54,21 @@ class SIRHazardDomain
 {
 public:
 	SIRHazardDomain( SIRHazardRecord *pRecords, uint32_t nCapacity ) noexcept
-	    : m_pRecords( pRecords ), m_nCapacity( nCapacity ), m_nClaimCursor( 0 )
+		: m_pRecords( pRecords ),
+		  m_nCapacity( nCapacity ),
+		  m_nClaimCursor( 0 )
 	{
 	}
+
 	~SIRHazardDomain( void ) noexcept
 	{
 		for ( uint32_t iRecord = 0; iRecord < m_nCapacity; ++iRecord ) {
 			if ( m_pRecords[iRecord].m_nClaimed.load() != 0 ) {
-				abort();
+				SIR_CHECK( false );
 			}
 		}
 	}
+
 	SIRHazardDomain( const SIRHazardDomain& ) = delete;
 	SIRHazardDomain& operator=( const SIRHazardDomain& ) = delete;
 
@@ -83,6 +94,7 @@ public:
 		}
 		return nullptr;
 	}
+
 	bool isProtected( const void *pObject ) const noexcept
 	{
 		if ( pObject == nullptr ) {
@@ -103,35 +115,16 @@ private:
 };
 
 template <typename T>
-class SIRHazardPtr
+class SIRHazardPtr : public SIRReaderPointer<T, SIRHazardRecord, SIRHazardPtr<T>>
 {
 public:
-	SIRHazardPtr( void ) noexcept = default;
-	~SIRHazardPtr( void ) noexcept
+	SIRHazardPtr( void ) noexcept
 	{
-		reset();
 	}
-	SIRHazardPtr( const SIRHazardPtr& ) = delete;
-	SIRHazardPtr& operator=( const SIRHazardPtr& ) = delete;
-	SIRHazardPtr( SIRHazardPtr&& rOther ) noexcept : m_pRecord( rOther.m_pRecord ), m_pObject( rOther.m_pObject )
-	{
-		rOther.m_pRecord = nullptr;
-		rOther.m_pObject = nullptr;
-	}
-	SIRHazardPtr& operator=( SIRHazardPtr&& rOther ) noexcept
-	{
-		if ( this != &rOther ) {
-			reset();
-			m_pRecord = rOther.m_pRecord;
-			m_pObject = rOther.m_pObject;
-			rOther.m_pRecord = nullptr;
-			rOther.m_pObject = nullptr;
-		}
-		return *this;
-	}
+
 	bool protect( SIRHazardDomain& rDomain, const std::atomic<T *>& rSource ) noexcept
 	{
-		reset();
+		this->reset();
 		SIRHazardRecord *pRecord = rDomain.claim();
 		if ( pRecord == nullptr ) {
 			return false;
@@ -141,91 +134,55 @@ public:
 			pObject = rSource.load();
 			pRecord->m_pProtected.store( pObject );
 		} while ( pObject != rSource.load() );
-		m_pRecord = pRecord;
-		m_pObject = pObject;
+		this->m_pRecord = pRecord;
+		this->m_pObject = pObject;
 		return true;
-	}
-	T *get( void ) const noexcept
-	{
-		return m_pObject;
-	}
-	T *operator->( void ) const noexcept
-	{
-		return m_pObject;
-	}
-	void reset( void ) noexcept
-	{
-		if ( m_pRecord != nullptr ) {
-			m_pRecord->m_pProtected.store( nullptr );
-			m_pRecord->m_nClaimed.store( 0 );
-		}
-		m_pRecord = nullptr;
-		m_pObject = nullptr;
 	}
 
 private:
-	SIRHazardRecord *m_pRecord = nullptr;
-	T *m_pObject = nullptr;
+	friend SIRReaderPointer<T, SIRHazardRecord, SIRHazardPtr<T>>;
+
+	static void releaseRecord( SIRHazardRecord *pRecord ) noexcept
+	{
+		pRecord->m_pProtected.store( nullptr );
+		pRecord->m_nClaimed.store( 0 );
+	}
 };
 
-typedef struct sirHazardRetiredEntry_s
+struct SIRHazardRetiredEntry
 {
 	void *pObject;
 	void *pContext;
 	void ( *pDestroy )( void *pContext, void *pObject ) noexcept;
-} sirHazardRetiredEntry_t;
+};
 
 // Single-writer retirement list. Reclamation checks every hazard record;
 // the caller controls when retired objects are submitted for reclamation.
-class SIRHazardRetireList
+class SIRHazardRetireList : public SIRWriterRetireList<SIRHazardRetiredEntry, SIRHazardDomain, SIRHazardRetireList>
 {
 public:
-	SIRHazardRetireList( SIRHazardDomain& rDomain, sirHazardRetiredEntry_t *pEntries, uint32_t nCapacity ) noexcept
-	    : m_pDomain( &rDomain ), m_pEntries( pEntries ), m_nCapacity( nCapacity )
+	SIRHazardRetireList( SIRHazardDomain& rDomain, SIRHazardRetiredEntry *pEntries, uint32_t nCapacity ) noexcept
+		: SIRWriterRetireList<SIRHazardRetiredEntry, SIRHazardDomain, SIRHazardRetireList>( rDomain, pEntries, nCapacity )
 	{
-	}
-	~SIRHazardRetireList( void ) noexcept
-	{
-		if ( m_nCount != 0 ) {
-			abort();
-		}
-	}
-	bool retire( const sirHazardRetiredEntry_t& rEntry ) noexcept
-	{
-		if ( rEntry.pObject == nullptr || rEntry.pDestroy == nullptr || m_nCount >= m_nCapacity ) {
-			return false;
-		}
-		m_pEntries[m_nCount] = rEntry;
-		++m_nCount;
-		return true;
-	}
-	uint32_t collect( void ) noexcept
-	{
-		uint32_t nCollected = 0;
-		uint32_t iEntry = 0;
-		while ( iEntry < m_nCount ) {
-			const sirHazardRetiredEntry_t entry = m_pEntries[iEntry];
-			if ( m_pDomain->isProtected( entry.pObject ) ) {
-				++iEntry;
-				continue;
-			}
-			--m_nCount;
-			m_pEntries[iEntry] = m_pEntries[m_nCount];
-			entry.pDestroy( entry.pContext, entry.pObject );
-			++nCollected;
-		}
-		return nCollected;
-	}
-	uint32_t pending( void ) const noexcept
-	{
-		return m_nCount;
 	}
 
 private:
-	SIRHazardDomain *m_pDomain;
-	sirHazardRetiredEntry_t *m_pEntries;
-	uint32_t m_nCapacity;
-	uint32_t m_nCount = 0;
+	friend SIRWriterRetireList<SIRHazardRetiredEntry, SIRHazardDomain, SIRHazardRetireList>;
+
+	static bool validEntry( const SIRHazardRetiredEntry& rEntry ) noexcept
+	{
+		return rEntry.pObject != nullptr;
+	}
+
+	static bool eligible( SIRHazardDomain& rDomain, const SIRHazardRetiredEntry& rEntry ) noexcept
+	{
+		return !rDomain.isProtected( rEntry.pObject );
+	}
+
+	static void *object( const SIRHazardRetiredEntry& rEntry ) noexcept
+	{
+		return rEntry.pObject;
+	}
 };
 
-#endif // __SIR_HAZARDPTR_H__
+#endif // __SIR_HAZARD_PTR_H__

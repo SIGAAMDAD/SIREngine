@@ -28,7 +28,7 @@ static bool expectResult( sirGraphicsResult_t observed, sirGraphicsResult_t expe
 int main( void )
 {
 	SIRFrameGraph graph;
-	sirFrameGraphResource_t resource = {};
+	SIRFrameGraphResource resource = {};
 	resource.eType = SIR_GRAPHICS_HANDLE_TEXTURE;
 	resource.nMipLevels = 1;
 	resource.nArrayLayers = 1;
@@ -36,8 +36,8 @@ int main( void )
 	resource.eInitialQueue = SIR_GRAPHICS_QUEUE_DIRECT;
 	uint32_t nResource = UINT32_MAX;
 	uint32_t nPass = UINT32_MAX;
-	sirFrameGraphPass_t pass = { SIR_GRAPHICS_QUEUE_DIRECT, SIR_GRAPHICS_FEATURE_GRAPHICS, true };
-	sirFrameGraphAccess_t access = {};
+	SIRFrameGraphPass pass = { SIR_GRAPHICS_QUEUE_DIRECT, SIR_GRAPHICS_FEATURE_GRAPHICS, true };
+	SIRFrameGraphAccess access = {};
 	access.nResource = 0;
 	access.nPass = 0;
 	access.nMipCount = 1;
@@ -52,7 +52,7 @@ int main( void )
 	graphCaps.nDeviceGeneration = 7;
 	graphCaps.nQueueMask = 1U << SIR_GRAPHICS_QUEUE_DIRECT;
 	graphCaps.nFeatureMask = SIR_GRAPHICS_FEATURE_GRAPHICS;
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( graphCaps, &compiled ) != SIR_GRAPHICS_SUCCESS || compiled.nPassCount != 1 ) {
 		fprintf( stderr, "graph compile failed\n" );
 		return 1;
@@ -72,7 +72,7 @@ int main( void )
 
 	sirGraphicsHandle_t handle = { 3, 1, 7, SIR_GRAPHICS_HANDLE_TEXTURE };
 	sirGraphicsBarrier_t barrier = {};
-	const sirFrameGraphTransition_t& transition = compiled.szTransitions[0];
+	const SIRFrameGraphTransition& transition = compiled.szTransitions[0];
 	barrier.hResource = handle;
 	barrier.eBefore = transition.eBefore;
 	barrier.eAfter = transition.eAfter;
@@ -85,7 +85,7 @@ int main( void )
 	batch.eQueue = SIR_GRAPHICS_QUEUE_DIRECT;
 	batch.pBarriers = &barrier;
 	batch.nBarrierCount = 1;
-	sirModernFramePlan_t frame = { &graph, &compiled, &batch, 1, &handle, 1 };
+	SIRModernFramePlan frame = { &graph, &compiled, &batch, 1, &handle, 1 };
 	bool ok = expectResult( SIRModernFrameGraphExecutor::validate( frame, caps ), SIR_GRAPHICS_SUCCESS, "graph pass" );
 	batch.nBarrierCount = 0;
 	ok = expectResult( SIRModernFrameGraphExecutor::validate( frame, caps ), SIR_GRAPHICS_INVALID_ARGUMENT, "missing transition" ) && ok;
@@ -100,7 +100,7 @@ int main( void )
 	ok = expectResult( SIRModernFrameGraphExecutor::validate( frame, caps ), SIR_GRAPHICS_INVALID_ARGUMENT, "stale framegraph" ) && ok;
 
 	SIRFrameGraph crossQueueGraph;
-	sirFrameGraphResource_t imported = resource;
+	SIRFrameGraphResource imported = resource;
 	imported.eInitialQueue = SIR_GRAPHICS_QUEUE_COMPUTE;
 	uint32_t nCrossResource = UINT32_MAX;
 	uint32_t nCrossPass = UINT32_MAX;
@@ -109,7 +109,7 @@ int main( void )
 	     crossQueueGraph.addAccess( access ) != SIR_GRAPHICS_SUCCESS ) {
 		return 1;
 	}
-	sirFrameGraphCompiled_t crossCompiled = {};
+	SIRFrameGraphCompiled crossCompiled = {};
 	if ( crossQueueGraph.compile( graphCaps, &crossCompiled ) != SIR_GRAPHICS_SUCCESS || crossCompiled.nTransitionCount != 1 ||
 	     crossCompiled.szTransitions[0].eFromQueue != SIR_GRAPHICS_QUEUE_COMPUTE ) {
 		fprintf( stderr, "cross queue graph compile failed\n" );
@@ -118,7 +118,7 @@ int main( void )
 	sirModernBatch_t crossBatch = batch;
 	crossBatch.pBarriers = &barrier;
 	crossBatch.nBarrierCount = 1;
-	sirModernFramePlan_t crossFrame = { &crossQueueGraph, &crossCompiled, &crossBatch, 1, &handle, 1 };
+	SIRModernFramePlan crossFrame = { &crossQueueGraph, &crossCompiled, &crossBatch, 1, &handle, 1 };
 	ok = expectResult( SIRModernFrameGraphExecutor::validate( crossFrame, caps ), SIR_GRAPHICS_UNSUPPORTED,
 	                   "queue-family transfer requires ABI" ) &&
 	     ok;

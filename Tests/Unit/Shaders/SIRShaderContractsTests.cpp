@@ -27,7 +27,7 @@ static uint64_t testHashBytes( const uint8_t *pBytes, uint64_t nCount ) noexcept
 	return nHash;
 }
 
-static bool testBuildPackage( uint8_t *pPackage, uint64_t nCapacity, sirShaderPackageHeader_t *pHeader ) noexcept
+static bool testBuildPackage( uint8_t *pPackage, uint64_t nCapacity, SIRShaderPackageHeader *pHeader ) noexcept
 {
 	if ( nCapacity < 144 ) {
 		return false;
@@ -42,20 +42,20 @@ static bool testBuildPackage( uint8_t *pPackage, uint64_t nCapacity, sirShaderPa
 	pPackage[142] = 0x89;
 	pPackage[143] = 0xfe;
 
-	sirShaderStageRecord_t stage = {};
+	SIRShaderStageRecord stage = {};
 	stage.nStageMask = SIR_GRAPHICS_STAGE_VERTEX;
-	stage.ePass = SIR_SHADER_PASS_COLOR;
+	stage.ePass = ShaderPassColor;
 	stage.eFormat = SIR_GRAPHICS_SHADER_SPIRV;
 	stage.nRequiredFeatures = SIR_GRAPHICS_FEATURE_GRAPHICS;
 	stage.nBinaryHash = testHashBytes( pPackage + 136, 8 );
 	stage.nEntryPointHash = 0x12345678ULL;
 	stage.nPayloadOffset = 136;
 	stage.nPayloadBytes = 8;
-	sirShaderReflectionBinding_t binding = {};
+	SIRShaderReflectionBinding binding = {};
 	binding.nSet = 0;
 	binding.nBinding = 0;
 	binding.eType = SIR_GRAPHICS_BINDING_CONSTANT_BUFFER;
-	binding.eFrequency = SIR_SHADER_BINDING_FRAME;
+	binding.eFrequency = ShaderBindingFrame;
 	binding.nStageMask = SIR_GRAPHICS_STAGE_VERTEX;
 	binding.nArrayCount = 1;
 	binding.nNameHash = 0x7733ULL;
@@ -66,7 +66,7 @@ static bool testBuildPackage( uint8_t *pPackage, uint64_t nCapacity, sirShaderPa
 	     sirShaderEncodeStage( stage, pPackage + 64, 48 ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	header.nMagic = SIR_SHADER_PACKAGE_MAGIC;
 	header.nSchema = SIR_SHADER_PACKAGE_SCHEMA;
 	header.nHeaderBytes = 64;
@@ -91,22 +91,22 @@ static bool testBuildPackage( uint8_t *pPackage, uint64_t nCapacity, sirShaderPa
 static bool testWireRoundTrips( void ) noexcept
 {
 	uint8_t szPackage[144] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( !testBuildPackage( szPackage, sizeof( szPackage ), &header ) ) {
 		return false;
 	}
-	sirShaderPackageHeader_t decoded = {};
+	SIRShaderPackageHeader decoded = {};
 	if ( sirShaderDecodePackageHeader( szPackage, sizeof( szPackage ), &decoded ) != SIR_GRAPHICS_SUCCESS ||
 	     decoded.nSourceRevision != header.nSourceRevision || decoded.nManifestHash != header.nManifestHash ||
 	     decoded.nTotalBytes != header.nTotalBytes ) {
 		return false;
 	}
-	sirShaderStageRecord_t stage = {};
+	SIRShaderStageRecord stage = {};
 	if ( sirShaderDecodeStage( szPackage + 64, 48, &stage ) != SIR_GRAPHICS_SUCCESS || stage.nStageMask != SIR_GRAPHICS_STAGE_VERTEX ||
 	     stage.nPayloadOffset != 136 ) {
 		return false;
 	}
-	sirShaderReflectionBinding_t binding = {};
+	SIRShaderReflectionBinding binding = {};
 	if ( sirShaderDecodeBinding( szPackage + 112, 24, &binding ) != SIR_GRAPHICS_SUCCESS ||
 	     binding.nStageMask != SIR_GRAPHICS_STAGE_VERTEX || binding.nNameHash != 0x7733ULL ) {
 		return false;
@@ -121,7 +121,7 @@ static bool testWireRoundTrips( void ) noexcept
 static bool testCorruptPackage( void ) noexcept
 {
 	uint8_t szPackage[144] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( !testBuildPackage( szPackage, sizeof( szPackage ), &header ) ) {
 		return false;
 	}
@@ -166,19 +166,19 @@ static bool testCorruptPackage( void ) noexcept
 static bool testInvalidRecordEncodings( void ) noexcept
 {
 	uint8_t szBytes[64] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( sirShaderDecodePackageHeader( nullptr, 64, &header ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     sirShaderDecodePackageHeader( szBytes, 63, &header ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     sirShaderDecodePackageHeader( szBytes, 64, nullptr ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirShaderStageRecord_t stage = {};
+	SIRShaderStageRecord stage = {};
 	if ( sirShaderEncodeStage( stage, szBytes, 64 ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     sirShaderDecodeStage( szBytes, 47, &stage ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     sirShaderDecodeStage( nullptr, 48, &stage ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirShaderReflectionBinding_t binding = {};
+	SIRShaderReflectionBinding binding = {};
 	if ( sirShaderEncodeBinding( binding, szBytes, 64 ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     sirShaderDecodeBinding( szBytes, 23, &binding ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     sirShaderDecodeBinding( szBytes, 24, nullptr ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
@@ -190,8 +190,8 @@ static bool testInvalidRecordEncodings( void ) noexcept
 
 static bool testPipelineKeys( void ) noexcept
 {
-	sirShaderPipelineRecipe_t recipe = {};
-	recipe.pass.ePass = SIR_SHADER_PASS_COLOR;
+	SIRShaderPipelineRecipe recipe = {};
+	recipe.pass.ePass = ShaderPassColor;
 	recipe.pass.eDepthFormat = SIR_GRAPHICS_FORMAT_D32_FLOAT;
 	recipe.pass.nSampleCount = 1;
 	recipe.pass.nStageMask = SIR_GRAPHICS_STAGE_VERTEX | SIR_GRAPHICS_STAGE_FRAGMENT;
@@ -201,18 +201,18 @@ static bool testPipelineKeys( void ) noexcept
 	recipe.nSourceRevision = 4;
 	recipe.nPackageManifestHash = 0xabb1;
 	recipe.nPackageSchema = SIR_SHADER_PACKAGE_SCHEMA;
-	sirShaderPipelineKey_t key = {};
+	SIRShaderPipelineKey key = {};
 	if ( sirShaderBuildPortableKey( recipe, &key ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirShaderPipelineKey_t baseline = key;
+	SIRShaderPipelineKey baseline = key;
 	if ( sirShaderBuildPortableKey( recipe, &key ) != SIR_GRAPHICS_SUCCESS || key.nLow != baseline.nLow || key.nHigh != baseline.nHigh ||
 	     !sirShaderRecipesEqual( recipe, recipe ) ) {
 		return false;
 	}
 	// Two independently cooked binaries with the same source revision
 	// cannot share a PSO index solely because their authored keys match.
-	sirShaderPipelineRecipe_t changed = recipe;
+	SIRShaderPipelineRecipe changed = recipe;
 	changed.nPackageManifestHash++;
 	if ( sirShaderRecipesEqual( recipe, changed ) || sirShaderBuildPortableKey( changed, &key ) != SIR_GRAPHICS_SUCCESS ||
 	     ( key.nLow == baseline.nLow && key.nHigh == baseline.nHigh ) ) {
@@ -230,7 +230,7 @@ static bool testPipelineKeys( void ) noexcept
 	if ( sirShaderRecipesEqual( recipe, changed ) ) {
 		return false;
 	}
-	sirShaderNativeIdentity_t native = {};
+	SIRShaderNativeIdentity native = {};
 	native.eBackend = SIR_GRAPHICS_BACKEND_VULKAN;
 	native.nVendorId = 0x8086;
 	native.nDeviceId = 1;
@@ -241,13 +241,13 @@ static bool testPipelineKeys( void ) noexcept
 	if ( sirShaderBuildNativeKey( recipe, native, &key ) != SIR_GRAPHICS_SUCCESS || !sirShaderNativeIdentitiesEqual( native, native ) ) {
 		return false;
 	}
-	sirShaderPipelineKey_t driverKey = key;
+	SIRShaderPipelineKey driverKey = key;
 	native.nDeviceGeneration++;
 	if ( sirShaderBuildNativeKey( recipe, native, &key ) != SIR_GRAPHICS_SUCCESS ||
 	     ( key.nLow == driverKey.nLow && key.nHigh == driverKey.nHigh ) ) {
 		return false;
 	}
-	sirShaderNativeIdentity_t changedNative = native;
+	SIRShaderNativeIdentity changedNative = native;
 	changedNative.nDriverVersion++;
 	return !sirShaderNativeIdentitiesEqual( native, changedNative ) &&
 	       sirShaderBuildPortableKey( recipe, nullptr ) == SIR_GRAPHICS_INVALID_ARGUMENT &&
@@ -256,12 +256,12 @@ static bool testPipelineKeys( void ) noexcept
 
 static bool testVisibilityAndLease( void ) noexcept
 {
-	sirShaderVisibilityId_t id = { 0xffffff, 0xffffe, 0xfff, 0xfe };
+	SIRShaderVisibilityId id = { 0xffffff, 0xffffe, 0xfff, 0xfe };
 	uint64_t nPacked = 0;
 	if ( sirShaderPackVisibilityId( id, &nPacked ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirShaderVisibilityId_t unpacked = {};
+	SIRShaderVisibilityId unpacked = {};
 	if ( sirShaderUnpackVisibilityId( nPacked, &unpacked ) != SIR_GRAPHICS_SUCCESS || unpacked.nInstance != id.nInstance ||
 	     unpacked.nPrimitive != id.nPrimitive || unpacked.nMaterial != id.nMaterial || unpacked.nFlags != id.nFlags ) {
 		return false;
@@ -272,7 +272,7 @@ static bool testVisibilityAndLease( void ) noexcept
 	     sirShaderUnpackVisibilityId( UINT64_MAX, &unpacked ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirShaderGeometryLease_t lease = {};
+	SIRShaderGeometryLease lease = {};
 	lease.nAssetId = 100;
 	lease.nSourceRevision = 7;
 	lease.nProviderGeneration = 19;
@@ -283,7 +283,7 @@ static bool testVisibilityAndLease( void ) noexcept
 	if ( sirShaderValidateGeometryLease( lease, 4 ) != SIR_GRAPHICS_SUCCESS || !sirShaderCanReuseGeometry( lease, lease ) ) {
 		return false;
 	}
-	sirShaderGeometryLease_t newer = lease;
+	SIRShaderGeometryLease newer = lease;
 	newer.nSourceRevision++;
 	if ( sirShaderCanReuseGeometry( lease, newer ) ) {
 		return false;
@@ -306,8 +306,8 @@ static bool testVisibilityAndLease( void ) noexcept
 
 static bool testBudgetsAndRate( void ) noexcept
 {
-	sirShaderWorkBudget_t budget = { 128, 64, 32, 8, 4096 };
-	sirShaderWorkRequest_t request = { 128, 64, 32, 8, 4096 };
+	SIRShaderWorkBudget budget = { 128, 64, 32, 8, 4096 };
+	SIRShaderWorkRequest request = { 128, 64, 32, 8, 4096 };
 	if ( sirShaderAdmitWork( request, budget ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
@@ -315,17 +315,17 @@ static bool testBudgetsAndRate( void ) noexcept
 	if ( sirShaderAdmitWork( request, budget ) != SIR_GRAPHICS_CAPACITY_EXCEEDED ) {
 		return false;
 	}
-	sirShaderRateEligibility_t eligibility = {};
-	eligibility.eRequested = SIR_SHADER_RATE_QUARTER;
+	SIRShaderRateEligibility eligibility = {};
+	eligibility.eRequested = ShaderRateQuarter;
 	eligibility.bDerivativesValid = true;
 	eligibility.bHistoryValid = true;
 	eligibility.bMotionCoherent = true;
-	sirShaderRate_t eRate = SIR_SHADER_RATE_FULL;
-	if ( sirShaderResolveRate( eligibility, &eRate ) != SIR_GRAPHICS_SUCCESS || eRate != SIR_SHADER_RATE_QUARTER ) {
+	sirShaderRate_t eRate = ShaderRateFull;
+	if ( sirShaderResolveRate( eligibility, &eRate ) != SIR_GRAPHICS_SUCCESS || eRate != ShaderRateQuarter ) {
 		return false;
 	}
 	eligibility.bAlphaMasked = true;
-	if ( sirShaderResolveRate( eligibility, &eRate ) != SIR_GRAPHICS_SUCCESS || eRate != SIR_SHADER_RATE_FULL ) {
+	if ( sirShaderResolveRate( eligibility, &eRate ) != SIR_GRAPHICS_SUCCESS || eRate != ShaderRateFull ) {
 		return false;
 	}
 	eligibility.eRequested = ( sirShaderRate_t )3;
@@ -333,7 +333,7 @@ static bool testBudgetsAndRate( void ) noexcept
 	       sirShaderResolveRate( eligibility, nullptr ) == SIR_GRAPHICS_INVALID_ARGUMENT;
 }
 
-static bool testResignPackage( uint8_t *pPackage, sirShaderPackageHeader_t& header ) noexcept
+static bool testResignPackage( uint8_t *pPackage, SIRShaderPackageHeader& header ) noexcept
 {
 	const uint64_t nRecords = header.nPayloadOffset - header.nStageOffset;
 	if ( sirShaderBuildManifestHash( header, pPackage + header.nStageOffset, nRecords, &header.nManifestHash ) != SIR_GRAPHICS_SUCCESS ) {
@@ -342,8 +342,8 @@ static bool testResignPackage( uint8_t *pPackage, sirShaderPackageHeader_t& head
 	return sirShaderEncodePackageHeader( header, pPackage, SIR_SHADER_PACKAGE_HEADER_BYTES ) == SIR_GRAPHICS_SUCCESS;
 }
 
-static bool testRebuildPackage( uint8_t *pPackage, sirShaderPackageHeader_t& header, sirShaderStageRecord_t& stage,
-                                sirShaderReflectionBinding_t& binding ) noexcept
+static bool testRebuildPackage( uint8_t *pPackage, SIRShaderPackageHeader& header, SIRShaderStageRecord& stage,
+                                SIRShaderReflectionBinding& binding ) noexcept
 {
 	if ( sirShaderEncodeBinding( binding, pPackage + header.nBindingOffset, SIR_SHADER_PACKAGE_BINDING_BYTES ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
@@ -365,18 +365,18 @@ static bool testAllStageCapabilities( void ) noexcept
 	                              SIR_GRAPHICS_STAGE_MESH,     SIR_GRAPHICS_STAGE_TASK };
 	for ( uint32_t iStage = 0; iStage < sizeof( szStages ) / sizeof( szStages[0] ); ++iStage ) {
 		uint8_t szPackage[144] = {};
-		sirShaderPackageHeader_t header = {};
+		SIRShaderPackageHeader header = {};
 		if ( !testBuildPackage( szPackage, sizeof( szPackage ), &header ) ) {
 			return false;
 		}
-		sirShaderStageRecord_t stage = {};
-		sirShaderReflectionBinding_t binding = {};
+		SIRShaderStageRecord stage = {};
+		SIRShaderReflectionBinding binding = {};
 		if ( sirShaderDecodeStage( szPackage + 64, 48, &stage ) != SIR_GRAPHICS_SUCCESS ||
 		     sirShaderDecodeBinding( szPackage + 112, 24, &binding ) != SIR_GRAPHICS_SUCCESS ) {
 			return false;
 		}
 		stage.nStageMask = szStages[iStage];
-		stage.ePass = szStages[iStage] == SIR_GRAPHICS_STAGE_COMPUTE ? SIR_SHADER_PASS_COMPUTE : SIR_SHADER_PASS_COLOR;
+		stage.ePass = szStages[iStage] == SIR_GRAPHICS_STAGE_COMPUTE ? ShaderPassCompute : ShaderPassColor;
 		binding.nStageMask = ( uint8_t )szStages[iStage];
 		uint64_t nCapabilities = SIR_GRAPHICS_FEATURE_GRAPHICS;
 		if ( szStages[iStage] == SIR_GRAPHICS_STAGE_COMPUTE ) {
@@ -408,12 +408,12 @@ static bool testAllStageCapabilities( void ) noexcept
 static bool testHeaderBoundaryFailures( void ) noexcept
 {
 	uint8_t szPackage[144] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( !testBuildPackage( szPackage, sizeof( szPackage ), &header ) ) {
 		return false;
 	}
 	for ( uint32_t iField = 0; iField < 13; ++iField ) {
-		sirShaderPackageHeader_t altered = header;
+		SIRShaderPackageHeader altered = header;
 		switch ( iField ) {
 		case 0:
 			altered.nMagic = 0;
@@ -459,7 +459,7 @@ static bool testHeaderBoundaryFailures( void ) noexcept
 			return false;
 		}
 	}
-	sirShaderPackageHeader_t altered = header;
+	SIRShaderPackageHeader altered = header;
 	altered.nSourceRevision = 0;
 	if ( sirShaderEncodePackageHeader( altered, szPackage, 64 ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
@@ -474,7 +474,7 @@ static bool testHeaderBoundaryFailures( void ) noexcept
 static bool testReflectionIntegrity( void ) noexcept
 {
 	uint8_t szPackage[144] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( !testBuildPackage( szPackage, sizeof( szPackage ), &header ) ) {
 		return false;
 	}
@@ -508,11 +508,11 @@ static bool testReflectionIntegrity( void ) noexcept
 static bool testStageAndKeyFailures( void ) noexcept
 {
 	uint8_t szPackage[144] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( !testBuildPackage( szPackage, sizeof( szPackage ), &header ) ) {
 		return false;
 	}
-	sirShaderStageRecord_t stage = {};
+	SIRShaderStageRecord stage = {};
 	if ( sirShaderDecodeStage( szPackage + 64, 48, &stage ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
@@ -525,17 +525,17 @@ static bool testStageAndKeyFailures( void ) noexcept
 		return false;
 	}
 	stage.nStageMask = SIR_GRAPHICS_STAGE_VERTEX;
-	stage.ePass = SIR_SHADER_PASS_COMPUTE;
+	stage.ePass = ShaderPassCompute;
 	if ( sirShaderEncodeStage( stage, szPackage + 64, 48 ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	stage.ePass = SIR_SHADER_PASS_COLOR;
+	stage.ePass = ShaderPassColor;
 	stage.nBinaryHash = 0;
 	if ( sirShaderEncodeStage( stage, szPackage + 64, 48 ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirShaderPipelineRecipe_t recipe = {};
-	recipe.pass.ePass = SIR_SHADER_PASS_COMPUTE;
+	SIRShaderPipelineRecipe recipe = {};
+	recipe.pass.ePass = ShaderPassCompute;
 	recipe.pass.nStageMask = SIR_GRAPHICS_STAGE_VERTEX;
 	recipe.pass.nSampleCount = 1;
 	recipe.pass.nBindingSignature = 1;
@@ -543,7 +543,7 @@ static bool testStageAndKeyFailures( void ) noexcept
 	recipe.nSourceRevision = 1;
 	recipe.nPackageManifestHash = 0x10;
 	recipe.nPackageSchema = SIR_SHADER_PACKAGE_SCHEMA;
-	sirShaderPipelineKey_t key = {};
+	SIRShaderPipelineKey key = {};
 	if ( sirShaderBuildPortableKey( recipe, &key ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
@@ -560,7 +560,7 @@ static bool testStageAndKeyFailures( void ) noexcept
 	if ( sirShaderBuildPortableKey( recipe, &key ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirShaderNativeIdentity_t native = {};
+	SIRShaderNativeIdentity native = {};
 	native.eBackend = SIR_GRAPHICS_BACKEND_AUTO;
 	native.nDeviceGeneration = 1;
 	native.nCompilerFingerprint = 1;
@@ -575,7 +575,7 @@ static bool testStageAndKeyFailures( void ) noexcept
 static bool testMultiBindingOrdering( void ) noexcept
 {
 	uint8_t szPackage[168] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( !testBuildPackage( szPackage, 144, &header ) ) {
 		return false;
 	}
@@ -584,8 +584,8 @@ static bool testMultiBindingOrdering( void ) noexcept
 	header.nBindingCount = 2;
 	header.nPayloadOffset = 160;
 	header.nTotalBytes = 168;
-	sirShaderStageRecord_t stage = {};
-	sirShaderReflectionBinding_t binding = {};
+	SIRShaderStageRecord stage = {};
+	SIRShaderReflectionBinding binding = {};
 	if ( sirShaderDecodeStage( szPackage + 64, 48, &stage ) != SIR_GRAPHICS_SUCCESS ||
 	     sirShaderDecodeBinding( szPackage + 112, 24, &binding ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
@@ -613,7 +613,7 @@ static bool testMultiBindingOrdering( void ) noexcept
 static bool testDeepPackageValidation( void ) noexcept
 {
 	uint8_t szPackage[144] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( !testBuildPackage( szPackage, sizeof( szPackage ), &header ) ) {
 		return false;
 	}
@@ -640,7 +640,7 @@ static bool testDeepPackageValidation( void ) noexcept
 		if ( szBindingOffsets[iMutation] == 16 ) {
 			szMutated[header.nBindingOffset + 17] = 0;
 		}
-		sirShaderStageRecord_t stage = {};
+		SIRShaderStageRecord stage = {};
 		if ( sirShaderDecodeStage( szMutated + 64, 48, &stage ) != SIR_GRAPHICS_SUCCESS ||
 		     sirShaderBuildBindingSignature( szMutated + 112, 1, &stage.nBindingSignature ) != SIR_GRAPHICS_SUCCESS ||
 		     sirShaderEncodeStage( stage, szMutated + 64, 48 ) != SIR_GRAPHICS_SUCCESS || !testResignPackage( szMutated, header ) ||
@@ -655,7 +655,7 @@ static bool testDeepPackageValidation( void ) noexcept
 
 static bool testLeaseAndIdsBoundary( void ) noexcept
 {
-	sirShaderVisibilityId_t id = { 0xffffffU, 0xfffffU, 0xfffU, 0xffU };
+	SIRShaderVisibilityId id = { 0xffffffU, 0xfffffU, 0xfffU, 0xffU };
 	uint64_t nPacked = 0;
 	if ( sirShaderPackVisibilityId( id, &nPacked ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     sirShaderUnpackVisibilityId( 1, nullptr ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
@@ -669,7 +669,7 @@ static bool testLeaseAndIdsBoundary( void ) noexcept
 	if ( sirShaderPackVisibilityId( id, &nPacked ) != SIR_GRAPHICS_SUCCESS || nPacked != 0 ) {
 		return false;
 	}
-	sirShaderGeometryLease_t lease = {};
+	SIRShaderGeometryLease lease = {};
 	lease.nAssetId = 1;
 	lease.nSourceRevision = 1;
 	lease.nProviderGeneration = 1;
@@ -689,7 +689,7 @@ static bool testLeaseAndIdsBoundary( void ) noexcept
 	if ( sirShaderValidateGeometryLease( lease, 2 ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirShaderGeometryLease_t newer = lease;
+	SIRShaderGeometryLease newer = lease;
 	newer.nProviderGeneration++;
 	if ( sirShaderCanReuseGeometry( lease, newer ) ) {
 		return false;
@@ -706,21 +706,21 @@ static bool testLeaseAndIdsBoundary( void ) noexcept
 static bool testOtherNegativePaths( void ) noexcept
 {
 	uint8_t szBytes[64] = {};
-	sirShaderStageRecord_t stage = {};
-	sirShaderReflectionBinding_t binding = {};
+	SIRShaderStageRecord stage = {};
+	SIRShaderReflectionBinding binding = {};
 	if ( sirShaderEncodeStage( stage, nullptr, 48 ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     sirShaderDecodeStage( szBytes, 48, nullptr ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     sirShaderEncodeBinding( binding, nullptr, 24 ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     sirShaderDecodeBinding( nullptr, 24, &binding ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( sirShaderBuildManifestHash( header, nullptr, 0, &header.nManifestHash ) != SIR_GRAPHICS_INVALID_ARGUMENT ||
 	     sirShaderBuildBindingSignature( szBytes, 1, nullptr ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirShaderPipelineRecipe_t recipe = {};
-	recipe.pass.ePass = SIR_SHADER_PASS_COMPUTE;
+	SIRShaderPipelineRecipe recipe = {};
+	recipe.pass.ePass = ShaderPassCompute;
 	recipe.pass.nBindingSignature = 1;
 	recipe.pass.nStageMask = 0xffffffff;
 	recipe.pass.nSampleCount = 1;
@@ -728,45 +728,45 @@ static bool testOtherNegativePaths( void ) noexcept
 	recipe.nSourceRevision = 1;
 	recipe.nPackageManifestHash = 0x10;
 	recipe.nPackageSchema = SIR_SHADER_PACKAGE_SCHEMA;
-	sirShaderPipelineKey_t key = {};
+	SIRShaderPipelineKey key = {};
 	if ( sirShaderBuildPortableKey( recipe, &key ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirShaderNativeIdentity_t native = {};
+	SIRShaderNativeIdentity native = {};
 	native.eBackend = SIR_GRAPHICS_BACKEND_D3D12;
 	native.nCompilerFingerprint = 1;
 	native.nDeviceGeneration = 1;
 	if ( sirShaderBuildNativeKey( recipe, native, &key ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirShaderRateEligibility_t eligibility = {};
-	eligibility.eRequested = SIR_SHADER_RATE_HALF;
+	SIRShaderRateEligibility eligibility = {};
+	eligibility.eRequested = ShaderRateHalf;
 	eligibility.bDerivativesValid = false;
 	eligibility.bHistoryValid = true;
 	eligibility.bMotionCoherent = true;
-	sirShaderRate_t eRate = SIR_SHADER_RATE_QUARTER;
-	if ( sirShaderResolveRate( eligibility, &eRate ) != SIR_GRAPHICS_SUCCESS || eRate != SIR_SHADER_RATE_FULL ) {
+	sirShaderRate_t eRate = ShaderRateQuarter;
+	if ( sirShaderResolveRate( eligibility, &eRate ) != SIR_GRAPHICS_SUCCESS || eRate != ShaderRateFull ) {
 		return false;
 	}
 	eligibility.bDerivativesValid = true;
 	eligibility.bHistoryValid = false;
-	if ( sirShaderResolveRate( eligibility, &eRate ) != SIR_GRAPHICS_SUCCESS || eRate != SIR_SHADER_RATE_FULL ) {
+	if ( sirShaderResolveRate( eligibility, &eRate ) != SIR_GRAPHICS_SUCCESS || eRate != ShaderRateFull ) {
 		return false;
 	}
 	eligibility.bHistoryValid = true;
 	eligibility.bMotionCoherent = false;
-	if ( sirShaderResolveRate( eligibility, &eRate ) != SIR_GRAPHICS_SUCCESS || eRate != SIR_SHADER_RATE_FULL ) {
+	if ( sirShaderResolveRate( eligibility, &eRate ) != SIR_GRAPHICS_SUCCESS || eRate != ShaderRateFull ) {
 		return false;
 	}
 	eligibility.bMotionCoherent = true;
 	eligibility.bDiscontinuity = true;
-	return sirShaderResolveRate( eligibility, &eRate ) == SIR_GRAPHICS_SUCCESS && eRate == SIR_SHADER_RATE_FULL;
+	return sirShaderResolveRate( eligibility, &eRate ) == SIR_GRAPHICS_SUCCESS && eRate == ShaderRateFull;
 }
 
 static bool testEqualityFieldMatrix( void ) noexcept
 {
-	sirShaderMaterialPassSignature_t pass = {};
-	pass.ePass = SIR_SHADER_PASS_COLOR;
+	SIRShaderMaterialPassSignature pass = {};
+	pass.ePass = ShaderPassColor;
 	pass.eDepthFormat = SIR_GRAPHICS_FORMAT_D32_FLOAT;
 	pass.nColorFormatsHash = 1;
 	pass.nBindingSignature = 2;
@@ -776,10 +776,10 @@ static bool testEqualityFieldMatrix( void ) noexcept
 		return false;
 	}
 	for ( uint32_t iField = 0; iField < 9; ++iField ) {
-		sirShaderMaterialPassSignature_t altered = pass;
+		SIRShaderMaterialPassSignature altered = pass;
 		switch ( iField ) {
 		case 0:
-			altered.ePass = SIR_SHADER_PASS_DEPTH;
+			altered.ePass = ShaderPassDepth;
 			break;
 		case 1:
 			altered.eDepthFormat = SIR_GRAPHICS_FORMAT_RGBA8_UNORM;
@@ -810,7 +810,7 @@ static bool testEqualityFieldMatrix( void ) noexcept
 			return false;
 		}
 	}
-	sirShaderPipelineRecipe_t recipe = {};
+	SIRShaderPipelineRecipe recipe = {};
 	recipe.pass = pass;
 	recipe.nAssetId = 1;
 	recipe.nSourceRevision = 2;
@@ -823,7 +823,7 @@ static bool testEqualityFieldMatrix( void ) noexcept
 		return false;
 	}
 	for ( uint32_t iField = 0; iField < 8; ++iField ) {
-		sirShaderPipelineRecipe_t altered = recipe;
+		SIRShaderPipelineRecipe altered = recipe;
 		switch ( iField ) {
 		case 0:
 			altered.pass.bAlphaMasked = true;
@@ -854,7 +854,7 @@ static bool testEqualityFieldMatrix( void ) noexcept
 			return false;
 		}
 	}
-	sirShaderNativeIdentity_t native = {};
+	SIRShaderNativeIdentity native = {};
 	native.eBackend = SIR_GRAPHICS_BACKEND_D3D12;
 	native.nVendorId = 1;
 	native.nDeviceId = 2;
@@ -867,7 +867,7 @@ static bool testEqualityFieldMatrix( void ) noexcept
 		return false;
 	}
 	for ( uint32_t iField = 0; iField < 8; ++iField ) {
-		sirShaderNativeIdentity_t altered = native;
+		SIRShaderNativeIdentity altered = native;
 		switch ( iField ) {
 		case 0:
 			altered.eBackend = SIR_GRAPHICS_BACKEND_VULKAN;
@@ -903,8 +903,8 @@ static bool testEqualityFieldMatrix( void ) noexcept
 
 static bool testInvalidRecipeMatrix( void ) noexcept
 {
-	sirShaderPipelineRecipe_t recipe = {};
-	recipe.pass.ePass = SIR_SHADER_PASS_COLOR;
+	SIRShaderPipelineRecipe recipe = {};
+	recipe.pass.ePass = ShaderPassColor;
 	recipe.pass.nStageMask = SIR_GRAPHICS_STAGE_VERTEX;
 	recipe.pass.nSampleCount = 1;
 	recipe.pass.nBindingSignature = 1;
@@ -912,12 +912,12 @@ static bool testInvalidRecipeMatrix( void ) noexcept
 	recipe.nSourceRevision = 1;
 	recipe.nPackageManifestHash = 1;
 	recipe.nPackageSchema = SIR_SHADER_PACKAGE_SCHEMA;
-	sirShaderPipelineKey_t key = {};
+	SIRShaderPipelineKey key = {};
 	if ( sirShaderBuildPortableKey( recipe, &key ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
 	for ( uint32_t iField = 0; iField < 10; ++iField ) {
-		sirShaderPipelineRecipe_t altered = recipe;
+		SIRShaderPipelineRecipe altered = recipe;
 		switch ( iField ) {
 		case 0:
 			altered.pass.ePass = ( sirShaderPass_t )0;
@@ -954,12 +954,12 @@ static bool testInvalidRecipeMatrix( void ) noexcept
 			return false;
 		}
 	}
-	sirShaderNativeIdentity_t native = {};
+	SIRShaderNativeIdentity native = {};
 	native.eBackend = SIR_GRAPHICS_BACKEND_VULKAN;
 	native.nDeviceGeneration = 1;
 	native.nCompilerFingerprint = 1;
 	for ( uint32_t iField = 0; iField < 3; ++iField ) {
-		sirShaderNativeIdentity_t altered = native;
+		SIRShaderNativeIdentity altered = native;
 		switch ( iField ) {
 		case 0:
 			altered.eBackend = ( sirGraphicsBackend_t )99;
@@ -980,10 +980,10 @@ static bool testInvalidRecipeMatrix( void ) noexcept
 
 static bool testBudgetAndLeaseMatrix( void ) noexcept
 {
-	sirShaderWorkBudget_t budget = { 8, 8, 8, 8, 8 };
-	sirShaderWorkRequest_t request = { 8, 8, 8, 8, 8 };
+	SIRShaderWorkBudget budget = { 8, 8, 8, 8, 8 };
+	SIRShaderWorkRequest request = { 8, 8, 8, 8, 8 };
 	for ( uint32_t iField = 0; iField < 5; ++iField ) {
-		sirShaderWorkRequest_t altered = request;
+		SIRShaderWorkRequest altered = request;
 		switch ( iField ) {
 		case 0:
 			altered.nVisibleCount++;
@@ -1005,13 +1005,13 @@ static bool testBudgetAndLeaseMatrix( void ) noexcept
 			return false;
 		}
 	}
-	sirShaderGeometryLease_t lease = {};
+	SIRShaderGeometryLease lease = {};
 	lease.nAssetId = 10;
 	lease.nSourceRevision = 20;
 	lease.nProviderGeneration = 30;
 	lease.completion.nDeviceGeneration = 2;
 	for ( uint32_t iField = 0; iField < 5; ++iField ) {
-		sirShaderGeometryLease_t altered = lease;
+		SIRShaderGeometryLease altered = lease;
 		uint32_t nDeviceGeneration = 2;
 		switch ( iField ) {
 		case 0:
@@ -1040,18 +1040,18 @@ static bool testBudgetAndLeaseMatrix( void ) noexcept
 static bool testInvalidRecordMatrix( void ) noexcept
 {
 	uint8_t szPackage[144] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( !testBuildPackage( szPackage, sizeof( szPackage ), &header ) ) {
 		return false;
 	}
-	sirShaderStageRecord_t stage = {};
-	sirShaderReflectionBinding_t binding = {};
+	SIRShaderStageRecord stage = {};
+	SIRShaderReflectionBinding binding = {};
 	if ( sirShaderDecodeStage( szPackage + 64, 48, &stage ) != SIR_GRAPHICS_SUCCESS ||
 	     sirShaderDecodeBinding( szPackage + 112, 24, &binding ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
 	for ( uint32_t iField = 0; iField < 12; ++iField ) {
-		sirShaderStageRecord_t altered = stage;
+		SIRShaderStageRecord altered = stage;
 		switch ( iField ) {
 		case 0:
 			altered.nStageMask = 0;
@@ -1087,7 +1087,7 @@ static bool testInvalidRecordMatrix( void ) noexcept
 			altered.nStageMask = SIR_GRAPHICS_STAGE_COMPUTE;
 			break;
 		case 11:
-			altered.ePass = SIR_SHADER_PASS_COMPUTE;
+			altered.ePass = ShaderPassCompute;
 			break;
 		}
 		if ( sirShaderEncodeStage( altered, szPackage + 64, 48 ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
@@ -1095,7 +1095,7 @@ static bool testInvalidRecordMatrix( void ) noexcept
 		}
 	}
 	for ( uint32_t iField = 0; iField < 6; ++iField ) {
-		sirShaderReflectionBinding_t altered = binding;
+		SIRShaderReflectionBinding altered = binding;
 		switch ( iField ) {
 		case 0:
 			altered.eType = ( sirGraphicsBindingType_t )99;
@@ -1120,7 +1120,7 @@ static bool testInvalidRecordMatrix( void ) noexcept
 			return false;
 		}
 	}
-	sirShaderPackageHeader_t altered = header;
+	SIRShaderPackageHeader altered = header;
 	altered.nPayloadBytes = 3;
 	altered.nTotalBytes = altered.nPayloadOffset + altered.nPayloadBytes;
 	if ( sirShaderEncodePackageHeader( altered, szPackage, 64 ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
@@ -1136,12 +1136,12 @@ static bool testInvalidRecordMatrix( void ) noexcept
 static bool testManifestInputMatrix( void ) noexcept
 {
 	uint8_t szPackage[144] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( !testBuildPackage( szPackage, sizeof( szPackage ), &header ) ) {
 		return false;
 	}
 	for ( uint32_t iField = 0; iField < 7; ++iField ) {
-		sirShaderPackageHeader_t altered = header;
+		SIRShaderPackageHeader altered = header;
 		uint64_t nRecords = 72;
 		switch ( iField ) {
 		case 0:
@@ -1177,7 +1177,7 @@ static bool testManifestInputMatrix( void ) noexcept
 static bool testBindingLexicographicOrders( void ) noexcept
 {
 	uint8_t szBase[168] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( !testBuildPackage( szBase, 144, &header ) ) {
 		return false;
 	}
@@ -1185,8 +1185,8 @@ static bool testBindingLexicographicOrders( void ) noexcept
 	header.nBindingCount = 2;
 	header.nPayloadOffset = 160;
 	header.nTotalBytes = 168;
-	sirShaderStageRecord_t stage = {};
-	sirShaderReflectionBinding_t first = {};
+	SIRShaderStageRecord stage = {};
+	SIRShaderReflectionBinding first = {};
 	if ( sirShaderDecodeStage( szBase + 64, 48, &stage ) != SIR_GRAPHICS_SUCCESS ||
 	     sirShaderDecodeBinding( szBase + 112, 24, &first ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
@@ -1195,8 +1195,8 @@ static bool testBindingLexicographicOrders( void ) noexcept
 	for ( uint32_t iOrder = 0; iOrder < 7; ++iOrder ) {
 		uint8_t szPackage[168] = {};
 		memcpy( szPackage, szBase, sizeof( szPackage ) );
-		sirShaderReflectionBinding_t firstCase = first;
-		sirShaderReflectionBinding_t second = first;
+		SIRShaderReflectionBinding firstCase = first;
+		SIRShaderReflectionBinding second = first;
 		second.nNameHash++;
 		switch ( iOrder ) {
 		case 0:
@@ -1247,7 +1247,7 @@ static bool testBindingLexicographicOrders( void ) noexcept
 static bool testRemainingNegativeEdges( void ) noexcept
 {
 	uint8_t szPackage[144] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( !testBuildPackage( szPackage, sizeof( szPackage ), &header ) ) {
 		return false;
 	}
@@ -1267,7 +1267,7 @@ static bool testRemainingNegativeEdges( void ) noexcept
 	}
 	memcpy( szMutated, szPackage, 144 );
 	szMutated[header.nBindingOffset + 9] = SIR_GRAPHICS_STAGE_FRAGMENT;
-	sirShaderStageRecord_t stage = {};
+	SIRShaderStageRecord stage = {};
 	if ( sirShaderDecodeStage( szMutated + 64, 48, &stage ) != SIR_GRAPHICS_SUCCESS ||
 	     sirShaderBuildBindingSignature( szMutated + 112, 1, &stage.nBindingSignature ) != SIR_GRAPHICS_SUCCESS ||
 	     sirShaderEncodeStage( stage, szMutated + 64, 48 ) != SIR_GRAPHICS_SUCCESS || !testResignPackage( szMutated, header ) ||
@@ -1275,17 +1275,17 @@ static bool testRemainingNegativeEdges( void ) noexcept
 	         SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirShaderVisibilityId_t id = { 0, 0, 0x1000, 0 };
+	SIRShaderVisibilityId id = { 0, 0, 0x1000, 0 };
 	uint64_t nPacked = 0;
 	if ( sirShaderPackVisibilityId( id, &nPacked ) != SIR_GRAPHICS_INVALID_ARGUMENT ) {
 		return false;
 	}
-	sirShaderGeometryLease_t lease = {};
+	SIRShaderGeometryLease lease = {};
 	lease.nAssetId = 1;
 	lease.nSourceRevision = 1;
 	lease.nProviderGeneration = 1;
 	lease.completion.nDeviceGeneration = 4;
-	sirShaderGeometryLease_t changed = lease;
+	SIRShaderGeometryLease changed = lease;
 	changed.nSourceRevision++;
 	if ( sirShaderCanReuseGeometry( lease, changed ) ) {
 		return false;
@@ -1295,16 +1295,16 @@ static bool testRemainingNegativeEdges( void ) noexcept
 	if ( sirShaderCanReuseGeometry( changed, lease ) ) {
 		return false;
 	}
-	sirShaderRateEligibility_t eligibility = {};
-	eligibility.eRequested = SIR_SHADER_RATE_FULL;
-	sirShaderRate_t eRate = SIR_SHADER_RATE_QUARTER;
-	return sirShaderResolveRate( eligibility, &eRate ) == SIR_GRAPHICS_SUCCESS && eRate == SIR_SHADER_RATE_FULL;
+	SIRShaderRateEligibility eligibility = {};
+	eligibility.eRequested = ShaderRateFull;
+	sirShaderRate_t eRate = ShaderRateQuarter;
+	return sirShaderResolveRate( eligibility, &eRate ) == SIR_GRAPHICS_SUCCESS && eRate == ShaderRateFull;
 }
 
 static bool testDuplicateStagePassRecords( void ) noexcept
 {
 	uint8_t szPackage[192] = {};
-	sirShaderPackageHeader_t header = {};
+	SIRShaderPackageHeader header = {};
 	if ( !testBuildPackage( szPackage, 144, &header ) ) {
 		return false;
 	}
@@ -1315,7 +1315,7 @@ static bool testDuplicateStagePassRecords( void ) noexcept
 	header.nBindingOffset = 160;
 	header.nPayloadOffset = 184;
 	header.nTotalBytes = 192;
-	sirShaderStageRecord_t stage = {};
+	SIRShaderStageRecord stage = {};
 	if ( sirShaderDecodeStage( szPackage + 64, 48, &stage ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
@@ -1329,29 +1329,28 @@ static bool testDuplicateStagePassRecords( void ) noexcept
 		return false;
 	}
 	// The same vertex stage remains legal for a different material pass.
-	stage.ePass = SIR_SHADER_PASS_SHADOW;
+	stage.ePass = ShaderPassShadow;
 	if ( sirShaderEncodeStage( stage, szPackage + 112, 48 ) != SIR_GRAPHICS_SUCCESS || !testResignPackage( szPackage, header ) ||
 	     sirShaderValidatePackage( szPackage, sizeof( szPackage ), SIR_GRAPHICS_SHADER_SPIRV, SIR_GRAPHICS_FEATURE_GRAPHICS ) !=
 	         SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
 	// A distinct stage of the same pass is also legal.
-	stage.ePass = SIR_SHADER_PASS_COLOR;
+	stage.ePass = ShaderPassColor;
 	stage.nStageMask = SIR_GRAPHICS_STAGE_FRAGMENT;
 	return sirShaderEncodeStage( stage, szPackage + 112, 48 ) == SIR_GRAPHICS_SUCCESS && testResignPackage( szPackage, header ) &&
 	       sirShaderValidatePackage( szPackage, sizeof( szPackage ), SIR_GRAPHICS_SHADER_SPIRV, SIR_GRAPHICS_FEATURE_GRAPHICS ) ==
 	           SIR_GRAPHICS_SUCCESS;
 }
 
-typedef struct sirShaderContractTestCase_s
+struct SIRShaderContractTestCase
 {
 	const char *pszName;
 	bool ( *pFunction )( void ) noexcept;
-} sirShaderContractTestCase_t;
-
+};
 int main( void )
 {
-	const sirShaderContractTestCase_t szCases[] = { { "wire round trips", testWireRoundTrips },
+	const SIRShaderContractTestCase szCases[] = { { "wire round trips", testWireRoundTrips },
 	                                                { "corrupt package", testCorruptPackage },
 	                                                { "record negatives", testInvalidRecordEncodings },
 	                                                { "pipeline keys", testPipelineKeys },

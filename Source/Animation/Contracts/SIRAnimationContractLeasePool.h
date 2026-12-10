@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ANIMATIONCONTRACTLEASEPOOL_H__
-#define __SIR_ANIMATIONCONTRACTLEASEPOOL_H__
+#ifndef __SIR_ANIMATION_CONTRACT_LEASE_POOL_H__
+#define __SIR_ANIMATION_CONTRACT_LEASE_POOL_H__
 
 #include <Core/SIRPCH.h>
 
@@ -31,24 +31,24 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // acquire/release, run on the animation publisher's serialized owner thread.
 // Reader threads may retain immutable pose bytes after acquiring a lease, but
 // must return the lease through the owner before those bytes can be reclaimed.
-typedef struct sirAnimationContractPoseSlot_s
+struct SIRAnimationContractPoseSlot
 {
-	sirAnimationInstance_t instance;
-	sirAnimationTick_t tick;
+	SIRAnimationInstance instance;
+	SIRAnimationTick tick;
 	uint32_t nGeneration;
 	uint32_t nActiveReaders;
 	uint8_t bActive;
 	uint8_t bCancelled;
 	uint8_t nReserved[2];
-} sirAnimationContractPoseSlot_t;
+};
 
-typedef struct sirAnimationContractReaderSlot_s
+struct SIRAnimationContractReaderSlot
 {
-	sirAnimationPoseHandle_t pose;
+	SIRAnimationPoseHandle pose;
 	uint32_t nGeneration;
 	uint8_t bActive;
 	uint8_t nReserved[3];
-} sirAnimationContractReaderSlot_t;
+};
 
 class SIRAnimationContractLeasePool
 {
@@ -58,20 +58,23 @@ public:
 
 	uint32_t getOutstandingReaders( void ) const noexcept;
 
-	SIRAnimationResult initialize( sirAnimationContractPoseSlot_t *pPoses, uint32_t nPoseCapacity,
-	                                 sirAnimationContractReaderSlot_t *pReaders, uint32_t nReaderCapacity ) noexcept;
-	SIRAnimationResult registerPose( sirAnimationPoseHandle_t pose, const sirAnimationInstance_t& instance,
-	                                   const sirAnimationTick_t& tick ) noexcept;
-	SIRAnimationResult acquire( sirAnimationPoseHandle_t pose, sirAnimationPoseLease_t *pLease ) noexcept;
-	SIRAnimationResult release( const sirAnimationPoseLease_t& lease ) noexcept;
+	SIRAnimationResult initialize(
+		SIRAnimationContractPoseSlot *pPoses,
+		uint32_t nPoseCapacity,
+		SIRAnimationContractReaderSlot *pReaders,
+		uint32_t nReaderCapacity
+	) noexcept;
+	SIRAnimationResult registerPose( SIRAnimationPoseHandle pose, const SIRAnimationInstance& instance, const SIRAnimationTick& tick ) noexcept;
+	SIRAnimationResult acquire( SIRAnimationPoseHandle pose, SIRAnimationPoseLease *pLease ) noexcept;
+	SIRAnimationResult release( const SIRAnimationPoseLease& lease ) noexcept;
 	SIRAnimationResult cancelEpoch( uint64_t nWorldEpoch, uint32_t nCancellationGeneration ) noexcept;
-	SIRAnimationResult retirePose( sirAnimationPoseHandle_t pose ) noexcept;
+	SIRAnimationResult retirePose( SIRAnimationPoseHandle pose ) noexcept;
 	SIRAnimationResult shutdown( void ) noexcept;
 
 protected:
 private:
-	sirAnimationContractPoseSlot_t *m_pPoses;
-	sirAnimationContractReaderSlot_t *m_pReaders;
+	SIRAnimationContractPoseSlot *m_pPoses;
+	SIRAnimationContractReaderSlot *m_pReaders;
 	uint32_t m_nPoseCapacity;
 	uint32_t m_nReaderCapacity;
 	uint32_t m_nOutstandingReaders;
@@ -80,4 +83,4 @@ private:
 	uint8_t m_bHasCancellation;
 };
 
-#endif // __SIR_ANIMATIONCONTRACTLEASEPOOL_H__
+#endif // __SIR_ANIMATION_CONTRACT_LEASE_POOL_H__

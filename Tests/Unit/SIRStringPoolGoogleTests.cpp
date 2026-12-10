@@ -23,17 +23,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <vector>
 
 /* An injectable test allocator. Shipping Core requires a SIRMemory domain. */
-typedef struct sirPoolTestAllocator_s
+struct SIRPoolTestAllocator
 {
 	uint64_t nLive = 0;
 	uint64_t nCalls = 0;
 	uint64_t nDeallocations = 0;
 	uint64_t nFailCall = 0;
-} sirPoolTestAllocator_t;
-
+};
 static void *sirPoolTestAllocate( void *pContext, size_t nBytes, size_t )
 {
-	sirPoolTestAllocator_t *pState = ( sirPoolTestAllocator_t * )pContext;
+	SIRPoolTestAllocator *pState = ( SIRPoolTestAllocator * )pContext;
 	++pState->nCalls;
 	if ( pState->nCalls == pState->nFailCall ) {
 		return nullptr;
@@ -47,20 +46,20 @@ static void *sirPoolTestAllocate( void *pContext, size_t nBytes, size_t )
 
 static void sirPoolTestDeallocate( void *pContext, void *pMemory, size_t nBytes, size_t )
 {
-	sirPoolTestAllocator_t *pState = ( sirPoolTestAllocator_t * )pContext;
+	SIRPoolTestAllocator *pState = ( SIRPoolTestAllocator * )pContext;
 	++pState->nDeallocations;
 	pState->nLive -= nBytes;
 	free( pMemory );
 }
 
-static sirContainerAllocator_t sirPoolTestDomain( sirPoolTestAllocator_t *pState )
+static SIRContainerAllocator sirPoolTestDomain( SIRPoolTestAllocator *pState )
 {
 	return { pState, sirPoolTestAllocate, sirPoolTestDeallocate, 1u, 17u };
 }
 
-static sirStringPoolConfig_t sirPoolTestConfig( void )
+static SIRStringPoolConfig sirPoolTestConfig( void )
 {
-	sirStringPoolConfig_t config = SIRStringPool::defaultConfig();
+	SIRStringPoolConfig config = SIRStringPool::defaultConfig();
 	config.nHashBuckets = 32;
 	config.nMaxNames = 16;
 	config.nDynamicTextBytes = 256;
@@ -111,13 +110,12 @@ static uint64_t sirTestHash( const uint8_t *pBytes, size_t nBytes )
 	return nHash;
 }
 
-typedef struct sirTestCookedName_s
+struct SIRTestCookedName
 {
 	std::string sText;
 	bool bCompressed;
-} sirTestCookedName_t;
-
-static std::vector<uint8_t> sirTestCatalog( const std::vector<sirTestCookedName_t>& names )
+};
+static std::vector<uint8_t> sirTestCatalog( const std::vector<SIRTestCookedName>& names )
 {
 	std::vector<uint8_t> bytes( 48, 0 );
 	memcpy( bytes.data(), "SIRS", 4 );
@@ -127,7 +125,7 @@ static std::vector<uint8_t> sirTestCatalog( const std::vector<sirTestCookedName_
 	sirTestStore32( bytes, 44, 48 );
 	std::vector<uint8_t> blob;
 	uint64_t nCorpus = 14695981039346656037ULL;
-	for ( const sirTestCookedName_t& name : names ) {
+	for ( const SIRTestCookedName& name : names ) {
 		sirTestAppend32( bytes, ( uint32_t )blob.size() );
 		sirTestAppend16( bytes, ( uint16_t )name.sText.size() );
 		if ( name.bCompressed ) {
@@ -164,7 +162,7 @@ static void sirTestRehashCatalog( std::vector<uint8_t>& bytes )
 	}
 }
 
-static bool sirTestInitCatalog( SIRStringPool *pPool, const std::vector<uint8_t>& bytes, const sirStringPoolConfig_t& config,
+static bool sirTestInitCatalog( SIRStringPool *pPool, const std::vector<uint8_t>& bytes, const SIRStringPoolConfig& config,
                                 std::vector<uint8_t> *pSpan )
 {
 	const size_t nRequired = SIRStringPool::requiredBytes( config, bytes.data(), bytes.size() );
@@ -199,9 +197,9 @@ TEST( SIRStringPool, AtomIdentityAndLifetime )
 
 TEST( SIRStringPool, DomainFailuresAndSpanValidation )
 {
-	sirPoolTestAllocator_t state = {};
-	sirContainerAllocator_t domain = sirPoolTestDomain( &state );
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRPoolTestAllocator state = {};
+	SIRContainerAllocator domain = sirPoolTestDomain( &state );
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	SIRStringPool pool;
 	EXPECT_TRUE( pool.shutdown() );
 	EXPECT_FALSE( pool.isInitialized() );
@@ -209,8 +207,8 @@ TEST( SIRStringPool, DomainFailuresAndSpanValidation )
 	EXPECT_EQ( pool.getSlotCount(), 0u );
 	EXPECT_EQ( pool.getBlockCount(), 0u );
 	EXPECT_EQ( pool.getReservedBytes(), 0u );
-	EXPECT_FALSE( pool.initialize( ( const sirContainerAllocator_t * )nullptr, config ) );
-	sirContainerAllocator_t missing = domain;
+	EXPECT_FALSE( pool.initialize( ( const SIRContainerAllocator * )nullptr, config ) );
+	SIRContainerAllocator missing = domain;
 	missing.pfnAllocate = nullptr;
 	EXPECT_FALSE( pool.initialize( &missing, config ) );
 	missing = domain;
@@ -240,7 +238,7 @@ TEST( SIRStringPool, DomainFailuresAndSpanValidation )
 
 TEST( SIRStringPool, ConfigOverflowAndInvalidShape )
 {
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	EXPECT_TRUE( SIRStringPool::requiredBytes( config, 0 ) != 0 );
 	config.nHashBuckets = 0;
 	EXPECT_EQ( SIRStringPool::requiredBytes( config, 0 ), 0u );
@@ -270,9 +268,9 @@ TEST( SIRStringPool, ConfigOverflowAndInvalidShape )
 
 TEST( SIRStringPool, InternFindAndDirectLeases )
 {
-	sirPoolTestAllocator_t state = {};
-	sirContainerAllocator_t domain = sirPoolTestDomain( &state );
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRPoolTestAllocator state = {};
+	SIRContainerAllocator domain = sirPoolTestDomain( &state );
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	SIRStringPool pool;
 	EXPECT_FALSE( pool.intern( "a" ).isValid() );
 	EXPECT_FALSE( pool.find( "a" ).isValid() );
@@ -294,11 +292,11 @@ TEST( SIRStringPool, InternFindAndDirectLeases )
 	EXPECT_FALSE( pool.intern( nullptr, 0 ).isValid() );
 	EXPECT_FALSE( pool.find( nullptr, 0 ).isValid() );
 	SIRStringLease lease;
-	EXPECT_EQ( pool.acquire( first, lease ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( first, lease ), StringOk );
 	EXPECT_TRUE( lease.isValid() );
 	EXPECT_EQ( lease.bytes(), 5u );
 	EXPECT_STREQ( lease.data(), "first" );
-	EXPECT_EQ( pool.acquire( first, lease ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( first, lease ), StringOk );
 	EXPECT_EQ( pool.getStats().nPinnedLeases, 1u );
 	EXPECT_FALSE( pool.shutdown() );
 	EXPECT_FALSE( pool.retireScope() );
@@ -307,7 +305,7 @@ TEST( SIRStringPool, InternFindAndDirectLeases )
 	EXPECT_EQ( nBytes, 5u );
 	char text[20] = {};
 	uint32_t nWritten = 77;
-	EXPECT_EQ( pool.decodeInto( first, text, sizeof( text ), nWritten ), SIR_STRING_OK );
+	EXPECT_EQ( pool.decodeInto( first, text, sizeof( text ), nWritten ), StringOk );
 	EXPECT_EQ( nWritten, 5u );
 	EXPECT_STREQ( text, "first" );
 	lease.release();
@@ -320,9 +318,9 @@ TEST( SIRStringPool, InternFindAndDirectLeases )
 
 TEST( SIRStringPool, InvalidUtf8AndCapacity )
 {
-	sirPoolTestAllocator_t state = {};
-	sirContainerAllocator_t domain = sirPoolTestDomain( &state );
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRPoolTestAllocator state = {};
+	SIRContainerAllocator domain = sirPoolTestDomain( &state );
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	config.nMaxNames = 3;
 	config.nDynamicTextBytes = 12;
 	SIRStringPool pool;
@@ -345,9 +343,9 @@ TEST( SIRStringPool, InvalidUtf8AndCapacity )
 
 TEST( SIRStringPool, CookedRawAndCompressed )
 {
-	std::vector<sirTestCookedName_t> names = { { "alpha", false }, { "beta", true }, { "delta", false }, { "gamma", true } };
+	std::vector<SIRTestCookedName> names = { { "alpha", false }, { "beta", true }, { "delta", false }, { "gamma", true } };
 	std::vector<uint8_t> catalog = sirTestCatalog( names );
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	SIRStringPool pool;
 	std::vector<uint8_t> span;
 	EXPECT_TRUE( sirTestInitCatalog( &pool, catalog, config, &span ) );
@@ -369,14 +367,14 @@ TEST( SIRStringPool, CookedRawAndCompressed )
 	EXPECT_EQ( nBytes, 5u );
 	EXPECT_EQ( pool.peekRaw( beta, nBytes ), nullptr );
 	SIRStringLease lease;
-	EXPECT_EQ( pool.acquire( beta, lease ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( beta, lease ), StringOk );
 	EXPECT_EQ( lease.bytes(), 4u );
 	EXPECT_STREQ( lease.data(), "beta" );
-	EXPECT_EQ( pool.acquire( beta, lease ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( beta, lease ), StringOk );
 	EXPECT_TRUE( pool.getStats().nCachedStrings >= 1u );
 	char output[40] = {};
 	uint32_t nWritten = 0;
-	EXPECT_EQ( pool.decodeInto( gamma, output, sizeof( output ), nWritten ), SIR_STRING_OK );
+	EXPECT_EQ( pool.decodeInto( gamma, output, sizeof( output ), nWritten ), StringOk );
 	EXPECT_EQ( nWritten, 5u );
 	EXPECT_STREQ( output, "gamma" );
 	EXPECT_EQ( pool.getStats().nPinnedLeases, 1u );
@@ -385,13 +383,13 @@ TEST( SIRStringPool, CookedRawAndCompressed )
 	EXPECT_TRUE( pool.retireScope() );
 	EXPECT_FALSE( pool.find( "runtime" ).isValid() );
 	EXPECT_TRUE( pool.find( "beta" ).isValid() );
-	EXPECT_FALSE( pool.acquire( beta, lease ) == SIR_STRING_OK );
+	EXPECT_FALSE( pool.acquire( beta, lease ) == StringOk );
 	EXPECT_TRUE( pool.shutdown() );
 }
 
 TEST( SIRStringPool, CorruptCatalogIsRejected )
 {
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	std::vector<uint8_t> good = sirTestCatalog( { { "alpha", false }, { "beta", true } } );
 	auto reject = [&]( const std::vector<uint8_t>& bytes ) {
 		SIRStringPool pool;
@@ -473,7 +471,7 @@ TEST( SIRStringPool, CorruptCatalogIsRejected )
 TEST( SIRStringPool, CachePinAndEviction )
 {
 	std::vector<uint8_t> catalog = sirTestCatalog( { { "aaa", true }, { "bbb", true }, { "ccc", true }, { "ddd", true } } );
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	config.nShortSlots = 1;
 	config.nLongSlots = 0;
 	SIRStringPool pool;
@@ -483,12 +481,12 @@ TEST( SIRStringPool, CachePinAndEviction )
 	SIRStringLease second;
 	SIRStringAtom a = pool.find( "aaa" );
 	SIRStringAtom b = pool.find( "bbb" );
-	EXPECT_EQ( pool.acquire( a, first ), SIR_STRING_OK );
-	EXPECT_EQ( pool.acquire( a, second ), SIR_STRING_OK );
-	EXPECT_EQ( pool.acquire( b, second ), SIR_STRING_ALL_SLOTS_PINNED );
+	EXPECT_EQ( pool.acquire( a, first ), StringOk );
+	EXPECT_EQ( pool.acquire( a, second ), StringOk );
+	EXPECT_EQ( pool.acquire( b, second ), StringAllSlotsPinned );
 	EXPECT_EQ( second.isValid(), false );
 	first.release();
-	EXPECT_EQ( pool.acquire( b, second ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( b, second ), StringOk );
 	EXPECT_STREQ( second.data(), "bbb" );
 	EXPECT_EQ( pool.getStats().nCachedStrings, 1u );
 	second.release();
@@ -498,20 +496,20 @@ TEST( SIRStringPool, CachePinAndEviction )
 TEST( SIRStringPool, TextRefDeferredResolution )
 {
 	const auto catalog = sirTestCatalog( { { "alpha", true } } );
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	SIRStringPool pool;
 	std::vector<uint8_t> span;
 	EXPECT_TRUE( sirTestInitCatalog( &pool, catalog, config, &span ) );
 	SIRStringTextRef ref;
 	const char *pText = nullptr;
 	uint32_t nBytes = 0;
-	EXPECT_EQ( ref.get( pText, nBytes ), SIR_STRING_NOT_INITIALIZED );
+	EXPECT_EQ( ref.get( pText, nBytes ), StringNotInitialized );
 	ref.set( &pool, pool.find( "alpha" ) );
 	EXPECT_FALSE( ref.isPinned() );
 	EXPECT_STREQ( ref.data(), "alpha" );
 	EXPECT_TRUE( ref.isPinned() );
 	EXPECT_EQ( ref.bytes(), 5u );
-	EXPECT_EQ( ref.get( pText, nBytes ), SIR_STRING_OK );
+	EXPECT_EQ( ref.get( pText, nBytes ), StringOk );
 	EXPECT_STREQ( pText, "alpha" );
 	EXPECT_FALSE( pool.shutdown() );
 	ref.release();
@@ -520,8 +518,8 @@ TEST( SIRStringPool, TextRefDeferredResolution )
 
 TEST( SIRStringPool, MultiplePoolsAndScopeRetire )
 {
-	sirPoolTestAllocator_t state = {};
-	sirContainerAllocator_t domain = sirPoolTestDomain( &state );
+	SIRPoolTestAllocator state = {};
+	SIRContainerAllocator domain = sirPoolTestDomain( &state );
 	auto config = sirPoolTestConfig();
 	SIRStringPool one;
 	SIRStringPool two;
@@ -534,7 +532,7 @@ TEST( SIRStringPool, MultiplePoolsAndScopeRetire )
 	EXPECT_FALSE( one.find( "shared" ).isValid() );
 	EXPECT_TRUE( one.intern( "shared" ) != before );
 	SIRStringLease lease;
-	EXPECT_EQ( one.acquire( before, lease ), SIR_STRING_INVALID_ATOM );
+	EXPECT_EQ( one.acquire( before, lease ), StringInvalidAtom );
 	EXPECT_TRUE( one.shutdown() );
 	EXPECT_TRUE( two.shutdown() );
 	EXPECT_EQ( state.nLive, 0u );
@@ -542,8 +540,8 @@ TEST( SIRStringPool, MultiplePoolsAndScopeRetire )
 
 TEST( SIRStringPool, ConcurrentInternAndAcquire )
 {
-	sirPoolTestAllocator_t state = {};
-	sirContainerAllocator_t domain = sirPoolTestDomain( &state );
+	SIRPoolTestAllocator state = {};
+	SIRContainerAllocator domain = sirPoolTestDomain( &state );
 	auto config = sirPoolTestConfig();
 	config.nMaxNames = 512;
 	config.nDynamicTextBytes = 16384;
@@ -560,7 +558,7 @@ TEST( SIRStringPool, ConcurrentInternAndAcquire )
 					++nFailures;
 				}
 				SIRStringLease lease;
-				if ( pool.acquire( atom, lease ) != SIR_STRING_OK || strcmp( lease.data(), sText.c_str() ) != 0 ) {
+				if ( pool.acquire( atom, lease ) != StringOk || strcmp( lease.data(), sText.c_str() ) != 0 ) {
 					++nFailures;
 				}
 			}
@@ -624,8 +622,8 @@ TEST( SIRStringPool, CookedOrdinalRequiresCorrectCatalogIdentity )
 
 TEST( SIRStringPool, MultibyteUnicodeAcceptanceAndRejection )
 {
-	sirPoolTestAllocator_t state = {};
-	sirContainerAllocator_t domain = sirPoolTestDomain( &state );
+	SIRPoolTestAllocator state = {};
+	SIRContainerAllocator domain = sirPoolTestDomain( &state );
 	auto config = sirPoolTestConfig();
 	config.nMaxNames = 32;
 	SIRStringPool pool;
@@ -660,7 +658,7 @@ TEST( SIRStringPool, LongCacheSlotsAndNoCacheFallback )
 	std::vector<uint8_t> span;
 	EXPECT_TRUE( sirTestInitCatalog( &pool, catalog, config, &span ) );
 	SIRStringLease lease;
-	EXPECT_EQ( pool.acquire( pool.find( "abcdefghijklmnopq" ), lease ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( pool.find( "abcdefghijklmnopq" ), lease ), StringOk );
 	EXPECT_STREQ( lease.data(), "abcdefghijklmnopq" );
 	EXPECT_EQ( pool.getStats().nPinnedLeases, 1u );
 	EXPECT_FALSE( pool.shutdown() );
@@ -671,10 +669,10 @@ TEST( SIRStringPool, LongCacheSlotsAndNoCacheFallback )
 	span.clear();
 	EXPECT_TRUE( sirTestInitCatalog( &pool, catalog, config, &span ) );
 	SIRStringAtom atom = pool.atomFromCookedOrdinal( 0, sirTestCatalogCorpusHash( catalog ) );
-	EXPECT_EQ( pool.acquire( atom, lease ), SIR_STRING_OUTPUT_TOO_SMALL );
+	EXPECT_EQ( pool.acquire( atom, lease ), StringOutputTooSmall );
 	char text[64] = {};
 	uint32_t nWritten = 0;
-	EXPECT_EQ( pool.decodeInto( atom, text, sizeof( text ), nWritten ), SIR_STRING_OK );
+	EXPECT_EQ( pool.decodeInto( atom, text, sizeof( text ), nWritten ), StringOk );
 	EXPECT_STREQ( text, "abcdefghijklmnopq" );
 	EXPECT_TRUE( pool.shutdown() );
 }
@@ -687,7 +685,7 @@ TEST( SIRStringPool, BackReferenceCatalogCodec )
 	SIRStringPool pool;
 	EXPECT_TRUE( sirTestInitCatalog( &pool, good, config, &span ) );
 	SIRStringLease lease;
-	EXPECT_EQ( pool.acquire( pool.find( "abcabcabc" ), lease ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( pool.find( "abcabcabc" ), lease ), StringOk );
 	EXPECT_STREQ( lease.data(), "abcabcabc" );
 	lease.release();
 	EXPECT_TRUE( pool.shutdown() );
@@ -713,25 +711,25 @@ TEST( SIRStringPool, DecodeIntoInvalidAndStale )
 	SIRStringLease lease;
 	char szText[40] = {};
 	uint32_t nWritten = UINT32_MAX;
-	EXPECT_EQ( pool.decodeInto( SIRStringAtom( 1 ), szText, sizeof( szText ), nWritten ), SIR_STRING_NOT_INITIALIZED );
+	EXPECT_EQ( pool.decodeInto( SIRStringAtom( 1 ), szText, sizeof( szText ), nWritten ), StringNotInitialized );
 	EXPECT_EQ( nWritten, 0u );
-	EXPECT_EQ( pool.acquire( SIRStringAtom( 1 ), lease ), SIR_STRING_NOT_INITIALIZED );
+	EXPECT_EQ( pool.acquire( SIRStringAtom( 1 ), lease ), StringNotInitialized );
 	std::vector<uint8_t> span;
 	EXPECT_TRUE( sirTestInitCatalog( &pool, catalog, config, &span ) );
 	SIRStringAtom atom = pool.find( "beta" );
-	EXPECT_EQ( pool.decodeInto( atom, nullptr, sizeof( szText ), nWritten ), SIR_STRING_OUTPUT_TOO_SMALL );
-	EXPECT_EQ( pool.decodeInto( atom, szText, 4, nWritten ), SIR_STRING_OUTPUT_TOO_SMALL );
-	EXPECT_EQ( pool.decodeInto( SIRStringAtom( UINT32_MAX ), szText, sizeof( szText ), nWritten ), SIR_STRING_INVALID_ATOM );
+	EXPECT_EQ( pool.decodeInto( atom, nullptr, sizeof( szText ), nWritten ), StringOutputTooSmall );
+	EXPECT_EQ( pool.decodeInto( atom, szText, 4, nWritten ), StringOutputTooSmall );
+	EXPECT_EQ( pool.decodeInto( SIRStringAtom( UINT32_MAX ), szText, sizeof( szText ), nWritten ), StringInvalidAtom );
 	EXPECT_EQ( pool.getDecodedByteLength( SIRStringAtom( UINT32_MAX ) ), 0u );
 	EXPECT_EQ( pool.getContentHash( SIRStringAtom( UINT32_MAX ) ), 0u );
 	EXPECT_EQ( pool.peekRaw( SIRStringAtom( UINT32_MAX ), nWritten ), nullptr );
-	EXPECT_EQ( pool.acquire( SIRStringAtom( UINT32_MAX ), lease ), SIR_STRING_INVALID_ATOM );
+	EXPECT_EQ( pool.acquire( SIRStringAtom( UINT32_MAX ), lease ), StringInvalidAtom );
 	EXPECT_TRUE( pool.shutdown() );
 }
 
 TEST( SIRStringPool, ColdRegistryHashCollisionResolution )
 {
-	sirPoolTestAllocator_t state = {};
+	SIRPoolTestAllocator state = {};
 	auto domain = sirPoolTestDomain( &state );
 	auto config = sirPoolTestConfig();
 	config.nMaxNames = 256;
@@ -754,7 +752,7 @@ TEST( SIRStringPool, ColdRegistryHashCollisionResolution )
 
 TEST( SIRStringPool, TextRefIdempotenceAndRelease )
 {
-	sirPoolTestAllocator_t state = {};
+	SIRPoolTestAllocator state = {};
 	auto domain = sirPoolTestDomain( &state );
 	auto config = sirPoolTestConfig();
 	SIRStringPool pool;
@@ -784,7 +782,7 @@ TEST( SIRStringPool, CookedRawLeaseUsesDirectStorageAndBlocksRetirement )
 	const auto atom = pool.find( "alpha" );
 	ASSERT_TRUE( atom.isValid() );
 	SIRStringLease lease;
-	ASSERT_EQ( pool.acquire( atom, lease ), SIR_STRING_OK );
+	ASSERT_EQ( pool.acquire( atom, lease ), StringOk );
 	EXPECT_STREQ( lease.data(), "alpha" );
 	EXPECT_EQ( lease.bytes(), 5u );
 	EXPECT_EQ( pool.getStats().nPinnedLeases, 1u );
@@ -823,15 +821,15 @@ TEST( SIRStringPool, CorruptionAfterValidationFailsDecodeAndDoesNotPublishCache 
 	const uint8_t nPrevious = span[iToken];
 	span[iToken] = 127;
 	SIRStringLease lease;
-	EXPECT_EQ( pool.acquire( atom, lease ), SIR_STRING_CORRUPT_CATALOG );
+	EXPECT_EQ( pool.acquire( atom, lease ), StringCorruptCatalog );
 	EXPECT_FALSE( lease.isValid() );
 	EXPECT_EQ( pool.getStats().nCachedStrings, 0u );
 	char szOutput[32] = {};
 	uint32_t nWritten = 123;
-	EXPECT_EQ( pool.decodeInto( atom, szOutput, sizeof( szOutput ), nWritten ), SIR_STRING_CORRUPT_CATALOG );
+	EXPECT_EQ( pool.decodeInto( atom, szOutput, sizeof( szOutput ), nWritten ), StringCorruptCatalog );
 	EXPECT_EQ( nWritten, 0u );
 	span[iToken] = nPrevious;
-	EXPECT_EQ( pool.acquire( atom, lease ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( atom, lease ), StringOk );
 	EXPECT_STREQ( lease.data(), "delta" );
 	lease.release();
 	EXPECT_TRUE( pool.shutdown() );
@@ -882,7 +880,7 @@ TEST( SIRStringPool, DeterministicMalformedCatalogMutationMatrix )
 
 TEST( SIRStringPool, AdaptiveDefaultShapeAndEightThousandNames )
 {
-	const sirStringPoolConfig_t config = SIRStringPool::defaultConfig();
+	const SIRStringPoolConfig config = SIRStringPool::defaultConfig();
 	EXPECT_EQ( config.nMaxNames, 8192u );
 	EXPECT_EQ( config.nHashBuckets, 16384u );
 	EXPECT_TRUE( config.bTieredCache );
@@ -921,7 +919,7 @@ TEST( SIRStringPool, AdaptiveDefaultShapeAndEightThousandNames )
 
 TEST( SIRStringPool, AdaptiveAdmissionBudgetsGrowAndReset )
 {
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	config.nMaxNames = 8;
 	config.nDynamicTextBytes = 64;
 	config.nInitialNameBudget = 2;
@@ -950,7 +948,7 @@ TEST( SIRStringPool, AdaptiveAdmissionBudgetsGrowAndReset )
 TEST( SIRStringPool, AdaptiveCacheGrowsWithoutMovingPinnedText )
 {
 	const auto catalog = sirTestCatalog( { { "aa", true }, { "bb", true }, { "cc", true }, { "dd", true }, { "ee", true } } );
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	config.nShortSlots = 4;
 	config.nLongSlots = 0;
 	config.nInitialShortSlots = 1;
@@ -961,12 +959,12 @@ TEST( SIRStringPool, AdaptiveCacheGrowsWithoutMovingPinnedText )
 	SIRStringLease leases[5];
 	const char *pszExpected[] = { "aa", "bb", "cc", "dd" };
 	for ( uint32_t iName = 0; iName < 4; ++iName ) {
-		EXPECT_EQ( pool.acquire( pool.find( pszExpected[iName] ), leases[iName] ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( pool.find( pszExpected[iName] ), leases[iName] ), StringOk );
 		EXPECT_STREQ( leases[iName].data(), pszExpected[iName] );
 	}
 	EXPECT_EQ( pool.getStats().nActiveShortSlots, 4u );
 	EXPECT_EQ( pool.getStats().nPinnedLeases, 4u );
-	EXPECT_EQ( pool.acquire( pool.find( "ee" ), leases[4] ), SIR_STRING_ALL_SLOTS_PINNED );
+	EXPECT_EQ( pool.acquire( pool.find( "ee" ), leases[4] ), StringAllSlotsPinned );
 	for ( uint32_t iName = 0; iName < 4; ++iName ) {
 		EXPECT_STREQ( leases[iName].data(), pszExpected[iName] );
 		leases[iName].release();
@@ -979,7 +977,7 @@ TEST( SIRStringPool, AdaptiveCacheGrowsWithoutMovingPinnedText )
 TEST( SIRStringPool, AdaptiveLongCacheAndCookedIdentityFloor )
 {
 	const auto catalog = sirTestCatalog( { { "long-alpha", true }, { "long-bravo", true }, { "long-charlie", true } } );
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	config.nShortSlots = 0;
 	config.nLongSlots = 3;
 	config.nShortBytes = 4;
@@ -993,7 +991,7 @@ TEST( SIRStringPool, AdaptiveLongCacheAndCookedIdentityFloor )
 	const char *pszExpected[] = { "long-alpha", "long-bravo", "long-charlie" };
 	SIRStringLease leases[3];
 	for ( uint32_t iName = 0; iName < 3; ++iName ) {
-		EXPECT_EQ( pool.acquire( pool.find( pszExpected[iName] ), leases[iName] ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( pool.find( pszExpected[iName] ), leases[iName] ), StringOk );
 	}
 	EXPECT_EQ( pool.getStats().nActiveLongSlots, 3u );
 	for ( uint32_t iName = 0; iName < 3; ++iName ) {
@@ -1008,7 +1006,7 @@ TEST( SIRStringPool, AdaptiveLongCacheAndCookedIdentityFloor )
 
 TEST( SIRStringPool, FixedBudgetsAndInvalidAdaptiveLimits )
 {
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	config.bAdaptiveBudgets = false;
 	SIRStringPool pool;
 	std::vector<uint8_t> span( SIRStringPool::requiredBytes( config, 0 ) );
@@ -1033,9 +1031,9 @@ TEST( SIRStringPool, FixedBudgetsAndInvalidAdaptiveLimits )
 }
 
 /* Six-tier admission, residency, and pinning regression coverage. */
-static sirStringPoolConfig_t sirTestSixTierSmall( void )
+static SIRStringPoolConfig sirTestSixTierSmall( void )
 {
-	sirStringPoolConfig_t config = SIRStringPool::defaultConfig();
+	SIRStringPoolConfig config = SIRStringPool::defaultConfig();
 	config.nMaxNames = 32;
 	config.nDynamicTextBytes = 128;
 	config.nHashBuckets = 64;
@@ -1053,7 +1051,7 @@ static std::string sirTestName( char nLetter, uint32_t nLength )
 
 TEST( SIRStringPool, SixTierDefaultCountsCapacitiesAndMemoryFootprint )
 {
-	const sirStringPoolConfig_t config = SIRStringPool::defaultConfig();
+	const SIRStringPoolConfig config = SIRStringPool::defaultConfig();
 	const uint32_t nCounts[] = { 512, 256, 128, 64, 24, 12 };
 	const uint32_t nBytes[] = { 16, 64, 128, 256, 512, 1024 };
 	for ( uint32_t iTier = 0; iTier < SIR_STRING_CACHE_TIER_COUNT; ++iTier ) {
@@ -1073,7 +1071,7 @@ TEST( SIRStringPool, SixTierDefaultCountsCapacitiesAndMemoryFootprint )
 TEST( SIRStringPool, SixTierAllBoundariesAndAdaptiveGrowth )
 {
 	const uint32_t nLengths[] = { 16, 64, 128, 256, 512, 1024 };
-	std::vector<sirTestCookedName_t> names;
+	std::vector<SIRTestCookedName> names;
 	for ( uint32_t iTier = 0; iTier < 6; ++iTier ) {
 		names.push_back( { sirTestName( ( char )( 'a' + iTier * 2 ), nLengths[iTier] ), true } );
 		names.push_back( { sirTestName( ( char )( 'b' + iTier * 2 ), nLengths[iTier] ), true } );
@@ -1085,7 +1083,7 @@ TEST( SIRStringPool, SixTierAllBoundariesAndAdaptiveGrowth )
 	ASSERT_TRUE( sirTestInitCatalog( &pool, catalog, config, &span ) );
 	SIRStringLease leases[12];
 	for ( uint32_t i = 0; i < names.size(); ++i ) {
-		EXPECT_EQ( pool.acquire( pool.find( names[i].sText.data(), names[i].sText.size() ), leases[i] ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( pool.find( names[i].sText.data(), names[i].sText.size() ), leases[i] ), StringOk );
 		EXPECT_EQ( leases[i].bytes(), names[i].sText.size() );
 		EXPECT_EQ( memcmp( leases[i].data(), names[i].sText.data(), names[i].sText.size() ), 0 );
 	}
@@ -1107,9 +1105,9 @@ TEST( SIRStringPool, SixTierAllBoundariesAndAdaptiveGrowth )
 
 TEST( SIRStringPool, SixTierExactSizeClassBoundaries )
 {
-	sirStringPoolConfig_t config = sirTestSixTierSmall();
+	SIRStringPoolConfig config = sirTestSixTierSmall();
 	const uint32_t nLengths[] = { 16, 17, 64, 65, 128, 129, 256, 257, 512, 513, 1024 };
-	std::vector<sirTestCookedName_t> names;
+	std::vector<SIRTestCookedName> names;
 	for ( uint32_t i = 0; i < 11; ++i ) {
 		names.push_back( { sirTestName( ( char )( 'a' + i ), nLengths[i] ), true } );
 	}
@@ -1119,7 +1117,7 @@ TEST( SIRStringPool, SixTierExactSizeClassBoundaries )
 	ASSERT_TRUE( sirTestInitCatalog( &pool, catalog, config, &span ) );
 	for ( const auto& name : names ) {
 		SIRStringLease lease;
-		EXPECT_EQ( pool.acquire( pool.find( name.sText.data(), name.sText.size() ), lease ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( pool.find( name.sText.data(), name.sText.size() ), lease ), StringOk );
 		EXPECT_EQ( lease.bytes(), name.sText.size() );
 	}
 	EXPECT_EQ( pool.getStats().nCachedStrings, 11u );
@@ -1128,7 +1126,7 @@ TEST( SIRStringPool, SixTierExactSizeClassBoundaries )
 
 TEST( SIRStringPool, SixTierPinnedFallbackAndEviction )
 {
-	sirStringPoolConfig_t config = sirTestSixTierSmall();
+	SIRStringPoolConfig config = sirTestSixTierSmall();
 	for ( uint32_t iTier = 0; iTier < 6; ++iTier ) {
 		config.nTierSlots[iTier] = iTier < 2 ? 1u : 0u;
 		config.nInitialTierSlots[iTier] = 0;
@@ -1138,27 +1136,27 @@ TEST( SIRStringPool, SixTierPinnedFallbackAndEviction )
 	std::vector<uint8_t> span;
 	ASSERT_TRUE( sirTestInitCatalog( &pool, catalog, config, &span ) );
 	SIRStringLease first, second, third;
-	EXPECT_EQ( pool.acquire( pool.find( "aa" ), first ), SIR_STRING_OK );
-	EXPECT_EQ( pool.acquire( pool.find( "bb" ), second ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( pool.find( "aa" ), first ), StringOk );
+	EXPECT_EQ( pool.acquire( pool.find( "bb" ), second ), StringOk );
 	EXPECT_EQ( pool.getStats().nActiveTierSlots[0], 1u );
 	EXPECT_EQ( pool.getStats().nActiveTierSlots[1], 1u );
-	EXPECT_EQ( pool.acquire( pool.find( "cc" ), third ), SIR_STRING_ALL_SLOTS_PINNED );
+	EXPECT_EQ( pool.acquire( pool.find( "cc" ), third ), StringAllSlotsPinned );
 	EXPECT_STREQ( first.data(), "aa" );
 	EXPECT_STREQ( second.data(), "bb" );
 	first.release();
-	EXPECT_EQ( pool.acquire( pool.find( "cc" ), third ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( pool.find( "cc" ), third ), StringOk );
 	EXPECT_STREQ( third.data(), "cc" );
 	EXPECT_STREQ( second.data(), "bb" );
 	third.release();
 	second.release();
-	EXPECT_EQ( pool.acquire( pool.find( "dd" ), third ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( pool.find( "dd" ), third ), StringOk );
 	third.release();
 	EXPECT_TRUE( pool.shutdown() );
 }
 
 TEST( SIRStringPool, SixTierZeroSlotAndInvalidConfigurationMatrix )
 {
-	sirStringPoolConfig_t config = sirTestSixTierSmall();
+	SIRStringPoolConfig config = sirTestSixTierSmall();
 	const size_t nOriginal = SIRStringPool::requiredBytes( config, 0 );
 	ASSERT_TRUE( nOriginal > 0 );
 	config.nTierBytes[3] = config.nTierBytes[2];
@@ -1183,14 +1181,14 @@ TEST( SIRStringPool, SixTierZeroSlotAndInvalidConfigurationMatrix )
 	std::vector<uint8_t> span;
 	EXPECT_TRUE( sirTestInitCatalog( &pool, catalog, config, &span ) );
 	SIRStringLease lease;
-	EXPECT_EQ( pool.acquire( pool.find( "alpha" ), lease ), SIR_STRING_ALL_SLOTS_PINNED );
+	EXPECT_EQ( pool.acquire( pool.find( "alpha" ), lease ), StringAllSlotsPinned );
 	EXPECT_TRUE( pool.shutdown() );
 }
 
 TEST( SIRStringPool, SixTierFixedBudgetsNoAdaptiveGrowth )
 {
 	const auto catalog = sirTestCatalog( { { "aa", true }, { "bb", true }, { "cc", true } } );
-	sirStringPoolConfig_t config = sirTestSixTierSmall();
+	SIRStringPoolConfig config = sirTestSixTierSmall();
 	config.bAdaptiveBudgets = false;
 	SIRStringPool pool;
 	std::vector<uint8_t> span;
@@ -1199,7 +1197,7 @@ TEST( SIRStringPool, SixTierFixedBudgetsNoAdaptiveGrowth )
 		EXPECT_EQ( pool.getStats().nActiveTierSlots[iTier], 2u );
 	}
 	SIRStringLease lease;
-	EXPECT_EQ( pool.acquire( pool.find( "aa" ), lease ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( pool.find( "aa" ), lease ), StringOk );
 	lease.release();
 	EXPECT_TRUE( pool.shutdown() );
 }
@@ -1207,11 +1205,11 @@ TEST( SIRStringPool, SixTierFixedBudgetsNoAdaptiveGrowth )
 TEST( SIRStringPool, SixTierConcurrentMixedLengthAccess )
 {
 	const uint32_t nLengths[] = { 12, 40, 100, 190, 400, 900 };
-	std::vector<sirTestCookedName_t> names;
+	std::vector<SIRTestCookedName> names;
 	for ( uint32_t i = 0; i < 12; ++i ) {
 		names.push_back( { sirTestName( ( char )( 'a' + i ), nLengths[i % 6] ), true } );
 	}
-	sirStringPoolConfig_t config = sirTestSixTierSmall();
+	SIRStringPoolConfig config = sirTestSixTierSmall();
 	config.nTierSlots[0] = 4;
 	config.nTierSlots[1] = 4;
 	config.nTierSlots[2] = 4;
@@ -1230,7 +1228,7 @@ TEST( SIRStringPool, SixTierConcurrentMixedLengthAccess )
 				const uint32_t iName = ( i * 7 + iWorker * 3 ) % ( uint32_t )names.size();
 				SIRStringLease lease;
 				const auto& name = names[iName].sText;
-				if ( pool.acquire( pool.find( name.data(), name.size() ), lease ) != SIR_STRING_OK || lease.bytes() != name.size() ||
+				if ( pool.acquire( pool.find( name.data(), name.size() ), lease ) != StringOk || lease.bytes() != name.size() ||
 				     memcmp( lease.data(), name.data(), name.size() ) != 0 ) {
 					nErrors.fetch_add( 1, std::memory_order_relaxed );
 				}
@@ -1248,7 +1246,7 @@ TEST( SIRStringPool, SixTierConcurrentMixedLengthAccess )
 TEST( SIRStringPool, SixTierCorruptCookedMissDoesNotConsumeBudget )
 {
 	auto catalog = sirTestCatalog( { { "compressed", true } } );
-	sirStringPoolConfig_t config = sirTestSixTierSmall();
+	SIRStringPoolConfig config = sirTestSixTierSmall();
 	SIRStringPool pool;
 	std::vector<uint8_t> span;
 	ASSERT_TRUE( sirTestInitCatalog( &pool, catalog, config, &span ) );
@@ -1271,18 +1269,18 @@ TEST( SIRStringPool, SixTierCorruptCookedMissDoesNotConsumeBudget )
 	span[iToken] = 127;
 	const uint32_t nBefore = pool.getStats().nActiveTierSlots[0];
 	SIRStringLease lease;
-	EXPECT_EQ( pool.acquire( atom, lease ), SIR_STRING_CORRUPT_CATALOG );
+	EXPECT_EQ( pool.acquire( atom, lease ), StringCorruptCatalog );
 	EXPECT_EQ( pool.getStats().nActiveTierSlots[0], nBefore );
 	EXPECT_EQ( pool.getStats().nCachedStrings, 0u );
 	span[iToken] = nPrevious;
-	EXPECT_EQ( pool.acquire( atom, lease ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( atom, lease ), StringOk );
 	lease.release();
 	EXPECT_TRUE( pool.shutdown() );
 }
 
 TEST( SIRStringPool, CoveragePreflightCorruptionMatrix )
 {
-	sirStringPoolConfig_t config = sirPoolTestConfig();
+	SIRStringPoolConfig config = sirPoolTestConfig();
 	const std::vector<uint8_t> good = sirTestCatalog( { { "alpha", false }, { "beta", true } } );
 	const size_t nReserved = SIRStringPool::requiredBytes( config, good.data(), good.size() );
 	ASSERT_TRUE( nReserved > 0 );
@@ -1339,7 +1337,7 @@ TEST( SIRStringPool, CoveragePreflightCorruptionMatrix )
 
 TEST( SIRStringPool, CoverageTierOverflowAndInvalidInitShapes )
 {
-	sirStringPoolConfig_t config = SIRStringPool::defaultConfig();
+	SIRStringPoolConfig config = SIRStringPool::defaultConfig();
 	config.nTierSlots[0] = UINT32_MAX;
 	config.nTierSlots[1] = UINT32_MAX;
 	EXPECT_EQ( SIRStringPool::requiredBytes( config, 0 ), 0u );
@@ -1380,23 +1378,23 @@ TEST( SIRStringPool, CoverageHotPinAndDirectReadPaths )
 	EXPECT_STREQ( pool.peekRaw( dynamic, nBytes ), "dynamically-registered" );
 	EXPECT_EQ( pool.peekRaw( cooked, nBytes ), nullptr );
 	SIRStringLease first;
-	EXPECT_EQ( pool.acquire( cooked, first ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( cooked, first ), StringOk );
 	EXPECT_STREQ( first.data(), "bravo" );
 	SIRStringLease second;
-	EXPECT_EQ( pool.acquire( cooked, second ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( cooked, second ), StringOk );
 	EXPECT_STREQ( second.data(), "bravo" );
 	EXPECT_EQ( pool.getStats().nPinnedLeases, 2u );
 	first.release();
 	second.release();
 	SIRStringLease thirdLease;
-	EXPECT_EQ( pool.acquire( third, thirdLease ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( third, thirdLease ), StringOk );
 	thirdLease.release();
 	SIRStringLease rehot;
-	EXPECT_EQ( pool.acquire( cooked, rehot ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( cooked, rehot ), StringOk );
 	rehot.release();
-	EXPECT_EQ( pool.decodeInto( cooked, nullptr, 10, nBytes ), SIR_STRING_OUTPUT_TOO_SMALL );
+	EXPECT_EQ( pool.decodeInto( cooked, nullptr, 10, nBytes ), StringOutputTooSmall );
 	char szBytes[64] = {};
-	EXPECT_EQ( pool.decodeInto( dynamic, szBytes, sizeof( szBytes ), nBytes ), SIR_STRING_OK );
+	EXPECT_EQ( pool.decodeInto( dynamic, szBytes, sizeof( szBytes ), nBytes ), StringOk );
 	EXPECT_STREQ( szBytes, "dynamically-registered" );
 	EXPECT_TRUE( pool.shutdown() );
 }
@@ -1415,7 +1413,7 @@ TEST( SIRStringPool, CoverageTierPinnedFallbackAndRetirement )
 	SIRStringLease leases[4];
 	const char *names[] = { "aaaaaaa", "bbbbbbb", "ccccccc", "ddddddd" };
 	for ( uint32_t i = 0; i < 4; ++i ) {
-		EXPECT_EQ( pool.acquire( pool.find( names[i] ), leases[i] ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( pool.find( names[i] ), leases[i] ), StringOk );
 		EXPECT_STREQ( leases[i].data(), names[i] );
 	}
 	EXPECT_FALSE( pool.retireScope() );
@@ -1425,7 +1423,7 @@ TEST( SIRStringPool, CoverageTierPinnedFallbackAndRetirement )
 	EXPECT_TRUE( pool.retireScope() );
 	const SIRStringAtom atom = pool.find( "aaaaaaa" );
 	EXPECT_TRUE( atom.isValid() );
-	EXPECT_EQ( pool.acquire( atom, leases[0] ), SIR_STRING_OK );
+	EXPECT_EQ( pool.acquire( atom, leases[0] ), StringOk );
 	leases[0].release();
 	EXPECT_TRUE( pool.shutdown() );
 }
@@ -1437,9 +1435,9 @@ class SIRStringPoolTestAccess
 public:
 	static void testCarveGuards( void )
 	{
-		sirPoolTestAllocator_t allocatorState = {};
-		sirContainerAllocator_t domain = sirPoolTestDomain( &allocatorState );
-		const sirStringPoolConfig_t config = sirPoolTestConfig();
+		SIRPoolTestAllocator allocatorState = {};
+		SIRContainerAllocator domain = sirPoolTestDomain( &allocatorState );
+		const SIRStringPoolConfig config = sirPoolTestConfig();
 		SIRStringPool pool;
 		ASSERT_TRUE( pool.initialize( &domain, config ) );
 		uint8_t *pMemory = pool.m_pMemory;
@@ -1523,7 +1521,7 @@ public:
 		SIRStringLease first;
 		const SIRStringAtom atom = pool.atomFromCookedOrdinal( 0, sirTestCatalogCorpusHash( catalog ) );
 		EXPECT_FALSE( pool.tryAcquireHot( 0, atom.getId(), first ) );
-		EXPECT_EQ( pool.acquire( atom, first ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( atom, first ), StringOk );
 		SIRStringLease second;
 		EXPECT_FALSE( pool.tryAcquireHot( 0, atom.getId() + 1, second ) );
 		EXPECT_FALSE( pool.tryAcquireHot( 5, atom.getId(), second ) );
@@ -1724,13 +1722,13 @@ public:
 		SIRStringLease lease;
 		const auto first = pool.atomFromCookedOrdinal( 0, sirTestCatalogCorpusHash( good ) );
 		const auto second = pool.atomFromCookedOrdinal( 1, sirTestCatalogCorpusHash( good ) );
-		EXPECT_EQ( pool.acquire( first, lease ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( first, lease ), StringOk );
 		lease.release();
 		static_assert( sizeof( std::atomic<uint32_t> ) == sizeof( uint32_t ), "test fixture requires 32-bit atomics" );
 		uint8_t *pSlotBytes = ( uint8_t * )pool.m_pCache;
 		const uint32_t nWrap = UINT32_MAX;
 		memcpy( pSlotBytes + 8, &nWrap, sizeof( nWrap ) );
-		EXPECT_EQ( pool.acquire( second, lease ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( second, lease ), StringOk );
 		uint32_t nGeneration = 0;
 		memcpy( &nGeneration, pSlotBytes + 8, sizeof( nGeneration ) );
 		EXPECT_EQ( nGeneration, 1u );
@@ -1753,11 +1751,11 @@ public:
 		reference.set( &pool, invalid );
 		const char *pText = nullptr;
 		uint32_t nBytes = 0;
-		EXPECT_EQ( reference.get( pText, nBytes ), SIR_STRING_INVALID_ATOM );
+		EXPECT_EQ( reference.get( pText, nBytes ), StringInvalidAtom );
 		EXPECT_EQ( pText, nullptr );
 		reference.set( &pool, atom );
 		reference.set( &pool, atom );
-		EXPECT_EQ( reference.get( pText, nBytes ), SIR_STRING_OK );
+		EXPECT_EQ( reference.get( pText, nBytes ), StringOk );
 		EXPECT_STREQ( pText, "bravo" );
 		reference.release();
 		EXPECT_TRUE( missing.isValid() );
@@ -1783,11 +1781,11 @@ public:
 		EXPECT_FALSE( pool.matchesCooked( 1, "other", 5 ) );
 		char szText[64] = {};
 		uint32_t nWritten = 0;
-		EXPECT_EQ( pool.decodeInto( empty, szText, sizeof( szText ), nWritten ), SIR_STRING_OK );
+		EXPECT_EQ( pool.decodeInto( empty, szText, sizeof( szText ), nWritten ), StringOk );
 		EXPECT_EQ( nWritten, 0u );
-		EXPECT_EQ( pool.decodeInto( raw, szText, sizeof( szText ), nWritten ), SIR_STRING_OK );
+		EXPECT_EQ( pool.decodeInto( raw, szText, sizeof( szText ), nWritten ), StringOk );
 		EXPECT_STREQ( szText, "alpha" );
-		EXPECT_EQ( pool.decodeInto( cooked, szText, sizeof( szText ), nWritten ), SIR_STRING_OK );
+		EXPECT_EQ( pool.decodeInto( cooked, szText, sizeof( szText ), nWritten ), StringOk );
 		EXPECT_STREQ( szText, "bravo" );
 		EXPECT_TRUE( pool.shutdown() );
 		SIRStringPool dynamicPool;
@@ -1797,7 +1795,7 @@ public:
 		EXPECT_TRUE( dynamicEmpty.isValid() );
 		EXPECT_TRUE( dynamicPool.matchesDynamic( 0, "", 0 ) );
 		EXPECT_FALSE( dynamicPool.matchesDynamic( 0, "a", 1 ) );
-		EXPECT_EQ( dynamicPool.decodeInto( dynamicEmpty, szText, sizeof( szText ), nWritten ), SIR_STRING_OK );
+		EXPECT_EQ( dynamicPool.decodeInto( dynamicEmpty, szText, sizeof( szText ), nWritten ), StringOk );
 		EXPECT_EQ( nWritten, 0u );
 		EXPECT_TRUE( dynamicPool.shutdown() );
 	}
@@ -1816,15 +1814,15 @@ public:
 		const auto first = pool.atomFromCookedOrdinal( 0, sirTestCatalogCorpusHash( catalog ) );
 		const auto second = pool.atomFromCookedOrdinal( 1, sirTestCatalogCorpusHash( catalog ) );
 		SIRStringLease lease;
-		EXPECT_EQ( pool.acquire( first, lease ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( first, lease ), StringOk );
 		lease.release();
-		EXPECT_EQ( pool.acquireTiered( 0, first, lease ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquireTiered( 0, first, lease ), StringOk );
 		lease.release();
 		uint8_t *pSlotBytes = ( uint8_t * )pool.m_pCache;
 		const uint32_t nForgedDynamicAtom = pool.m_nBaseId + pool.m_nCookedNames;
 		std::atomic<uint32_t> *pAtomId = ( std::atomic<uint32_t> * )( pSlotBytes + sizeof( std::atomic<uint32_t> ) );
 		pAtomId->store( nForgedDynamicAtom, std::memory_order_relaxed );
-		EXPECT_EQ( pool.acquireTiered( 1, second, lease ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquireTiered( 1, second, lease ), StringOk );
 		lease.release();
 		EXPECT_TRUE( pool.shutdown() );
 		SIRStringPool rejected;
@@ -1832,7 +1830,7 @@ public:
 		std::atomic<uint32_t> *pPin = ( std::atomic<uint32_t> * )rejected.m_pCache;
 		pPin->store( 1, std::memory_order_relaxed );
 		EXPECT_EQ( rejected.acquireTiered( 0, rejected.atomFromCookedOrdinal( 0, sirTestCatalogCorpusHash( catalog ) ), lease ),
-		           SIR_STRING_ALL_SLOTS_PINNED );
+		           StringAllSlotsPinned );
 		pPin->store( 0, std::memory_order_relaxed );
 		EXPECT_TRUE( rejected.shutdown() );
 	}
@@ -1849,24 +1847,24 @@ public:
 		ASSERT_TRUE( sirTestInitCatalog( &pool, catalog, config, &span ) );
 		const uint64_t nHash = sirTestCatalogCorpusHash( catalog );
 		SIRStringLease lease;
-		EXPECT_EQ( pool.acquire( pool.atomFromCookedOrdinal( 0, nHash ), lease ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( pool.atomFromCookedOrdinal( 0, nHash ), lease ), StringOk );
 		lease.release();
 		pool.m_nNextUnusedShort = pool.m_nShortSlots;
 		pool.m_nActiveShortSlots = 1;
 		pool.m_nCacheCursor = 1;
-		EXPECT_EQ( pool.acquire( pool.atomFromCookedOrdinal( 1, nHash ), lease ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( pool.atomFromCookedOrdinal( 1, nHash ), lease ), StringOk );
 		lease.release();
 		EXPECT_TRUE( pool.shutdown() );
 		SIRStringPool generationPool;
 		config.nShortSlots = 1;
 		config.nInitialShortSlots = 1;
 		ASSERT_TRUE( sirTestInitCatalog( &generationPool, catalog, config, &span ) );
-		EXPECT_EQ( generationPool.acquire( generationPool.atomFromCookedOrdinal( 0, nHash ), lease ), SIR_STRING_OK );
+		EXPECT_EQ( generationPool.acquire( generationPool.atomFromCookedOrdinal( 0, nHash ), lease ), StringOk );
 		lease.release();
 		uint8_t *pSlotBytes = ( uint8_t * )generationPool.m_pCache;
 		const uint32_t nWrap = UINT32_MAX;
 		memcpy( pSlotBytes + 8, &nWrap, sizeof( nWrap ) );
-		EXPECT_EQ( generationPool.acquire( generationPool.atomFromCookedOrdinal( 1, nHash ), lease ), SIR_STRING_OK );
+		EXPECT_EQ( generationPool.acquire( generationPool.atomFromCookedOrdinal( 1, nHash ), lease ), StringOk );
 		uint32_t nGeneration = 0;
 		memcpy( &nGeneration, pSlotBytes + 8, sizeof( nGeneration ) );
 		EXPECT_EQ( nGeneration, 1u );
@@ -1888,15 +1886,15 @@ public:
 		const auto first = pool.atomFromCookedOrdinal( 0, nHash );
 		const auto second = pool.atomFromCookedOrdinal( 1, nHash );
 		SIRStringLease lease;
-		EXPECT_EQ( pool.acquire( first, lease ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( first, lease ), StringOk );
 		char szText[32] = {};
 		uint32_t nWritten = 0;
-		EXPECT_EQ( pool.decodeInto( second, szText, sizeof( szText ), nWritten ), SIR_STRING_OK );
+		EXPECT_EQ( pool.decodeInto( second, szText, sizeof( szText ), nWritten ), StringOk );
 		EXPECT_STREQ( szText, "charlie" );
 		uint8_t *pBlob = const_cast<uint8_t *>( pool.m_pBlob );
 		const uint8_t nOld = pBlob[6];
 		pBlob[6] = 127;
-		EXPECT_EQ( pool.decodeInto( second, szText, sizeof( szText ), nWritten ), SIR_STRING_CORRUPT_CATALOG );
+		EXPECT_EQ( pool.decodeInto( second, szText, sizeof( szText ), nWritten ), StringCorruptCatalog );
 		pBlob[6] = nOld;
 		lease.release();
 		EXPECT_TRUE( pool.shutdown() );
@@ -1922,15 +1920,15 @@ public:
 			szTierBytes[iTier] = pool.m_nTierBytes[iTier];
 			pool.m_nTierBytes[iTier] = 1;
 		}
-		EXPECT_EQ( pool.acquireTiered( 0, atom, lease ), SIR_STRING_OUTPUT_TOO_SMALL );
+		EXPECT_EQ( pool.acquireTiered( 0, atom, lease ), StringOutputTooSmall );
 		for ( uint32_t iTier = 0; iTier < SIR_STRING_CACHE_TIER_COUNT; ++iTier ) {
 			pool.m_nTierBytes[iTier] = szTierBytes[iTier];
 		}
-		EXPECT_EQ( pool.acquire( atom, lease ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquire( atom, lease ), StringOk );
 		lease.release();
 		const uint32_t nBase = pool.m_nBaseId;
 		pool.m_nBaseId = 0;
-		EXPECT_EQ( pool.acquireTiered( 0, atom, lease ), SIR_STRING_OK );
+		EXPECT_EQ( pool.acquireTiered( 0, atom, lease ), StringOk );
 		lease.release();
 		pool.m_nBaseId = nBase;
 		const uint32_t nOriginalNames = pool.m_nNames.load( std::memory_order_relaxed );
@@ -1950,7 +1948,7 @@ public:
 		const uint32_t nLongBytes = oldPool.m_nLongBytes;
 		oldPool.m_nLongBytes = 1;
 		EXPECT_EQ( oldPool.acquire( oldPool.atomFromCookedOrdinal( 0, sirTestCatalogCorpusHash( catalog ) ), lease ),
-		           SIR_STRING_OUTPUT_TOO_SMALL );
+		           StringOutputTooSmall );
 		oldPool.m_nLongBytes = nLongBytes;
 		EXPECT_TRUE( oldPool.shutdown() );
 	}

@@ -877,31 +877,31 @@ static bool testSourceResourceBoundaryMatrix( void ) noexcept
 int main( void )
 {
 	if ( !testRegistry() ) {
-		fputs( "graphics.registry FAILED\n", stderr );
+		fputs( "graphics.registry Failed\n", stderr );
 		return 1;
 	}
 	if ( !testRankedSelection() ) {
-		fputs( "graphics.registry.ranking FAILED\n", stderr );
+		fputs( "graphics.registry.ranking Failed\n", stderr );
 		return 5;
 	}
 	if ( !testRegistryBackendFailurePolicy() ) {
-		fputs( "graphics.registry.failure-policy FAILED\n", stderr );
+		fputs( "graphics.registry.failure-policy Failed\n", stderr );
 		return 7;
 	}
 	if ( !testHandlesAndCompletions() ) {
-		fputs( "graphics.handles FAILED\n", stderr );
+		fputs( "graphics.handles Failed\n", stderr );
 		return 2;
 	}
 	if ( !testResourcesAndPipelines() ) {
-		fputs( "graphics.descriptors FAILED\n", stderr );
+		fputs( "graphics.descriptors Failed\n", stderr );
 		return 3;
 	}
 	if ( !testSubmissionBoundaryMatrix() || !testSourceResourceBoundaryMatrix() ) {
-		fputs( "graphics.boundaries FAILED\n", stderr );
+		fputs( "graphics.boundaries Failed\n", stderr );
 		return 6;
 	}
 	if ( !testSubmissions() ) {
-		fputs( "graphics.submissions FAILED\n", stderr );
+		fputs( "graphics.submissions Failed\n", stderr );
 		return 4;
 	}
 	puts( "PASS: shared graphics driver selection, ABI and negative contracts" );

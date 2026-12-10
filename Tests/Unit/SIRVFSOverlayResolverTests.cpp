@@ -19,17 +19,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct sirVFSTestProbeContext_s
+struct SIRVFSTestProbeContext
 {
 	SIRVFSMountTable *pTable;
-	sirVFSMountHandle_t retiredHandle;
+	SIRVFSMountHandle retiredHandle;
 	uint64_t nPresentSource;
 	uint64_t nBlockedSource;
 	uint64_t nFaultedSource;
 	uint32_t nProbeCalls;
 	bool bRetireInProbe;
-} sirVFSTestProbeContext_t;
-
+};
 static void sirVFSTestRequire( bool bCondition, const char *pszMessage )
 {
 	if ( !bCondition ) {
@@ -38,114 +37,114 @@ static void sirVFSTestRequire( bool bCondition, const char *pszMessage )
 	}
 }
 
-static sirVFSPath_t sirVFSTestPath( const char *pszText )
+static SIRVFSPathData sirVFSTestPath( const char *pszText )
 {
-	sirVFSPath_t result = {};
-	sirVFSTestRequire( SIRVFSPath::normalize( pszText, ( uint32_t )strlen( pszText ), &result ) == SIR_VFS_PATH_OK, "path" );
+	SIRVFSPathData result = {};
+	sirVFSTestRequire( SIRVFSPath::normalize( pszText, ( uint32_t )strlen( pszText ), &result ) == VfsPathOk, "path" );
 	return result;
 }
 
-static sirVFSMountDescriptor_t sirVFSTestMount( uint64_t nSourceId, int32_t iPriority )
+static SIRVFSMountDescriptor sirVFSTestMount( uint64_t nSourceId, int32_t iPriority )
 {
-	sirVFSMountDescriptor_t result = {};
+	SIRVFSMountDescriptor result = {};
 	strcpy( result.szNamespace, "game" );
 	result.nSourceId = nSourceId;
 	result.nSourceRevision = 1;
 	result.iPriority = iPriority;
-	result.nAllowedOps = SIR_VFS_ACCESS_READ;
-	result.eKind = SIR_VFS_BACKEND_MEMORY;
+	result.nAllowedOps = VfsAccessRead;
+	result.eKind = VfsBackendMemory;
 	result.bTrusted = true;
 	return result;
 }
 
-static sirVFSProbeResult_t sirVFSTestProbe( const sirVFSMountDescriptor_t *pDescriptor, const sirVFSPath_t *pPath, void *pContext ) noexcept
+static sirVFSProbeResult_t sirVFSTestProbe( const SIRVFSMountDescriptor *pDescriptor, const SIRVFSPathData *pPath, void *pContext ) noexcept
 {
-	sirVFSTestProbeContext_t *pState = ( sirVFSTestProbeContext_t * )pContext;
+	SIRVFSTestProbeContext *pState = ( SIRVFSTestProbeContext * )pContext;
 	++pState->nProbeCalls;
 	if ( pState->bRetireInProbe && pDescriptor->nSourceId == pState->nPresentSource ) {
-		if ( pState->pTable->unmount( pState->retiredHandle ) != SIR_VFS_OK ) {
-			return SIR_VFS_PROBE_ERROR;
+		if ( pState->pTable->unmount( pState->retiredHandle ) != VfsOk ) {
+			return VfsProbeError;
 		}
 	}
 	if ( pPath->nLength == 0 ) {
-		return SIR_VFS_PROBE_ERROR;
+		return VfsProbeError;
 	}
 	if ( pDescriptor->nSourceId == pState->nBlockedSource ) {
-		return SIR_VFS_PROBE_FORBIDDEN;
+		return VfsProbeForbidden;
 	}
 	if ( pDescriptor->nSourceId == pState->nFaultedSource ) {
-		return SIR_VFS_PROBE_ERROR;
+		return VfsProbeError;
 	}
 	if ( pDescriptor->nSourceId == pState->nPresentSource ) {
-		return SIR_VFS_PROBE_PRESENT;
+		return VfsProbePresent;
 	}
-	return SIR_VFS_PROBE_MISSING;
+	return VfsProbeMissing;
 }
 
 int main( void )
 {
 	SIRVFSMountTable table( 3, 4 );
 	SIRVFSOverlayResolver resolver( table );
-	sirVFSMountHandle_t low = {}, high = {}, middle = {};
-	sirVFSMountDescriptor_t descriptor = sirVFSTestMount( 10, 0 );
-	sirVFSTestRequire( table.mount( descriptor, &low ) == SIR_VFS_OK, "low mount" );
+	SIRVFSMountHandle low = {}, high = {}, middle = {};
+	SIRVFSMountDescriptor descriptor = sirVFSTestMount( 10, 0 );
+	sirVFSTestRequire( table.mount( descriptor, &low ) == VfsOk, "low mount" );
 	descriptor = sirVFSTestMount( 20, 10 );
-	sirVFSTestRequire( table.mount( descriptor, &high ) == SIR_VFS_OK, "high mount" );
+	sirVFSTestRequire( table.mount( descriptor, &high ) == VfsOk, "high mount" );
 	descriptor = sirVFSTestMount( 30, 5 );
-	sirVFSTestRequire( table.mount( descriptor, &middle ) == SIR_VFS_OK, "middle mount" );
+	sirVFSTestRequire( table.mount( descriptor, &middle ) == VfsOk, "middle mount" );
 
-	const sirVFSPath_t path = sirVFSTestPath( "game:/asset" );
-	sirVFSTestProbeContext_t probe = {};
+	const SIRVFSPathData path = sirVFSTestPath( "game:/asset" );
+	SIRVFSTestProbeContext probe = {};
 	probe.nPresentSource = 30;
-	sirVFSMountCandidate_t winner = {};
+	SIRVFSMountCandidate winner = {};
 	winner.descriptor.nSourceId = 999;
-	sirVFSTestRequire( resolver.resolveRead( path, nullptr, &probe, &winner ) == SIR_VFS_INVALID_ARGUMENT, "null callback" );
-	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, nullptr ) == SIR_VFS_INVALID_ARGUMENT, "null result" );
-	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, &winner ) == SIR_VFS_OK, "overlay resolution" );
+	sirVFSTestRequire( resolver.resolveRead( path, nullptr, &probe, &winner ) == VfsInvalidArgument, "null callback" );
+	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, nullptr ) == VfsInvalidArgument, "null result" );
+	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, &winner ) == VfsOk, "overlay resolution" );
 	sirVFSTestRequire( winner.descriptor.nSourceId == 30 && probe.nProbeCalls == 2, "priority, absent top fallback" );
-	sirVFSTestRequire( table.release( winner.lease ) == SIR_VFS_OK, "winner lease" );
-	sirVFSTestRequire( table.release( winner.lease ) == SIR_VFS_STALE_HANDLE, "winner released once" );
+	sirVFSTestRequire( table.release( winner.lease ) == VfsOk, "winner lease" );
+	sirVFSTestRequire( table.release( winner.lease ) == VfsStaleHandle, "winner released once" );
 
 	probe.nProbeCalls = 0;
 	probe.nBlockedSource = 20;
-	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, &winner ) == SIR_VFS_FORBIDDEN, "denied top is terminal" );
+	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, &winner ) == VfsForbidden, "denied top is terminal" );
 	sirVFSTestRequire( probe.nProbeCalls == 1 && winner.descriptor.nSourceId == 30, "denied does not overwrite output" );
 	probe.nBlockedSource = 0;
 	probe.nFaultedSource = 20;
 	probe.nProbeCalls = 0;
-	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, &winner ) == SIR_VFS_IO_ERROR, "failed top is terminal" );
+	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, &winner ) == VfsIoError, "failed top is terminal" );
 	sirVFSTestRequire( probe.nProbeCalls == 1, "failed top does not fall through" );
 
 	probe.nFaultedSource = 0;
 	probe.nPresentSource = 0;
 	probe.nProbeCalls = 0;
-	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, &winner ) == SIR_VFS_NOT_FOUND, "all absent" );
+	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, &winner ) == VfsNotFound, "all absent" );
 	sirVFSTestRequire( probe.nProbeCalls == 3, "all entries probed" );
 	// A leaked probe candidate would make four concurrent leases impossible.
-	sirVFSCandidateList_t all = {};
-	sirVFSTestRequire( table.acquireCandidates( path, SIR_VFS_ACCESS_READ, &all ) == SIR_VFS_OK && all.nCount == 3,
+	SIRVFSCandidateList all = {};
+	sirVFSTestRequire( table.acquireCandidates( path, VfsAccessRead, &all ) == VfsOk && all.nCount == 3,
 	                   "no leaked leases after fault/miss" );
 	for ( uint32_t i = 0; i < all.nCount; ++i ) {
-		sirVFSTestRequire( table.release( all.szCandidates[i].lease ) == SIR_VFS_OK, "release candidate" );
+		sirVFSTestRequire( table.release( all.szCandidates[i].lease ) == VfsOk, "release candidate" );
 	}
 
 	probe.nPresentSource = 20;
 	probe.bRetireInProbe = true;
 	probe.pTable = &table;
 	probe.retiredHandle = high;
-	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, &winner ) == SIR_VFS_OK, "reentrant retirement from callback" );
+	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, &winner ) == VfsOk, "reentrant retirement from callback" );
 	sirVFSTestRequire( winner.descriptor.nSourceId == 20, "retired mount is still the pinned winner" );
-	sirVFSTestRequire( table.unmount( high ) == SIR_VFS_STALE_HANDLE, "retired handle invisible" );
-	sirVFSTestRequire( table.release( winner.lease ) == SIR_VFS_OK, "pinned retired source released" );
+	sirVFSTestRequire( table.unmount( high ) == VfsStaleHandle, "retired handle invisible" );
+	sirVFSTestRequire( table.release( winner.lease ) == VfsOk, "pinned retired source released" );
 	probe.bRetireInProbe = false;
 	probe.nPresentSource = 10;
-	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, &winner ) == SIR_VFS_OK && winner.descriptor.nSourceId == 10,
+	sirVFSTestRequire( resolver.resolveRead( path, sirVFSTestProbe, &probe, &winner ) == VfsOk && winner.descriptor.nSourceId == 10,
 	                   "next lookup skips retired mount" );
-	sirVFSTestRequire( table.release( winner.lease ) == SIR_VFS_OK, "last winner release" );
+	sirVFSTestRequire( table.release( winner.lease ) == VfsOk, "last winner release" );
 
-	const sirVFSPath_t invalid = sirVFSTestPath( "mods:/asset" );
-	sirVFSTestRequire( resolver.resolveRead( invalid, sirVFSTestProbe, &probe, &winner ) == SIR_VFS_NOT_FOUND, "namespaces are isolated" );
-	sirVFSTestRequire( table.unmount( low ) == SIR_VFS_OK, "low unmount" );
-	sirVFSTestRequire( table.unmount( middle ) == SIR_VFS_OK, "middle unmount" );
+	const SIRVFSPathData invalid = sirVFSTestPath( "mods:/asset" );
+	sirVFSTestRequire( resolver.resolveRead( invalid, sirVFSTestProbe, &probe, &winner ) == VfsNotFound, "namespaces are isolated" );
+	sirVFSTestRequire( table.unmount( low ) == VfsOk, "low unmount" );
+	sirVFSTestRequire( table.unmount( middle ) == VfsOk, "middle unmount" );
 	return 0;
 }

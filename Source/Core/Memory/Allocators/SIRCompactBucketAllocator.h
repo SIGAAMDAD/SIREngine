@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_COMPACTBUCKETALLOCATOR_H__
-#define __SIR_COMPACTBUCKETALLOCATOR_H__
+#ifndef __SIR_COMPACT_BUCKET_ALLOCATOR_H__
+#define __SIR_COMPACT_BUCKET_ALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -30,7 +30,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 class SIRMemorySegment;
 
-typedef struct sirCompactBucketConfig_s
+struct SIRCompactBucketConfig
 {
 	uint32_t nMaximumSmallBytes;
 	uint32_t nAlignment;
@@ -38,13 +38,13 @@ typedef struct sirCompactBucketConfig_s
 	uint32_t nWorkerSeats;
 	uint32_t nWarmSlabsPerSeat;
 	uint32_t nClassProfile = 0; // 0=40, 1=8, 2=24, 3=32 (experimental)
-} sirCompactBucketConfig_t;
+};
 
 // One segment shared by all size classes and worker seats. No CRT-backed
 // allocator metadata. Ordinary local allocation and free are owner-only.
 constexpr uint32_t SIR_BUCKET_NONE = UINT32_MAX;
 
-typedef struct sirBucketSlab_s
+struct SIRBucketSlab
 {
 	std::atomic<uint32_t> nClass;
 	std::atomic<uint32_t> nFresh;
@@ -53,65 +53,80 @@ typedef struct sirBucketSlab_s
 	std::atomic<uint32_t> nSeatGeneration;
 	uint32_t nLive;
 	uint32_t nFreeHead;
+	uint32_t nMagazine[8]{};
+	uint32_t nMagazineCount = 0;
 	uint32_t nNeutralNext;
 	uint32_t nLastClass;
 	uint32_t nPartialNext;
 	uint32_t nPartialPrev;
 	std::atomic<uint32_t> nEpoch;
-	std::atomic<uint64_t> *pStates;
+	std::atomic<uint8_t> *pStates;
 	std::atomic<uint64_t> *pDirtyStateWords;
 	bool bInPartial;
 	bool bCommitted;
 	bool bWarmRetained;
-	sirBucketSlab_s( void );
-} sirBucketSlab_t;
+	SIRBucketSlab( void );
+};
 
-typedef struct sirBucketStatePage_s
+struct SIRBucketStatePage
 {
-	sirBucketStatePage_s *pNext;
+	SIRBucketStatePage *pNext;
+	SIRBucketStatePage *pPrev;
 	uint8_t *pBase;
 	uint64_t nFreeBits;
 	uint32_t nUsed;
 	uint32_t nSlots;
-} sirBucketStatePage_t;
+};
 
-typedef struct sirBucketDirectory_s
+struct SIRBucketStatePool
 {
-	std::atomic<sirBucketSlab_t *> pDescriptor;
+	SIRBucketStatePage *pPartial = nullptr;
+	std::atomic<uint64_t> *pFreeBlocks = nullptr;
+	uint32_t nStride = 0;
+	uint32_t nSlotsPerPage = 0;
+	uint32_t nDirtyOffset = 0;
+};
+
+struct SIRBucketDirectory
+{
+	std::atomic<SIRBucketSlab *> pDescriptor;
 	std::atomic<uint32_t> nReaders;
 	std::atomic<uint32_t> nEpoch;
-	sirBucketDirectory_s( void );
-} sirBucketDirectory_t;
+	SIRBucketDirectory( void );
+};
 
-typedef struct alignas( 64 ) sirBucketInbox_s
+struct SIRBucketInbox
 {
 	std::atomic<uint64_t> *pDirtySlabWords;
 	std::atomic<uint64_t> *pDirtyGroupWords;
-	sirBucketInbox_s( void );
-} sirBucketInbox_t;
+	SIRBucketInbox( void );
+};
 
-typedef struct sirBucketSeat_s
+struct SIRBucketSeat
 {
 	std::atomic<uintptr_t> nOwnerToken;
 	std::atomic<uint32_t> nGeneration;
 	std::atomic<uint32_t> nOrphan;
-	std::atomic<uint64_t> nLive;
-	uint64_t nLiveOwner;    // Single-writer live count while the seat is attached.
+	std::atomic<uintptr_t> nLive;
+	uintptr_t nLiveOwner; // Single-writer live count while the seat is attached.
 	uint32_t nWarmRetained; // Owner-only number of empty live-class slabs retained.
+	uint32_t nDeferredNeutral;
 	uint32_t *pActive;
 	uint32_t *pPartialHead;
-	sirBucketSlab_t **pActiveDescriptor;
-	sirBucketInbox_t *pRemote;
-	sirBucketSeat_s( void );
-} sirBucketSeat_t;
+	SIRBucketSlab **pActiveDescriptor;
+	SIRBucketInbox *pRemote;
+	uint32_t nPressureSeen = 0;
+	SIRBucketSeat( void );
+};
 
-typedef struct sirSlotLocation_s
+struct SIRSlotLocation
 {
 	uint32_t nSlab;
 	uint32_t nSlot;
 	uint32_t nClass;
 	uint32_t nEpoch;
-} sirSlotLocation_t;
+	SIRBucketSlab *pDescriptor;
+};
 
 class SIRCompactBucketAllocator
 {
@@ -122,8 +137,8 @@ public:
 	SIRCompactBucketAllocator( const SIRCompactBucketAllocator& ) = delete;
 	SIRCompactBucketAllocator& operator=( const SIRCompactBucketAllocator& ) = delete;
 
-	static uint64_t getRequiredMetadataBytes( uint64_t nSegmentBytes, const sirCompactBucketConfig_t& config );
-	bool init( SIRMemorySegment *pSegment, const sirCompactBucketConfig_t& config );
+	static uint64_t getRequiredMetadataBytes( uint64_t nSegmentBytes, const SIRCompactBucketConfig& config );
+	bool init( SIRMemorySegment *pSegment, const SIRCompactBucketConfig& config );
 	bool attach( uint32_t *pSeat = nullptr );
 	bool detach( void );
 	bool retireThread( void );
@@ -132,18 +147,28 @@ public:
 	uint32_t getAttachedSeat( void ) const;
 	void *alloc( uint32_t nBytes, uint32_t nAlignment = 16 );
 	bool free( void *pMemory );
+	uint32_t freeMany( void *const *ppMemory, uint32_t nCount );
+	uint32_t allocMany( void **ppMemory, uint32_t nCount, uint32_t nBytes, uint32_t nAlignment = 16 );
 	uint32_t getUsableSize( const void *pMemory ) const;
 	uint32_t getMaximumBytes( void ) const;
 	uint32_t getMinimumAlignment( void ) const;
 	bool owns( const void *pMemory ) const;
 	uint32_t drainRemote( void );
 	uint32_t servicePending( uint32_t nMaximum );
+	// Owner safe point: donate at most one retained empty slab after a
+	// shared inventory exhaustion request. No foreign seat mutation.
+	uint32_t servicePressure( void );
 	uint64_t trimEmptySlabs( uint32_t nMaximumWarm );
 	uint64_t trimIdle( void );
 	uint64_t getLiveCount( void ) const;
 	bool shutdown( void );
 
 private:
+	friend class SIRGeneralHeap;
+	void *allocSeat( uint32_t nSeat, uint32_t nBytes );
+	void *allocAttached( uint32_t nBytes, uint32_t *pSeat );
+	void *allocClass( uint32_t nSeat, uint32_t nClass );
+	bool freeResolved( void *pMemory, const SIRSlotLocation& loc, uint32_t nSeat );
 	static constexpr uint32_t SIR_BUCKET_RETIRED = 0x80000000u;
 	static constexpr uint32_t SIR_BUCKET_CLASSES = 40;
 
@@ -151,43 +176,46 @@ private:
 	// when a reserved slab first becomes active; the pointer remains stable
 	// until manager shutdown. Reclamation of descriptor payloads is O06.
 
-	bool resolve( const void *pMemory, sirSlotLocation_t *pLocation ) const;
-	sirBucketSlab_t *loadSlab( uint32_t nSlab ) const;
-	bool enterProducer( uint32_t nSlab, uint32_t nEpoch );
-	void exitProducer( uint32_t nSlab );
+	bool resolve( const void *pMemory, SIRSlotLocation *pLocation ) const;
+	SIRBucketSlab *loadSlab( uint32_t nSlab ) const;
+	bool enterProducer( SIRBucketSlab& slab, uint32_t nEpoch ) const;
+	static void exitProducer( SIRBucketSlab& slab );
 	bool fillActive( uint32_t nSeat, uint32_t nClass );
+	uint32_t donateWarm( uint32_t nSeat, uint32_t nExcludedClass );
+	uint32_t serviceSeatPressure( uint32_t nSeat );
 	bool findSeat( uint32_t *pSeat ) const;
-	void releaseSlot( uint32_t nSlab, uint32_t nSlot );
+	void releaseSlot( SIRBucketSlab& slab, uint32_t nSlab, uint32_t nSlot );
 	void makeNeutral( uint32_t nSlab );
+	void completeNeutral( uint32_t nSlab );
+	void retryNeutral( uint32_t nSeat, uint32_t nMaximum );
 	void linkPartial( uint32_t nSeat, uint32_t nClass, uint32_t nSlab );
 	void unlinkPartial( uint32_t nSeat, uint32_t nClass, uint32_t nSlab );
 	uint32_t drainSeat( uint32_t nSeat, uint32_t nMaximum = UINT32_MAX );
 	void publishDirtySlab( uint32_t nSeat, uint32_t nSlab );
 	uint32_t drainDirtySlab( uint32_t nSeat, uint32_t nSlab, uint32_t nMaximum );
 	uint32_t getSlotCapacity( uint32_t nClass ) const;
-	uint32_t loadState( uint32_t nSlab, uint32_t nSlot ) const;
-	bool claimState( uint32_t nSlab, uint32_t nSlot, uint32_t nExpected, uint32_t nDesired );
-	std::atomic<uint64_t> *allocateStateBlock( void );
-	void releaseStateBlock( std::atomic<uint64_t> *pBlock );
+	static bool claimLive( SIRBucketSlab& slab, uint32_t nSlot );
+	std::atomic<uint64_t> *allocateStateBlock( uint32_t nClass );
+	void releaseStateBlock( std::atomic<uint64_t> *pBlock, uint32_t nClass );
+	void linkStatePage( SIRBucketStatePool& pool, SIRBucketStatePage *pPage );
+	void unlinkStatePage( SIRBucketStatePool& pool, SIRBucketStatePage *pPage );
 
 	SIRCompactBucketAllocator *m_pRegistryNext;
 	SIRMemorySegment *m_pSegment;
 	uint8_t *m_pBase;
-	sirBucketDirectory_t *m_pDirectory;
-	sirBucketSeat_t *m_pSeats;
-	sirBucketInbox_t *m_pRemoteInboxes;
-	std::atomic<uint64_t> *m_pFreeStateBlocks;
-	sirBucketStatePage_t *m_pStatePages;
-	uint32_t m_nStateBlockStride;
-	uint32_t m_nStateSlotsPerPage;
-	uint32_t m_nStateWordsPerSlab;
-	uint32_t m_nDirtyStateWordsPerSlab;
+	uint64_t m_nReservedBytes = 0;
+	SIRBucketDirectory *m_pDirectory;
+	SIRBucketSeat *m_pSeats;
+	SIRBucketInbox *m_pRemoteInboxes;
+	SIRBucketStatePool m_StatePools[32]{};
+	SIRBucketStatePage *m_pDormantStatePages = nullptr;
+	uint8_t m_nClassStatePool[SIR_BUCKET_CLASSES]{};
 	uint32_t m_nDirtySlabWordsPerSeat;
 	uint32_t m_nDirtyGroupsPerSeat;
 	// Class strides are bounded by the configured 2,048-byte small-object limit.
 	uint16_t m_nClassStride[SIR_BUCKET_CLASSES];
 	uint32_t m_nClassCapacity[SIR_BUCKET_CLASSES];
-	uint32_t m_nClassReciprocal[SIR_BUCKET_CLASSES];
+	uint32_t m_nClassInverse[SIR_BUCKET_CLASSES];
 	uint32_t m_nAlignmentShift;
 	uint8_t m_nClassMap[256];
 	uint32_t m_nClassCount;
@@ -205,6 +233,7 @@ private:
 	uint32_t m_nNeutralHead;
 	SIRMutex m_ColdMutex;
 	SIRMutex m_OrphanMutex;
+	std::atomic<uint32_t> m_nPressureEpoch{ 0 };
 };
 
-#endif // __SIR_COMPACTBUCKETALLOCATOR_H__
+#endif // __SIR_COMPACT_BUCKET_ALLOCATOR_H__

@@ -1,17 +1,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/../../Build/CMake/SIRBuildTreeGuard.cmake")
-add_executable(SIRCoreBenchmarks
-    CoreBenchmarks.cpp
-    SIRContainerAllocatorBenchmarks.cpp
-    EventBenchmarks.cpp
-    SIRTaskSchedulerBenchmarks.cpp
-    SIRSchedulerExperimentBenchmarks.cpp
-    SIRSchedulerWorkloadReplay.cpp
-    SIRSchedulerQueueCandidates.cpp
-    SIRSchedulerQueueCandidateBenchmarks.cpp
-    SIRGRDGInfrastructureBenchmarks.cpp
-    SIRPlatformIOBenchmarks.cpp
-    SIRAudioBenchmarks.cpp
-    SIRLangBenchmarks.cpp)
+include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRSourceDiscovery.cmake")
+sir_discover_cpp(_sir_benchmark_sources ROOT "${CMAKE_CURRENT_SOURCE_DIR}" RECURSE)
+add_executable(SIRCoreBenchmarks ${_sir_benchmark_sources})
 target_compile_features(SIRCoreBenchmarks PRIVATE cxx_std_17)
 target_link_libraries(SIRCoreBenchmarks PRIVATE SIR::Core SIR::Resources SIR::FMODContext SIR::Scripting benchmark::benchmark_main)
 if(WIN32)

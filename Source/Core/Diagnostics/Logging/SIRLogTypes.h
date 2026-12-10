@@ -13,121 +13,107 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LOGTYPES_H__
-#define __SIR_LOGTYPES_H__
+#ifndef __SIR_LOG_TYPES_H__
+#define __SIR_LOG_TYPES_H__
 
 #include <Core/SIRPCH.h>
 
 // clang-format off
-#if defined(SIR_PRAGMA_ONCE_SUPPORTED) && SIR_PRAGMA_ONCE_SUPPORTED
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
 
-enum class sirLogSeverity : uint8_t
+#include <Core/Strings/SIRStringView.h>
+#include <Core/Diagnostics/SIRDiagnosticSourceLocation.h>
+#include <Core/Memory/Storage/SIRStorageTypes.h>
+enum class SIRLogSeverity : uint8_t
 {
-	SIR_LOG_TRACE,
-	SIR_LOG_DEBUG,
-	SIR_LOG_INFO,
-	SIR_LOG_WARNING,
-	SIR_LOG_ERROR,
-	SIR_LOG_FATAL,
-	SIR_LOG_OFF
+	LogTrace, LogDebug, LogInfo, LogWarning, LogError, LogFatal, LogOff
 };
 
-enum class sirLogResult : uint8_t
+#ifndef SIR_LOG_COMPILED_MINIMUM
+#define SIR_LOG_COMPILED_MINIMUM SIRLogSeverity::LogTrace
+#endif
+
+static_assert( SIR_LOG_COMPILED_MINIMUM <= SIRLogSeverity::LogOff, "Invalid global logging severity" );
+
+// Immutable call-site metadata. Ordinary log macros instantiate this once per site.
+// Dynamically sourced error reports can construct the same record on the stack.
+struct SIRLogSite
 {
-	SIR_LOG_OK,
-	SIR_LOG_ACCEPTED,
-	SIR_LOG_FILTERED,
-	SIR_LOG_DROPPED_FULL,
-	SIR_LOG_UNREGISTERED,
-	SIR_LOG_STALE,
-	SIR_LOG_CLOSING,
-	SIR_LOG_INVALID,
-	SIR_LOG_UNSUPPORTED,
-	SIR_LOG_LIMIT,
-	SIR_LOG_BUSY,
-	SIR_LOG_WRONG_THREAD,
-	SIR_LOG_REENTRANT,
-	SIR_LOG_FORMAT_ERROR
+	SIRDiagnosticSourceLocation source;
+	uint64_t nSourceId;
+	SIRLogSeverity eSeverity;
+	SIRStringView Format;
+
+	constexpr SIRLogSite( const SIRDiagnosticSourceLocation& rSource, SIRLogSeverity eLevel, SIRStringView format = {} ) noexcept
+		: source( rSource ), nSourceId( SIRDiagnosticFileIdentity::hash( rSource.File ) ), eSeverity( eLevel ), Format( format ) {}
 };
 
-enum class sirLogRecordFlag : uint8_t
+enum class SIRLogResult : uint8_t
 {
-	SIR_LOG_TRUNCATED = 1,
-	SIR_LOG_INVALID_TEXT = 2
+	LogOk, LogAccepted, LogFiltered, LogDroppedFull, LogUnregistered, LogStale, LogClosing,
+	LogInvalid, LogUnsupported, LogLimit, LogBusy, LogWrongThread, LogReentrant, LogFormatError
 };
 
-typedef struct sirLogConfig_s
+enum class SIRLogRecordFlag : uint8_t
 {
-	uint32_t nProducerLanes{ 4 };
-	uint32_t nRingCapacity{ 32 };
-	uint32_t nHighSeverityReserve{ 4 };
-	uint32_t nMessageBytes{ 512 };
-	uint32_t nCategoryCapacity{ 32 };
-	uint32_t nSinkCapacity{ 4 };
-} sirLogConfig_t;
+	LogTruncated = 1, LogInvalidText = 2, LogFormattingFailed = 4
+};
 
-typedef struct sirLogProducerHandle_s
+// Borrowed record: sinks may read only until write() returns.
+struct SIRLogRecord
 {
-	uint32_t iSlot{};
-	uint64_t nGeneration{};
-} sirLogProducerHandle_t;
-
-typedef struct sirLogSinkHandle_s
-{
-	uint32_t iSlot{};
-	uint64_t nGeneration{};
-} sirLogSinkHandle_t;
-
-typedef struct sirLogSite_s
-{
-	uint32_t nCategory{};
-	sirLogSeverity eSeverity{};
-	uint32_t nSourceId{};
-	uint32_t nSourceLine{};
-	const char *pszSource{};
-} sirLogSite_t;
-
-typedef struct sirLogInput_s
-{
-	sirLogSite_t site{};
-	const char *pMessage{};
-	size_t nMessageBytes{};
-} sirLogInput_t;
-
-typedef struct sirLogRecord_s
-{
-	static constexpr uint32_t s_nMaxMessageBytes = 512;
-	static constexpr uint32_t s_nMaxSourceBytes = 95;
-
 	uint64_t nTimestampNs{};
 	uint64_t nThreadId{};
 	uint64_t nProducerGeneration{};
 	uint64_t nProducerSequence{};
 	uint64_t nDeliverySequence{};
+	uint64_t nSourceId{};
 	uint32_t iProducer{};
 	uint32_t nCategory{};
-	uint32_t nSourceId{};
 	uint32_t nSourceLine{};
-	uint32_t nMessageBytes{};
-	sirLogSeverity eSeverity{};
+	SIRLogSeverity eSeverity{};
 	uint8_t nFlags{};
-	char szSource[s_nMaxSourceBytes + 1]{};
-	char szMessage[s_nMaxMessageBytes + 1]{};
-} sirLogRecord_t;
+	SIRStringView Category{};
+	SIRStringView Source{};
+	SIRStringView Function{};
+	SIRStringView Message{};
+};
 
-typedef struct sirLoggerSystemConfig_s
+struct SIRLogWriteSlot
 {
-	uint32_t nQueueCapacity{ 256 };
-	uint32_t nMaximumMessageBytes{ sirLogRecord_t::s_nMaxMessageBytes };
-	const char *pszFilePath{ nullptr };
+	SIRLogRecord *pRecord{};
+	SIRSpan<char, uint32_t> message{};
+};
+
+struct SIRIniEntry;
+
+struct SIRLoggerSystemConfig
+{
+	const SIRContainerAllocator *pMetadataAllocator{};
+	uint32_t nProducerLanes{ 4 };
+	uint32_t nRingCapacity{ 32 };
+	uint32_t nHighSeverityReserve{ 4 };
+	uint32_t nMessageBytes{ 512 };
+	uint32_t nSourceBytes{ 256 };
+	uint32_t nFunctionBytes{ 128 };
+	uint32_t nCategoryCapacity{ 32 };
+	uint32_t nFlushTimeoutMilliseconds{ 2000 };
+	uint32_t nSinkCapacity{ 4 };
+	SIRStringView FilePath{};
 	bool bEnableFile{ false };
 	bool bEnableConsole{ true };
-} sirLoggerSystemConfig_t;
+	bool bEnableDebugger{ false };
+	// Zero disables history. Nonzero retains the most recent delivered records.
+	uint32_t nBacklogCapacity{};
+	// Borrowed startup inputs; INI defaults are applied before command overrides.
+	SIRSpan<const SIRIniEntry> BootIni{};
+	SIRStringView BootCommands{};
+};
 
-typedef struct sirLogStats_s
+struct SIRLogStats
 {
 	uint64_t nAccepted{};
 	uint64_t nFiltered{};
@@ -135,11 +121,22 @@ typedef struct sirLogStats_s
 	uint64_t nUnregistered{};
 	uint64_t nRejectedRegistration{};
 	uint64_t nTruncated{};
-	uint64_t nInvalidText{};
 	uint64_t nFormatErrors{};
 	uint64_t nReentrant{};
 	uint64_t nSinkLost{};
 	uint64_t nSinkErrors{};
-} sirLogStats_t;
+};
 
-#endif // __SIR_LOGTYPES_H__
+inline SIRStringView sirLogSeverityName( SIRLogSeverity eSeverity ) noexcept
+{
+	switch ( eSeverity ) {
+	case SIRLogSeverity::LogTrace: return "Trace";
+	case SIRLogSeverity::LogDebug: return "Debug";
+	case SIRLogSeverity::LogInfo: return "Info";
+	case SIRLogSeverity::LogWarning: return "Warning";
+	case SIRLogSeverity::LogError: return "Error";
+	case SIRLogSeverity::LogFatal: return "Fatal";
+	default: return "Off";
+	}
+}
+#endif // __SIR_LOG_TYPES_H__

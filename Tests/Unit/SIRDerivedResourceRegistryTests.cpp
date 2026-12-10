@@ -33,18 +33,17 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( false )
 
-typedef struct sirDerivedTestAllocator_s
+struct SIRDerivedTestAllocator
 {
 	std::atomic<uint32_t> nLive;
 	std::atomic<bool> bFailNext;
 	std::atomic<uint32_t> nAllocationCalls;
 	std::atomic<uint32_t> nFailOrdinal;
-} sirDerivedTestAllocator_t;
-
+};
 static void *testAllocate( void *pContext, uint64_t nBytes, uint32_t nAlignment, uint32_t nDomain ) noexcept
 {
 	( void )nDomain;
-	sirDerivedTestAllocator_t *pTest = ( sirDerivedTestAllocator_t * )pContext;
+	SIRDerivedTestAllocator *pTest = ( SIRDerivedTestAllocator * )pContext;
 	const uint32_t nOrdinal = pTest->nAllocationCalls.fetch_add( 1 ) + 1;
 	if ( pTest->bFailNext.exchange( false ) || ( pTest->nFailOrdinal.load() != 0 && pTest->nFailOrdinal.load() == nOrdinal ) ||
 	     nBytes == 0 || nBytes > SIZE_MAX ) {
@@ -70,7 +69,7 @@ static void testFree( void *pContext, void *pMemory, uint64_t nBytes, uint32_t n
 	( void )nBytes;
 	( void )nAlignment;
 	( void )nDomain;
-	sirDerivedTestAllocator_t *pTest = ( sirDerivedTestAllocator_t * )pContext;
+	SIRDerivedTestAllocator *pTest = ( SIRDerivedTestAllocator * )pContext;
 	pTest->nLive.fetch_sub( 1 );
 #ifdef _WIN32
 	_aligned_free( pMemory );
@@ -79,17 +78,16 @@ static void testFree( void *pContext, void *pMemory, uint64_t nBytes, uint32_t n
 #endif
 }
 
-typedef struct sirDerivedTestProvider_s
+struct SIRDerivedTestProvider
 {
 	uint32_t nAttempts;
 	uint32_t nReleased;
 	uint64_t nLastToken;
 	bool bRejectRelease;
-} sirDerivedTestProvider_t;
-
+};
 static bool releaseNative( void *pContext, uint64_t nToken ) noexcept
 {
-	sirDerivedTestProvider_t *pProvider = ( sirDerivedTestProvider_t * )pContext;
+	SIRDerivedTestProvider *pProvider = ( SIRDerivedTestProvider * )pContext;
 	++pProvider->nAttempts;
 	if ( pProvider->bRejectRelease ) {
 		return false;
@@ -99,7 +97,7 @@ static bool releaseNative( void *pContext, uint64_t nToken ) noexcept
 	return true;
 }
 
-static SIRResourceGraphConfig graphConfig( sirDerivedTestAllocator_t& rAllocator ) noexcept
+static SIRResourceGraphConfig graphConfig( SIRDerivedTestAllocator& rAllocator ) noexcept
 {
 	SIRResourceGraphConfig config = {};
 	config.m_Allocator = { &rAllocator, testAllocate, testFree };
@@ -111,7 +109,7 @@ static SIRResourceGraphConfig graphConfig( sirDerivedTestAllocator_t& rAllocator
 	return config;
 }
 
-static SIRResourceDerivedConfig derivedConfig( sirDerivedTestAllocator_t& rAllocator ) noexcept
+static SIRResourceDerivedConfig derivedConfig( SIRDerivedTestAllocator& rAllocator ) noexcept
 {
 	SIRResourceDerivedConfig config = {};
 	config.allocator = { &rAllocator, testAllocate, testFree };
@@ -126,15 +124,15 @@ static SIRResourceHandle publishSource( SIRResourceGraphWriter& rWriter, uint64_
 {
 	SIRResourcePublication publication = {};
 	publication.m_Key = { nAssetId, 17, 0 };
-	publication.m_eKind = SIR_RESOURCE_KIND_BLOB;
+	publication.m_eKind = ResourceKindBlob;
 	publication.m_nSchemaVersion = 1;
 	publication.m_nFormatId = 1;
 	SIRResourceHandle handle = {};
-	REQUIRE( rWriter.publish( publication, &handle ) == SIR_RESOURCE_RESULT_SUCCESS );
+	REQUIRE( rWriter.publish( publication, &handle ) == ResourceResultSuccess );
 	return handle;
 }
 
-static sirProviderCompletionSet_t derivedCompletion( uint32_t nProvider, uint64_t nFence ) noexcept
+static SIRProviderCompletionSet derivedCompletion( uint32_t nProvider, uint64_t nFence ) noexcept
 {
 	return { nProvider, 1, 1, 1, { nFence, 0, 0, 0 } };
 }
@@ -151,7 +149,7 @@ static SIRDerivedResourceRegistration derived( SIRResourceHandle hSource, uint64
 
 static void testProviderLifetimeAndPhysicalAccounting( void )
 {
-	sirDerivedTestAllocator_t allocator = {};
+	SIRDerivedTestAllocator allocator = {};
 	{
 		SIRResourceGraph graph( graphConfig( allocator ) );
 		REQUIRE( graph.isReady() );
@@ -160,12 +158,12 @@ static void testProviderLifetimeAndPhysicalAccounting( void )
 		const SIRResourceHandle hSource = publishSource( *pWriter, 44 );
 		SIRResourceDerivedRegistry registry( graph, derivedConfig( allocator ) );
 		REQUIRE( registry.isReady() );
-		sirDerivedTestProvider_t gpu = {};
-		sirDerivedTestProvider_t audio = {};
-		REQUIRE( registry.registerProvider( 7, { &gpu, releaseNative } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( registry.registerProvider( 9, { &audio, releaseNative } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( registry.registerProvider( 7, { &gpu, releaseNative } ) == SIR_RESOURCE_RESULT_BUSY );
-		REQUIRE( registry.registerProvider( 11, { &audio, releaseNative } ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+		SIRDerivedTestProvider gpu = {};
+		SIRDerivedTestProvider audio = {};
+		REQUIRE( registry.registerProvider( 7, { &gpu, releaseNative } ) == ResourceResultSuccess );
+		REQUIRE( registry.registerProvider( 9, { &audio, releaseNative } ) == ResourceResultSuccess );
+		REQUIRE( registry.registerProvider( 7, { &gpu, releaseNative } ) == ResourceResultBusy );
+		REQUIRE( registry.registerProvider( 11, { &audio, releaseNative } ) == ResourceResultOutOfBudget );
 
 		SIRDerivedResourceHandle hA = {};
 		SIRDerivedResourceHandle hB = {};
@@ -174,44 +172,44 @@ static void testProviderLifetimeAndPhysicalAccounting( void )
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, hSource, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( registry.registerRepresentation( scope, view, a, &hA ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( registry.registerRepresentation( scope, view, a, &hB ) == SIR_RESOURCE_RESULT_BUSY );
+			REQUIRE( graph.resolve( scope, hSource, &view ) == ResourceResultSuccess );
+			REQUIRE( registry.registerRepresentation( scope, view, a, &hA ) == ResourceResultSuccess );
+			REQUIRE( registry.registerRepresentation( scope, view, a, &hB ) == ResourceResultBusy );
 			SIRDerivedResourceRegistration duplicateToken = derived( hSource, 1, 7, 2, 100, 128 );
-			REQUIRE( registry.registerRepresentation( scope, view, duplicateToken, &hB ) == SIR_RESOURCE_RESULT_BUSY );
+			REQUIRE( registry.registerRepresentation( scope, view, duplicateToken, &hB ) == ResourceResultBusy );
 			SIRDerivedResourceRegistration wrongRevision = derived( hSource, 2, 7, 3, 300, 128 );
-			REQUIRE( registry.registerRepresentation( scope, view, wrongRevision, &hB ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-			REQUIRE( registry.registerRepresentation( scope, view, b, &hB ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( registry.registerRepresentation( scope, view, wrongRevision, &hB ) == ResourceResultInvalidHandle );
+			REQUIRE( registry.registerRepresentation( scope, view, b, &hB ) == ResourceResultSuccess );
 			SIRDerivedResourceRegistration tooLarge = derived( hSource, 1, 9, 2, 301, 64 );
-			REQUIRE( registry.registerRepresentation( scope, view, tooLarge, &hB ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+			REQUIRE( registry.registerRepresentation( scope, view, tooLarge, &hB ) == ResourceResultOutOfBudget );
 			// Registration is tied to the captured source revision; publishing
 			// a replacement leaves this specific provider version pinned.
 			REQUIRE( publishSource( *pWriter, 44 ).m_nGeneration == hSource.m_nGeneration );
 			REQUIRE( view.getRevision() == 1 );
 		}
 		SIRResourceDerivedStats stats = {};
-		REQUIRE( registry.getStats( &stats ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.getStats( &stats ) == ResourceResultSuccess );
 		REQUIRE( stats.nCommittedBytes[SIR_MEMORY_SPACE_EXTERNAL] == 256 );
 		REQUIRE( stats.nResidentBytes[SIR_MEMORY_SPACE_EXTERNAL] == 240 );
 		REQUIRE( stats.nLiveRepresentations == 2 && stats.nRegisteredProviders == 2 );
-		REQUIRE( registry.retireRepresentation( hA, derivedCompletion( 7, 10 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( registry.retireRepresentation( hA, derivedCompletion( 7, 10 ) ) == SIR_RESOURCE_RESULT_BUSY );
-		REQUIRE( registry.retireRepresentation( hB, derivedCompletion( 9, 5 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( pWriter->retire( hSource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.retireRepresentation( hA, derivedCompletion( 7, 10 ) ) == ResourceResultSuccess );
+		REQUIRE( registry.retireRepresentation( hA, derivedCompletion( 7, 10 ) ) == ResourceResultBusy );
+		REQUIRE( registry.retireRepresentation( hB, derivedCompletion( 9, 5 ) ) == ResourceResultSuccess );
+		REQUIRE( pWriter->retire( hSource ) == ResourceResultSuccess );
 		// Both old and new canonical revisions remain retired but pinned.
 		REQUIRE( pWriter->collectRetired( 8 ) == 1 );
-		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 9 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 9 ) ) == ResourceResultSuccess );
 		REQUIRE( gpu.nAttempts == 0 );
-		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 9, 5 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 9, 5 ) ) == ResourceResultSuccess );
 		REQUIRE( audio.nReleased == 1 && audio.nLastToken == 100 );
 		SIRDerivedResourceAccounting accounting = {};
-		REQUIRE( registry.getAccounting( hB, &accounting ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( registry.getStats( &stats ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.getAccounting( hB, &accounting ) == ResourceResultInvalidHandle );
+		REQUIRE( registry.getStats( &stats ) == ResourceResultSuccess );
 		REQUIRE( stats.nPendingRetirements == 1 && stats.nCommittedBytes[SIR_MEMORY_SPACE_EXTERNAL] == 128 );
-		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 10 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 10 ) ) == ResourceResultSuccess );
 		REQUIRE( gpu.nReleased == 1 && gpu.nAttempts == 1 );
-		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 9 ) ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( registry.getStats( &stats ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 9 ) ) == ResourceResultInvalidArgument );
+		REQUIRE( registry.getStats( &stats ) == ResourceResultSuccess );
 		REQUIRE( stats.nCommittedBytes[SIR_MEMORY_SPACE_EXTERNAL] == 0 );
 		REQUIRE( stats.nResidentBytes[SIR_MEMORY_SPACE_EXTERNAL] == 0 );
 		REQUIRE( stats.nPeakCommittedBytes[SIR_MEMORY_SPACE_EXTERNAL] == 256 );
@@ -224,22 +222,22 @@ static void testProviderLifetimeAndPhysicalAccounting( void )
 
 static void testRetryStaleGenerationAndWriterBoundary( void )
 {
-	sirDerivedTestAllocator_t allocator = {};
+	SIRDerivedTestAllocator allocator = {};
 	{
 		SIRResourceGraph graph( graphConfig( allocator ) );
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
 		REQUIRE( pWriter != nullptr );
 		const SIRResourceHandle hSource = publishSource( *pWriter, 11 );
 		SIRResourceDerivedRegistry registry( graph, derivedConfig( allocator ) );
-		sirDerivedTestProvider_t provider = {};
+		SIRDerivedTestProvider provider = {};
 		provider.bRejectRelease = true;
-		REQUIRE( registry.registerProvider( 7, { &provider, releaseNative } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.registerProvider( 7, { &provider, releaseNative } ) == ResourceResultSuccess );
 
 		std::atomic<uint32_t> result{ 0 };
 		std::thread unauthorized(
 		    [&registry, &result]() { result.store( ( uint32_t )registry.updateProviderCompletion( derivedCompletion( 7, 10 ) ) ); } );
 		unauthorized.join();
-		REQUIRE( result.load() == SIR_RESOURCE_RESULT_WRITER_VIOLATION );
+		REQUIRE( result.load() == ResourceResultWriterViolation );
 
 		SIRDerivedResourceHandle oldHandle = {};
 		SIRDerivedResourceHandle newHandle = {};
@@ -247,30 +245,30 @@ static void testRetryStaleGenerationAndWriterBoundary( void )
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, hSource, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( registry.registerRepresentation( scope, view, registration, &oldHandle ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, hSource, &view ) == ResourceResultSuccess );
+			REQUIRE( registry.registerRepresentation( scope, view, registration, &oldHandle ) == ResourceResultSuccess );
 		}
-		REQUIRE( registry.retireRepresentation( oldHandle, derivedCompletion( 7, 20 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 20 ) ) == SIR_RESOURCE_RESULT_BUSY );
+		REQUIRE( registry.retireRepresentation( oldHandle, derivedCompletion( 7, 20 ) ) == ResourceResultSuccess );
+		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 20 ) ) == ResourceResultBusy );
 		REQUIRE( provider.nAttempts == 1 && provider.nReleased == 0 );
 		SIRDerivedResourceAccounting accounting = {};
-		REQUIRE( registry.getAccounting( oldHandle, &accounting ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.getAccounting( oldHandle, &accounting ) == ResourceResultSuccess );
 		provider.bRejectRelease = false;
-		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 20 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 20 ) ) == ResourceResultSuccess );
 		REQUIRE( provider.nAttempts == 2 && provider.nReleased == 1 );
-		REQUIRE( registry.getAccounting( oldHandle, &accounting ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		REQUIRE( registry.getAccounting( oldHandle, &accounting ) == ResourceResultInvalidHandle );
 
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, hSource, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( registry.registerRepresentation( scope, view, registration, &newHandle ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, hSource, &view ) == ResourceResultSuccess );
+			REQUIRE( registry.registerRepresentation( scope, view, registration, &newHandle ) == ResourceResultSuccess );
 		}
 		REQUIRE( oldHandle.m_nSlot == newHandle.m_nSlot && oldHandle.m_nGeneration != newHandle.m_nGeneration );
-		REQUIRE( registry.retireRepresentation( oldHandle, derivedCompletion( 7, 0 ) ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( registry.retireRepresentation( newHandle, derivedCompletion( 7, 20 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.retireRepresentation( oldHandle, derivedCompletion( 7, 0 ) ) == ResourceResultInvalidHandle );
+		REQUIRE( registry.retireRepresentation( newHandle, derivedCompletion( 7, 20 ) ) == ResourceResultSuccess );
 		REQUIRE( provider.nReleased == 2 );
-		REQUIRE( pWriter->retire( hSource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( pWriter->retire( hSource ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 8 ) == 1 );
 	}
 	REQUIRE( allocator.nLive.load() == 0 );
@@ -278,7 +276,7 @@ static void testRetryStaleGenerationAndWriterBoundary( void )
 
 static void testConstructorOutOfMemory( void )
 {
-	sirDerivedTestAllocator_t allocator = {};
+	SIRDerivedTestAllocator allocator = {};
 	{
 		SIRResourceGraph graph( graphConfig( allocator ) );
 		REQUIRE( graph.isReady() );
@@ -303,7 +301,7 @@ static void testConstructorOutOfMemory( void )
 
 static void testInvalidInputsAndCapacity( void )
 {
-	sirDerivedTestAllocator_t allocator = {};
+	SIRDerivedTestAllocator allocator = {};
 	{
 		SIRResourceGraph graph( graphConfig( allocator ) );
 		REQUIRE( graph.isReady() );
@@ -312,10 +310,10 @@ static void testInvalidInputsAndCapacity( void )
 		{
 			SIRResourceDerivedRegistry invalid( graph, badConfig );
 			REQUIRE( !invalid.isReady() );
-			REQUIRE( invalid.registerProvider( 7, { nullptr, releaseNative } ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( invalid.updateProviderCompletion( derivedCompletion( 7, 0 ) ) == SIR_RESOURCE_RESULT_FAILED );
+			REQUIRE( invalid.registerProvider( 7, { nullptr, releaseNative } ) == ResourceResultInvalidArgument );
+			REQUIRE( invalid.updateProviderCompletion( derivedCompletion( 7, 0 ) ) == ResourceResultFailed );
 			SIRResourceDerivedStats invalidStats = {};
-			REQUIRE( invalid.getStats( &invalidStats ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( invalid.getStats( &invalidStats ) == ResourceResultInvalidArgument );
 		}
 		badConfig = derivedConfig( allocator );
 		badConfig.nMaxRepresentations = 0;
@@ -325,9 +323,9 @@ static void testInvalidInputsAndCapacity( void )
 			REQUIRE( !invalid.isReady() && allocator.nLive.load() == nBefore );
 			SIRDerivedResourceAccounting ignored = {};
 			SIRDerivedResourceHandle handle = {};
-			REQUIRE( invalid.retireRepresentation( handle, derivedCompletion( 7, 0 ) ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-			REQUIRE( invalid.getAccounting( handle, &ignored ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-			REQUIRE( invalid.registerProvider( 7, { nullptr, releaseNative } ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( invalid.retireRepresentation( handle, derivedCompletion( 7, 0 ) ) == ResourceResultInvalidHandle );
+			REQUIRE( invalid.getAccounting( handle, &ignored ) == ResourceResultInvalidArgument );
+			REQUIRE( invalid.registerProvider( 7, { nullptr, releaseNative } ) == ResourceResultInvalidArgument );
 		}
 		badConfig = derivedConfig( allocator );
 		badConfig.nMaxTrackedBytes = 0;
@@ -350,114 +348,114 @@ static void testInvalidInputsAndCapacity( void )
 		const SIRResourceHandle hSource = publishSource( *graph.getWriter(), 400 );
 		SIRResourceDerivedRegistry registry( graph, derivedConfig( allocator ) );
 		REQUIRE( registry.isReady() );
-		sirDerivedTestProvider_t provider = {};
-		REQUIRE( registry.registerProvider( 0, { &provider, releaseNative } ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( registry.registerProvider( 7, { &provider, nullptr } ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( registry.registerProvider( 7, { &provider, releaseNative } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( registry.registerProvider( 7, { &provider, releaseNative } ) == SIR_RESOURCE_RESULT_BUSY );
-		REQUIRE( registry.registerProvider( 8, { &provider, releaseNative } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( registry.registerProvider( 9, { &provider, releaseNative } ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
-		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 9, 0 ) ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( registry.getStats( nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		SIRDerivedTestProvider provider = {};
+		REQUIRE( registry.registerProvider( 0, { &provider, releaseNative } ) == ResourceResultInvalidArgument );
+		REQUIRE( registry.registerProvider( 7, { &provider, nullptr } ) == ResourceResultInvalidArgument );
+		REQUIRE( registry.registerProvider( 7, { &provider, releaseNative } ) == ResourceResultSuccess );
+		REQUIRE( registry.registerProvider( 7, { &provider, releaseNative } ) == ResourceResultBusy );
+		REQUIRE( registry.registerProvider( 8, { &provider, releaseNative } ) == ResourceResultSuccess );
+		REQUIRE( registry.registerProvider( 9, { &provider, releaseNative } ) == ResourceResultOutOfBudget );
+		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 9, 0 ) ) == ResourceResultInvalidArgument );
+		REQUIRE( registry.getStats( nullptr ) == ResourceResultInvalidArgument );
 		SIRDerivedResourceAccounting accounting = {};
-		REQUIRE( registry.getAccounting( { UINT32_MAX, 0 }, &accounting ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( registry.getAccounting( { 0, 1 }, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( registry.getAccounting( { 0, 1 }, &accounting ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( registry.retireRepresentation( { UINT32_MAX, 0 }, derivedCompletion( 7, 0 ) ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( registry.retireRepresentation( { 0, 1 }, derivedCompletion( 7, 0 ) ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+		REQUIRE( registry.getAccounting( { UINT32_MAX, 0 }, &accounting ) == ResourceResultInvalidArgument );
+		REQUIRE( registry.getAccounting( { 0, 1 }, nullptr ) == ResourceResultInvalidArgument );
+		REQUIRE( registry.getAccounting( { 0, 1 }, &accounting ) == ResourceResultInvalidHandle );
+		REQUIRE( registry.retireRepresentation( { UINT32_MAX, 0 }, derivedCompletion( 7, 0 ) ) == ResourceResultInvalidHandle );
+		REQUIRE( registry.retireRepresentation( { 0, 1 }, derivedCompletion( 7, 0 ) ) == ResourceResultInvalidHandle );
 		SIRDerivedResourceHandle live[4] = {};
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, hSource, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, hSource, &view ) == ResourceResultSuccess );
 			const SIRDerivedResourceRegistration base = derived( hSource, 1, 7, 1, 500, 32 );
 			SIRDerivedResourceRegistration changed = base;
-			REQUIRE( registry.registerRepresentation( scope, view, base, nullptr ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( registry.registerRepresentation( scope, view, base, nullptr ) == ResourceResultInvalidArgument );
 			changed.m_nNativeToken = 0;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidArgument );
 			changed = base;
 			changed.m_Key.m_nRevision = 0;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidArgument );
 			changed = base;
 			changed.m_Key.m_nRepresentationId = 0;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidArgument );
 			changed = base;
 			changed.m_Key.m_nReserved = 1;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidArgument );
 			changed = base;
 			changed.m_Key.m_Resource.m_nReserved = 1;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidArgument );
 			changed = base;
 			changed.m_Accounting.m_eSpace = ( decltype( changed.m_Accounting.m_eSpace ) )255;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidArgument );
 			changed = base;
 			changed.m_Accounting.m_nCommittedBytes = 0;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidArgument );
 			changed = base;
 			changed.m_Accounting.m_nResidentBytes = 33;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidArgument );
 			changed = base;
 			changed.m_Accounting.m_nSourceRevision = 0;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidArgument );
 			changed = base;
 			changed.m_Key.m_nProviderId = 55;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidArgument );
 			changed = base;
 			changed.m_Key.m_Resource.m_nGeneration++;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidHandle );
 			changed = base;
 			changed.m_Key.m_Resource.m_nSlot = UINT32_MAX;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidHandle );
 			changed = base;
 			changed.m_Key.m_Resource.m_nTypeId++;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidHandle );
 			changed = base;
 			changed.m_Key.m_nRevision = 2;
 			changed.m_Accounting.m_nSourceRevision = 2;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultInvalidHandle );
 			changed = base;
 			changed.m_Accounting.m_nCommittedBytes = 301;
 			changed.m_Accounting.m_nResidentBytes = 293;
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &live[0] ) == ResourceResultOutOfBudget );
 			SIRResourceView invalidView;
-			REQUIRE( registry.registerRepresentation( scope, invalidView, base, &live[0] ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			REQUIRE( registry.registerRepresentation( scope, invalidView, base, &live[0] ) == ResourceResultInvalidHandle );
 			std::thread unauthorized( [&]() {
 				SIRDerivedResourceHandle ignored = {};
 				SIRDerivedResourceAccounting ignoredAccounting = {};
 				SIRResourceDerivedStats ignoredStats = {};
-				REQUIRE( registry.registerProvider( 8, { &provider, releaseNative } ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION );
-				REQUIRE( registry.registerRepresentation( scope, view, base, &ignored ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION );
-				REQUIRE( registry.retireRepresentation( { 0, 1 }, derivedCompletion( 7, 0 ) ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION );
-				REQUIRE( registry.getAccounting( { 0, 1 }, &ignoredAccounting ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION );
-				REQUIRE( registry.getStats( &ignoredStats ) == SIR_RESOURCE_RESULT_WRITER_VIOLATION );
+				REQUIRE( registry.registerProvider( 8, { &provider, releaseNative } ) == ResourceResultWriterViolation );
+				REQUIRE( registry.registerRepresentation( scope, view, base, &ignored ) == ResourceResultWriterViolation );
+				REQUIRE( registry.retireRepresentation( { 0, 1 }, derivedCompletion( 7, 0 ) ) == ResourceResultWriterViolation );
+				REQUIRE( registry.getAccounting( { 0, 1 }, &ignoredAccounting ) == ResourceResultWriterViolation );
+				REQUIRE( registry.getStats( &ignoredStats ) == ResourceResultWriterViolation );
 			} );
 			unauthorized.join();
 			SIRDerivedResourceRegistration variantA = base;
 			variantA.m_Key.m_nVariantId = 1;
 			variantA.m_nNativeToken = 900;
-			REQUIRE( registry.registerRepresentation( scope, view, variantA, &live[0] ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( registry.registerRepresentation( scope, view, variantA, &live[0] ) == ResourceResultSuccess );
 			SIRDerivedResourceRegistration variantB = variantA;
 			variantB.m_Key.m_nVariantId = 2;
 			variantB.m_nNativeToken = 901;
-			REQUIRE( registry.registerRepresentation( scope, view, variantB, &live[1] ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( registry.retireRepresentation( live[0], derivedCompletion( 7, 0 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( registry.retireRepresentation( live[1], derivedCompletion( 7, 0 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 0 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( registry.registerRepresentation( scope, view, variantB, &live[1] ) == ResourceResultSuccess );
+			REQUIRE( registry.retireRepresentation( live[0], derivedCompletion( 7, 0 ) ) == ResourceResultSuccess );
+			REQUIRE( registry.retireRepresentation( live[1], derivedCompletion( 7, 0 ) ) == ResourceResultSuccess );
+			REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 0 ) ) == ResourceResultSuccess );
 			REQUIRE( provider.nReleased == 2 );
 			for ( uint32_t i = 0; i < 4; ++i ) {
 				const SIRDerivedResourceRegistration registration = derived( hSource, 1, 7, i + 1, 500 + i, 32 );
-				REQUIRE( registry.registerRepresentation( scope, view, registration, &live[i] ) == SIR_RESOURCE_RESULT_SUCCESS );
+				REQUIRE( registry.registerRepresentation( scope, view, registration, &live[i] ) == ResourceResultSuccess );
 			}
 			changed = derived( hSource, 1, 7, 5, 505, 32 );
 			SIRDerivedResourceHandle ignored = {};
-			REQUIRE( registry.registerRepresentation( scope, view, changed, &ignored ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
+			REQUIRE( registry.registerRepresentation( scope, view, changed, &ignored ) == ResourceResultOutOfBudget );
 			REQUIRE( registry.getAccounting( { live[0].m_nSlot, live[0].m_nGeneration + 1 }, &accounting ) ==
-			         SIR_RESOURCE_RESULT_INVALID_HANDLE );
+			         ResourceResultInvalidHandle );
 		}
 		for ( uint32_t i = 0; i < 4; ++i ) {
-			REQUIRE( registry.retireRepresentation( live[i], derivedCompletion( 7, 1 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( registry.retireRepresentation( live[i], derivedCompletion( 7, 1 ) ) == ResourceResultSuccess );
 		}
-		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 1 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 1 ) ) == ResourceResultSuccess );
 		REQUIRE( provider.nReleased == 6 );
 	}
 	REQUIRE( allocator.nLive.load() == 0 );
@@ -465,7 +463,7 @@ static void testInvalidInputsAndCapacity( void )
 
 static void testProviderPinCapacityAndReclaim( void )
 {
-	sirDerivedTestAllocator_t allocator = {};
+	SIRDerivedTestAllocator allocator = {};
 	{
 		SIRResourceGraphConfig config = graphConfig( allocator );
 		config.m_nMaxProviderPins = 1;
@@ -476,25 +474,25 @@ static void testProviderPinCapacityAndReclaim( void )
 		const SIRResourceHandle hSource = publishSource( *pWriter, 703 );
 		SIRResourceDerivedRegistry registry( graph, derivedConfig( allocator ) );
 		REQUIRE( registry.isReady() );
-		sirDerivedTestProvider_t provider = {};
-		REQUIRE( registry.registerProvider( 7, { &provider, releaseNative } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		SIRDerivedTestProvider provider = {};
+		REQUIRE( registry.registerProvider( 7, { &provider, releaseNative } ) == ResourceResultSuccess );
 		SIRDerivedResourceHandle first = {};
 		SIRDerivedResourceHandle second = {};
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, hSource, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, hSource, &view ) == ResourceResultSuccess );
 			const SIRDerivedResourceRegistration a = derived( hSource, 1, 7, 1, 900, 32 );
 			const SIRDerivedResourceRegistration b = derived( hSource, 1, 7, 2, 901, 32 );
-			REQUIRE( registry.registerRepresentation( scope, view, a, &first ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( registry.registerRepresentation( scope, view, b, &second ) == SIR_RESOURCE_RESULT_OUT_OF_BUDGET );
-			REQUIRE( registry.retireRepresentation( first, derivedCompletion( 7, 1 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
-			REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 1 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( registry.registerRepresentation( scope, view, a, &first ) == ResourceResultSuccess );
+			REQUIRE( registry.registerRepresentation( scope, view, b, &second ) == ResourceResultOutOfBudget );
+			REQUIRE( registry.retireRepresentation( first, derivedCompletion( 7, 1 ) ) == ResourceResultSuccess );
+			REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 1 ) ) == ResourceResultSuccess );
 			REQUIRE( provider.nReleased == 1 );
-			REQUIRE( registry.registerRepresentation( scope, view, b, &second ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( registry.registerRepresentation( scope, view, b, &second ) == ResourceResultSuccess );
 		}
-		REQUIRE( registry.retireRepresentation( second, derivedCompletion( 7, 2 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 2 ) ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.retireRepresentation( second, derivedCompletion( 7, 2 ) ) == ResourceResultSuccess );
+		REQUIRE( registry.updateProviderCompletion( derivedCompletion( 7, 2 ) ) == ResourceResultSuccess );
 		REQUIRE( provider.nReleased == 2 );
 	}
 	REQUIRE( allocator.nLive.load() == 0 );
@@ -502,7 +500,7 @@ static void testProviderPinCapacityAndReclaim( void )
 
 static void testProviderMultilaneGenerationRetirement( void )
 {
-	sirDerivedTestAllocator_t allocator = {};
+	SIRDerivedTestAllocator allocator = {};
 	{
 		SIRResourceGraph graph( graphConfig( allocator ) );
 		REQUIRE( graph.isReady() );
@@ -510,32 +508,32 @@ static void testProviderMultilaneGenerationRetirement( void )
 		REQUIRE( pWriter != nullptr );
 		const SIRResourceHandle hSource = publishSource( *pWriter, 801 );
 		SIRResourceDerivedRegistry registry( graph, derivedConfig( allocator ) );
-		sirDerivedTestProvider_t provider = {};
-		REQUIRE( registry.registerProvider( 7, 3, 2, { &provider, releaseNative } ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( registry.registerProvider( 8, 0, 2, { &provider, releaseNative } ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( registry.registerProvider( 8, 1, 5, { &provider, releaseNative } ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
+		SIRDerivedTestProvider provider = {};
+		REQUIRE( registry.registerProvider( 7, 3, 2, { &provider, releaseNative } ) == ResourceResultSuccess );
+		REQUIRE( registry.registerProvider( 8, 0, 2, { &provider, releaseNative } ) == ResourceResultInvalidArgument );
+		REQUIRE( registry.registerProvider( 8, 1, 5, { &provider, releaseNative } ) == ResourceResultInvalidArgument );
 		SIRDerivedResourceHandle handle = {};
 		{
 			SIRResourceReadScope scope( graph );
 			SIRResourceView view;
-			REQUIRE( graph.resolve( scope, hSource, &view ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( graph.resolve( scope, hSource, &view ) == ResourceResultSuccess );
 			const SIRDerivedResourceRegistration registration = derived( hSource, 1, 7, 1, 777, 64 );
-			REQUIRE( registry.registerRepresentation( scope, view, registration, &handle ) == SIR_RESOURCE_RESULT_SUCCESS );
+			REQUIRE( registry.registerRepresentation( scope, view, registration, &handle ) == ResourceResultSuccess );
 		}
-		const sirProviderCompletionSet_t required = { 7, 3, 3, 2, { 7, 11, 0, 0 } };
-		REQUIRE( registry.retireRepresentation( handle, { 7, 2, 3, 2, { 7, 11, 0, 0 } } ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( registry.retireRepresentation( handle, required ) == SIR_RESOURCE_RESULT_SUCCESS );
-		REQUIRE( registry.updateProviderCompletion( { 7, 2, 3, 2, { 7, 11, 0, 0 } } ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( registry.updateProviderCompletion( { 7, 3, 1, 2, { 7, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		const SIRProviderCompletionSet required = { 7, 3, 3, 2, { 7, 11, 0, 0 } };
+		REQUIRE( registry.retireRepresentation( handle, { 7, 2, 3, 2, { 7, 11, 0, 0 } } ) == ResourceResultInvalidArgument );
+		REQUIRE( registry.retireRepresentation( handle, required ) == ResourceResultSuccess );
+		REQUIRE( registry.updateProviderCompletion( { 7, 2, 3, 2, { 7, 11, 0, 0 } } ) == ResourceResultInvalidArgument );
+		REQUIRE( registry.updateProviderCompletion( { 7, 3, 1, 2, { 7, 0, 0, 0 } } ) == ResourceResultSuccess );
 		REQUIRE( provider.nAttempts == 0 );
-		REQUIRE( registry.updateProviderCompletion( { 7, 3, 2, 2, { 0, 10, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.updateProviderCompletion( { 7, 3, 2, 2, { 0, 10, 0, 0 } } ) == ResourceResultSuccess );
 		REQUIRE( provider.nAttempts == 0 );
-		REQUIRE( registry.updateProviderCompletion( { 7, 3, 1, 2, { 6, 0, 0, 0 } } ) == SIR_RESOURCE_RESULT_INVALID_ARGUMENT );
-		REQUIRE( registry.updateProviderCompletion( { 7, 3, 2, 2, { 0, 11, 0, 0 } } ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.updateProviderCompletion( { 7, 3, 1, 2, { 6, 0, 0, 0 } } ) == ResourceResultInvalidArgument );
+		REQUIRE( registry.updateProviderCompletion( { 7, 3, 2, 2, { 0, 11, 0, 0 } } ) == ResourceResultSuccess );
 		REQUIRE( provider.nReleased == 1 && provider.nLastToken == 777 );
 		SIRDerivedResourceAccounting accounting = {};
-		REQUIRE( registry.getAccounting( handle, &accounting ) == SIR_RESOURCE_RESULT_INVALID_HANDLE );
-		REQUIRE( pWriter->retire( hSource ) == SIR_RESOURCE_RESULT_SUCCESS );
+		REQUIRE( registry.getAccounting( handle, &accounting ) == ResourceResultInvalidHandle );
+		REQUIRE( pWriter->retire( hSource ) == ResourceResultSuccess );
 		REQUIRE( pWriter->collectRetired( 8 ) == 1 );
 	}
 	REQUIRE( allocator.nLive.load() == 0 );

@@ -16,18 +16,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Scripting/Core/SIRScriptOptimizerInputStore.h>
 #include <Scripting/Core/SIRScriptSHA256.h>
 #include <Scripting/Core/SIRScriptOptimizationRecipe.h>
+#include <Core/VFS/SIRVirtualFileSystem.h>
+#include <Core/VFS/SIRVFSNativeFile.h>
 
 #include <atomic>
 #include <stdio.h>
 #include <string.h>
 #if defined( _WIN32 )
 #include <Windows.h>
-#include <fcntl.h>
-#include <io.h>
 #include <process.h>
-#include <sys/stat.h>
 #else
-#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -37,14 +35,14 @@ static std::atomic<uint64_t> s_nInputSerial( 1 );
 static void inputWrite32( uint8_t *pData, uint32_t nValue ) noexcept
 {
 	for ( uint32_t i = 0; i < 4; ++i ) {
-		pData[i] = static_cast<uint8_t>(  nValue >> ( i * 8 )  );
+		pData[i] = static_cast<uint8_t>( nValue >> ( i * 8 ) );
 	}
 }
 
 static void inputWrite64( uint8_t *pData, uint64_t nValue ) noexcept
 {
 	for ( uint32_t i = 0; i < 8; ++i ) {
-		pData[i] = static_cast<uint8_t>(  nValue >> ( i * 8 )  );
+		pData[i] = static_cast<uint8_t>( nValue >> ( i * 8 ) );
 	}
 }
 
@@ -52,7 +50,7 @@ static uint32_t inputRead32( const uint8_t *pData ) noexcept
 {
 	uint32_t nValue = 0;
 	for ( uint32_t i = 0; i < 4; ++i ) {
-		nValue |= static_cast<uint32_t>(pData[i]) << ( i * 8 );
+		nValue |= static_cast<uint32_t>( pData[i] ) << ( i * 8 );
 	}
 	return nValue;
 }
@@ -61,12 +59,12 @@ static uint64_t inputRead64( const uint8_t *pData ) noexcept
 {
 	uint64_t nValue = 0;
 	for ( uint32_t i = 0; i < 8; ++i ) {
-		nValue |= static_cast<uint64_t>(pData[i]) << ( i * 8 );
+		nValue |= static_cast<uint64_t>( pData[i] ) << ( i * 8 );
 	}
 	return nValue;
 }
 
-static bool inputNonzeroKey( const sirScriptCacheKey_t& key ) noexcept
+static bool inputNonzeroKey( const SIRScriptCacheKey& key ) noexcept
 {
 	uint8_t nMask = 0;
 	for ( uint32_t i = 0; i < sizeof( key.szDigest ); ++i ) {
@@ -75,71 +73,11 @@ static bool inputNonzeroKey( const sirScriptCacheKey_t& key ) noexcept
 	return nMask != 0;
 }
 
-static bool inputDurableWrite( FILE *pFile, const void *pBytes, size_t nBytes ) noexcept
-{
-	if ( fwrite( pBytes, 1, nBytes, pFile ) != nBytes ) {
-		return false;
-	}
-	return true;
-}
-
-static bool inputSync( FILE *pFile ) noexcept
-{
-	if ( fflush( pFile ) != 0 ) {
-		return false;
-	}
-#if defined( _WIN32 )
-	return _commit( _fileno( pFile ) ) == 0;
-#else
-	return fsync( fileno( pFile ) ) == 0;
-#endif
-}
-
-static FILE *inputCreateExclusive( const char *pszPath ) noexcept
-{
-#if defined( _WIN32 )
-	const int nFd = _open( pszPath, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE );
-	if ( nFd < 0 ) {
-		return nullptr;
-	}
-	FILE *pFile = _fdopen( nFd, "wb" );
-	if ( pFile == nullptr ) {
-		static_cast<void>(_close( nFd ));
-	}
-#else
-	const int nFd = open( pszPath, O_WRONLY | O_CREAT | O_EXCL, 0600 );
-	if ( nFd < 0 ) {
-		return nullptr;
-	}
-	FILE *pFile = fdopen( nFd, "wb" );
-	if ( pFile == nullptr ) {
-		static_cast<void>(close( nFd ));
-	}
-#endif
-	return pFile;
-}
-
-static bool inputCommit( const char *pszTemporary, const char *pszFinal, const char *pszRoot ) noexcept
-{
-#if defined( _WIN32 )
-	static_cast<void>(pszRoot);
-	return MoveFileExA( pszTemporary, pszFinal, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH ) != 0;
-#else
-	if ( rename( pszTemporary, pszFinal ) != 0 ) {
-		return false;
-	}
-	const int nFd = open( pszRoot, O_RDONLY | O_DIRECTORY );
-	if ( nFd < 0 ) {
-		return false;
-	}
-	const bool bSynced = fsync( nFd ) == 0;
-	static_cast<void>(close( nFd ));
-	return bSynced;
-#endif
-}
-
 SIRScriptOptimizerInputStore::SIRScriptOptimizerInputStore( void ) noexcept
-    : m_szRoot{}, m_nMaximumInputBytes( 0 ), m_nMaximumRecipeBytes( 0 ), m_OwnerThread( SIRThread::currentThreadId() )
+	: m_szRoot{},
+	  m_nMaximumInputBytes( 0 ),
+	  m_nMaximumRecipeBytes( 0 ),
+	  m_OwnerThread( SIRThread::currentThreadId() )
 {
 }
 
@@ -148,30 +86,29 @@ bool SIRScriptOptimizerInputStore::isOwnerThread( void ) const noexcept
 	return SIRThread::isCurrentThread( m_OwnerThread );
 }
 
-SIRScriptResult SIRScriptOptimizerInputStore::configure( const char *pszRoot, uint64_t nMaximumInputBytes,
-                                                           uint64_t nMaximumRecipeBytes ) noexcept
+SIRScriptResult SIRScriptOptimizerInputStore::configure( const char *pszRoot, uint64_t nMaximumInputBytes, uint64_t nMaximumRecipeBytes ) noexcept
 {
 	if ( !isOwnerThread() ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	if ( m_nMaximumInputBytes != 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_WRONG_STATE;
+		return SIRScriptResult::ScriptWrongState;
 	}
-	if ( pszRoot == nullptr || nMaximumInputBytes == 0 || nMaximumInputBytes > UINT32_MAX || nMaximumRecipeBytes == 0 ||
-	     nMaximumRecipeBytes > 65536 ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	if ( pszRoot == nullptr || nMaximumInputBytes == 0 || nMaximumInputBytes > UINT32_MAX || nMaximumRecipeBytes == 0 || nMaximumRecipeBytes > 65536 ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	const size_t nLength = strlen( pszRoot );
 	if ( nLength == 0 || nLength >= MAX_PATH_BYTES - 150 ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	memcpy( m_szRoot, pszRoot, nLength + 1 );
+	memcpy( m_szVfsRoot, "cache:/", 8 );
 	m_nMaximumInputBytes = nMaximumInputBytes;
 	m_nMaximumRecipeBytes = nMaximumRecipeBytes;
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
-bool SIRScriptOptimizerInputStore::formatPath( const sirScriptCacheKey_t& key, char szPath[MAX_PATH_BYTES] ) const noexcept
+bool SIRScriptOptimizerInputStore::formatPath( const SIRScriptCacheKey& key, char szPath[MAX_PATH_BYTES] ) const noexcept
 {
 	if ( m_nMaximumInputBytes == 0 || !inputNonzeroKey( key ) ) {
 		return false;
@@ -192,21 +129,51 @@ bool SIRScriptOptimizerInputStore::formatPath( const sirScriptCacheKey_t& key, c
 	return true;
 }
 
-void SIRScriptOptimizerInputStore::encodeHeader( const sirScriptOptimizationRequest_t& request, uint64_t nRecipeBytes,
-                                                 const uint8_t szInputDigest[32], uint8_t szHeader[HEADER_BYTES] ) noexcept
+bool SIRScriptOptimizerInputStore::formatVfsPath( const SIRScriptCacheKey& key, char szVfsPath[MAX_PATH_BYTES] ) const noexcept
+{
+	if ( m_nMaximumInputBytes == 0 || !inputNonzeroKey( key ) ) {
+		return false;
+	}
+	const size_t nRoot = strlen( m_szVfsRoot );
+	memcpy( szVfsPath, m_szVfsRoot, nRoot );
+	size_t nOffset = nRoot;
+	if ( szVfsPath[nOffset - 1] != '/' ) {
+		szVfsPath[nOffset++] = '/';
+	}
+	static constexpr char szHex[] = "0123456789abcdef";
+	for ( uint32_t i = 0; i < sizeof( key.szDigest ); ++i ) {
+		szVfsPath[nOffset++] = szHex[key.szDigest[i] >> 4];
+		szVfsPath[nOffset++] = szHex[key.szDigest[i] & 15];
+	}
+	static constexpr char szSuffix[] = ".sirinput";
+	memcpy( szVfsPath + nOffset, szSuffix, sizeof( szSuffix ) );
+	return true;
+}
+
+void SIRScriptOptimizerInputStore::encodeHeader(
+	const SIRScriptOptimizationRequest& request,
+	uint64_t nRecipeBytes,
+	const uint8_t szInputDigest[32],
+	uint8_t szHeader[HEADER_BYTES]
+) noexcept
 {
 	memset( szHeader, 0, HEADER_BYTES );
 	memcpy( szHeader, s_szInputMagic, 8 );
 	inputWrite32( szHeader + 8, 1 );
 	inputWrite32( szHeader + 12, HEADER_BYTES );
-	const sirScriptCodeArtifact_t& artifact = request.artifact;
-	const uint64_t szFields[7] = { artifact.nBackendId,         artifact.nProgramId, artifact.nRevision,        artifact.nFormatId,
-	                               artifact.nSchemaFingerprint, artifact.nTargetId,  artifact.nBuildFingerprint };
+	const SIRScriptCodeArtifact& artifact = request.artifact;
+	const uint64_t szFields[7] = { artifact.nBackendId,
+		artifact.nProgramId,
+		artifact.nRevision,
+		artifact.nFormatId,
+		artifact.nSchemaFingerprint,
+		artifact.nTargetId,
+		artifact.nBuildFingerprint };
 	for ( uint32_t i = 0; i < 7; ++i ) {
 		inputWrite64( szHeader + 16 + 8 * i, szFields[i] );
 	}
 	memcpy( szHeader + 72, request.key.szDigest, 32 );
-	inputWrite32( szHeader + 104, static_cast<uint32_t>(request.eTier) );
+	inputWrite32( szHeader + 104, static_cast<uint32_t>( request.eTier ) );
 	inputWrite32( szHeader + 108, request.nFlags );
 	inputWrite64( szHeader + 112, request.nInputBytes );
 	inputWrite64( szHeader + 120, nRecipeBytes );
@@ -215,8 +182,12 @@ void SIRScriptOptimizerInputStore::encodeHeader( const sirScriptOptimizationRequ
 	SIRScriptSHA256::digest( szHeader, 192, szHeader + 192 );
 }
 
-bool SIRScriptOptimizerInputStore::validHeader( const sirScriptOptimizationRequest_t& request, const uint8_t szHeader[HEADER_BYTES],
-                                                uint64_t nMaximumRecipeBytes, uint64_t *pRecipeBytes ) noexcept
+bool SIRScriptOptimizerInputStore::validHeader(
+	const SIRScriptOptimizationRequest& request,
+	const uint8_t szHeader[HEADER_BYTES],
+	uint64_t nMaximumRecipeBytes,
+	uint64_t *pRecipeBytes
+) noexcept
 {
 	if ( memcmp( szHeader, s_szInputMagic, 8 ) != 0 || inputRead32( szHeader + 8 ) != 1 || inputRead32( szHeader + 12 ) != HEADER_BYTES ) {
 		return false;
@@ -227,9 +198,14 @@ bool SIRScriptOptimizerInputStore::validHeader( const sirScriptOptimizationReque
 	if ( memcmp( szDigest, szHeader + 192, 32 ) != 0 ) {
 		return false;
 	}
-	const sirScriptCodeArtifact_t& artifact = request.artifact;
-	const uint64_t szFields[7] = { artifact.nBackendId,         artifact.nProgramId, artifact.nRevision,        artifact.nFormatId,
-	                               artifact.nSchemaFingerprint, artifact.nTargetId,  artifact.nBuildFingerprint };
+	const SIRScriptCodeArtifact& artifact = request.artifact;
+	const uint64_t szFields[7] = { artifact.nBackendId,
+		artifact.nProgramId,
+		artifact.nRevision,
+		artifact.nFormatId,
+		artifact.nSchemaFingerprint,
+		artifact.nTargetId,
+		artifact.nBuildFingerprint };
 	for ( uint32_t i = 0; i < 7; ++i ) {
 		if ( inputRead64( szHeader + 16 + 8 * i ) != szFields[i] ) {
 			return false;
@@ -237,92 +213,106 @@ bool SIRScriptOptimizerInputStore::validHeader( const sirScriptOptimizationReque
 	}
 	const uint64_t nRecipeBytes = inputRead64( szHeader + 120 );
 	if ( nRecipeBytes == 0 || nRecipeBytes > nMaximumRecipeBytes || memcmp( szHeader + 72, request.key.szDigest, 32 ) != 0 ||
-	     memcmp( szHeader + 128, request.key.szDigest, 32 ) != 0 || inputRead32( szHeader + 104 ) != static_cast<uint32_t>(request.eTier) ||
-	     inputRead32( szHeader + 108 ) != request.nFlags || inputRead64( szHeader + 112 ) != request.nInputBytes ) {
+		 memcmp( szHeader + 128, request.key.szDigest, 32 ) != 0 || inputRead32( szHeader + 104 ) != static_cast<uint32_t>( request.eTier ) ||
+		 inputRead32( szHeader + 108 ) != request.nFlags || inputRead64( szHeader + 112 ) != request.nInputBytes ) {
 		return false;
 	}
 	*pRecipeBytes = nRecipeBytes;
 	return true;
 }
 
-SIRScriptResult SIRScriptOptimizerInputStore::readHeader( const sirScriptOptimizationRequest_t& request, uint8_t szHeader[HEADER_BYTES],
-                                                            uint64_t *pRecipeBytes ) const noexcept
+SIRScriptResult SIRScriptOptimizerInputStore::readHeader(
+	const SIRScriptOptimizationRequest& request,
+	uint8_t szHeader[HEADER_BYTES],
+	uint64_t *pRecipeBytes
+) const noexcept
 {
 	if ( !isOwnerThread() ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	uint8_t szWire[SIRScriptOptimizationProtocol::REQUEST_BYTES];
 	memset( szWire, 0, sizeof( szWire ) );
 	if ( m_nMaximumInputBytes == 0 || request.nInputBytes > m_nMaximumInputBytes ||
-	     SIRScriptOptimizationProtocol::encodeRequest( request, szWire ) != SIRScriptResult::SIR_SCRIPT_OK ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		 SIRScriptOptimizationProtocol::encodeRequest( request, szWire ) != SIRScriptResult::ScriptOk ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
-	char szPath[MAX_PATH_BYTES];
-	memset( szPath, 0, sizeof( szPath ) );
-	if ( !formatPath( request.key, szPath ) ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	char szVfsPath[MAX_PATH_BYTES];
+	memset( szVfsPath, 0, sizeof( szVfsPath ) );
+	if ( !formatVfsPath( request.key, szVfsPath ) ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
-	FILE *pFile = fopen( szPath, "rb" );
-	if ( pFile == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_NOT_FOUND;
+	SIRVFSNativeFile *pNativeFile = new SIRVFSNativeFile();
+	SIRVFSFile *pFile = pNativeFile;
+	const SIRFileResult eOpen = SIRVirtualFileSystem::getSingleton()->open( szVfsPath, static_cast<uint32_t>( SIRVFSAccess::VfsAccessRead ), &pFile );
+	if ( eOpen != SIRFileResult::FileOk ) {
+		delete pNativeFile;
+		return SIRScriptResult::ScriptNotFound;
 	}
-	const bool bRead = fread( szHeader, 1, HEADER_BYTES, pFile ) == HEADER_BYTES;
-	static_cast<void>(fclose( pFile ));
-	return bRead && validHeader( request, szHeader, m_nMaximumRecipeBytes, pRecipeBytes ) ? SIRScriptResult::SIR_SCRIPT_OK : SIRScriptResult::SIR_SCRIPT_TYPE_MISMATCH;
+	uint64_t nTransferred = 0;
+	const bool bRead = pFile->read( szHeader, HEADER_BYTES, &nTransferred ) == SIRFileResult::FileOk && nTransferred == HEADER_BYTES;
+	SIRVirtualFileSystem::getSingleton()->close( &pFile );
+	return bRead && validHeader( request, szHeader, m_nMaximumRecipeBytes, pRecipeBytes ) ? SIRScriptResult::ScriptOk : SIRScriptResult::ScriptTypeMismatch;
 }
 
-SIRScriptResult SIRScriptOptimizerInputStore::inspect( const sirScriptOptimizationRequest_t& request,
-                                                         uint64_t *pRecipeBytes ) const noexcept
+SIRScriptResult SIRScriptOptimizerInputStore::inspect( const SIRScriptOptimizationRequest& request, uint64_t *pRecipeBytes ) const noexcept
 {
 	if ( pRecipeBytes == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	uint8_t szHeader[HEADER_BYTES];
 	memset( szHeader, 0, sizeof( szHeader ) );
 	return readHeader( request, szHeader, pRecipeBytes );
 }
 
-SIRScriptResult SIRScriptOptimizerInputStore::fetch( const sirScriptOptimizationRequest_t& request,
-                                                       sirScriptOptimizerInputBuffers_t *pBuffers ) const noexcept
+SIRScriptResult SIRScriptOptimizerInputStore::fetch( const SIRScriptOptimizationRequest& request, SIRScriptOptimizerInputBuffers *pBuffers ) const noexcept
 {
 	if ( !isOwnerThread() ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
-	if ( pBuffers == nullptr || pBuffers->pRecipe == nullptr || pBuffers->pInput == nullptr ||
-	     pBuffers->nInputCapacity < request.nInputBytes ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	if ( pBuffers == nullptr || pBuffers->pRecipe == nullptr || pBuffers->pInput == nullptr || pBuffers->nInputCapacity < request.nInputBytes ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	uint8_t szHeader[HEADER_BYTES];
 	memset( szHeader, 0, sizeof( szHeader ) );
 	uint64_t nRecipeBytes = 0;
 	const SIRScriptResult eHeader = readHeader( request, szHeader, &nRecipeBytes );
-	if ( eHeader != SIRScriptResult::SIR_SCRIPT_OK ) {
+	if ( eHeader != SIRScriptResult::ScriptOk ) {
 		return eHeader;
 	}
 	if ( nRecipeBytes > pBuffers->nRecipeCapacity ) {
-		return SIRScriptResult::SIR_SCRIPT_CAPACITY_EXCEEDED;
+		return SIRScriptResult::ScriptCapacityExceeded;
 	}
-	char szPath[MAX_PATH_BYTES];
-	memset( szPath, 0, sizeof( szPath ) );
-	if ( !formatPath( request.key, szPath ) ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	char szVfsPath[MAX_PATH_BYTES];
+	memset( szVfsPath, 0, sizeof( szVfsPath ) );
+	if ( !formatVfsPath( request.key, szVfsPath ) ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
-	FILE *pFile = fopen( szPath, "rb" );
-	if ( pFile == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_NOT_FOUND;
+	SIRVFSNativeFile *pNativeFile = new SIRVFSNativeFile();
+	SIRVFSFile *pFile = pNativeFile;
+	const SIRFileResult eOpen = SIRVirtualFileSystem::getSingleton()->open( szVfsPath, static_cast<uint32_t>( SIRVFSAccess::VfsAccessRead ), &pFile );
+	if ( eOpen != SIRFileResult::FileOk ) {
+		delete pNativeFile;
+		return SIRScriptResult::ScriptNotFound;
 	}
 	uint8_t szAgain[HEADER_BYTES];
 	memset( szAgain, 0, sizeof( szAgain ) );
-	uint64_t nAgain = 0;
-	const bool bHeader = fread( szAgain, 1, HEADER_BYTES, pFile ) == HEADER_BYTES &&
-	                     validHeader( request, szAgain, m_nMaximumRecipeBytes, &nAgain ) && nAgain == nRecipeBytes &&
-	                     memcmp( szHeader, szAgain, HEADER_BYTES ) == 0;
-	const bool bRead = bHeader && fread( pBuffers->pRecipe, 1, static_cast<size_t>(nRecipeBytes), pFile ) == nRecipeBytes &&
-	                   fread( pBuffers->pInput, 1, static_cast<size_t>(request.nInputBytes), pFile ) == request.nInputBytes;
-	const bool bEOF = bRead && fgetc( pFile ) == EOF && !ferror( pFile );
-	static_cast<void>(fclose( pFile ));
+	uint64_t nTransferred = 0;
+	const bool bHeader = pFile->read( szAgain, HEADER_BYTES, &nTransferred ) == SIRFileResult::FileOk && nTransferred == HEADER_BYTES &&
+						 validHeader( request, szAgain, m_nMaximumRecipeBytes, &nAgain ) && nAgain == nRecipeBytes &&
+						 memcmp( szHeader, szAgain, HEADER_BYTES ) == 0;
+	nTransferred = 0;
+	const bool bReadRecipe = pFile->read( pBuffers->pRecipe, static_cast<uint64_t>( nRecipeBytes ), &nTransferred ) == SIRFileResult::FileOk &&
+							 nTransferred == static_cast<uint64_t>( nRecipeBytes );
+	nTransferred = 0;
+	const bool bReadInput = pFile->read( pBuffers->pInput, static_cast<uint64_t>( request.nInputBytes ), &nTransferred ) == SIRFileResult::FileOk &&
+							nTransferred == static_cast<uint64_t>( request.nInputBytes );
+	uint8_t szExtra = 0;
+	uint64_t nExtraRead = 0;
+	const SIRFileResult eExtra = pFile->read( &szExtra, 1, &nExtraRead );
+	const bool bEOF = eExtra != SIRFileResult::FileOk || nExtraRead == 0;
+	SIRVirtualFileSystem::getSingleton()->close( &pFile );
 	if ( !bEOF ) {
-		return SIRScriptResult::SIR_SCRIPT_TYPE_MISMATCH;
+		return SIRScriptResult::ScriptTypeMismatch;
 	}
 	uint8_t szRecipeDigest[32];
 	memset( szRecipeDigest, 0, sizeof( szRecipeDigest ) );
@@ -331,31 +321,34 @@ SIRScriptResult SIRScriptOptimizerInputStore::fetch( const sirScriptOptimization
 	SIRScriptSHA256::digest( pBuffers->pRecipe, nRecipeBytes, szRecipeDigest );
 	SIRScriptSHA256::digest( pBuffers->pInput, request.nInputBytes, szInputDigest );
 	if ( memcmp( szRecipeDigest, szHeader + 128, 32 ) != 0 || memcmp( szInputDigest, szHeader + 160, 32 ) != 0 ||
-	     SIRScriptOptimizationRecipe::verify( request, pBuffers->pInput, pBuffers->pRecipe, nRecipeBytes ) != SIRScriptResult::SIR_SCRIPT_OK ) {
-		return SIRScriptResult::SIR_SCRIPT_TYPE_MISMATCH;
+		 SIRScriptOptimizationRecipe::verify( request, pBuffers->pInput, pBuffers->pRecipe, nRecipeBytes ) != SIRScriptResult::ScriptOk ) {
+		return SIRScriptResult::ScriptTypeMismatch;
 	}
 	pBuffers->nRecipeBytes = nRecipeBytes;
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
-SIRScriptResult SIRScriptOptimizerInputStore::stage( const sirScriptOptimizationRequest_t& request, const void *pRecipe,
-                                                       uint64_t nRecipeBytes, const void *pInput ) noexcept
+SIRScriptResult SIRScriptOptimizerInputStore::stage(
+	const SIRScriptOptimizationRequest& request,
+	const void *pRecipe,
+	uint64_t nRecipeBytes,
+	const void *pInput
+) noexcept
 {
 	if ( !isOwnerThread() ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	uint8_t szWire[SIRScriptOptimizationProtocol::REQUEST_BYTES];
 	memset( szWire, 0, sizeof( szWire ) );
-	if ( m_nMaximumInputBytes == 0 || pRecipe == nullptr || pInput == nullptr || nRecipeBytes == 0 ||
-	     nRecipeBytes > m_nMaximumRecipeBytes || request.nInputBytes > m_nMaximumInputBytes ||
-	     SIRScriptOptimizationProtocol::encodeRequest( request, szWire ) != SIRScriptResult::SIR_SCRIPT_OK ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	if ( m_nMaximumInputBytes == 0 || pRecipe == nullptr || pInput == nullptr || nRecipeBytes == 0 || nRecipeBytes > m_nMaximumRecipeBytes ||
+		 request.nInputBytes > m_nMaximumInputBytes || SIRScriptOptimizationProtocol::encodeRequest( request, szWire ) != SIRScriptResult::ScriptOk ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
-	sirScriptCacheKey_t digest {};
-	if ( SIRScriptArtifactCache::makeKey( pRecipe, nRecipeBytes, &digest ) != SIRScriptResult::SIR_SCRIPT_OK ||
-	     memcmp( digest.szDigest, request.key.szDigest, 32 ) != 0 ||
-	     SIRScriptOptimizationRecipe::verify( request, pInput, pRecipe, nRecipeBytes ) != SIRScriptResult::SIR_SCRIPT_OK ) {
-		return SIRScriptResult::SIR_SCRIPT_TYPE_MISMATCH;
+	SIRScriptCacheKey digest{};
+	if ( SIRScriptArtifactCache::makeKey( pRecipe, nRecipeBytes, &digest ) != SIRScriptResult::ScriptOk ||
+		 memcmp( digest.szDigest, request.key.szDigest, 32 ) != 0 ||
+		 SIRScriptOptimizationRecipe::verify( request, pInput, pRecipe, nRecipeBytes ) != SIRScriptResult::ScriptOk ) {
+		return SIRScriptResult::ScriptTypeMismatch;
 	}
 	uint8_t szInputDigest[32];
 	memset( szInputDigest, 0, sizeof( szInputDigest ) );
@@ -366,85 +359,121 @@ SIRScriptResult SIRScriptOptimizerInputStore::stage( const sirScriptOptimization
 	char szFinal[MAX_PATH_BYTES];
 	memset( szFinal, 0, sizeof( szFinal ) );
 	if ( !formatPath( request.key, szFinal ) ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
-	FILE *pExisting = fopen( szFinal, "rb" );
-	if ( pExisting != nullptr ) {
+
+	// Check for existing artifact via VFS.
+	char szVfsPath[MAX_PATH_BYTES];
+	memset( szVfsPath, 0, sizeof( szVfsPath ) );
+	if ( !formatVfsPath( request.key, szVfsPath ) ) {
+		return SIRScriptResult::ScriptInvalidArgument;
+	}
+	SIRVFSNativeFile *pExistingNative = new SIRVFSNativeFile();
+	SIRVFSFile *pExisting = pExistingNative;
+	const SIRFileResult eOpen = SIRVirtualFileSystem::getSingleton()->open( szVfsPath, static_cast<uint32_t>( SIRVFSAccess::VfsAccessRead ), &pExisting );
+	if ( eOpen == SIRFileResult::FileOk ) {
 		uint8_t szOld[HEADER_BYTES];
 		memset( szOld, 0, sizeof( szOld ) );
-		const bool bOldHeader = fread( szOld, 1, HEADER_BYTES, pExisting ) == HEADER_BYTES;
+		uint64_t nTransferred = 0;
+		const bool bOldHeader = pExisting->read( szOld, HEADER_BYTES, &nTransferred ) == SIRFileResult::FileOk && nTransferred == HEADER_BYTES;
 		bool bEqual = bOldHeader && memcmp( szOld, szHeader, HEADER_BYTES ) == 0;
 		uint8_t szScratch[4096];
 		memset( szScratch, 0, sizeof( szScratch ) );
-		const uint8_t *pRecipeBytes = static_cast<const uint8_t *>(pRecipe);
-		const uint8_t *pInputBytes = static_cast<const uint8_t *>(pInput);
+		const uint8_t *pRecipeBytes = static_cast<const uint8_t *>( pRecipe );
+		const uint8_t *pInputBytes = static_cast<const uint8_t *>( pInput );
 		for ( uint64_t nOffset = 0; bEqual && nOffset < nRecipeBytes; ) {
-			const size_t nCount = static_cast<size_t>(  nRecipeBytes - nOffset < sizeof( szScratch ) ? nRecipeBytes - nOffset : sizeof( szScratch )  );
-			bEqual = fread( szScratch, 1, nCount, pExisting ) == nCount && memcmp( szScratch, pRecipeBytes + nOffset, nCount ) == 0;
+			const size_t nCount = static_cast<size_t>( nRecipeBytes - nOffset < sizeof( szScratch ) ? nRecipeBytes - nOffset : sizeof( szScratch ) );
+			uint64_t nRead = 0;
+			bEqual = pExisting->read( szScratch, nCount, &nRead ) == SIRFileResult::FileOk && nRead == static_cast<uint64_t>( nCount ) &&
+					 memcmp( szScratch, pRecipeBytes + nOffset, nCount ) == 0;
 			nOffset += nCount;
 		}
 		for ( uint64_t nOffset = 0; bEqual && nOffset < request.nInputBytes; ) {
 			const size_t nCount =
-			    static_cast<size_t>(  request.nInputBytes - nOffset < sizeof( szScratch ) ? request.nInputBytes - nOffset : sizeof( szScratch )  );
-			bEqual = fread( szScratch, 1, nCount, pExisting ) == nCount && memcmp( szScratch, pInputBytes + nOffset, nCount ) == 0;
+				static_cast<size_t>( request.nInputBytes - nOffset < sizeof( szScratch ) ? request.nInputBytes - nOffset : sizeof( szScratch ) );
+			uint64_t nRead = 0;
+			bEqual = pExisting->read( szScratch, nCount, &nRead ) == SIRFileResult::FileOk && nRead == static_cast<uint64_t>( nCount ) &&
+					 memcmp( szScratch, pInputBytes + nOffset, nCount ) == 0;
 			nOffset += nCount;
 		}
 		if ( bEqual ) {
-			bEqual = fgetc( pExisting ) == EOF && !ferror( pExisting );
+			uint8_t szExtra = 0;
+			uint64_t nExtraRead = 0;
+			const SIRFileResult eExtra = pExisting->read( &szExtra, 1, &nExtraRead );
+			bEqual = ( eExtra != SIRFileResult::FileOk || nExtraRead == 0 );
 		}
-		static_cast<void>(fclose( pExisting ));
 		if ( bEqual ) {
-			return SIRScriptResult::SIR_SCRIPT_DUPLICATE;
+			SIRVirtualFileSystem::getSingleton()->close( &pExisting );
+			return SIRScriptResult::ScriptDuplicate;
 		}
 		if ( bOldHeader && memcmp( szOld, szHeader, HEADER_BYTES ) == 0 ) {
 			// A well-formed descriptor with damaged contents is recoverable.
 		} else if ( bOldHeader ) {
 			uint64_t nRecipeOld = 0;
 			if ( validHeader( request, szOld, m_nMaximumRecipeBytes, &nRecipeOld ) ) {
-				return SIRScriptResult::SIR_SCRIPT_TYPE_MISMATCH;
+				SIRVirtualFileSystem::getSingleton()->close( &pExisting );
+				return SIRScriptResult::ScriptTypeMismatch;
 			}
 			// Different artifact identity under the same canonical recipe key is a conflict.
 			if ( memcmp( szOld, s_szInputMagic, 8 ) == 0 && memcmp( szOld + 72, request.key.szDigest, 32 ) == 0 ) {
-				return SIRScriptResult::SIR_SCRIPT_TYPE_MISMATCH;
+				SIRVirtualFileSystem::getSingleton()->close( &pExisting );
+				return SIRScriptResult::ScriptTypeMismatch;
 			}
 		}
+		SIRVirtualFileSystem::getSingleton()->close( &pExisting );
+		// An incomplete or malformed prior write can be replaced atomically.
+	} else {
+		delete pExistingNative;
 	}
+
+	// Build header + recipe + input in memory for atomic commit.
+	std::vector<uint8_t> szPayload;
+	szPayload.resize( HEADER_BYTES + static_cast<size_t>( nRecipeBytes ) + static_cast<size_t>( request.nInputBytes ) );
+	memcpy( szPayload.data(), szHeader, HEADER_BYTES );
+	memcpy( szPayload.data() + HEADER_BYTES, pRecipe, static_cast<size_t>( nRecipeBytes ) );
+	memcpy( szPayload.data() + HEADER_BYTES + static_cast<size_t>( nRecipeBytes ), pInput, static_cast<size_t>( request.nInputBytes ) );
+
 	char szTemporary[MAX_PATH_BYTES];
 	memset( szTemporary, 0, sizeof( szTemporary ) );
 #if defined( _WIN32 )
-	const uint64_t nPID = static_cast<uint64_t>(_getpid());
+	const uint64_t nPID = static_cast<uint64_t>( _getpid() );
 #else
-	const uint64_t nPID = static_cast<uint64_t>(getpid());
+	const uint64_t nPID = static_cast<uint64_t>( getpid() );
 #endif
 	const uint64_t nSerial = s_nInputSerial.fetch_add( 1, std::memory_order_relaxed );
-	if ( snprintf( szTemporary, sizeof( szTemporary ), "%s.tmp.%llu.%llu", szFinal, ( unsigned long long )nPID,
-	               ( unsigned long long )nSerial ) >= static_cast<int>(sizeof( szTemporary ) )) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	if ( snprintf( szTemporary, sizeof( szTemporary ), "%s.tmp.%llu.%llu", szFinal, ( unsigned long long )nPID, ( unsigned long long )nSerial ) >=
+		 static_cast<int>( sizeof( szTemporary ) ) ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
-	FILE *pFile = inputCreateExclusive( szTemporary );
-	if ( pFile == nullptr ) {
-		return SIRScriptResult::SIR_SCRIPT_BACKEND_FAILURE;
+
+	SIRVFSAtomicWriteRequest request{};
+	request.pszDestination = szFinal;
+	request.pszTemporary = szTemporary;
+	request.pBytes = szPayload.data();
+	request.nBytes = static_cast<uint64_t>( szPayload.size() );
+	request.pExpectedBytes = nullptr;
+	request.nExpectedBytes = 0;
+
+	const SIRVFSResult eVfsResult = SIRVirtualFileSystem::getSingleton()->writeAtomically( request );
+	if ( eVfsResult != SIRVFSResult::VfsOk ) {
+		return SIRScriptResult::ScriptBackendFailure;
 	}
-	const bool bWritten = inputDurableWrite( pFile, szHeader, HEADER_BYTES ) &&
-	                      inputDurableWrite( pFile, pRecipe, static_cast<size_t>(nRecipeBytes) ) &&
-	                      inputDurableWrite( pFile, pInput, static_cast<size_t>(request.nInputBytes) ) && inputSync( pFile );
-	const bool bClosed = fclose( pFile ) == 0;
-	if ( !bWritten || !bClosed || !inputCommit( szTemporary, szFinal, m_szRoot ) ) {
-		static_cast<void>(remove( szTemporary ));
-		return SIRScriptResult::SIR_SCRIPT_BACKEND_FAILURE;
-	}
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
-SIRScriptResult SIRScriptOptimizerInputStore::erase( sirScriptCacheKey_t key ) noexcept
+SIRScriptResult SIRScriptOptimizerInputStore::erase( SIRScriptCacheKey key ) noexcept
 {
 	if ( !isOwnerThread() ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
-	char szPath[MAX_PATH_BYTES];
-	memset( szPath, 0, sizeof( szPath ) );
-	if ( !formatPath( key, szPath ) ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	char szVfsPath[MAX_PATH_BYTES];
+	memset( szVfsPath, 0, sizeof( szVfsPath ) );
+	if ( !formatVfsPath( key, szVfsPath ) ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
-	return remove( szPath ) == 0 ? SIRScriptResult::SIR_SCRIPT_OK : SIRScriptResult::SIR_SCRIPT_NOT_FOUND;
+	const SIRVFSResult eVfsResult = SIRVirtualFileSystem::getSingleton()->remove( szVfsPath );
+	if ( eVfsResult != SIRVFSResult::VfsOk ) {
+		return SIRScriptResult::ScriptNotFound;
+	}
+	return SIRScriptResult::ScriptOk;
 }

@@ -26,31 +26,31 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Config/SIRConfigTypes.h>
 
-typedef struct sirDelimitedOptions_s
+struct SIRDelimitedOptions
 {
 	uint8_t nDelimiter;
 	uint8_t nQuote;
 	bool bStrictQuotes;
 	bool bWriteCRLF;
-} sirDelimitedOptions_t;
+};
 
-typedef struct sirDelimitedField_s
+struct SIRDelimitedField
 {
-	sirStringView_t value;
+	SIRStringView value;
 	uint32_t nOffset;
-} sirDelimitedField_t;
+};
 
-typedef struct sirDelimitedRowView_s
+struct SIRDelimitedRowView
 {
-	const sirDelimitedField_t *pFields;
+	const SIRDelimitedField *pFields;
 	uint32_t nFields;
-} sirDelimitedRowView_t;
-
-enum class SIRDelimitedState : uint8_t {
-	SIR_DELIMITED_START = 0,
-	SIR_DELIMITED_UNQUOTED,
-	SIR_DELIMITED_QUOTED,
-	SIR_DELIMITED_AFTER_QUOTE
+};
+enum class SIRDelimitedState : uint8_t
+{
+	DelimitedStart = 0,
+	DelimitedUnquoted,
+	DelimitedQuoted,
+	DelimitedAfterQuote
 };
 
 class SIRDelimitedReader
@@ -61,29 +61,30 @@ public:
 	SIRDelimitedReader& operator=( const SIRDelimitedReader& ) = delete;
 	~SIRDelimitedReader( void ) noexcept;
 
-	SIRConfigResult openBuffer( const sirConfigInput_t& input, const sirConfigParseContext_t& context,
-	                              const sirDelimitedOptions_t& options ) noexcept;
-	SIRConfigResult openStream( const sirConfigSource_t& source, const sirConfigParseContext_t& context,
-	                              const sirDelimitedOptions_t& options ) noexcept;
-	SIRConfigResult nextRow( sirDelimitedRowView_t *pRow, sirConfigDiagnostic_t *pDiagnostic ) noexcept;
+	// Optional caller-owned scratch, reserved at subsystem startup. Both spans
+	// remain exclusive until close(); no allocations occur while parsing.
+	bool bindWorkspace( uint8_t *pRow, uint32_t nRowBytes, SIRDelimitedField *pFields, uint32_t nFields ) noexcept;
+	SIRConfigResult openBuffer( const SIRConfigInput& input, const SIRConfigParseContext& context, const SIRDelimitedOptions& options ) noexcept;
+	SIRConfigResult openStream( const SIRConfigSource& source, const SIRConfigParseContext& context, const SIRDelimitedOptions& options ) noexcept;
+	SIRConfigResult nextRow( SIRDelimitedRowView *pRow, SIRConfigDiagnostic *pDiagnostic ) noexcept;
 	void close( void ) noexcept;
 
 private:
-	SIRConfigResult openCommon( const sirConfigParseContext_t& context, const sirDelimitedOptions_t& options ) noexcept;
+	SIRConfigResult openCommon( const SIRConfigParseContext& context, const SIRDelimitedOptions& options ) noexcept;
 	SIRConfigResult readByte( uint8_t *pByte, bool *pEnd ) noexcept;
 	SIRConfigResult appendByte( uint8_t nByte ) noexcept;
 	SIRConfigResult completeField( void ) noexcept;
-	SIRConfigResult completeRow( sirDelimitedRowView_t *pRow ) noexcept;
-	SIRConfigResult fail( SIRConfigResult eResult, sirConfigDiagnostic_t *pDiagnostic ) noexcept;
-	bool validOptions( const sirDelimitedOptions_t& options ) const noexcept;
+	SIRConfigResult completeRow( SIRDelimitedRowView *pRow ) noexcept;
+	SIRConfigResult fail( SIRConfigResult eResult, SIRConfigDiagnostic *pDiagnostic ) noexcept;
+	bool validOptions( const SIRDelimitedOptions& options ) const noexcept;
 
-	const sirContainerAllocator_t *m_pAllocator;
-	sirConfigLimits_t m_Limits;
-	sirDelimitedOptions_t m_Options;
-	sirConfigInput_t m_Input;
-	sirConfigSource_t m_Source;
+	const SIRContainerAllocator *m_pAllocator;
+	SIRConfigLimits m_Limits;
+	SIRDelimitedOptions m_Options;
+	SIRConfigInput m_Input;
+	SIRConfigSource m_Source;
 	uint8_t *m_pRowBytes;
-	sirDelimitedField_t *m_pFields;
+	SIRDelimitedField *m_pFields;
 	uint32_t m_nRowCapacity;
 	uint32_t m_nFieldCapacity;
 	uint32_t m_nRowBytes;
@@ -98,6 +99,7 @@ private:
 	uint32_t m_nChunkLength;
 	SIRDelimitedState m_eState;
 	SIRConfigResult m_eFailure;
+	bool m_bBorrowedWorkspace = false;
 	bool m_bOpened;
 	bool m_bStreaming;
 	bool m_bEnd;
@@ -111,21 +113,20 @@ class SIRDelimitedWriter
 {
 public:
 	SIRDelimitedWriter( void ) noexcept;
-	SIRConfigResult open( const sirConfigSink_t& sink, const sirConfigParseContext_t& context,
-	                        const sirDelimitedOptions_t& options ) noexcept;
-	SIRConfigResult writeRow( const sirStringView_t *pFields, uint32_t nFieldCount ) noexcept;
+	SIRConfigResult open( const SIRConfigSink& sink, const SIRConfigParseContext& context, const SIRDelimitedOptions& options ) noexcept;
+	SIRConfigResult writeRow( const SIRStringView *pFields, uint32_t nFieldCount ) noexcept;
 	SIRConfigResult finish( void ) noexcept;
 	void close( void ) noexcept;
 
 private:
-	bool needsQuote( const sirStringView_t& field ) const noexcept;
+	bool needsQuote( const SIRStringView& field ) const noexcept;
 	SIRConfigResult writeSpan( const uint8_t *pBytes, uint64_t nBytes ) noexcept;
 	SIRConfigResult writeByte( uint8_t nByte ) noexcept;
-	SIRConfigResult computeRowBytes( const sirStringView_t *pFields, uint32_t nFieldCount, uint64_t *pBytes ) const noexcept;
+	SIRConfigResult computeRowBytes( const SIRStringView *pFields, uint32_t nFieldCount, uint64_t *pBytes ) const noexcept;
 
-	sirConfigSink_t m_Sink;
-	sirConfigLimits_t m_Limits;
-	sirDelimitedOptions_t m_Options;
+	SIRConfigSink m_Sink;
+	SIRConfigLimits m_Limits;
+	SIRDelimitedOptions m_Options;
 	uint64_t m_nOutputBytes;
 	uint32_t m_nRows;
 	SIRConfigResult m_eFailure;
@@ -135,13 +136,13 @@ private:
 class SIRCsv
 {
 public:
-	static sirDelimitedOptions_t defaultOptions( void ) noexcept;
+	static SIRDelimitedOptions defaultOptions( void ) noexcept;
 };
 
 class SIRTsv
 {
 public:
-	static sirDelimitedOptions_t defaultOptions( void ) noexcept;
+	static SIRDelimitedOptions defaultOptions( void ) noexcept;
 };
 
 #endif // __SIR_DELIMITED_H__

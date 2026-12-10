@@ -28,20 +28,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <vector>
 
-typedef enum sirDisplacementSampler_e : uint8_t
-{
-	SIR_DISPLACEMENT_CLAMP = 0,
-	SIR_DISPLACEMENT_REPEAT = 1
-} sirDisplacementSampler_t;
+enum class SIRDisplacementSampler : uint8_t {
+	Clamp = 0,
+	Repeat = 1
+};
 
-typedef struct sirDisplacementImage_s
+struct SIRDisplacementImage
 {
 	const float *pHeights;
 	uint32_t nWidth;
 	uint32_t nHeight;
-} sirDisplacementImage_t;
-
-typedef struct sirDisplacementRecipe_s
+};
+struct SIRDisplacementRecipe
 {
 	float fAmplitude;
 	float fMidpoint;
@@ -49,27 +47,25 @@ typedef struct sirDisplacementRecipe_s
 	uint32_t nMaxDepth;
 	uint32_t nMaxVertices;
 	uint32_t nMaxTriangles;
-	sirDisplacementSampler_t sampler;
-} sirDisplacementRecipe_t;
-
-typedef struct sirDisplacementBakeResult_s
+	SIRDisplacementSampler sampler;
+};
+struct SIRDisplacementBakeResult
 {
 	std::vector<float> positionsXYZ;
 	std::vector<float> texcoordsUV;
 	std::vector<uint32_t> indices;
-	std::vector<sirGeometryCookMaterial_t> materials;
+	std::vector<SIRGeometryCookMaterial> materials;
 	uint64_t nRevision;
 	uint8_t szAuthoringDigest[32];
-} sirDisplacementBakeResult_t;
-
+};
 // Offline-only. A conforming edge split is shared by every incident triangle,
 // including triangles belonging to different materials. Output owns all data.
 // The image, sampler and recipe never become SIRPack runtime dependencies.
 class SIRDisplacementCooker
 {
 public:
-	static sirPackResult_t bake( const sirGeometryCookInput_t& input, const sirDisplacementImage_t& image,
-	                             const sirDisplacementRecipe_t& recipe, sirDisplacementBakeResult_t *pResult ) noexcept;
+	static sirPackResult_t bake( const SIRGeometryCookInput& input, const SIRDisplacementImage& image,
+	                             const SIRDisplacementRecipe& recipe, SIRDisplacementBakeResult *pResult ) noexcept;
 
 protected:
 private:

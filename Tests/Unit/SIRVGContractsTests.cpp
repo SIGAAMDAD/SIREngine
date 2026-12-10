@@ -21,20 +21,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 static void requireVG( bool bCondition, const char *pszDescription ) noexcept
 {
 	if ( !bCondition ) {
-		fprintf( stderr, "VG contract FAILED: %s\n", pszDescription );
+		fprintf( stderr, "VG contract Failed: %s\n", pszDescription );
 		abort();
 	}
 }
 
 int main( void )
 {
-	const sirMeshKey_t mesh = { 400, 9, 3, 0 };
+	const SIRMeshKey mesh = { 400, 9, 3, 0 };
 	const SIRResourceKey resource = { 400, 7, 3 };
-	sirVGResourceBinding_t binding = {};
+	SIRVGResourceBinding binding = {};
 	requireVG( sirVGBindResource( mesh, resource, 9, &binding ) == SIR_VG_CONTRACT_OK, "bind canonical identity" );
 	requireVG( binding.nResourceTypeId == 7 && binding.nPublishedRevision == 9, "typed resource revision" );
 	requireVG( sirVGBindResource( mesh, resource, 9, nullptr ) == SIR_VG_CONTRACT_INVALID_ARGUMENT, "null output" );
-	const sirVGResourceBinding_t prior = binding;
+	const SIRVGResourceBinding prior = binding;
 	requireVG( sirVGBindResource( mesh, { 400, 8, 3 }, 9, &binding ) == SIR_VG_CONTRACT_OK, "type namespace disjoint" );
 	requireVG( binding.nResourceTypeId == 8, "typed disjoint key" );
 	binding = prior;
@@ -53,10 +53,10 @@ int main( void )
 	requireVG( sirVGValidateResourceBinding( binding ) == SIR_VG_CONTRACT_INVALID_ARGUMENT, "type forgery" );
 	binding = prior;
 
-	sirVGFramePlan_t plan = {};
+	SIRVGFramePlan plan = {};
 	plan.nVersion = 1;
 	plan.nPageSnapshotGeneration = 17;
-	sirVGPageObservation_t page = {};
+	SIRVGPageObservation page = {};
 	page.resource = prior;
 	page.nPageId = 12;
 	page.nPageGeneration = 17;
@@ -110,7 +110,7 @@ int main( void )
 	model.nModel = SIR_GRAPHICS_PIPELINE_MODEL_FIXED_FUNCTION;
 	model.nQueueMask = 1;
 	model.nMaximumVertexStreams = 1;
-	sirVGExecutionChoice_t choice = {};
+	SIRVGExecutionChoice choice = {};
 	requireVG( sirVGSelectExecution( device, model, &choice ) == SIR_VG_CONTRACT_OK, "fixed function CPU indexed" );
 	requireVG( choice.eTier == SIR_VG_EXECUTION_CPU_INDEXED, "no invented legacy GPU indirect" );
 	model.nModel = SIR_GRAPHICS_PIPELINE_MODEL_PROGRAMMABLE;
@@ -138,7 +138,7 @@ int main( void )
 	requireVG( sirVGSelectExecution( device, model, nullptr ) == SIR_VG_CONTRACT_INVALID_ARGUMENT, "null choice" );
 
 	choice = { SIR_VG_CONTRACT_VERSION, 5, SIR_VG_EXECUTION_CPU_INDEXED, SIR_GRAPHICS_PIPELINE_MODEL_FIXED_FUNCTION };
-	sirVGDrawRange_t range = {};
+	SIRVGDrawRange range = {};
 	range.nIndexCount = 6;
 	range.nFirstIndex = 14;
 	range.nBaseVertex = -22;

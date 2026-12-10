@@ -25,7 +25,34 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include "SIRGLShared.h"
+#include "SIRGLState.h"
+#include "SIRGLCommandBuffer.h"
 #include <Renderer/RHI/SIRRenderDevice.h>
+#include <Core/Diagnostics/Logging/SIRLogCategory.h>
+#include <Core/Diagnostics/Logging/SIRLogMacros.h>
+
+enum class SIRGLExtension : uint32_t
+{
+	None = 0U,
+
+	DirectStateAccess = 1U << 0U,
+	MapBufferRange = 1U << 1U,
+	BindlessTextures = 1U << 2U,
+	ShaderStorageBufferObject = 1U << 3U,
+	BufferStorage = 1U << 4U,
+
+	TextureBufferObject = 1U << 5U,
+	VertexArrayObject = 1U << 6U, // access to vbos/ibos
+	VertexArray = 1U << 7U, // client-side arrays
+
+	MultiDrawIndirect = 1U << 8U,
+	FramebufferObjects = 1U << 9U,
+
+	SparseBuffer = 1U << 10U,
+	SparseTexture = 1U << 11U, // implies support for both GL_ARB_sparse_texture and GL_ARB_sparse_texture2
+
+	GLSpirv = 1U << 12U
+};
 
 // A shared common interface for an OpenGL device context
 class SIRGLDevice : public SIRRenderDevice
@@ -35,11 +62,34 @@ public:
 	SIRGLDevice( SIRGLDevice&& ) noexcept = delete;
 	virtual ~SIRGLDevice() noexcept;
 
+	bool supportsCapability( SIRGLExtension eCapability ) const noexcept;
+
+	constexpr const SIRGLState& getState( void ) const noexcept;
+	constexpr SIRGLState& getState( void ) noexcept;
+
 #include "SIRGLProcMethods.inl"
 
 protected:
 	explicit SIRGLDevice( void ) noexcept;
 
+	SIRGLExtension m_eCapabilities;
+	SIRGLState m_State;
+	SIRGLProcs m_Procs;
 };
+
+SIR_FORCEINLINE bool SIRGLDevice::supportsCapability( SIRGLExtension eCapability ) const noexcept
+{
+	return ( m_eCapabilities & eCapability ) != SIRGLExtension::None;
+}
+
+SIR_FORCEINLINE constexpr const SIRGLState& SIRGLDevice::getState( void ) const noexcept
+{
+	return m_State;
+}
+
+SIR_FORCEINLINE constexpr SIRGLState& SIRGLDevice::getState( void ) noexcept
+{
+	return m_State;
+}
 
 #endif // __SIR_GL_DEVICE_H__

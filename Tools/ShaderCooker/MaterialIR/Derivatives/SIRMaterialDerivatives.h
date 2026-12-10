@@ -29,26 +29,24 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // Screen coordinates are post-viewport pixel coordinates. UVs are authored,
 // triangle-local unwrapped coordinates; adjacent material/UV islands never
 // enter this calculation. Reciprocal-W is the clip-space 1/w of each vertex.
-typedef struct sirMaterialScreenVertex_s
+struct SIRMaterialScreenVertex
 {
 	double fScreenX;
 	double fScreenY;
 	double fU;
 	double fV;
 	double fReciprocalW;
-} sirMaterialScreenVertex_t;
-
-typedef struct sirMaterialTriangleSample_s
+};
+struct SIRMaterialTriangleSample
 {
-	sirMaterialScreenVertex_t vertices[3];
+	SIRMaterialScreenVertex vertices[3];
 	double fScreenX;
 	double fScreenY;
-} sirMaterialTriangleSample_t;
-
+};
 // All component values/gradients are finite when bValid is true. A shader
 // consuming an invalid gradient must select an explicit fallback, not ddx/ddy
 // over a quad whose neighboring lanes can belong to another triangle.
-typedef struct sirMaterialGradient_s
+struct SIRMaterialGradient
 {
 	double szValue[4];
 	double szDdx[4];
@@ -56,67 +54,60 @@ typedef struct sirMaterialGradient_s
 	uint32_t nComponents;
 	bool bValid;
 	bool bDiscontinuous;
-} sirMaterialGradient_t;
-
-typedef struct sirMaterialGradientEval_s
+};
+struct SIRMaterialGradientEval
 {
-	const sirMaterialIRNode_t *pNode;
-	const sirMaterialGradient_t *pPrior;
+	const SIRMaterialIRNode *pNode;
+	const SIRMaterialGradient *pPrior;
 	uint32_t nPriorCount;
 	uint32_t nEnabledSwitches;
-} sirMaterialGradientEval_t;
+};
+enum class SIRMaterialSampleMode : uint32_t {
+	Gradient = 0,
+	ExplicitLod = 1
+};
 
-typedef enum sirMaterialSampleMode_e : uint32_t
-{
-	SIR_MATERIAL_SAMPLE_GRADIENT = 0,
-	SIR_MATERIAL_SAMPLE_EXPLICIT_LOD = 1
-} sirMaterialSampleMode_t;
-
-typedef struct sirMaterialTextureFootprint_s
+struct SIRMaterialTextureFootprint
 {
 	uint32_t nWidth;
 	uint32_t nHeight;
 	uint32_t nMaximumMip;
 	uint32_t nReserved;
-} sirMaterialTextureFootprint_t;
-
-typedef struct sirMaterialSamplePlan_s
+};
+struct SIRMaterialSamplePlan
 {
-	sirMaterialSampleMode_t eMode;
+	SIRMaterialSampleMode eMode;
 	double fMipLevel;
 	double fMajorAxis;
 	double fMinorAxis;
 	double fAnisotropy;
 	bool bDerivativeValid;
-} sirMaterialSamplePlan_t;
-
+};
 // Identifiers are validated HLSL identifiers; the emitted text references
 // existing symbols and contains no runtime shader compilation. The optional
 // LOD fallback is explicit (SampleLevel with zero gradient reliance).
-typedef struct sirMaterialSampleHLSL_s
+struct SIRMaterialSampleHLSL
 {
 	const char *pszTexture;
 	const char *pszSampler;
 	const char *pszUV;
 	const char *pszDdx;
 	const char *pszDdy;
-	sirMaterialSampleMode_t eMode;
-} sirMaterialSampleHLSL_t;
-
-typedef struct sirMaterialTriplanarGradients_s
+	SIRMaterialSampleMode eMode;
+};
+struct SIRMaterialTriplanarGradients
 {
-	sirMaterialGradient_t xy;
-	sirMaterialGradient_t xz;
-	sirMaterialGradient_t yz;
-} sirMaterialTriplanarGradients_t;
-
-sirShaderCookResult_t sirMaterialTriangleUVGradients( const sirMaterialTriangleSample_t& input, sirMaterialGradient_t *pOutput ) noexcept;
-sirShaderCookResult_t sirMaterialPropagateGradients( const sirMaterialGradientEval_t& input, sirMaterialGradient_t *pOutput ) noexcept;
-sirShaderCookResult_t sirMaterialTriplanarGradients( const sirMaterialGradient_t& worldPosition,
-                                                     sirMaterialTriplanarGradients_t *pOutput ) noexcept;
-sirShaderCookResult_t sirMaterialPlanTextureSample( const sirMaterialGradient_t& uv, const sirMaterialTextureFootprint_t& texture,
-                                                    sirMaterialSamplePlan_t *pOutput ) noexcept;
-sirShaderCookResult_t sirMaterialEmitSampleHLSL( const sirMaterialSampleHLSL_t& input, char *pszOutput, uint32_t nCapacity,
+	SIRMaterialGradient xy;
+	SIRMaterialGradient xz;
+	SIRMaterialGradient yz;
+};
+SIRShaderCookResult sirMaterialTriangleUVGradients( const SIRMaterialTriangleSample& input, SIRMaterialGradient *pOutput ) noexcept;
+SIRShaderCookResult sirMaterialPropagateGradients( const SIRMaterialGradientEval& input, SIRMaterialGradient *pOutput ) noexcept;
+SIRShaderCookResult sirMaterialTriplanarGradients( const SIRMaterialGradient& worldPosition,
+                                                     SIRMaterialTriplanarGradients *pOutput ) noexcept;
+SIRShaderCookResult sirMaterialPlanTextureSample( const SIRMaterialGradient& uv, const SIRMaterialTextureFootprint& texture,
+                                                    SIRMaterialSamplePlan *pOutput ) noexcept;
+SIRShaderCookResult sirMaterialEmitSampleHLSL( const SIRMaterialSampleHLSL& input, char *pszOutput, uint32_t nCapacity,
                                                  uint32_t *pRequiredBytes ) noexcept;
 
 #endif // __SIRENGINE_SIRMATERIALDERIVATIVES_H__

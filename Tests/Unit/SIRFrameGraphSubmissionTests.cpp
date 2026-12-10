@@ -20,7 +20,7 @@ static bool testQueueSchedule( void ) noexcept
 {
 	SIRFrameGraph graph;
 	uint32_t nIndex = 0;
-	sirFrameGraphResource_t resource = {};
+	SIRFrameGraphResource resource = {};
 	resource.eType = SIR_GRAPHICS_HANDLE_BUFFER;
 	resource.eInitialQueue = SIR_GRAPHICS_QUEUE_DIRECT;
 	resource.eInitialState = SIR_GRAPHICS_STATE_UNDEFINED;
@@ -29,7 +29,7 @@ static bool testQueueSchedule( void ) noexcept
 	if ( graph.addResource( resource, &nIndex ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphPass_t pass = {};
+	SIRFrameGraphPass pass = {};
 	pass.eQueue = SIR_GRAPHICS_QUEUE_COPY;
 	if ( graph.addPass( pass, &nIndex ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
@@ -38,7 +38,7 @@ static bool testQueueSchedule( void ) noexcept
 	if ( graph.addPass( pass, &nIndex ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphAccess_t access = {};
+	SIRFrameGraphAccess access = {};
 	access.nResource = 0;
 	access.nMipCount = 1;
 	access.nLayerCount = 1;
@@ -57,11 +57,11 @@ static bool testQueueSchedule( void ) noexcept
 	caps.nDeviceGeneration = 1;
 	caps.nQueueMask = ( 1U << SIR_GRAPHICS_QUEUE_COPY ) | ( 1U << SIR_GRAPHICS_QUEUE_DIRECT );
 	caps.nFeatureMask = SIR_GRAPHICS_FEATURE_COPY_QUEUE | SIR_GRAPHICS_FEATURE_GRAPHICS;
-	sirFrameGraphCompiled_t compiled = {};
+	SIRFrameGraphCompiled compiled = {};
 	if ( graph.compile( caps, &compiled ) != SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
-	sirFrameGraphSubmissionPlan_t plan = {};
+	SIRFrameGraphSubmissionPlan plan = {};
 	if ( graph.buildSubmissionPlan( compiled, &plan ) != SIR_GRAPHICS_SUCCESS || plan.nPassCount != 2 || plan.nWaitCount != 1 ||
 	     plan.szWaits[0].nProducerPass != 0 || plan.szWaits[0].nConsumerPass != 1 || plan.szPasses[1].nWaitCount != 1 ||
 	     plan.nBarrierCount != compiled.nTransitionCount || plan.szPasses[0].eQueue != SIR_GRAPHICS_QUEUE_COPY ||

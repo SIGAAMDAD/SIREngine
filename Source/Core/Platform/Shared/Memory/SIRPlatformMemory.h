@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORMMEMORY_H__
-#define __SIR_PLATFORMMEMORY_H__
+#ifndef __SIR_PLATFORM_MEMORY_H__
+#define __SIR_PLATFORM_MEMORY_H__
 
 #include <Core/SIRPCH.h>
 
@@ -27,23 +27,25 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdint.h>
 
 // Optional process fields are described by nValidFields; unavailable values are zero.
-enum class sirProcessMemoryField : uint32_t {
-	SIR_PROCESS_MEMORY_RESIDENT = 1U << 0,
-	SIR_PROCESS_MEMORY_PEAK_RESIDENT = 1U << 1,
-	SIR_PROCESS_MEMORY_PRIVATE_COMMITTED = 1U << 2,
-	SIR_PROCESS_MEMORY_VIRTUAL_ADDRESS = 1U << 3,
-	SIR_PROCESS_MEMORY_PAGE_FAULTS = 1U << 4,
-	SIR_PROCESS_MEMORY_ANONYMOUS_RESIDENT = 1U << 5
+enum class SIRProcessMemoryField : uint32_t
+{
+	ProcessMemoryResident = 1U << 0,
+	ProcessMemoryPeakResident = 1U << 1,
+	ProcessMemoryPrivateCommitted = 1U << 2,
+	ProcessMemoryVirtualAddress = 1U << 3,
+	ProcessMemoryPageFaults = 1U << 4,
+	ProcessMemoryAnonymousResident = 1U << 5
 };
 
-enum class sirSystemMemoryField : uint32_t {
-	SIR_SYSTEM_MEMORY_COMMIT = 1U << 0,
-	SIR_SYSTEM_MEMORY_GROUP_LIMIT = 1U << 1,
-	SIR_SYSTEM_MEMORY_GROUP_USAGE = 1U << 2,
-	SIR_SYSTEM_MEMORY_SWAP = 1U << 3
+enum class SIRSystemMemoryField : uint32_t
+{
+	SystemMemoryCommit = 1U << 0,
+	SystemMemoryGroupLimit = 1U << 1,
+	SystemMemoryGroupUsage = 1U << 2,
+	SystemMemorySwap = 1U << 3
 };
 
-typedef struct sirSystemMemoryStats_s
+struct SIRSystemMemoryStats
 {
 	uint64_t nTotalPhysicalBytes;
 	uint64_t nAvailablePhysicalBytes;
@@ -54,9 +56,9 @@ typedef struct sirSystemMemoryStats_s
 	uint64_t nGroupMemoryLimitBytes;
 	uint64_t nGroupMemoryUsageBytes;
 	uint32_t nValidFields;
-} sirSystemMemoryStats_t;
+};
 
-typedef struct sirProcessMemoryStats_s
+struct SIRProcessMemoryStats
 {
 	uint64_t nResidentBytes;
 	uint64_t nPeakResidentBytes;
@@ -65,7 +67,7 @@ typedef struct sirProcessMemoryStats_s
 	uint64_t nPageFaultCount;
 	uint64_t nAnonymousResidentBytes;
 	uint32_t nValidFields;
-} sirProcessMemoryStats_t;
+};
 
 // OS snapshots are observations, not the SIR allocation manager's accounting.
 // Group limits/usage describe a cgroup or job; other processes may share them.
@@ -80,8 +82,8 @@ public:
 	SIRPlatformMemory& operator=( const SIRPlatformMemory& ) = delete;
 	SIRPlatformMemory& operator=( SIRPlatformMemory&& ) = delete;
 
-	static bool querySystem( sirSystemMemoryStats_t *pStats ) noexcept;
-	static bool queryProcess( sirProcessMemoryStats_t *pStats ) noexcept;
+	static bool querySystem( SIRSystemMemoryStats *pStats ) noexcept;
+	static bool queryProcess( SIRProcessMemoryStats *pStats ) noexcept;
 };
 
-#endif // __SIR_PLATFORMMEMORY_H__
+#endif // __SIR_PLATFORM_MEMORY_H__

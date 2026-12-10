@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Memory/Allocators/SIRThreadLocalAllocator.h>
 #include <Core/Memory/Allocators/SIRBuddyAllocator.h>
 #include <Core/Memory/Allocators/SIRCacheAllocator.h>
-#include <Core/Memory/Allocators/SIRHandleHeap.h>
+#include <Core/Memory/Heaps/SIRHandleHeap.h>
 #include <Core/Memory/Allocators/SIRFreeListAllocator.h>
 #include <Core/Memory/Allocators/SIRTLSFAllocator.h>
 #include <Core/Memory/Allocators/SIRPoolAllocator.h>
@@ -32,15 +32,28 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Memory/Allocators/SIRRingAllocator.h>
 #include <new>
 
-sirOwner_s::sirOwner_s( void )
-    : pAllocator( nullptr ), ppSegments( nullptr ), nSegmentCount( 0 ), nType( 0 ), nSeat( 0 ), nWarmSlabs( 0 ), nMaximumVictims( 0 ),
-      nPriority( 0 ), nPendingBytes( 0 ), nServicing( 0 )
+SIROwner::SIROwner( void )
+	: pAllocator( nullptr ),
+	  ppSegments( nullptr ),
+	  nSegmentCount( 0 ),
+	  nType( 0 ),
+	  nSeat( 0 ),
+	  nWarmSlabs( 0 ),
+	  nMaximumVictims( 0 ),
+	  nPriority( 0 ),
+	  nPendingBytes( 0 ),
+	  nServicing( 0 )
 {
 }
 
 SIRMemoryPressureCoordinator::SIRMemoryPressureCoordinator( void )
-    : m_pManager( nullptr ), m_pOwners( nullptr ), m_nOwnerCapacity( 0 ), m_nOwnerCount( 0 ), m_nRequestedBytes( 0 ),
-      m_nReclaimedBytes( 0 ), m_nCanceledBytes( 0 )
+	: m_pManager( nullptr ),
+	  m_pOwners( nullptr ),
+	  m_nOwnerCapacity( 0 ),
+	  m_nOwnerCount( 0 ),
+	  m_nRequestedBytes( 0 ),
+	  m_nReclaimedBytes( 0 ),
+	  m_nCanceledBytes( 0 )
 {
 }
 
@@ -49,13 +62,13 @@ bool SIRMemoryPressureCoordinator::init( SIRMemoryManager *pManager, uint32_t nO
 	if ( m_pManager != nullptr || pManager == nullptr || nOwnerCapacity == 0 || !pManager->isInitialized() ) {
 		return false;
 	}
-	const uint64_t nBytes = static_cast<uint64_t>( nOwnerCapacity ) * sizeof( sirOwner_t );
-	sirOwner_t *pOwners = static_cast<sirOwner_t *>(  pManager->allocateMetadata( nBytes, alignof( sirOwner_t ) )  );
+	const uint64_t nBytes = static_cast<uint64_t>( nOwnerCapacity ) * sizeof( SIROwner );
+	SIROwner *pOwners = static_cast<SIROwner *>( pManager->allocateMetadata( nBytes, alignof( SIROwner ) ) );
 	if ( pOwners == nullptr ) {
 		return false;
 	}
 	for ( uint32_t i = 0; i < nOwnerCapacity; ++i ) {
-		new ( pOwners + i ) sirOwner_t();
+		new ( pOwners + i ) SIROwner();
 	}
 	m_pOwners = pOwners;
 	m_nOwnerCapacity = nOwnerCapacity;
@@ -63,13 +76,14 @@ bool SIRMemoryPressureCoordinator::init( SIRMemoryManager *pManager, uint32_t nO
 	return true;
 }
 
-bool SIRMemoryPressureCoordinator::registerOwner( const sirReclaimOwnerConfig_t& config, uint32_t *pIndex )
+bool SIRMemoryPressureCoordinator::registerOwner( const SIRReclaimOwnerConfig& config, uint32_t *pIndex )
 {
 	// Registration must complete before pressure requests or owner services begin.
 	const uint32_t nIndex = m_nOwnerCount.load( std::memory_order_relaxed );
-	if ( m_pManager == nullptr || pIndex == nullptr || config.pAllocator == nullptr || config.ppSegments == nullptr ||
-	     config.nSegmentCount == 0 || config.nOwnerType > static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_COMPACT_BUCKET ) ||
-	     ( config.nOwnerType == static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_CACHE_EVICT ) && config.nMaximumVictims == 0 ) || nIndex >= m_nOwnerCapacity ) {
+	if ( m_pManager == nullptr || pIndex == nullptr || config.pAllocator == nullptr || config.ppSegments == nullptr || config.nSegmentCount == 0 ||
+		 config.nOwnerType > static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimCompactBucket ) ||
+		 ( config.nOwnerType == static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimCacheEvict ) && config.nMaximumVictims == 0 ) ||
+		 nIndex >= m_nOwnerCapacity ) {
 		return false;
 	}
 	for ( uint32_t i = 0; i < config.nSegmentCount; ++i ) {
@@ -78,7 +92,7 @@ bool SIRMemoryPressureCoordinator::registerOwner( const sirReclaimOwnerConfig_t&
 		}
 	}
 	for ( uint32_t k = 0; k < nIndex; ++k ) {
-		const sirOwner_t& existing = m_pOwners[k];
+		const SIROwner& existing = m_pOwners[k];
 		for ( uint32_t i = 0; i < config.nSegmentCount; ++i ) {
 			for ( uint32_t j = 0; j < existing.nSegmentCount; ++j ) {
 				if ( config.ppSegments[i] == existing.ppSegments[j] ) {
@@ -88,14 +102,15 @@ bool SIRMemoryPressureCoordinator::registerOwner( const sirReclaimOwnerConfig_t&
 		}
 	}
 	SIRMemorySegment **ppCopy = ( ( SIRMemorySegment ** )( m_pManager->allocateMetadata(
-	    static_cast<uint64_t>( config.nSegmentCount ) * sizeof( SIRMemorySegment * ), alignof( SIRMemorySegment * ) ) ) );
+		static_cast<uint64_t>( config.nSegmentCount ) * sizeof( SIRMemorySegment * ), alignof( SIRMemorySegment * )
+	) ) );
 	if ( ppCopy == nullptr ) {
 		return false;
 	}
 	for ( uint32_t i = 0; i < config.nSegmentCount; ++i ) {
 		ppCopy[i] = config.ppSegments[i];
 	}
-	sirOwner_t& owner = m_pOwners[nIndex];
+	SIROwner& owner = m_pOwners[nIndex];
 	owner.pAllocator = config.pAllocator;
 	owner.ppSegments = ppCopy;
 	owner.nSegmentCount = config.nSegmentCount;
@@ -122,14 +137,13 @@ bool SIRMemoryPressureCoordinator::requestReclaim( uint64_t nTargetBytes )
 	for ( uint32_t i = 0; i < nCount; ++i ) {
 		std::atomic<uint64_t>& pending = m_pOwners[i].nPendingBytes;
 		uint64_t nOld = pending.load( std::memory_order_relaxed );
-		while ( nOld < nTargetBytes &&
-		        !pending.compare_exchange_weak( nOld, nTargetBytes, std::memory_order_release, std::memory_order_relaxed ) ) {
+		while ( nOld < nTargetBytes && !pending.compare_exchange_weak( nOld, nTargetBytes, std::memory_order_release, std::memory_order_relaxed ) ) {
 		}
 	}
 	return true;
 }
 
-uint64_t SIRMemoryPressureCoordinator::countOwnerCommitted( const sirOwner_t& owner ) const
+uint64_t SIRMemoryPressureCoordinator::countOwnerCommitted( const SIROwner& owner ) const
 {
 	uint64_t nBytes = 0;
 	for ( uint32_t i = 0; i < owner.nSegmentCount; ++i ) {
@@ -138,44 +152,44 @@ uint64_t SIRMemoryPressureCoordinator::countOwnerCommitted( const sirOwner_t& ow
 	return nBytes;
 }
 
-bool SIRMemoryPressureCoordinator::trimOwner( sirOwner_t& owner, uint64_t nTargetBytes )
+bool SIRMemoryPressureCoordinator::trimOwner( SIROwner& owner, uint64_t nTargetBytes )
 {
 	switch ( owner.nType ) {
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_COMPACT_BUCKET ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimCompactBucket ):
 		if ( static_cast<SIRCompactBucketAllocator *>( owner.pAllocator )->getAttachedSeat() == UINT32_MAX ) {
 			return false;
 		}
 		static_cast<SIRCompactBucketAllocator *>( owner.pAllocator )->drainRemote();
 		static_cast<SIRCompactBucketAllocator *>( owner.pAllocator )->trimEmptySlabs( owner.nWarmSlabs );
 		return true;
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_SLAB ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimSlab ):
 		return static_cast<SIRSlabAllocator *>( owner.pAllocator )->trimEmptySlabsTo( owner.nWarmSlabs );
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_SIZE_CLASSES ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimSizeClasses ):
 		return static_cast<SIRReclaimableSizeClassAllocator *>( owner.pAllocator )->trimIdle();
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_SIZE_CLASSES_PRESSURE ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimSizeClassesPressure ):
 		return static_cast<SIRReclaimableSizeClassAllocator *>( owner.pAllocator )->trimTo( 0 );
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_THREAD_SEAT ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimThreadSeat ):
 		return static_cast<SIRThreadLocalAllocator *>( owner.pAllocator )->trimSeat( owner.nSeat, owner.nWarmSlabs );
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_BUDDY ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimBuddy ):
 		return static_cast<SIRBuddyAllocator *>( owner.pAllocator )->trimUnusedPages();
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_CACHE ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimCache ):
 		return static_cast<SIRCacheAllocator *>( owner.pAllocator )->trimUnusedPages();
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_HANDLE ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimHandle ):
 		return static_cast<SIRHandleHeap *>( owner.pAllocator )->trimUnusedPages();
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_FREE_LIST ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimFreeList ):
 		return static_cast<SIRFreeListAllocator *>( owner.pAllocator )->trimUnusedPages();
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_TLSF ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimTlsf ):
 		return static_cast<SIRTLSFAllocator *>( owner.pAllocator )->trimUnusedPages();
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_POOL ): {
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimPool ): {
 		SIRPoolAllocator *pPool = static_cast<SIRPoolAllocator *>( owner.pAllocator );
 		return pPool->getLiveSlots() == 0 && pPool->reset( true );
 	}
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_FRAME ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimFrame ):
 		return static_cast<SIRFrameAllocator *>( owner.pAllocator )->trimIdle();
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_CACHE_EVICT ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimCacheEvict ):
 		static_cast<SIRCacheAllocator *>( owner.pAllocator )->reclaimCold( nTargetBytes, owner.nMaximumVictims );
 		return true;
-	case static_cast<uint32_t>( SIRReclaimOwnerType::SIR_RECLAIM_RING ):
+	case static_cast<uint32_t>( SIRReclaimOwnerType::ReclaimRing ):
 		return static_cast<SIRRingAllocator *>( owner.pAllocator )->trimIfEmpty();
 	default:
 		return false;
@@ -187,7 +201,7 @@ uint64_t SIRMemoryPressureCoordinator::serviceOwner( uint32_t nIndex )
 	if ( m_pOwners == nullptr || nIndex >= m_nOwnerCount.load( std::memory_order_acquire ) ) {
 		return 0;
 	}
-	sirOwner_t& owner = m_pOwners[nIndex];
+	SIROwner& owner = m_pOwners[nIndex];
 	uint64_t nRequested = 0;
 	{
 		SIRScopedLock<SIRMutex> lock( m_RequestMutex );
@@ -204,8 +218,8 @@ uint64_t SIRMemoryPressureCoordinator::serviceOwner( uint32_t nIndex )
 			nReclaimed = nBefore > nAfter ? nBefore - nAfter : 0;
 		} else {
 			uint64_t nOld = owner.nPendingBytes.load( std::memory_order_relaxed );
-			while ( nOld < nRequested &&
-			        !owner.nPendingBytes.compare_exchange_weak( nOld, nRequested, std::memory_order_release, std::memory_order_relaxed ) ) {
+			while (
+				nOld < nRequested && !owner.nPendingBytes.compare_exchange_weak( nOld, nRequested, std::memory_order_release, std::memory_order_relaxed ) ) {
 			}
 		}
 		m_nReclaimedBytes.fetch_add( nReclaimed, std::memory_order_relaxed );
@@ -223,9 +237,8 @@ uint32_t SIRMemoryPressureCoordinator::findNextPendingOwner( uint32_t nMaxPriori
 	uint32_t nChosen = UINT32_MAX;
 	uint32_t nPriority = UINT32_MAX;
 	for ( uint32_t i = 0; i < nCount; ++i ) {
-		const sirOwner_t& owner = m_pOwners[i];
-		if ( owner.nPriority <= nMaxPriority && owner.nPriority <= nPriority &&
-		     owner.nPendingBytes.load( std::memory_order_acquire ) != 0 ) {
+		const SIROwner& owner = m_pOwners[i];
+		if ( owner.nPriority <= nMaxPriority && owner.nPriority <= nPriority && owner.nPendingBytes.load( std::memory_order_acquire ) != 0 ) {
 			if ( owner.nPriority < nPriority || nChosen == UINT32_MAX ) {
 				nChosen = i;
 				nPriority = owner.nPriority;
@@ -235,10 +248,10 @@ uint32_t SIRMemoryPressureCoordinator::findNextPendingOwner( uint32_t nMaxPriori
 	return nChosen;
 }
 
-sirPressureStats_t SIRMemoryPressureCoordinator::getStats( void ) const
+SIRPressureStats SIRMemoryPressureCoordinator::getStats( void ) const
 {
 	SIRScopedLock<SIRMutex> lock( m_RequestMutex );
-	sirPressureStats_t stats {};
+	SIRPressureStats stats{};
 	stats.nRequestedBytes = m_nRequestedBytes.load( std::memory_order_relaxed );
 	stats.nReclaimedBytes = m_nReclaimedBytes.load( std::memory_order_relaxed );
 	stats.nCanceledBytes = m_nCanceledBytes.load( std::memory_order_relaxed );
@@ -279,8 +292,7 @@ bool SIRMemoryPressureCoordinator::shutdown( void )
 		return false;
 	}
 	for ( uint32_t i = 0; i < m_nOwnerCount.load( std::memory_order_relaxed ); ++i ) {
-		if ( m_pOwners[i].nServicing.load( std::memory_order_acquire ) != 0 ||
-		     m_pOwners[i].nPendingBytes.load( std::memory_order_acquire ) != 0 ) {
+		if ( m_pOwners[i].nServicing.load( std::memory_order_acquire ) != 0 || m_pOwners[i].nPendingBytes.load( std::memory_order_acquire ) != 0 ) {
 			return false;
 		}
 	}

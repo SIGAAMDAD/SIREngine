@@ -84,13 +84,13 @@ static void testVirtualBackingFaultRecovery( void )
 	const uint64_t nPage = SIRVirtualMemory::getPageSize();
 	SIR_MEMORY_FAULT_CHECK( nPage != 0 );
 	SIRMemoryManager memory;
-	const sirMemoryConfig_t config = { nPage * 128, nPage * 32, nPage * 8, 4 };
+	const SIRMemoryConfig config = { nPage * 128, nPage * 32, nPage * 8, 4 };
 	s_bFailReserve.store( true, std::memory_order_relaxed );
 	SIR_MEMORY_FAULT_CHECK( !memory.init( config ) && !memory.isInitialized() );
 	s_bFailProtection.store( true, std::memory_order_relaxed );
 	SIR_MEMORY_FAULT_CHECK( !memory.init( config ) && !memory.isInitialized() );
 	SIR_MEMORY_FAULT_CHECK( memory.init( config ) );
-	SIRMemorySegment *pSegment = memory.createSegment( "fault-backing", nPage * 4, nPage * 4, SIR_MEMORY_DOMAIN_STREAMING );
+	SIRMemorySegment *pSegment = memory.createSegment( "fault-backing", nPage * 4, nPage * 4, MemoryDomainStreaming );
 	SIR_MEMORY_FAULT_CHECK( pSegment != nullptr );
 	s_bFailProtection.store( true, std::memory_order_relaxed );
 	SIR_MEMORY_FAULT_CHECK( !pSegment->commit( 0, nPage ) );
@@ -108,9 +108,9 @@ static void testVirtualBackingFaultRecovery( void )
 	SIR_MEMORY_FAULT_CHECK( memory.allocateMetadata( nPage * 2, 8 ) != nullptr );
 	SIR_MEMORY_FAULT_CHECK( memory.allocateMetadata( nPage, 8 ) != nullptr );
 	SIR_MEMORY_FAULT_CHECK( memory.allocateMetadata( nPage, 8 ) != nullptr );
-	SIR_MEMORY_FAULT_CHECK( memory.allocateMetadata( nPage, 8, SIR_MEMORY_DOMAIN_CORE ) != nullptr );
-	SIR_MEMORY_FAULT_CHECK( memory.getDomainStats( SIR_MEMORY_DOMAIN_CORE ).nCommittedBytes >= nPage * 2 );
-	SIR_MEMORY_FAULT_CHECK( !memory.setDomainCommitLimit( SIR_MEMORY_DOMAIN_CORE, nPage ) );
+	SIR_MEMORY_FAULT_CHECK( memory.allocateMetadata( nPage, 8, MemoryDomainCore ) != nullptr );
+	SIR_MEMORY_FAULT_CHECK( memory.getDomainStats( MemoryDomainCore ).nCommittedBytes >= nPage * 2 );
+	SIR_MEMORY_FAULT_CHECK( !memory.setDomainCommitLimit( MemoryDomainCore, nPage ) );
 	s_bFailProtection.store( true, std::memory_order_relaxed );
 	SIR_MEMORY_FAULT_CHECK( memory.allocateRecyclableMetadataPage() == nullptr );
 	void *pPage = memory.allocateRecyclableMetadataPage();
@@ -135,7 +135,7 @@ static void testInvalidOperatingSystemPageSize( void )
 	if ( nChild == 0 ) {
 		s_bInvalidPageSize.store( true, std::memory_order_relaxed );
 		SIRMemoryManager memory;
-		const sirMemoryConfig_t config = { 4096 * 128, 4096 * 32, 4096 * 8, 4 };
+		const SIRMemoryConfig config = { 4096 * 128, 4096 * 32, 4096 * 8, 4 };
 		SIR_MEMORY_FAULT_CHECK( !memory.init( config ) && !memory.isInitialized() );
 		exit( 0 );
 	}

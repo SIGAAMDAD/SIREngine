@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D11/SIRD3D11Handles.h>
+#include <Renderer/Drivers/D3d11/SIRD3D11Handles.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -32,7 +32,7 @@ int main( void )
 	int nNativeA = 13;
 	int nNativeB = 41;
 	SIRD3D11Handles handles( 7 );
-	sirD3D11ObjectInfo_t object = { &nNativeA, 256, SIR_GRAPHICS_HANDLE_BUFFER, SIR_GRAPHICS_MEMORY_GPU_LOCAL };
+	SIRD3D11ObjectInfo object = { &nNativeA, 256, SIR_GRAPHICS_HANDLE_BUFFER, SIR_GRAPHICS_MEMORY_GPU_LOCAL };
 	sirGraphicsHandle_t handle = {};
 	sirD3D11Check( handles.getDeviceGeneration() == 7 );
 	sirD3D11Check( handles.getActiveCount() == 0 );
@@ -41,7 +41,7 @@ int main( void )
 	sirD3D11Check( handles.create( object, &handle ) == SIR_GRAPHICS_SUCCESS );
 	sirD3D11Check( handle.nSlot == 0 && handle.nGeneration == 1 && handle.nDeviceGeneration == 7 );
 	sirD3D11Check( handles.getActiveCount() == 1 && handles.getAllocatedBytes() == 256 );
-	sirD3D11ObjectSlot_t *pSlot = nullptr;
+	SIRD3D11ObjectSlot *pSlot = nullptr;
 	sirD3D11Check( handles.lookup( handle, nullptr ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	sirD3D11Check( handles.lookup( handle, &pSlot ) == SIR_GRAPHICS_SUCCESS && pSlot != nullptr );
 	sirGraphicsHandle_t invalid = handle;
@@ -88,6 +88,6 @@ int main( void )
 	sirD3D11Check( overflow.create( object, &handle ) == SIR_GRAPHICS_SUCCESS );
 	object.nSizeBytes = 1;
 	sirD3D11Check( overflow.create( object, &handle ) == SIR_GRAPHICS_CAPACITY_EXCEEDED );
-	printf( "D3D11 handle tests: %u assertions, %u failures\n", s_nAssertions, s_nFailures );
+	printf( "D3d11 handle tests: %u assertions, %u failures\n", s_nAssertions, s_nFailures );
 	return s_nFailures == 0 ? 0 : 1;
 }

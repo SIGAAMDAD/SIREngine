@@ -22,7 +22,7 @@ class SIRReplayTestBackend final : public SIRInputBackend
 public:
 	sirInputBackendId_t id( void ) const noexcept override
 	{
-		return SIR_INPUT_TEST;
+		return InputTest;
 	}
 	void sample( SIRInputService& service ) noexcept override
 	{
@@ -32,7 +32,7 @@ public:
 	{
 		( void )service;
 	}
-	bool vibrate( sirInputDeviceId_t hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
+	bool vibrate( SIRInputDeviceId hDevice, uint16_t nLeft, uint16_t nRight ) noexcept override
 	{
 		( void )hDevice;
 		( void )nLeft;
@@ -54,9 +54,9 @@ static bool sirTestReplayServiceTick( void ) noexcept
 		return false;
 	}
 	const sirInputActionBinding_t first = {
-	    7, 10, 42, SIR_INPUT_NO_CHORD, 0, 0, 32767, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_NONE };
+	    7, 10, 42, SIR_INPUT_NO_CHORD, 0, 0, 32767, InputKeyboard, InputButton, SIR_INPUT_BIND_NONE };
 	const sirInputActionBinding_t second = {
-	    8, 11, 43, SIR_INPUT_NO_CHORD, 1, 0, 32767, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_NONE };
+	    8, 11, 43, SIR_INPUT_NO_CHORD, 1, 0, 32767, InputKeyboard, InputButton, SIR_INPUT_BIND_NONE };
 	if ( !input.actions().addBinding( first ) || !input.actions().addBinding( second ) ) {
 		return false;
 	}
@@ -66,15 +66,15 @@ static bool sirTestReplayServiceTick( void ) noexcept
 	if ( !writer.beginRecord( szTape, sizeof( szTape ) ) || !input.begin( 21 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t hFirst = {};
-	sirInputDeviceId_t hSecond = {};
-	if ( !input.connect( { 0, 100, SIR_INPUT_TEST, SIR_INPUT_KEYBOARD }, &hFirst ) ||
-	     !input.connect( { 0, 101, SIR_INPUT_TEST, SIR_INPUT_KEYBOARD }, &hSecond ) || !input.pairUser( hSecond, 1 ) ) {
+	SIRInputDeviceId hFirst = {};
+	SIRInputDeviceId hSecond = {};
+	if ( !input.connect( { 0, 100, InputTest, InputKeyboard }, &hFirst ) ||
+	     !input.connect( { 0, 101, InputTest, InputKeyboard }, &hSecond ) || !input.pairUser( hSecond, 1 ) ) {
 		return false;
 	}
-	const sirInputControlChange_t szTap[] = { { SIR_INPUT_BUTTON, 42, 1 }, { SIR_INPUT_BUTTON, 42, 0 } };
-	const sirInputControlChange_t szHeld = { SIR_INPUT_BUTTON, 43, 1 };
-	if ( !input.emitControls( SIR_INPUT_TEST, hFirst, szTap, 2 ) || !input.emitControls( SIR_INPUT_TEST, hSecond, &szHeld, 1 ) ||
+	const SIRInputControlChange szTap[] = { { InputButton, 42, 1 }, { InputButton, 42, 0 } };
+	const SIRInputControlChange szHeld = { InputButton, 43, 1 };
+	if ( !input.emitControls( InputTest, hFirst, szTap, 2 ) || !input.emitControls( InputTest, hSecond, &szHeld, 1 ) ||
 	     !input.publish() || !input.recordReplayTick( writer, szKeys, 2 ) ) {
 		return false;
 	}
@@ -89,8 +89,8 @@ static bool sirTestReplayServiceTick( void ) noexcept
 	if ( !input.begin( 22 ) || input.recordReplayTick( writer, szKeys, 2 ) ) {
 		return false;
 	}
-	const sirInputControlChange_t szRelease = { SIR_INPUT_BUTTON, 43, 0 };
-	if ( !input.emitControls( SIR_INPUT_TEST, hSecond, &szRelease, 1 ) || !input.publish() ||
+	const SIRInputControlChange szRelease = { InputButton, 43, 0 };
+	if ( !input.emitControls( InputTest, hSecond, &szRelease, 1 ) || !input.publish() ||
 	     !input.recordReplayTick( writer, szKeys, 2 ) ) {
 		return false;
 	}
@@ -211,20 +211,20 @@ static bool sirTestHistoryServiceCapture( void ) noexcept
 		return false;
 	}
 	const sirInputActionBinding_t binding = {
-	    91, 31, 66, SIR_INPUT_NO_CHORD, 0, 0, 32767, SIR_INPUT_KEYBOARD, SIR_INPUT_BUTTON, SIR_INPUT_BIND_NONE };
+	    91, 31, 66, SIR_INPUT_NO_CHORD, 0, 0, 32767, InputKeyboard, InputButton, SIR_INPUT_BIND_NONE };
 	if ( !input.actions().addBinding( binding ) || !input.begin( 51 ) ) {
 		return false;
 	}
-	sirInputDeviceId_t hKeyboard = {};
-	const sirInputControlChange_t pressed = { SIR_INPUT_BUTTON, 66, 1 };
+	SIRInputDeviceId hKeyboard = {};
+	const SIRInputControlChange pressed = { InputButton, 66, 1 };
 	const sirInputReplayKey_t key = { 91, 0 };
-	if ( !input.connect( { 0, 801, SIR_INPUT_TEST, SIR_INPUT_KEYBOARD }, &hKeyboard ) ||
-	     !input.emitControls( SIR_INPUT_TEST, hKeyboard, &pressed, 1 ) || input.captureHistoryTick( history, &key, 1 ) ||
+	if ( !input.connect( { 0, 801, InputTest, InputKeyboard }, &hKeyboard ) ||
+	     !input.emitControls( InputTest, hKeyboard, &pressed, 1 ) || input.captureHistoryTick( history, &key, 1 ) ||
 	     !input.publish() || !input.captureHistoryTick( history, &key, 1 ) || history.count() != 1 ) {
 		return false;
 	}
-	const sirInputControlChange_t released = { SIR_INPUT_BUTTON, 66, 0 };
-	if ( !input.begin( 52 ) || !input.emitControls( SIR_INPUT_TEST, hKeyboard, &released, 1 ) || !input.publish() ||
+	const SIRInputControlChange released = { InputButton, 66, 0 };
+	if ( !input.begin( 52 ) || !input.emitControls( InputTest, hKeyboard, &released, 1 ) || !input.publish() ||
 	     !input.captureHistoryTick( history, &key, 1 ) || history.count() != 2 ) {
 		return false;
 	}
@@ -447,19 +447,19 @@ static bool sirTestReplayRejectsOutOfRangeActionState( void ) noexcept
 		return false;
 	}
 	const sirInputActionBinding_t binding = {
-	    77, 33, 0, SIR_INPUT_NO_CHORD, 0, 0, 32767, SIR_INPUT_CONTROLLER, SIR_INPUT_AXIS, SIR_INPUT_BIND_NONE };
+	    77, 33, 0, SIR_INPUT_NO_CHORD, 0, 0, 32767, InputController, InputAxis, SIR_INPUT_BIND_NONE };
 	if ( !actions.addBinding( binding ) ) {
 		return false;
 	}
 	// Deliberately bypass the physical collector's Q15 checks to prove that
 	// the replay writer rejects a malformed logical action before serialization.
-	sirInputFrame_t frame = {};
+	SIRInputFrame frame = {};
 	frame.nTick = 1;
 	frame.nCount = 1;
 	frame.devices[0] = { 0, 1 };
 	frame.events[0].hDevice = { 0, 1 };
-	frame.events[0].eClass = SIR_INPUT_CONTROLLER;
-	frame.events[0].eSignal = SIR_INPUT_CONNECTED;
+	frame.events[0].eClass = InputController;
+	frame.events[0].eSignal = InputConnected;
 	frame.nConnected[0] = 1;
 	frame.nUsers[0] = 0;
 	frame.state[0].nAxes[0] = 65535;
@@ -481,7 +481,7 @@ int main( void )
 	     !sirTestHistoryServiceCapture() || !sirTestReplayMalformedHeaders() || !sirTestReplayMalformedActionRecords() ||
 	     !sirTestReplayTapeValidationBoundaries() || !sirTestReplayModeAndMultiuserBoundaries() ||
 	     !sirTestReplayRejectsOutOfRangeActionState() ) {
-		fputs( "SIRInputReplayTests FAILED\n", stderr );
+		fputs( "SIRInputReplayTests Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRInputReplayTests PASS" );

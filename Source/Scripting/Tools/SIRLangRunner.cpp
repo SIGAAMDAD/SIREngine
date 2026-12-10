@@ -14,6 +14,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Scripting/Language/SIRLangBytecode.h>
+#include <Core/VFS/SIRVirtualFileSystem.h>
+#include <Core/VFS/SIRVFSNativeFile.h>
 
 #include <errno.h>
 #include <stdio.h>
@@ -26,42 +28,48 @@ constexpr uint32_t SIR_LANG_RUN_MAX_INSTRUCTIONS = 16384;
 constexpr uint32_t SIR_LANG_RUN_MAX_PARAMETERS = 1024;
 constexpr uint32_t SIR_LANG_RUN_MAX_CALL_ARGUMENTS = 2048;
 
-typedef struct sirLangRunnerBuffers_s
+struct SIRLangRunnerBuffers
 {
 	uint8_t szBytecode[SIR_LANG_RUN_MAX_BYTES];
-	sirLangCIRFunction_t szFunctions[SIR_LANG_RUN_MAX_FUNCTIONS];
-	sirLangCIRInstruction_t szInstructions[SIR_LANG_RUN_MAX_INSTRUCTIONS];
+	SIRLangCIRFunction szFunctions[SIR_LANG_RUN_MAX_FUNCTIONS];
+	SIRLangCIRInstruction szInstructions[SIR_LANG_RUN_MAX_INSTRUCTIONS];
 	SIRLangValueKind szParameterTypes[SIR_LANG_RUN_MAX_PARAMETERS];
 	uint32_t szCallArguments[SIR_LANG_RUN_MAX_CALL_ARGUMENTS];
-	sirLangVMValue_t szArguments[SIR_LANG_VM_MAX_PARAMETERS];
-	sirLangCIRStorage_t storage;
-} sirLangRunnerBuffers_t;
+	SIRLangVMValue szArguments[SIR_LANG_VM_MAX_PARAMETERS];
+	SIRLangCIRStorage storage;
+};
 
-static sirLangRunnerBuffers_t s_RunBuffers {};
+static SIRLangRunnerBuffers s_RunBuffers{};
 
 static bool sirLangRunReadFile( const char *pszPath, uint32_t *pUsed ) noexcept
 {
 	if ( pszPath == nullptr || pUsed == nullptr ) {
 		return false;
 	}
-	FILE *pFile = fopen( pszPath, "rb" );
-	if ( pFile == nullptr ) {
+	SIRVFSNativeFile *pNativeFile = new SIRVFSNativeFile();
+	SIRVFSFile *pFile = pNativeFile;
+	const SIRFileResult eOpen = SIRVirtualFileSystem::getSingleton()->open( pszPath, static_cast<uint32_t>( SIRVFSAccess::VfsAccessRead ), &pFile );
+	if ( eOpen != SIRFileResult::FileOk ) {
+		delete pNativeFile;
 		return false;
 	}
-	const size_t nBytes = fread( s_RunBuffers.szBytecode, 1, sizeof( s_RunBuffers.szBytecode ), pFile );
-	const int nExtra = fgetc( pFile );
-	const bool bOk = nBytes >= SIR_LANG_BYTECODE_HEADER_BYTES && nExtra == EOF && !ferror( pFile );
-	static_cast<void>(fclose( pFile ));
+	uint64_t nTransferred = 0;
+	const SIRFileResult eRead = pFile->read( s_RunBuffers.szBytecode, sizeof( s_RunBuffers.szBytecode ), &nTransferred );
+	const uint8_t szExtra = 0;
+	uint64_t nExtraRead = 0;
+	const SIRFileResult eExtra = pFile->read( const_cast<uint8_t *>( &szExtra ), 1, &nExtraRead );
+	const bool bOk = eRead == SIRFileResult::FileOk && nTransferred >= SIR_LANG_BYTECODE_HEADER_BYTES && ( eExtra != SIRFileResult::FileOk || nExtraRead == 0 );
+	SIRVirtualFileSystem::getSingleton()->close( &pFile );
 	if ( !bOk ) {
 		return false;
 	}
-	*pUsed = static_cast<uint32_t>(nBytes);
+	*pUsed = static_cast<uint32_t>( nTransferred );
 	return true;
 }
 
-static void sirLangRunSetup( sirLangRunnerBuffers_t *pBuffers ) noexcept
+static void sirLangRunSetup( SIRLangRunnerBuffers *pBuffers ) noexcept
 {
-	sirLangCIRStorage_t& storage = pBuffers->storage;
+	SIRLangCIRStorage& storage = pBuffers->storage;
 	storage.pFunctions = pBuffers->szFunctions;
 	storage.nFunctionCapacity = SIR_LANG_RUN_MAX_FUNCTIONS;
 	storage.pInstructions = pBuffers->szInstructions;
@@ -87,24 +95,24 @@ static bool sirLangRunParseUnsigned( const char *pszValue, uint64_t *pResult ) n
 	if ( errno != 0 || pszEnd == pszValue || *pszEnd != '\0' ) {
 		return false;
 	}
-	*pResult = static_cast<uint64_t>(nValue);
+	*pResult = static_cast<uint64_t>( nValue );
 	return true;
 }
 
 static uint32_t sirLangRunIntegerWidth( SIRLangValueKind eType ) noexcept
 {
 	switch ( eType ) {
-	case SIRLangValueKind::SIR_LANG_VALUE_I8:
-	case SIRLangValueKind::SIR_LANG_VALUE_U8:
+	case SIRLangValueKind::LangValueI8:
+	case SIRLangValueKind::LangValueU8:
 		return 8;
-	case SIRLangValueKind::SIR_LANG_VALUE_I16:
-	case SIRLangValueKind::SIR_LANG_VALUE_U16:
+	case SIRLangValueKind::LangValueI16:
+	case SIRLangValueKind::LangValueU16:
 		return 16;
-	case SIRLangValueKind::SIR_LANG_VALUE_I32:
-	case SIRLangValueKind::SIR_LANG_VALUE_U32:
+	case SIRLangValueKind::LangValueI32:
+	case SIRLangValueKind::LangValueU32:
 		return 32;
-	case SIRLangValueKind::SIR_LANG_VALUE_I64:
-	case SIRLangValueKind::SIR_LANG_VALUE_U64:
+	case SIRLangValueKind::LangValueI64:
+	case SIRLangValueKind::LangValueU64:
 		return 64;
 	default:
 		return 0;
@@ -122,7 +130,7 @@ static bool sirLangRunParseSigned( const char *pszValue, uint32_t nWidth, uint64
 	if ( errno != 0 || pszEnd == pszValue || *pszEnd != '\0' ) {
 		return false;
 	}
-	const int64_t nSigned = static_cast<int64_t>(nParsed);
+	const int64_t nSigned = static_cast<int64_t>( nParsed );
 	if ( nWidth < 64 ) {
 		const int64_t nMin = -( INT64_C( 1 ) << ( nWidth - 1 ) );
 		const int64_t nMax = ( INT64_C( 1 ) << ( nWidth - 1 ) ) - 1;
@@ -134,13 +142,13 @@ static bool sirLangRunParseSigned( const char *pszValue, uint32_t nWidth, uint64
 	return true;
 }
 
-static bool sirLangRunParseArgument( const char *pszValue, SIRLangValueKind eType, sirLangVMValue_t *pValue ) noexcept
+static bool sirLangRunParseArgument( const char *pszValue, SIRLangValueKind eType, SIRLangVMValue *pValue ) noexcept
 {
 	if ( pszValue == nullptr || pValue == nullptr ) {
 		return false;
 	}
 	uint64_t nBits = 0;
-	if ( eType == SIRLangValueKind::SIR_LANG_VALUE_BOOL ) {
+	if ( eType == SIRLangValueKind::LangValueBool ) {
 		if ( strcmp( pszValue, "true" ) == 0 || strcmp( pszValue, "1" ) == 0 ) {
 			nBits = 1;
 		} else if ( strcmp( pszValue, "false" ) == 0 || strcmp( pszValue, "0" ) == 0 ) {
@@ -153,8 +161,8 @@ static bool sirLangRunParseArgument( const char *pszValue, SIRLangValueKind eTyp
 		if ( nWidth == 0 ) {
 			return false;
 		}
-		const bool bSigned =
-		    eType == SIRLangValueKind::SIR_LANG_VALUE_I8 || eType == SIRLangValueKind::SIR_LANG_VALUE_I16 || eType == SIRLangValueKind::SIR_LANG_VALUE_I32 || eType == SIRLangValueKind::SIR_LANG_VALUE_I64;
+		const bool bSigned = eType == SIRLangValueKind::LangValueI8 || eType == SIRLangValueKind::LangValueI16 || eType == SIRLangValueKind::LangValueI32 ||
+							 eType == SIRLangValueKind::LangValueI64;
 		if ( bSigned ) {
 			if ( !sirLangRunParseSigned( pszValue, nWidth, &nBits ) ) {
 				return false;
@@ -186,8 +194,8 @@ int main( int nArgc, char **ppszArgv )
 	}
 	sirLangRunSetup( &s_RunBuffers );
 	const SIRLangVMError eDecode = SIRLangDecodeGraphVM( s_RunBuffers.szBytecode, nBytes, &s_RunBuffers.storage );
-	if ( eDecode != SIRLangVMError::SIR_LANG_VM_OK ) {
-		fprintf( stderr, "SIRLangRunner: invalid or incompatible bytecode (%u)\n", static_cast<unsigned>(eDecode) );
+	if ( eDecode != SIRLangVMError::LangVmOk ) {
+		fprintf( stderr, "SIRLangRunner: invalid or incompatible bytecode (%u)\n", static_cast<unsigned>( eDecode ) );
 		return 4;
 	}
 
@@ -196,8 +204,8 @@ int main( int nArgc, char **ppszArgv )
 		fprintf( stderr, "SIRLangRunner: invalid function index\n" );
 		return 2;
 	}
-	const sirLangCIRFunction_t& function = s_RunBuffers.storage.program.pFunctions[iFunction];
-	if ( nArgc - 3 != static_cast<int>(function.nParameterCount) || function.nParameterCount > SIR_LANG_VM_MAX_PARAMETERS ) {
+	const SIRLangCIRFunction& function = s_RunBuffers.storage.program.pFunctions[iFunction];
+	if ( nArgc - 3 != static_cast<int>( function.nParameterCount ) || function.nParameterCount > SIR_LANG_VM_MAX_PARAMETERS ) {
 		fprintf( stderr, "SIRLangRunner: expected %u arguments\n", function.nParameterCount );
 		return 2;
 	}
@@ -209,19 +217,23 @@ int main( int nArgc, char **ppszArgv )
 		}
 	}
 
-	sirLangVMInvocation_t invocation {};
+	SIRLangVMInvocation invocation{};
 	invocation.nFunctionId = function.nFunctionId;
 	invocation.pArguments = function.nParameterCount != 0 ? s_RunBuffers.szArguments : nullptr;
 	invocation.nArgumentCount = function.nParameterCount;
 	invocation.nFuel = 1000000;
 	invocation.nExpectedLayoutDigest = s_RunBuffers.storage.program.nLayoutDigest;
 	invocation.nExpectedBindingDigest = s_RunBuffers.storage.program.nBindingDigest;
-	const sirLangVMRunResult_t result = SIRLangRunGraphVM( &s_RunBuffers.storage.program, invocation );
-	if ( result.eError != SIRLangVMError::SIR_LANG_VM_OK ) {
-		fprintf( stderr, "SIRLangRunner: execution failed (%u) at node %u\n", static_cast<unsigned>(result.eError), result.nSourceNode );
+	const SIRLangVMRunResult result = SIRLangRunGraphVM( &s_RunBuffers.storage.program, invocation );
+	if ( result.eError != SIRLangVMError::LangVmOk ) {
+		fprintf( stderr, "SIRLangRunner: execution failed (%u) at node %u\n", static_cast<unsigned>( result.eError ), result.nSourceNode );
 		return 5;
 	}
-	printf( "value_type=%u value_bits=%llu fuel=%llu\n", static_cast<unsigned>(result.result.eType), ( unsigned long long )result.result.nBits,
-	        ( unsigned long long )result.nFuelConsumed );
+	printf(
+		"value_type=%u value_bits=%llu fuel=%llu\n",
+		static_cast<unsigned>( result.result.eType ),
+		( unsigned long long )result.result.nBits,
+		( unsigned long long )result.nFuelConsumed
+	);
 	return 0;
 }

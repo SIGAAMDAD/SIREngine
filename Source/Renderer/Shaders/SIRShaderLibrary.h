@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SHADERLIBRARY_H__
-#define __SIR_SHADERLIBRARY_H__
+#ifndef __SIR_SHADER_LIBRARY_H__
+#define __SIR_SHADER_LIBRARY_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,55 +24,38 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Renderer/Shaders/SIRShaderGRDG.h>
+#include <Core/Containers/Associative/Hashed/SIRHashMap.h>
+#include <Core/Containers/Bitwise/SIRBitVector.h>
+#include <Core/Containers/Bitwise/SIRFixedBitset.h>
+#include <Core/Strings/SIRString.h>
+#include <Renderer/RHI/SIRRenderShader.h>
+#include <slang.h>
+#include <slang-com-ptr.h>
 
-// Stateless, scope-bound renderer projection. The library does not own GRDG
-// records, bytes, PSOs or a native driver. The graph and scope must agree.
-typedef struct sirShaderLibraryContext_s
+class SIRShaderLibrary final
 {
-	const SIRResourceGraph *pGraph;
-	const SIRResourceReadScope *pScope;
-	sirShaderGRDGFormats_t formats;
-} sirShaderLibraryContext_t;
+public:
+	static Slang::ComPtr<slang::IGlobalSession> g_pGlobalSession;
 
-typedef struct sirShaderResolveStageRequest_s
-{
-	SIRShaderPass ePass;
-	uint32_t nStageMask;
-	sirShaderPackageValidation_t validation;
-} sirShaderResolveStageRequest_t;
+public:
+	explicit SIRShaderLibrary( void ) noexcept;
+	~SIRShaderLibrary() noexcept;
 
-typedef struct sirShaderResolvedStage_s
-{
-	sirShaderMaterialPassRecord_t material;
-	sirShaderStageRecord_t stage;
-	SIRResourceHandle hShader;
-	SIRResourceView materialView;
-	SIRResourceView shaderView;
-	SIRResourceConstBytes binary;
-	uint64_t nMaterialGraphRevision;
-	uint64_t nShaderGraphRevision;
-	uint64_t nShaderSourceRevision;
-	bool bFixedFunction;
-} sirShaderResolvedStage_t;
+	bool isShaderCached( const SIRString& shaderKey ) const noexcept;
 
-typedef struct sirShaderStagePins_s
-{
-	SIRResourcePinHandle hMaterial;
-	SIRResourcePinHandle hShader;
-	bool bMaterialPinned;
-	bool bShaderPinned;
-} sirShaderStagePins_t;
+	bool loadShader( const SIRString& shaderName ) noexcept;
 
-// On success the binary pointer remains borrowed from the active scope.
-// Consumers must pin the exact revision before scheduling native GPU work.
-SIRResourceResult sirShaderResolveMaterialStage( const sirShaderLibraryContext_t& context, const sirShaderMaterialProjection_t& material,
-                                                 const sirShaderResolveStageRequest_t& request, sirShaderResolvedStage_t *pOut ) noexcept;
+	bool importBlob( const SIR );
 
-// Pin the exact source records captured by the read scope. The provider
-// releases these handles after all driver queue completions using this work.
-SIRResourceResult sirShaderPinResolvedStage( const sirShaderLibraryContext_t& context, const sirShaderResolvedStage_t& resolved,
-                                             uint32_t nProviderId, sirShaderStagePins_t *pOut ) noexcept;
-SIRResourceResult sirShaderReleaseStagePins( const SIRResourceGraph& graph, sirShaderStagePins_t *pPins ) noexcept;
+	//#if SIR_EDITOR
+	bool compileShaders( void ) noexcept;
+	//#endif
 
-#endif // __SIR_SHADERLIBRARY_H__
+private:
+	Slang::ComPtr<slang::ISession> m_pSession;
+
+	SIRHashMap<SIRString, SIRRenderShader> m_Shaders;
+	SIRBitVector m_LoadedFeatures;
+};
+
+#endif // __SIR_SHADER_LIBRARY_H__

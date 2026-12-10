@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v. 2.0. If a copy of the MPL was not distributed with this
+License, v2. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -19,59 +19,29 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/SIRPCH.h>
 
 // clang-format off
-#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+#ifndef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
 
-#include <Core/Containers/SIRVector.h>
-#include <Renderer/RHI/SIRRenderResource.h>
-#include <Renderer/RHI/SIRRenderTypes.h>
-#include "SIRRenderProgram.h"
-#include "SIRRenderShader.h"
+#include "SIRRenderTypes.h"
+#include "SIRRenderResource.h"
+#include "SIRRenderBuffer.h"
 
-class SIRRenderBindingLayout;
-
+/**
+ * @brief An immutable pipeline object that describes a fixed-state representation of a GPU's rendering pipeline that can be
+ * bound to a command buffer for rendering at runtime. The resources bound to the pipeline can be changed, however the pipeline's
+ * internal state cannot be changed once it has been created for performance reasons.
+ */
 class SIRRenderPipeline : public SIRRenderResource
 {
 public:
-	explicit SIRRenderPipeline( const SIRRenderPipeline& ) = delete;
-	explicit SIRRenderPipeline( SIRRenderPipeline&& ) = delete;
-	virtual ~SIRRenderPipeline() noexcept = default;
-
-	SIRRenderPipeline& operator=( const SIRRenderPipeline& ) = delete;
-	SIRRenderPipeline& operator=( SIRRenderPipeline&& ) = delete;
-
-	SIRRenderPipelineType getType( void ) const noexcept
-	{
-		return m_eType;
-	}
-
-	const SIRRenderBindingLayout& getBindingLayout( void ) const noexcept
-	{
-		return *m_pBindingLayout;
-	}
-
-	const SIRRenderProgram& getProgram( void ) const noexcept
-	{
-		return *m_Program;
-	}
+	virtual ~SIRRenderPipeline() noexcept;
 
 protected:
-	explicit SIRRenderPipeline( const SIRSharedPtr<SIRRenderDevice>& device,
-	                            SIRRenderPipelineType eType,
-	                            const SIRSharedPtr<SIRRenderBindingLayout>& layout,
-	                            const SIRSharedPtr<SIRRenderProgram>& program ) noexcept
-	    : SIRRenderResource( device ),
-	      m_eType( eType ),
-	      m_pBindingLayout( layout ),
-	      m_Program( program )
-	{
-	}
+	explicit SIRRenderPipeline( const SIRSharedPtr<SIRRenderDevice>& pDevice, const SIRRenderPipelineDesc& rDesc ) noexcept;
 
-	SIRRenderPipelineType m_eType{};
-	SIRSharedPtr<SIRRenderBindingLayout> m_pBindingLayout;
-	SIRSharedPtr<SIRRenderProgram> m_Program;
+	using SIRRenderResource::SIRRenderResource;
 };
 
 #endif // __SIR_RENDER_PIPELINE_H__

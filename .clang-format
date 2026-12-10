@@ -1,9 +1,8 @@
-# SIREngine first-party C++ only. LLVM 23.1.5; independently owned vendor style is unchanged.
 BasedOnStyle: LLVM
 Language: Cpp
 Standard: Latest
-ColumnLimit: 180
-UseTab: ForIndentation
+ColumnLimit: 160
+UseTab: Always
 IndentWidth: 4
 TabWidth: 4
 ContinuationIndentWidth: 4
@@ -34,9 +33,19 @@ AllowShortCaseLabelsOnASingleLine: false
 AllowShortFunctionsOnASingleLine: None
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
 AlwaysBreakTemplateDeclarations: Yes
 AlwaysBreakBeforeMultilineStrings: false
 BinPackArguments: false
+BreakAfterReturnType: None
+PenaltyReturnTypeOnItsOwnLine: 1000000
+BreakAfterOpenBracketFunction: true
+BreakBeforeReturnType: None
+BreakFunctionDefinitionParameters: false
+BreakFunctionDeclarationParameters: false
+BreakBeforeCloseBracketFunction: true
+PackParameters:
+  BinPack: OnePerLine
 BinPackParameters: false
 BreakBeforeBinaryOperators: None
 BreakBeforeTernaryOperators: true
@@ -52,6 +61,7 @@ AlignConsecutiveBitFields:
 AlignTrailingComments:
   Kind: Never
 AlignOperands: Align
+AlignAfterOpenBracket: false
 AlignEscapedNewlines: DontAlign
 AlignArrayOfStructures: None
 AlignConsecutiveMacros:

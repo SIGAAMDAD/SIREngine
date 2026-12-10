@@ -13,20 +13,30 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LOGGERSINK_H__
-#define __SIR_LOGGERSINK_H__
+#ifndef __SIR_LOGGER_SINK_H__
+#define __SIR_LOGGER_SINK_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include <Core/Diagnostics/Logging/SIRLogTypes.h>
 
-enum class sirLogSinkResult : uint8_t
+enum class SIRLogSinkResult : uint8_t
 {
-	SIR_LOG_SINK_OK,
-	SIR_LOG_SINK_FULL,
-	SIR_LOG_SINK_BUSY,
-	SIR_LOG_SINK_ERROR,
-	SIR_LOG_SINK_INVALID,
-	SIR_LOG_SINK_UNSUPPORTED
+	LogSinkOk,
+	LogSinkFull,
+	LogSinkBusy,
+	LogSinkError,
+	LogSinkInvalid,
+	LogSinkUnsupported
 };
+
+struct SIREmergencyRecord;
 
 class SIRLoggerSink
 {
@@ -35,10 +45,17 @@ public:
 	SIRLoggerSink( const SIRLoggerSink& ) = delete;
 	SIRLoggerSink( SIRLoggerSink&& ) = delete;
 	virtual ~SIRLoggerSink( void ) noexcept = default;
+	
 	SIRLoggerSink& operator=( const SIRLoggerSink& ) = delete;
 	SIRLoggerSink& operator=( SIRLoggerSink&& ) = delete;
-	[[nodiscard]] virtual sirLogSinkResult write( const sirLogRecord_t& record ) noexcept = 0;
-	[[nodiscard]] virtual sirLogSinkResult flush( void ) noexcept = 0;
+
+	[[nodiscard]] virtual SIRLogSinkResult write( const SIRLogRecord& record ) noexcept = 0;
+	[[nodiscard]] virtual SIRLogSinkResult flush( void ) noexcept = 0;
+
+	// Cached on attachment. Opt in only if panicWrite never waits, allocates,
+	// enters the logger, or calls a subsystem that can be held by a failed thread.
+	virtual bool canBeUsedOnPanicThread( void ) const noexcept { return false; }
+	virtual void panicWrite( const SIREmergencyRecord& ) noexcept {}
 };
 
-#endif
+#endif // __SIR_LOGGER_SINK_H__

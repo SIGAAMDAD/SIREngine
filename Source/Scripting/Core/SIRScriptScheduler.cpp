@@ -18,7 +18,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <string.h>
 
 SIRScriptScheduler::SIRScriptScheduler( void ) noexcept
-    : m_Allocator{}, m_nAllocatedPayloadBytes( 0 ), m_nPeakPayloadBytes( 0 ), m_nLivePayloads( 0 ), m_nFreeHead( 1 ), m_nSequence( 0 )
+	: m_Allocator{},
+	  m_nAllocatedPayloadBytes( 0 ),
+	  m_nPeakPayloadBytes( 0 ),
+	  m_nLivePayloads( 0 ),
+	  m_nFreeHead( 1 ),
+	  m_nSequence( 0 )
 {
 	memset( m_szSlots, 0, sizeof( m_szSlots ) );
 	memset( m_szHeads, 0, sizeof( m_szHeads ) );
@@ -42,66 +47,70 @@ uint32_t SIRScriptScheduler::nextGeneration( uint32_t nGeneration ) noexcept
 
 void SIRScriptScheduler::release( uint32_t nSlot ) noexcept
 {
-	sirScriptScheduledSlot_t& slot = m_szSlots[nSlot];
+	SIRScriptScheduledSlot& slot = m_szSlots[nSlot];
 	slot.bActive = false;
 	slot.nGeneration = nextGeneration( slot.nGeneration );
 	slot.nNext = m_nFreeHead;
 	m_nFreeHead = nSlot;
 }
 
-SIRScriptResult SIRScriptScheduler::setPayloadAllocator( const sirScriptPayloadAllocatorAPI_t& api ) noexcept
+SIRScriptResult SIRScriptScheduler::setPayloadAllocator( const SIRScriptPayloadAllocatorAPI& api ) noexcept
 {
 	if ( m_nLivePayloads != 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_BUSY;
+		return SIRScriptResult::ScriptBusy;
 	}
 	if ( api.nABIRevision == 0 && api.pAllocate == nullptr && api.pRelease == nullptr ) {
 		m_Allocator = {};
-		return SIRScriptResult::SIR_SCRIPT_OK;
+		return SIRScriptResult::ScriptOk;
 	}
-	if ( api.nABIRevision != SIR_SCRIPT_PAYLOAD_ALLOCATOR_ABI_REVISION || api.pAllocate == nullptr || api.pRelease == nullptr ||
-	     api.nMaximumBytes == 0 || api.nMaximumBytes > 1024 * 1024 || api.nMaximumAlignment < 64 || api.nMaximumAlignment > 4096 ||
-	     ( api.nMaximumAlignment & ( api.nMaximumAlignment - 1 ) ) != 0 ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	if ( api.nABIRevision != SIR_SCRIPT_PAYLOAD_ALLOCATOR_ABI_REVISION || api.pAllocate == nullptr || api.pRelease == nullptr || api.nMaximumBytes == 0 ||
+		 api.nMaximumBytes > 1024 * 1024 || api.nMaximumAlignment < 64 || api.nMaximumAlignment > 4096 ||
+		 ( api.nMaximumAlignment & ( api.nMaximumAlignment - 1 ) ) != 0 ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	m_Allocator = api;
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
-SIRScriptResult SIRScriptScheduler::enqueue( SIRScriptPhase ePhase, const sirScriptScheduledCall_t& call, const void *pPayload,
-                                               sirScriptTaskHandle_t *pHandle ) noexcept
+SIRScriptResult SIRScriptScheduler::enqueue(
+	SIRScriptPhase ePhase,
+	const SIRScriptScheduledCall& call,
+	const void *pPayload,
+	SIRScriptTaskHandle *pHandle
+) noexcept
 {
-	if ( pHandle == nullptr || ePhase >= SIRScriptPhase::SIR_SCRIPT_PHASE_COUNT ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	if ( pHandle == nullptr || ePhase >= SIRScriptPhase::ScriptPhaseCount ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	*pHandle = {};
 	if ( call.nDispatchId == 0 || call.nAlignment == 0 || ( call.nAlignment & ( call.nAlignment - 1 ) ) != 0 ||
-	     ( call.nBytes != 0 && ( pPayload == nullptr || ( reinterpret_cast<uintptr_t>(pPayload) % call.nAlignment ) != 0 ) ) ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+		 ( call.nBytes != 0 && ( pPayload == nullptr || ( reinterpret_cast<uintptr_t>( pPayload ) % call.nAlignment ) != 0 ) ) ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
-	if ( call.eKind != SIRScriptScheduledKind::SIR_SCRIPT_SCHEDULED_EVENT && call.eKind != SIRScriptScheduledKind::SIR_SCRIPT_SCHEDULED_INVOKE ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_ARGUMENT;
+	if ( call.eKind != SIRScriptScheduledKind::ScriptScheduledEvent && call.eKind != SIRScriptScheduledKind::ScriptScheduledInvoke ) {
+		return SIRScriptResult::ScriptInvalidArgument;
 	}
 	if ( m_nFreeHead == 0 || m_nSequence == UINT64_MAX ) {
-		return SIRScriptResult::SIR_SCRIPT_CAPACITY_EXCEEDED;
+		return SIRScriptResult::ScriptCapacityExceeded;
 	}
 
-	const bool bNeedsAllocation = call.nBytes > sizeof( call.szPayload ) || call.nAlignment > alignof( sirScriptScheduledCall_t );
+	const bool bNeedsAllocation = call.nBytes > sizeof( call.szPayload ) || call.nAlignment > alignof( SIRScriptScheduledCall );
 	if ( bNeedsAllocation && ( m_Allocator.pAllocate == nullptr || call.nBytes == 0 || call.nBytes > m_Allocator.nMaximumBytes ||
-	                           call.nAlignment > m_Allocator.nMaximumAlignment ) ) {
-		return SIRScriptResult::SIR_SCRIPT_CAPACITY_EXCEEDED;
+								 call.nAlignment > m_Allocator.nMaximumAlignment ) ) {
+		return SIRScriptResult::ScriptCapacityExceeded;
 	}
 
-	sirScriptPayloadAllocation_t allocation {};
+	SIRScriptPayloadAllocation allocation{};
 	if ( bNeedsAllocation ) {
 		const SIRScriptResult eResult = m_Allocator.pAllocate( m_Allocator.pUser, call.nBytes, call.nAlignment, &allocation );
-		if ( eResult != SIRScriptResult::SIR_SCRIPT_OK ) {
+		if ( eResult != SIRScriptResult::ScriptOk ) {
 			return eResult;
 		}
-		if ( allocation.pData == nullptr || allocation.nToken == 0 || ( reinterpret_cast<uintptr_t>(allocation.pData) % call.nAlignment ) != 0 ) {
+		if ( allocation.pData == nullptr || allocation.nToken == 0 || ( reinterpret_cast<uintptr_t>( allocation.pData ) % call.nAlignment ) != 0 ) {
 			if ( allocation.pData != nullptr && allocation.nToken != 0 ) {
 				m_Allocator.pRelease( m_Allocator.pUser, allocation );
 			}
-			return SIRScriptResult::SIR_SCRIPT_BACKEND_FAILURE;
+			return SIRScriptResult::ScriptBackendFailure;
 		}
 		memcpy( allocation.pData, pPayload, call.nBytes );
 		m_nAllocatedPayloadBytes += call.nBytes;
@@ -112,7 +121,7 @@ SIRScriptResult SIRScriptScheduler::enqueue( SIRScriptPhase ePhase, const sirScr
 	}
 
 	const uint32_t nSlot = m_nFreeHead;
-	sirScriptScheduledSlot_t& slot = m_szSlots[nSlot];
+	SIRScriptScheduledSlot& slot = m_szSlots[nSlot];
 	m_nFreeHead = slot.nNext;
 	slot.call = call;
 	slot.call.allocation = allocation;
@@ -131,10 +140,10 @@ SIRScriptResult SIRScriptScheduler::enqueue( SIRScriptPhase ePhase, const sirScr
 	m_szTails[static_cast<uint32_t>( ePhase )] = nSlot;
 	++m_szCounts[static_cast<uint32_t>( ePhase )];
 	*pHandle = { nSlot, slot.nGeneration };
-	return SIRScriptResult::SIR_SCRIPT_OK;
+	return SIRScriptResult::ScriptOk;
 }
 
-void SIRScriptScheduler::releasePayload( sirScriptScheduledCall_t *pCall ) noexcept
+void SIRScriptScheduler::releasePayload( SIRScriptScheduledCall *pCall ) noexcept
 {
 	if ( pCall == nullptr || pCall->allocation.nToken == 0 ) {
 		return;
@@ -160,17 +169,17 @@ uint32_t SIRScriptScheduler::livePayloadCount( void ) const noexcept
 	return m_nLivePayloads;
 }
 
-SIRScriptResult SIRScriptScheduler::cancel( sirScriptTaskHandle_t handle ) noexcept
+SIRScriptResult SIRScriptScheduler::cancel( SIRScriptTaskHandle handle ) noexcept
 {
 	if ( handle.nSlot == 0 || handle.nSlot > MAX_TASKS ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_HANDLE;
+		return SIRScriptResult::ScriptInvalidHandle;
 	}
-	const sirScriptScheduledSlot_t& slot = m_szSlots[handle.nSlot];
+	const SIRScriptScheduledSlot& slot = m_szSlots[handle.nSlot];
 	if ( !slot.bActive || slot.nGeneration != handle.nGeneration ) {
-		return SIRScriptResult::SIR_SCRIPT_INVALID_HANDLE;
+		return SIRScriptResult::ScriptInvalidHandle;
 	}
 
-	for ( uint32_t iPhase = 0; iPhase < static_cast<uint32_t>( SIRScriptPhase::SIR_SCRIPT_PHASE_COUNT ); ++iPhase ) {
+	for ( uint32_t iPhase = 0; iPhase < static_cast<uint32_t>( SIRScriptPhase::ScriptPhaseCount ); ++iPhase ) {
 		uint32_t nPrevious = 0;
 		uint32_t nCurrent = m_szHeads[iPhase];
 		while ( nCurrent != 0 ) {
@@ -187,18 +196,18 @@ SIRScriptResult SIRScriptScheduler::cancel( sirScriptTaskHandle_t handle ) noexc
 				--m_szCounts[iPhase];
 				releasePayload( &m_szSlots[nCurrent].call );
 				release( nCurrent );
-				return SIRScriptResult::SIR_SCRIPT_OK;
+				return SIRScriptResult::ScriptOk;
 			}
 			nPrevious = nCurrent;
 			nCurrent = nNext;
 		}
 	}
-	return SIRScriptResult::SIR_SCRIPT_INVALID_HANDLE;
+	return SIRScriptResult::ScriptInvalidHandle;
 }
 
-bool SIRScriptScheduler::dequeue( SIRScriptPhase ePhase, uint64_t nLastSequence, sirScriptScheduledCall_t *pCall ) noexcept
+bool SIRScriptScheduler::dequeue( SIRScriptPhase ePhase, uint64_t nLastSequence, SIRScriptScheduledCall *pCall ) noexcept
 {
-	if ( pCall == nullptr || ePhase >= SIRScriptPhase::SIR_SCRIPT_PHASE_COUNT ) {
+	if ( pCall == nullptr || ePhase >= SIRScriptPhase::ScriptPhaseCount ) {
 		return false;
 	}
 	const uint32_t nSlot = m_szHeads[static_cast<uint32_t>( ePhase )];
@@ -206,7 +215,7 @@ bool SIRScriptScheduler::dequeue( SIRScriptPhase ePhase, uint64_t nLastSequence,
 		return false;
 	}
 
-	sirScriptScheduledSlot_t& slot = m_szSlots[nSlot];
+	SIRScriptScheduledSlot& slot = m_szSlots[nSlot];
 	*pCall = slot.call;
 	slot.call.allocation = {};
 	m_szHeads[static_cast<uint32_t>( ePhase )] = slot.nNext;
@@ -220,7 +229,7 @@ bool SIRScriptScheduler::dequeue( SIRScriptPhase ePhase, uint64_t nLastSequence,
 
 void SIRScriptScheduler::clear( void ) noexcept
 {
-	for ( uint32_t iPhase = 0; iPhase < static_cast<uint32_t>( SIRScriptPhase::SIR_SCRIPT_PHASE_COUNT ); ++iPhase ) {
+	for ( uint32_t iPhase = 0; iPhase < static_cast<uint32_t>( SIRScriptPhase::ScriptPhaseCount ); ++iPhase ) {
 		while ( m_szHeads[iPhase] != 0 ) {
 			const uint32_t nSlot = m_szHeads[iPhase];
 			m_szHeads[iPhase] = m_szSlots[nSlot].nNext;
@@ -234,7 +243,7 @@ void SIRScriptScheduler::clear( void ) noexcept
 
 uint32_t SIRScriptScheduler::pendingCount( SIRScriptPhase ePhase ) const noexcept
 {
-	return ePhase < SIRScriptPhase::SIR_SCRIPT_PHASE_COUNT ? m_szCounts[static_cast<uint32_t>( ePhase )] : 0;
+	return ePhase < SIRScriptPhase::ScriptPhaseCount ? m_szCounts[static_cast<uint32_t>( ePhase )] : 0;
 }
 
 uint64_t SIRScriptScheduler::lastSequence( void ) const noexcept

@@ -53,36 +53,36 @@ static void sirEditorTestWriteOriginal( const char *pszPath, const char *pszCont
 static void sirEditorTestCommentedSceneRoundtrip( const char *pszDestination, const char *pszTemporary ) noexcept
 {
 	const char szOriginal[] = "[gd_scene format=3]\n"
-	                          "[node name=\"Root\" type=\"Node\"]\n"
+	                          "[node name=\"Root\" type=\"SIRNode\"]\n"
 	                          "health = 12 # preserve this original comment\n"
-	                          "enabled = true ; preserve this comment too\n"
+	                          "SIREnabled = true ; preserve this comment too\n"
 	                          "metadata = {\"keys\": [1, # ] } ignored comment\n"
 	                          "  2]}\n";
-	sirEditorTextSceneNode_t nodes[1] = {};
+	SIREditorTextSceneNode nodes[1] = {};
 	char szPaths[256] = {};
-	sirEditorTextSceneIndex_t scene = {};
+	SIREditorTextSceneIndex scene = {};
 	scene.storage.pNodes = nodes;
 	scene.storage.pszPaths = szPaths;
 	scene.storage.nNodeCapacity = 1;
 	scene.storage.nPathCapacity = sizeof( szPaths );
-	assert( sirEditorScanTextScene( szOriginal, sizeof( szOriginal ) - 1, &scene ) == SIR_EDITOR_TEXT_OK );
-	sirEditorTextProperty_t properties[3] = {};
-	sirEditorTextPropertyIndex_t index = { properties, 3, 0, 0 };
-	assert( sirEditorScanNodeTextProperties( szOriginal, sizeof( szOriginal ) - 1, scene, &index ) == SIR_EDITOR_PROPERTY_OK );
+	assert( sirEditorScanTextScene( szOriginal, sizeof( szOriginal ) - 1, &scene ) == EditorTextOk );
+	SIREditorTextProperty properties[3] = {};
+	SIREditorTextPropertyIndex index = { properties, 3, 0, 0 };
+	assert( sirEditorScanNodeTextProperties( szOriginal, sizeof( szOriginal ) - 1, scene, &index ) == EditorPropertyOk );
 	assert( index.nCount == 3 );
-	const sirEditorTextEdit_t changes[] = { { 0, "99", 2 }, { 1, "false", 5 } };
+	const SIREditorTextEdit changes[] = { { 0, "99", 2 }, { 1, "false", 5 } };
 	char szEdited[512] = {};
 	size_t nOutputBytes = 0;
 	assert( sirEditorWriteScalarPatches( szOriginal, sizeof( szOriginal ) - 1, index, changes, 2, szEdited, sizeof( szEdited ),
-	                                     &nOutputBytes ) == SIR_EDITOR_WRITE_OK );
+	                                     &nOutputBytes ) == EditorWriteOk );
 	assert( strstr( szEdited, "health = 99 # preserve this original comment\n" ) != nullptr );
-	assert( strstr( szEdited, "enabled = false ; preserve this comment too\n" ) != nullptr );
+	assert( strstr( szEdited, "SIREnabled = false ; preserve this comment too\n" ) != nullptr );
 	assert( strstr( szEdited, "  2]}\n" ) != nullptr );
 	sirEditorTestWriteOriginal( pszDestination, szOriginal );
-	sirEditorFileWriteRequest_t write = { pszDestination, pszTemporary, szEdited, nOutputBytes };
+	SIREditorFileWriteRequest write = { pszDestination, pszTemporary, szEdited, nOutputBytes };
 	write.pExpectedBytes = szOriginal;
 	write.nExpectedBytes = sizeof( szOriginal ) - 1;
-	assert( sirEditorWriteFileAtomically( write ) == SIR_EDITOR_FILE_SAVE_OK );
+	assert( sirEditorWriteFileAtomically( write ) == EditorFileSaveOk );
 	sirEditorTestReadExact( pszDestination, szEdited, nOutputBytes );
 	assert( fopen( pszTemporary, "rb" ) == nullptr );
 	// Close and reopen the actual saved file before validating its native
@@ -93,8 +93,8 @@ static void sirEditorTestCommentedSceneRoundtrip( const char *pszDestination, co
 	assert( fread( szReopened, 1, nOutputBytes, pReopened ) == nOutputBytes );
 	assert( fgetc( pReopened ) == EOF );
 	assert( fclose( pReopened ) == 0 );
-	assert( sirEditorScanTextScene( szReopened, nOutputBytes, &scene ) == SIR_EDITOR_TEXT_OK );
-	assert( sirEditorScanNodeTextProperties( szReopened, nOutputBytes, scene, &index ) == SIR_EDITOR_PROPERTY_OK );
+	assert( sirEditorScanTextScene( szReopened, nOutputBytes, &scene ) == EditorTextOk );
+	assert( sirEditorScanNodeTextProperties( szReopened, nOutputBytes, scene, &index ) == EditorPropertyOk );
 	assert( index.nCount == 3 );
 	assert( memcmp( szReopened + properties[0].nValueOffset, "99", 2 ) == 0 );
 	assert( memcmp( szReopened + properties[1].nValueOffset, "false", 5 ) == 0 );
@@ -121,33 +121,33 @@ int main( void )
 	assert( snprintf( szOther, sizeof( szOther ), "%s/obstacle", szDirectory ) > 0 );
 
 	sirEditorTestCommentedSceneRoundtrip( szDestination, szTemporary );
-	const char *pszOriginal = "[gd_scene format=3]\n[node name=\"Old\" type=\"Node\"]\n";
-	const char *pszReplacement = "[gd_scene format=3]\n[node name=\"New\" type=\"Node\"]\n";
+	const char *pszOriginal = "[gd_scene format=3]\n[node name=\"Old\" type=\"SIRNode\"]\n";
+	const char *pszReplacement = "[gd_scene format=3]\n[node name=\"New\" type=\"SIRNode\"]\n";
 	sirEditorTestWriteOriginal( szDestination, pszOriginal );
 	// Platform service works independently of the editor authoring facade.
-	sirFileSystemAtomicWriteRequest_t platform = { szDestination, szTemporary, pszOriginal, strlen( pszOriginal ) };
+	SIRFileSystemAtomicWriteRequest platform = { szDestination, szTemporary, pszOriginal, strlen( pszOriginal ) };
 	platform.pExpectedBytes = pszOriginal;
 	platform.nExpectedBytes = strlen( pszOriginal );
-	assert( SIRPlatformFileSystem::writeAtomically( platform ) == sirPlatformAtomicResult::SIR_ATOMIC_SAVE_OK );
+	assert( SIRPlatformFileSystem::writeAtomically( platform ) == SIRPlatformAtomicResult::AtomicSaveOk );
 	sirEditorTestReadExact( szDestination, pszOriginal, strlen( pszOriginal ) );
 	platform.pExpectedBytes = "stale revision";
 	platform.nExpectedBytes = strlen( "stale revision" );
-	assert( SIRPlatformFileSystem::writeAtomically( platform ) == sirPlatformAtomicResult::SIR_ATOMIC_SAVE_CONFLICT );
+	assert( SIRPlatformFileSystem::writeAtomically( platform ) == SIRPlatformAtomicResult::AtomicSaveConflict );
 	sirEditorTestReadExact( szDestination, pszOriginal, strlen( pszOriginal ) );
 	assert( fopen( szTemporary, "rb" ) == nullptr );
-	sirEditorFileWriteRequest_t request = { szDestination, szTemporary, pszReplacement, strlen( pszReplacement ) };
-	assert( sirEditorWriteFileAtomically( request ) == SIR_EDITOR_FILE_SAVE_OK );
+	SIREditorFileWriteRequest request = { szDestination, szTemporary, pszReplacement, strlen( pszReplacement ) };
+	assert( sirEditorWriteFileAtomically( request ) == EditorFileSaveOk );
 	sirEditorTestReadExact( szDestination, pszReplacement, strlen( pszReplacement ) );
 	assert( fopen( szTemporary, "rb" ) == nullptr );
 
-	const char *pszUpdated = "[gd_scene format=3]\n[node name=\"Next\" type=\"Node\"]\n";
+	const char *pszUpdated = "[gd_scene format=3]\n[node name=\"Next\" type=\"SIRNode\"]\n";
 #if !defined( _WIN32 )
 	// Atomic replacements must preserve existing authoring file permissions.
 	assert( chmod( szDestination, 0644 ) == 0 );
 #endif
 	request.pBytes = pszUpdated;
 	request.nBytes = strlen( pszUpdated );
-	assert( sirEditorWriteFileAtomically( request ) == SIR_EDITOR_FILE_SAVE_OK );
+	assert( sirEditorWriteFileAtomically( request ) == EditorFileSaveOk );
 	sirEditorTestReadExact( szDestination, pszUpdated, strlen( pszUpdated ) );
 #if !defined( _WIN32 )
 	struct stat filePermissions = {};
@@ -157,7 +157,7 @@ int main( void )
 
 	// Stale sibling output prevents clobbering and preserves both files.
 	sirEditorTestWriteOriginal( szTemporary, "owned by another process" );
-	assert( sirEditorWriteFileAtomically( request ) == SIR_EDITOR_FILE_SAVE_TEMP_EXISTS );
+	assert( sirEditorWriteFileAtomically( request ) == EditorFileSaveTempExists );
 	sirEditorTestReadExact( szDestination, pszUpdated, strlen( pszUpdated ) );
 	sirEditorTestReadExact( szTemporary, "owned by another process", strlen( "owned by another process" ) );
 	assert( remove( szTemporary ) == 0 );
@@ -168,19 +168,19 @@ int main( void )
 	request.pBytes = pszReplacement;
 	request.nBytes = strlen( pszReplacement );
 	sirEditorTestWriteOriginal( szDestination, "changed outside editor" );
-	assert( sirEditorWriteFileAtomically( request ) == SIR_EDITOR_FILE_SAVE_CONFLICT );
+	assert( sirEditorWriteFileAtomically( request ) == EditorFileSaveConflict );
 	sirEditorTestReadExact( szDestination, "changed outside editor", strlen( "changed outside editor" ) );
 	assert( fopen( szTemporary, "rb" ) == nullptr );
 	sirEditorTestWriteOriginal( szDestination, pszUpdated );
 	request.nExpectedBytes -= 1;
-	assert( sirEditorWriteFileAtomically( request ) == SIR_EDITOR_FILE_SAVE_CONFLICT );
+	assert( sirEditorWriteFileAtomically( request ) == EditorFileSaveConflict );
 	request.nExpectedBytes += 1;
-	assert( sirEditorWriteFileAtomically( request ) == SIR_EDITOR_FILE_SAVE_OK );
+	assert( sirEditorWriteFileAtomically( request ) == EditorFileSaveOk );
 	sirEditorTestReadExact( szDestination, pszReplacement, strlen( pszReplacement ) );
 
 	// No implicit Save As when an opened destination has been deleted.
 	assert( remove( szDestination ) == 0 );
-	assert( sirEditorWriteFileAtomically( request ) == SIR_EDITOR_FILE_SAVE_CONFLICT );
+	assert( sirEditorWriteFileAtomically( request ) == EditorFileSaveConflict );
 	assert( fopen( szTemporary, "rb" ) == nullptr );
 	sirEditorTestWriteOriginal( szDestination, pszUpdated );
 	request.pExpectedBytes = nullptr;
@@ -198,7 +198,7 @@ int main( void )
 	}
 	request.pBytes = pBinary;
 	request.nBytes = nBinaryBytes;
-	assert( sirEditorWriteFileAtomically( request ) == SIR_EDITOR_FILE_SAVE_OK );
+	assert( sirEditorWriteFileAtomically( request ) == EditorFileSaveOk );
 	FILE *pBinaryFile = fopen( szDestination, "rb" );
 	assert( pBinaryFile != nullptr );
 	char szChunk[4096] = {};
@@ -214,9 +214,9 @@ int main( void )
 	free( pBinary );
 	request.pBytes = pszUpdated;
 	request.nBytes = strlen( pszUpdated );
-	assert( sirEditorWriteFileAtomically( request ) == SIR_EDITOR_FILE_SAVE_OK );
+	assert( sirEditorWriteFileAtomically( request ) == EditorFileSaveOk );
 
-	const sirEditorFileWriteRequest_t invalid[] = {
+	const SIREditorFileWriteRequest invalid[] = {
 	    { szDestination, szDestination, pszReplacement, strlen( pszReplacement ) },
 	    { szDestination, "other-directory/scene.tscn.tx", pszReplacement, strlen( pszReplacement ) },
 	    { szDestination, szTemporary, nullptr, 15 },
@@ -225,7 +225,7 @@ int main( void )
 	    { nullptr, szTemporary, pszReplacement, strlen( pszReplacement ) },
 	    { szDestination, nullptr, pszReplacement, strlen( pszReplacement ) } };
 	for ( uint32_t iCase = 0; iCase < sizeof( invalid ) / sizeof( invalid[0] ); ++iCase ) {
-		assert( sirEditorWriteFileAtomically( invalid[iCase] ) != SIR_EDITOR_FILE_SAVE_OK );
+		assert( sirEditorWriteFileAtomically( invalid[iCase] ) != EditorFileSaveOk );
 		sirEditorTestReadExact( szDestination, pszUpdated, strlen( pszUpdated ) );
 	}
 
@@ -236,8 +236,8 @@ int main( void )
 #else
 	assert( mkdir( szOther, 0700 ) == 0 );
 #endif
-	const sirEditorFileWriteRequest_t blocked = { szOther, szTemporary, pszReplacement, strlen( pszReplacement ) };
-	assert( sirEditorWriteFileAtomically( blocked ) == SIR_EDITOR_FILE_SAVE_REPLACE_FAILED );
+	const SIREditorFileWriteRequest blocked = { szOther, szTemporary, pszReplacement, strlen( pszReplacement ) };
+	assert( sirEditorWriteFileAtomically( blocked ) == EditorFileSaveReplaceFailed );
 	assert( fopen( szTemporary, "rb" ) == nullptr );
 	sirEditorTestReadExact( szDestination, pszUpdated, strlen( pszUpdated ) );
 #if defined( _WIN32 )
@@ -252,7 +252,7 @@ int main( void )
 	sirEditorTestWriteOriginal( szLinkedTarget, "external owner" );
 	assert( remove( szDestination ) == 0 );
 	assert( symlink( szLinkedTarget, szDestination ) == 0 );
-	assert( sirEditorWriteFileAtomically( request ) == SIR_EDITOR_FILE_SAVE_INVALID_PATH );
+	assert( sirEditorWriteFileAtomically( request ) == EditorFileSaveInvalidPath );
 	sirEditorTestReadExact( szLinkedTarget, "external owner", strlen( "external owner" ) );
 	struct stat linkState = {};
 	assert( lstat( szDestination, &linkState ) == 0 );
@@ -261,7 +261,7 @@ int main( void )
 	assert( unlink( szDestination ) == 0 );
 
 	assert( mkfifo( szDestination, 0600 ) == 0 );
-	assert( sirEditorWriteFileAtomically( request ) == SIR_EDITOR_FILE_SAVE_INVALID_PATH );
+	assert( sirEditorWriteFileAtomically( request ) == EditorFileSaveInvalidPath );
 	assert( lstat( szDestination, &linkState ) == 0 );
 	assert( S_ISFIFO( linkState.st_mode ) );
 	assert( fopen( szTemporary, "rb" ) == nullptr );

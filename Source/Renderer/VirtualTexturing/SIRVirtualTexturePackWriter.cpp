@@ -31,24 +31,22 @@ static bool sirVTAdvancePackOffset( uint64_t *pOffset, uint64_t nCount, uint64_t
 	return true;
 }
 
-static bool sirVTSourceRecordsValid( const sirVirtualTexturePackSource_t& source ) noexcept
+static bool sirVTSourceRecordsValid( const SIRVirtualTexturePackSource& source ) noexcept
 {
 	if ( source.pAllocations == nullptr || source.pAllocationKeys == nullptr || source.pChannelAllocations == nullptr ||
-	     ( source.nPageCount != 0 && source.pPages == nullptr ) || source.pPayloads == nullptr || source.pClusters == nullptr ||
-	     source.pTails == nullptr || source.pQualityViews == nullptr || source.pFormatFamilies == nullptr ||
-	     source.pPayloadData == nullptr ) {
+		 ( source.nPageCount != 0 && source.pPages == nullptr ) || source.pPayloads == nullptr || source.pClusters == nullptr || source.pTails == nullptr ||
+		 source.pQualityViews == nullptr || source.pFormatFamilies == nullptr || source.pPayloadData == nullptr ) {
 		return false;
 	}
 	if ( source.nAllocationCount == 0 || source.nAllocationCount > UINT32_MAX / SIR_VT_PACK_CHANNEL_COUNT ||
-	     source.nChannelAllocationCount != source.nAllocationCount * SIR_VT_PACK_CHANNEL_COUNT ||
-	     source.nFormatFamilyCount != SIR_VT_PACK_CHANNEL_COUNT || source.nPayloadCount == 0 || source.nClusterCount == 0 ||
-	     source.nTailCount == 0 || source.nQualityViewCount == 0 || source.nPayloadDataBytes == 0 ) {
+		 source.nChannelAllocationCount != source.nAllocationCount * SIR_VT_PACK_CHANNEL_COUNT || source.nFormatFamilyCount != SIR_VT_PACK_CHANNEL_COUNT ||
+		 source.nPayloadCount == 0 || source.nClusterCount == 0 || source.nTailCount == 0 || source.nQualityViewCount == 0 || source.nPayloadDataBytes == 0 ) {
 		return false;
 	}
 	return true;
 }
 
-bool sirVTMeasurePack( const sirVirtualTexturePackSource_t& source, uint64_t *pMetadataBytes, uint64_t *pPackageBytes ) noexcept
+bool sirVTMeasurePack( const SIRVirtualTexturePackSource& source, uint64_t *pMetadataBytes, uint64_t *pPackageBytes ) noexcept
 {
 	if ( pMetadataBytes == nullptr || pPackageBytes == nullptr ) {
 		return false;
@@ -59,14 +57,24 @@ bool sirVTMeasurePack( const sirVirtualTexturePackSource_t& source, uint64_t *pM
 		return false;
 	}
 
-	const uint64_t szCounts[] = { source.nAllocationCount, source.nAllocationCount,  source.nChannelAllocationCount,
-	                              source.nPageCount,       source.nPayloadCount,     source.nClusterCount,
-	                              source.nTailCount,       source.nQualityViewCount, source.nFormatFamilyCount };
-	const uint64_t szStrides[] = { sizeof( sirVirtualTexturePackAllocationRecord_t ),  sizeof( sirVirtualTexturePackAllocationKey_t ),
-	                               sizeof( sirVirtualTexturePackChannelAllocation_t ), sizeof( sirVirtualTexturePackPageRecord_t ),
-	                               sizeof( sirVirtualTexturePackPayloadRecord_t ),     sizeof( sirVirtualTexturePackClusterRecord_t ),
-	                               sizeof( sirVirtualTexturePackTailRecord_t ),        sizeof( sirVirtualTexturePackQualityView_t ),
-	                               sizeof( sirVirtualTexturePackFamilyRecord_t ) };
+	const uint64_t szCounts[] = { source.nAllocationCount,
+		source.nAllocationCount,
+		source.nChannelAllocationCount,
+		source.nPageCount,
+		source.nPayloadCount,
+		source.nClusterCount,
+		source.nTailCount,
+		source.nQualityViewCount,
+		source.nFormatFamilyCount };
+	const uint64_t szStrides[] = { sizeof( SIRVirtualTexturePackAllocationRecord ),
+		sizeof( SIRVirtualTexturePackAllocationKey ),
+		sizeof( SIRVirtualTexturePackChannelAllocation ),
+		sizeof( SIRVirtualTexturePackPageRecord ),
+		sizeof( SIRVirtualTexturePackPayloadRecord ),
+		sizeof( SIRVirtualTexturePackClusterRecord ),
+		sizeof( SIRVirtualTexturePackTailRecord ),
+		sizeof( SIRVirtualTexturePackQualityView ),
+		sizeof( SIRVirtualTexturePackFamilyRecord ) };
 	uint64_t nOffset = SIR_VT_PACK_HEADER_BYTES;
 	for ( uint32_t iDirectory = 0; iDirectory < 9; ++iDirectory ) {
 		if ( !sirVTAdvancePackOffset( &nOffset, szCounts[iDirectory], szStrides[iDirectory] ) ) {
@@ -83,15 +91,15 @@ bool sirVTMeasurePack( const sirVirtualTexturePackSource_t& source, uint64_t *pM
 
 static bool sirVTSourceNotOverlapping( const void *pSource, uint64_t nBytes, const void *pTarget, uint64_t nTargetBytes ) noexcept
 {
-	const uintptr_t nSource = reinterpret_cast<uintptr_t>(pSource);
-	const uintptr_t nTarget = reinterpret_cast<uintptr_t>(pTarget);
+	const uintptr_t nSource = reinterpret_cast<uintptr_t>( pSource );
+	const uintptr_t nTarget = reinterpret_cast<uintptr_t>( pTarget );
 	if ( nBytes > UINTPTR_MAX - nSource || nTargetBytes > UINTPTR_MAX - nTarget ) {
 		return false;
 	}
 	return nSource >= nTarget + nTargetBytes || nTarget >= nSource + nBytes;
 }
 
-bool sirVTWritePack( const sirVirtualTexturePackSource_t& source, void *pDestination, uint64_t nCapacity, uint64_t *pWrittenBytes ) noexcept
+bool sirVTWritePack( const SIRVirtualTexturePackSource& source, void *pDestination, uint64_t nCapacity, uint64_t *pWrittenBytes ) noexcept
 {
 	if ( pWrittenBytes == nullptr ) {
 		return false;
@@ -104,35 +112,50 @@ bool sirVTWritePack( const sirVirtualTexturePackSource_t& source, void *pDestina
 		return false;
 	}
 
-	const void *szSources[] = { source.pAllocations, source.pAllocationKeys, source.pChannelAllocations,
-	                            source.pPages,       source.pPayloads,       source.pClusters,
-	                            source.pTails,       source.pQualityViews,   source.pFormatFamilies };
-	const uint64_t szCounts[] = { source.nAllocationCount, source.nAllocationCount,  source.nChannelAllocationCount,
-	                              source.nPageCount,       source.nPayloadCount,     source.nClusterCount,
-	                              source.nTailCount,       source.nQualityViewCount, source.nFormatFamilyCount };
-	const uint64_t szStrides[] = { sizeof( sirVirtualTexturePackAllocationRecord_t ),  sizeof( sirVirtualTexturePackAllocationKey_t ),
-	                               sizeof( sirVirtualTexturePackChannelAllocation_t ), sizeof( sirVirtualTexturePackPageRecord_t ),
-	                               sizeof( sirVirtualTexturePackPayloadRecord_t ),     sizeof( sirVirtualTexturePackClusterRecord_t ),
-	                               sizeof( sirVirtualTexturePackTailRecord_t ),        sizeof( sirVirtualTexturePackQualityView_t ),
-	                               sizeof( sirVirtualTexturePackFamilyRecord_t ) };
+	const void *szSources[] = { source.pAllocations,
+		source.pAllocationKeys,
+		source.pChannelAllocations,
+		source.pPages,
+		source.pPayloads,
+		source.pClusters,
+		source.pTails,
+		source.pQualityViews,
+		source.pFormatFamilies };
+	const uint64_t szCounts[] = { source.nAllocationCount,
+		source.nAllocationCount,
+		source.nChannelAllocationCount,
+		source.nPageCount,
+		source.nPayloadCount,
+		source.nClusterCount,
+		source.nTailCount,
+		source.nQualityViewCount,
+		source.nFormatFamilyCount };
+	const uint64_t szStrides[] = { sizeof( SIRVirtualTexturePackAllocationRecord ),
+		sizeof( SIRVirtualTexturePackAllocationKey ),
+		sizeof( SIRVirtualTexturePackChannelAllocation ),
+		sizeof( SIRVirtualTexturePackPageRecord ),
+		sizeof( SIRVirtualTexturePackPayloadRecord ),
+		sizeof( SIRVirtualTexturePackClusterRecord ),
+		sizeof( SIRVirtualTexturePackTailRecord ),
+		sizeof( SIRVirtualTexturePackQualityView ),
+		sizeof( SIRVirtualTexturePackFamilyRecord ) };
 	for ( uint32_t iDirectory = 0; iDirectory < 9; ++iDirectory ) {
-		if ( !sirVTSourceNotOverlapping( szSources[iDirectory], szCounts[iDirectory] * szStrides[iDirectory], pDestination,
-		                                 nPackageBytes ) ) {
+		if ( !sirVTSourceNotOverlapping( szSources[iDirectory], szCounts[iDirectory] * szStrides[iDirectory], pDestination, nPackageBytes ) ) {
 			return false;
 		}
 	}
-	uint8_t *pBytes = static_cast<uint8_t *>(pDestination);
+	uint8_t *pBytes = static_cast<uint8_t *>( pDestination );
 	if ( source.pPayloadData != pBytes + nMetadataBytes &&
-	     !sirVTSourceNotOverlapping( source.pPayloadData, source.nPayloadDataBytes, pDestination, nPackageBytes ) ) {
+		 !sirVTSourceNotOverlapping( source.pPayloadData, source.nPayloadDataBytes, pDestination, nPackageBytes ) ) {
 		return false;
 	}
 
-	sirVirtualTexturePackHeader_t header {};
+	SIRVirtualTexturePackHeader header{};
 	header.nMagic = SIR_VT_PACK_MAGIC;
 	header.nVersion = SIR_VT_PACK_VERSION;
 	header.nHeaderBytes = SIR_VT_PACK_HEADER_BYTES;
-	header.nFlags = SIR_VT_PACK_FLAG_CLUSTERED | SIR_VT_PACK_FLAG_TAILS | SIR_VT_PACK_FLAG_GPU_READY | SIR_VT_PACK_FLAG_QUALITY_VIEWS |
-	                SIR_VT_PACK_FLAG_FAMILY_MAP;
+	header.nFlags =
+		SIR_VT_PACK_FLAG_CLUSTERED | SIR_VT_PACK_FLAG_TAILS | SIR_VT_PACK_FLAG_GPU_READY | SIR_VT_PACK_FLAG_QUALITY_VIEWS | SIR_VT_PACK_FLAG_FAMILY_MAP;
 	header.nAllocationCount = source.nAllocationCount;
 	header.nChannelAllocationCount = source.nChannelAllocationCount;
 	header.nPageCount = source.nPageCount;
@@ -174,31 +197,37 @@ bool sirVTWritePack( const sirVirtualTexturePackSource_t& source, void *pDestina
 
 	// Serial layout follows the donor writer exactly: records in frozen order,
 	// each table rounded up to 16 bytes and zero-filled between tables.
-	memset( pBytes, 0, static_cast<size_t>(nMetadataBytes) );
+	memset( pBytes, 0, static_cast<size_t>( nMetadataBytes ) );
 	uint64_t nOffset = SIR_VT_PACK_HEADER_BYTES;
-	uint64_t *szHeaderOffsets[] = { &header.nAllocationOffset,   &header.nAllocationKeyOffset,    &header.nChannelAllocationOffset,
-	                                &header.nPageOffset,         &header.nPayloadDirectoryOffset, &header.nClusterDirectoryOffset,
-	                                &header.nTailMetadataOffset, &header.nQualityViewOffset,      &header.nFormatFamilyOffset };
+	uint64_t *szHeaderOffsets[] = { &header.nAllocationOffset,
+		&header.nAllocationKeyOffset,
+		&header.nChannelAllocationOffset,
+		&header.nPageOffset,
+		&header.nPayloadDirectoryOffset,
+		&header.nClusterDirectoryOffset,
+		&header.nTailMetadataOffset,
+		&header.nQualityViewOffset,
+		&header.nFormatFamilyOffset };
 	for ( uint32_t iDirectory = 0; iDirectory < 9; ++iDirectory ) {
 		*szHeaderOffsets[iDirectory] = nOffset;
 		const uint64_t nBytes = szCounts[iDirectory] * szStrides[iDirectory];
 		if ( nBytes != 0 ) {
-			memcpy( pBytes + nOffset, szSources[iDirectory], static_cast<size_t>(nBytes) );
+			memcpy( pBytes + nOffset, szSources[iDirectory], static_cast<size_t>( nBytes ) );
 		}
 		nOffset = ( nOffset + nBytes + ( SIR_VT_PACK_ALIGNMENT - 1U ) ) & ~static_cast<uint64_t>( SIR_VT_PACK_ALIGNMENT - 1U );
 	}
 	header.nPayloadDataOffset = nOffset;
 	header.nPayloadDataBytes = source.nPayloadDataBytes;
 	if ( source.pPayloadData != pBytes + nOffset ) {
-		memcpy( pBytes + nOffset, source.pPayloadData, static_cast<size_t>(source.nPayloadDataBytes) );
+		memcpy( pBytes + nOffset, source.pPayloadData, static_cast<size_t>( source.nPayloadDataBytes ) );
 	}
 	header.nContentSignature = sirVTPackHash64( pBytes + SIR_VT_PACK_HEADER_BYTES, nPackageBytes - SIR_VT_PACK_HEADER_BYTES );
 	header.nHeaderChecksum = 0;
 	header.nHeaderChecksum = sirVTPackChecksum32( &header, sizeof( header ) );
 	memcpy( pBytes, &header, sizeof( header ) );
 
-	const sirVirtualTexturePackInput_t input = { pBytes, nPackageBytes, nPackageBytes, false };
-	sirVirtualTexturePackView_t validated {};
+	const SIRVirtualTexturePackInput input = { pBytes, nPackageBytes, nPackageBytes, false };
+	SIRVirtualTexturePackView validated{};
 	if ( !sirVTPackOpenValidated( input, &validated ) ) {
 		return false;
 	}

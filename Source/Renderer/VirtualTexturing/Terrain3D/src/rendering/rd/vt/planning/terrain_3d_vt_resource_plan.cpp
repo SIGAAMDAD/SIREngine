@@ -35,8 +35,13 @@ static bool t3d_vt_add_plan_bytes( uint64_t pBytes, uint64_t& rAccumulator )
 	return true;
 }
 
-bool t3d_vt_fit_resource_plan_to_budget( t3dWorldLimits_t& rLimits, const t3dVTGpuProfile_t& rProfile, uint64_t budget_bytes,
-                                         t3dVTGpuResourcePlan_t& rPlan, uint32_t active_tail_height )
+bool t3d_vt_fit_resource_plan_to_budget(
+	t3dWorldLimits_t& rLimits,
+	const t3dVTGpuProfile_t& rProfile,
+	uint64_t budget_bytes,
+	t3dVTGpuResourcePlan_t& rPlan,
+	uint32_t active_tail_height
+)
 {
 	t3dWorldLimits_t candidate = rLimits;
 	t3dVTGpuResourcePlan_t plan{};
@@ -76,15 +81,22 @@ bool t3d_vt_fit_resource_plan_to_budget( t3dWorldLimits_t& rLimits, const t3dVTG
 	return true;
 }
 
-static bool t3d_vt_compute_block_texture_bytes( uint32_t pWidth, uint32_t pHeight, uint32_t pLayers, uint32_t pBlockWidth,
-                                                uint32_t pBlockHeight, uint32_t pBlockBytes, uint64_t& rBytes )
+static bool t3d_vt_compute_block_texture_bytes(
+	uint32_t pWidth,
+	uint32_t pHeight,
+	uint32_t pLayers,
+	uint32_t pBlockWidth,
+	uint32_t pBlockHeight,
+	uint32_t pBlockBytes,
+	uint64_t& rBytes
+)
 {
 	if ( pWidth == 0u || pHeight == 0u || pLayers == 0u || pBlockWidth == 0u || pBlockHeight == 0u || pBlockBytes == 0u ) {
 		return false;
 	}
 
-	const uint64_t nBlocksX = ( static_cast<uint64_t>(pWidth) + pBlockWidth - 1u ) / pBlockWidth;
-	const uint64_t nBlocksY = ( static_cast<uint64_t>(pHeight) + pBlockHeight - 1u ) / pBlockHeight;
+	const uint64_t nBlocksX = ( static_cast<uint64_t>( pWidth ) + pBlockWidth - 1u ) / pBlockWidth;
+	const uint64_t nBlocksY = ( static_cast<uint64_t>( pHeight ) + pBlockHeight - 1u ) / pBlockHeight;
 	uint64_t nBlocks = 0u;
 	uint64_t nLayerBytes = 0u;
 	if ( !t3dCheckedMultiply<uint64_t>( nBlocksX, nBlocksY, nBlocks ) ) {
@@ -98,7 +110,7 @@ static bool t3d_vt_compute_block_texture_bytes( uint32_t pWidth, uint32_t pHeigh
 
 t3dVTGpuProfile_t t3d_vt_make_development_gpu_profile()
 {
-	t3dVTGpuProfile_t profile {};
+	t3dVTGpuProfile_t profile{};
 	profile.nVtAllocationRecordBytes = sizeof( t3dVTAllocation_t );
 	profile.nVtPageTableEntryBytes = sizeof( t3dVTPageEntry_t );
 	profile.nVtPhysicalTileSize = 136u;
@@ -117,8 +129,8 @@ t3dVTGpuProfile_t t3d_vt_make_preview_gpu_profile()
 
 bool t3d_vt_validate_gpu_profile( const t3dVTGpuProfile_t& pProfile )
 {
-	return pProfile.nVtAllocationRecordBytes == sizeof( t3dVTAllocation_t ) &&
-	       pProfile.nVtPageTableEntryBytes == sizeof( t3dVTPageEntry_t ) && pProfile.nVtPhysicalTileSize != 0u;
+	return pProfile.nVtAllocationRecordBytes == sizeof( t3dVTAllocation_t ) && pProfile.nVtPageTableEntryBytes == sizeof( t3dVTPageEntry_t ) &&
+		   pProfile.nVtPhysicalTileSize != 0u;
 }
 
 bool t3d_vt_compute_bank_layout( uint32_t pPageCount, uint32_t pMaxArrayLayers, t3dVTBankLayout_t& rLayout )
@@ -148,23 +160,26 @@ bool t3d_vt_compute_active_tail_height_cold( const t3dVTTailMetadata_t *const pT
 	return true;
 }
 
-bool t3d_vt_compute_resource_plan( const t3dWorldLimits_t& pLimits, const t3dVTGpuProfile_t& pProfile, t3dVTGpuResourcePlan_t& rPlan,
-                                   const uint32_t nActiveTailAtlasHeight )
+bool t3d_vt_compute_resource_plan(
+	const t3dWorldLimits_t& pLimits,
+	const t3dVTGpuProfile_t& pProfile,
+	t3dVTGpuResourcePlan_t& rPlan,
+	const uint32_t nActiveTailAtlasHeight
+)
 {
 	memset( &rPlan, 0, sizeof( rPlan ) );
-	if ( !t3d_vt_validate_gpu_profile( pProfile ) || pLimits.nMaxMaterials == 0u || pLimits.nMaxVtVirtualPages == 0u ||
-	     pLimits.nMaxVtPhysicalPageSets == 0u )
+	if ( !t3d_vt_validate_gpu_profile( pProfile ) || pLimits.nMaxMaterials == 0u || pLimits.nMaxVtVirtualPages == 0u || pLimits.nMaxVtPhysicalPageSets == 0u )
 		return false;
 	uint64_t nBytes = 0u;
 	uint64_t nCount = 0u;
 	if ( !t3dCheckedMultiply<uint64_t>( pLimits.nMaxMaterials, 4u, nCount ) ||
-	     !t3dCheckedAdd<uint64_t>( nCount, static_cast<uint64_t>(T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY) * 12u, nCount ) ||
-	     !t3dCheckedMultiply<uint64_t>( nCount, pProfile.nVtAllocationRecordBytes, nBytes ) )
+		 !t3dCheckedAdd<uint64_t>( nCount, static_cast<uint64_t>( T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY ) * 12u, nCount ) ||
+		 !t3dCheckedMultiply<uint64_t>( nCount, pProfile.nVtAllocationRecordBytes, nBytes ) )
 		return false;
 	rPlan.nBufferBytes[T3D_VT_GPU_BUFFER_ALLOCATION_TABLE] = nBytes;
 	uint64_t nMipLayoutEntries = 0u;
 	if ( !t3dCheckedMultiply<uint64_t>( nCount, T3D_VT_MAX_MIPS, nMipLayoutEntries ) ||
-	     !t3dCheckedMultiply<uint64_t>( nMipLayoutEntries, sizeof( t3dVTMipLayout_t ), nBytes ) )
+		 !t3dCheckedMultiply<uint64_t>( nMipLayoutEntries, sizeof( t3dVTMipLayout_t ), nBytes ) )
 		return false;
 	rPlan.nBufferBytes[T3D_VT_GPU_BUFFER_MIP_LAYOUT_TABLE] = nBytes;
 	if ( !t3dCheckedMultiply<uint64_t>( pLimits.nMaxVtVirtualPages, pProfile.nVtPageTableEntryBytes, nBytes ) ) {
@@ -173,45 +188,46 @@ bool t3d_vt_compute_resource_plan( const t3dWorldLimits_t& pLimits, const t3dVTG
 	rPlan.nBufferBytes[T3D_VT_GPU_BUFFER_PAGE_TABLE] = nBytes;
 #if defined( T3D_ENABLE_VT_RESIDENT_ANCESTOR_HINTS ) && T3D_ENABLE_VT_RESIDENT_ANCESTOR_HINTS
 	// One 16-byte control record and one record per virtual page. Cold opt-in.
-	if ( !t3dCheckedMultiply<uint64_t>( static_cast<uint64_t>(pLimits.nMaxVtVirtualPages) + 1u, 16u, nBytes ) || nBytes > UINT32_MAX )
+	if ( !t3dCheckedMultiply<uint64_t>( static_cast<uint64_t>( pLimits.nMaxVtVirtualPages ) + 1u, 16u, nBytes ) || nBytes > UINT32_MAX )
 		return false;
 	rPlan.nBufferBytes[T3D_VT_GPU_BUFFER_ANCESTOR_HINTS] = nBytes;
 #endif
 
 	uint64_t nTailEntries = 0u;
 	if ( !t3dCheckedAdd<uint64_t>( pLimits.nMaxMaterials, T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY * 3u, nTailEntries ) ||
-	     !t3dCheckedMultiply<uint64_t>( nTailEntries, 4u, nTailEntries ) || nTailEntries == 0u || nTailEntries > UINT32_MAX ) {
+		 !t3dCheckedMultiply<uint64_t>( nTailEntries, 4u, nTailEntries ) || nTailEntries == 0u || nTailEntries > UINT32_MAX ) {
 		return false;
 	}
 	if ( !t3dCheckedMultiply<uint64_t>( nTailEntries, sizeof( t3dVTTailMetadata_t ), nBytes ) ) {
 		return false;
 	}
 	rPlan.nBufferBytes[T3D_VT_GPU_BUFFER_TAIL_METADATA] = nBytes;
-	rPlan.nVtTailEntryCapacity = static_cast<uint32_t>(nTailEntries);
+	rPlan.nVtTailEntryCapacity = static_cast<uint32_t>( nTailEntries );
 	const uint32_t feedback_entries =
-	    MAX( 2u, MIN( pLimits.nMaxVtRequests, ( pLimits.nMaxReadbackBytesPerFrame > sizeof( t3dVTRequestGpuCounters_t )
-	                                                ? pLimits.nMaxReadbackBytesPerFrame - static_cast<uint32_t>(sizeof( t3dVTRequestGpuCounters_t ))
-	                                                : 0u ) /
-		                                          static_cast<uint32_t>(sizeof( t3dVTRequestHashEntry_t ) ) ));
-	rPlan.nBufferBytes[T3D_VT_GPU_BUFFER_FRAGMENT_HASH] = static_cast<uint64_t>(feedback_entries * sizeof(  t3dVTRequestHashEntry_t  ));
+		MAX( 2u,
+			MIN( pLimits.nMaxVtRequests,
+				( pLimits.nMaxReadbackBytesPerFrame > sizeof( t3dVTRequestGpuCounters_t )
+						? pLimits.nMaxReadbackBytesPerFrame - static_cast<uint32_t>( sizeof( t3dVTRequestGpuCounters_t ) )
+						: 0u ) /
+					static_cast<uint32_t>( sizeof( t3dVTRequestHashEntry_t ) ) ) );
+	rPlan.nBufferBytes[T3D_VT_GPU_BUFFER_FRAGMENT_HASH] = static_cast<uint64_t>( feedback_entries * sizeof( t3dVTRequestHashEntry_t ) );
 	rPlan.nBufferBytes[T3D_VT_GPU_BUFFER_FRAGMENT_COUNTERS] = sizeof( t3dVTRequestGpuCounters_t );
 	rPlan.nBufferBytes[T3D_VT_GPU_BUFFER_FRAGMENT_PARAMS] = sizeof( t3dVTFragmentFeedbackParams_t );
-	t3dVTFeedbackGridLayout_t feedbackLayout{};
+	SIRVTFeedbackGridLayout feedbackLayout{};
 	if ( !t3d_vt_feedback_grid_layout( pLimits.nMaxReadbackBytesPerFrame, feedbackLayout ) )
 		return false;
 	rPlan.nBufferBytes[T3D_VT_GPU_BUFFER_FEEDBACK_GRID] = feedbackLayout.m_nTotalBytes;
-	rPlan.nVtTailAtlasWidth =
-	    T3D_VT_PACK_TAIL_ATLAS_WIDTH > T3D_VT_TAIL_ATLAS_WIDTH ? T3D_VT_PACK_TAIL_ATLAS_WIDTH : T3D_VT_TAIL_ATLAS_WIDTH;
+	rPlan.nVtTailAtlasWidth = T3D_VT_PACK_TAIL_ATLAS_WIDTH > T3D_VT_TAIL_ATLAS_WIDTH ? T3D_VT_PACK_TAIL_ATLAS_WIDTH : T3D_VT_TAIL_ATLAS_WIDTH;
 	const uint64_t nLegacyTailRows64 = ( nTailEntries + T3D_VT_TAIL_TILES_PER_ROW - 1u ) / T3D_VT_TAIL_TILES_PER_ROW;
-	// BC1 can hold two logical channels (instance ALBEDO and ORM).
-	const uint64_t nPackFamilySlots = ( static_cast<uint64_t>(pLimits.nMaxMaterials) + T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY * 3u ) * 3u;
+	// BC1 can hold two logical channels (instance ALBEDO and Orm).
+	const uint64_t nPackFamilySlots = ( static_cast<uint64_t>( pLimits.nMaxMaterials ) + T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY * 3u ) * 3u;
 	const uint64_t nPackTailRows64 = ( nPackFamilySlots + T3D_VT_PACK_TAILS_PER_ROW - 1u ) / T3D_VT_PACK_TAILS_PER_ROW;
-	if ( T3D_VT_PACK_TAILS_PER_ROW == 0u || nLegacyTailRows64 == 0u || nPackTailRows64 == 0u ||
-	     nLegacyTailRows64 > UINT32_MAX / T3D_VT_TAIL_TILE || nPackTailRows64 > UINT32_MAX / T3D_VT_PACK_TAIL_SLOT_HEIGHT ) {
+	if ( T3D_VT_PACK_TAILS_PER_ROW == 0u || nLegacyTailRows64 == 0u || nPackTailRows64 == 0u || nLegacyTailRows64 > UINT32_MAX / T3D_VT_TAIL_TILE ||
+		 nPackTailRows64 > UINT32_MAX / T3D_VT_PACK_TAIL_SLOT_HEIGHT ) {
 		return false;
 	}
-	const uint32_t nLegacyTailHeight = static_cast<uint32_t>(nLegacyTailRows64) * T3D_VT_TAIL_TILE;
-	const uint32_t nPackTailHeight = static_cast<uint32_t>(nPackTailRows64) * T3D_VT_PACK_TAIL_SLOT_HEIGHT;
+	const uint32_t nLegacyTailHeight = static_cast<uint32_t>( nLegacyTailRows64 ) * T3D_VT_TAIL_TILE;
+	const uint32_t nPackTailHeight = static_cast<uint32_t>( nPackTailRows64 ) * T3D_VT_PACK_TAIL_SLOT_HEIGHT;
 	rPlan.nVtTailAtlasHeight = nLegacyTailHeight > nPackTailHeight ? nLegacyTailHeight : nPackTailHeight;
 	// Table capacities stay fixed; texture storage only needs the currently
 	// published tails. Package replacement already recreates this resource image.
@@ -236,25 +252,20 @@ bool t3d_vt_compute_resource_plan( const t3dWorldLimits_t& pLimits, const t3dVTG
 	}
 
 	const uint32_t nTile = pProfile.nVtPhysicalTileSize;
-	if ( !t3d_vt_compute_block_texture_bytes( nTile, nTile, pLimits.nMaxVtPhysicalPageSets, 4u, 4u, 8u,
-	                                          rPlan.nVtPhysicalBytes[T3D_VT_RESOURCE_ALBEDO] ) ) {
+	if ( !t3d_vt_compute_block_texture_bytes( nTile, nTile, pLimits.nMaxVtPhysicalPageSets, 4u, 4u, 8u, rPlan.nVtPhysicalBytes[T3D_VT_RESOURCE_ALBEDO] ) ) {
 		return false;
 	}
-	if ( !t3d_vt_compute_block_texture_bytes( nTile, nTile, pLimits.nMaxVtPhysicalPageSets, 4u, 4u, 16u,
-	                                          rPlan.nVtPhysicalBytes[T3D_VT_RESOURCE_NORMAL] ) ) {
+	if ( !t3d_vt_compute_block_texture_bytes( nTile, nTile, pLimits.nMaxVtPhysicalPageSets, 4u, 4u, 16u, rPlan.nVtPhysicalBytes[T3D_VT_RESOURCE_NORMAL] ) ) {
 		return false;
 	}
-	if ( !t3d_vt_compute_block_texture_bytes( nTile, nTile, pLimits.nMaxVtPhysicalPageSets, 4u, 4u, 16u,
-	                                          rPlan.nVtPhysicalBytes[T3D_VT_RESOURCE_SURFACE] ) ) {
+	if ( !t3d_vt_compute_block_texture_bytes( nTile, nTile, pLimits.nMaxVtPhysicalPageSets, 4u, 4u, 16u, rPlan.nVtPhysicalBytes[T3D_VT_RESOURCE_SURFACE] ) ) {
 		return false;
 	}
-	if ( !t3d_vt_compute_block_texture_bytes( nTile, nTile, pLimits.nMaxVtPhysicalPageSets, 1u, 1u, 1u,
-	                                          rPlan.nVtPhysicalBytes[T3D_VT_RESOURCE_HEIGHT] ) ) {
+	if ( !t3d_vt_compute_block_texture_bytes( nTile, nTile, pLimits.nMaxVtPhysicalPageSets, 1u, 1u, 1u, rPlan.nVtPhysicalBytes[T3D_VT_RESOURCE_HEIGHT] ) ) {
 		return false;
 	}
 
-	if ( !t3d_vt_compute_block_texture_bytes( nTile, nTile, pLimits.nMaxVtPhysicalPageSets, 1u, 1u, 2u,
-	                                          rPlan.nVtPhysicalBytes[T3D_VT_RESOURCE_HEIGHT16] ) ) {
+	if ( !t3d_vt_compute_block_texture_bytes( nTile, nTile, pLimits.nMaxVtPhysicalPageSets, 1u, 1u, 2u, rPlan.nVtPhysicalBytes[T3D_VT_RESOURCE_HEIGHT16] ) ) {
 		return false;
 	}
 
@@ -279,7 +290,7 @@ bool t3d_vt_compute_resource_plan( const t3dWorldLimits_t& pLimits, const t3dVTG
 
 	for ( uint32_t iChannel = 0u; iChannel < T3D_VT_CHANNEL_COUNT; ++iChannel ) {
 		if ( !t3d_vt_add_plan_bytes( rPlan.nVtPhysicalBytes[iChannel], rPlan.nTotalTextureBytes ) ||
-		     !t3d_vt_add_plan_bytes( rPlan.nVtTailBytes[iChannel], rPlan.nTotalTextureBytes ) ) {
+			 !t3d_vt_add_plan_bytes( rPlan.nVtTailBytes[iChannel], rPlan.nTotalTextureBytes ) ) {
 			return false;
 		}
 	}

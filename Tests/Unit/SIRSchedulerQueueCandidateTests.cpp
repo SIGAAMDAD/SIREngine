@@ -30,7 +30,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 		}                                                                                                                                  \
 	} while ( 0 )
 
-static void sirTestQueueBasic( sirSchedulerQueueCandidate_t eKind )
+static void sirTestQueueBasic( SIRSchedulerQueueCandidate eKind )
 {
 	SIRSchedulerQueueCandidate queue;
 	SIR_QUEUE_TEST( !queue.init( eKind, 0, 8 ) );
@@ -62,7 +62,7 @@ static void sirTestQueueBasic( sirSchedulerQueueCandidate_t eKind )
 	}
 }
 
-static void sirTestQueueLastItemRace( sirSchedulerQueueCandidate_t eKind )
+static void sirTestQueueLastItemRace( SIRSchedulerQueueCandidate eKind )
 {
 	SIRSchedulerQueueCandidate queue;
 	SIR_QUEUE_TEST( queue.init( eKind, 2, 8 ) );
@@ -103,7 +103,7 @@ static void sirTestQueueLastItemRace( sirSchedulerQueueCandidate_t eKind )
 	thief.join();
 }
 
-static void sirTestQueueContended( sirSchedulerQueueCandidate_t eKind )
+static void sirTestQueueContended( SIRSchedulerQueueCandidate eKind )
 {
 	constexpr uint32_t N_WORKERS = 4;
 	constexpr uint32_t N_ITEMS = 1024;
@@ -174,7 +174,7 @@ static void sirTestQueueContended( sirSchedulerQueueCandidate_t eKind )
 int main( void )
 {
 	for ( uint32_t i = 0; i < 3; ++i ) {
-		const sirSchedulerQueueCandidate_t eKind = ( sirSchedulerQueueCandidate_t )i;
+		const SIRSchedulerQueueCandidate eKind = ( SIRSchedulerQueueCandidate )i;
 		sirTestQueueBasic( eKind );
 		sirTestQueueLastItemRace( eKind );
 		for ( uint32_t run = 0; run < 8; ++run ) {

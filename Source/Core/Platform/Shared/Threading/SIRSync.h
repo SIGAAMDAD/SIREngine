@@ -24,9 +24,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Platform/Shared/Storage/SIRPlatformNativeStorage.h>
-
 #include <atomic>
+
+#if SIR_PLATFORM_WIN32
+#elif PlatformLinux
+#include <pthread.h>
+#else
+#error "SIRSync currently supports Windows and Linux only"
+#endif
 
 class SIRConditionVariable;
 
@@ -46,7 +51,11 @@ public:
 
 private:
 	friend class SIRConditionVariable;
-	sirPlatformNativeStorage_t m_Native;
+#if SIR_PLATFORM_WIN32
+	SRWLOCK m_hMutex;
+#elif PlatformLinux
+	pthread_mutex_t m_hMutex;
+#endif
 };
 
 class SIRRecursiveMutex
@@ -64,7 +73,11 @@ public:
 	void unlock( void ) noexcept;
 
 private:
-	sirPlatformNativeStorage_t m_Native;
+#if SIR_PLATFORM_WIN32
+	CRITICAL_SECTION m_hMutex;
+#elif PlatformLinux
+	pthread_mutex_t m_hMutex;
+#endif
 };
 
 class SIRConditionVariable
@@ -82,7 +95,11 @@ public:
 	void notifyAll( void ) noexcept;
 
 private:
-	sirPlatformNativeStorage_t m_Native;
+#if SIR_PLATFORM_WIN32
+	CONDITION_VARIABLE m_hCondVar;
+#elif PlatformLinux
+	pthread_cond_t m_hCondVar;
+#endif
 };
 
 class SIRSpinLock

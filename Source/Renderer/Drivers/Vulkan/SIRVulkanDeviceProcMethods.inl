@@ -14,8 +14,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 // Include inside the public section of SIRVulkanDevice.
-// Requires m_Device (VkDevice) and m_Procs (sirVulkanProcs_t).
-// Optional procedures must have been enabled and loaded before use.
+// Requires m_Device (VkDevice) and m_Procs (SIRVulkanProcs).
+// Optional procedures must have been SIREnabled and loaded before use.
 
 #define SIR_VK_PROC( Name, Proc, ReturnType, Parameters, Arguments ) \
     SIR_FORCEINLINE ReturnType Name Parameters const noexcept \

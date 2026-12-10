@@ -26,9 +26,9 @@ static bool sirHiZSameHandle( const sirGraphicsHandle_t& first, const sirGraphic
 	       first.eType == second.eType;
 }
 
-static bool sirHiZValidPass( const sirHiZDispatch_t& pass, const sirHiZLayout_t& layout, uint32_t iMip ) noexcept
+static bool sirHiZValidPass( const SIRHiZDispatch& pass, const SIRHiZLayout& layout, uint32_t iMip ) noexcept
 {
-	const sirHiZMip_t& destination = layout.szMips[iMip];
+	const SIRHiZMip& destination = layout.szMips[iMip];
 	if ( pass.bCopyDepth != ( iMip == 0 ) || pass.nDestinationMip != iMip ) {
 		return false;
 	}
@@ -52,17 +52,17 @@ static bool sirHiZValidPass( const sirHiZDispatch_t& pass, const sirHiZLayout_t&
 		const uint64_t nBottom = static_cast<uint64_t>(pass.parameters.nSourceOriginY) + destination.nHeight;
 		return nRight <= pass.parameters.nSourceWidth && nBottom <= pass.parameters.nSourceHeight;
 	}
-	const sirHiZMip_t& source = layout.szMips[iMip - 1];
+	const SIRHiZMip& source = layout.szMips[iMip - 1];
 	return pass.parameters.nSourceWidth == source.nWidth && pass.parameters.nSourceHeight == source.nHeight &&
 	       pass.parameters.nSourceOriginX == 0 && pass.parameters.nSourceOriginY == 0;
 }
 
-static SIRGraphicsResult sirHiZValidateRecording( const sirHiZCommandResources_t& resources ) noexcept
+static SIRGraphicsResult sirHiZValidateRecording( const SIRHiZCommandResources& resources ) noexcept
 {
 	if ( resources.pPlan == nullptr || resources.pPassSets == nullptr ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	const sirHiZDispatchPlan_t& plan = *resources.pPlan;
+	const SIRHiZDispatchPlan& plan = *resources.pPlan;
 	const sirGraphicsTextureDesc_t& pyramid = plan.pyramid;
 	if ( pyramid.nWidth == 0 || pyramid.nHeight == 0 || pyramid.nDepth != 1 || pyramid.nArrayLayers != 1 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -75,7 +75,7 @@ static SIRGraphicsResult sirHiZValidateRecording( const sirHiZCommandResources_t
 	if ( ( pyramid.nUsage & REQUIRED_USAGE ) != REQUIRED_USAGE ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	sirHiZLayout_t layout {};
+	SIRHiZLayout layout {};
 	if ( sirHiZCalculateLayout( pyramid.nWidth, pyramid.nHeight, &layout ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
@@ -128,7 +128,7 @@ static sirGraphicsBarrier_t sirHiZTransition( sirGraphicsHandle_t hResource, SIR
 	return barrier;
 }
 
-SIRGraphicsResult sirHiZRecordPyramid( SIRGraphicsCommandList& commands, const sirHiZCommandResources_t& resources ) noexcept
+SIRGraphicsResult sirHiZRecordPyramid( SIRGraphicsCommandList& commands, const SIRHiZCommandResources& resources ) noexcept
 {
 	const SIRGraphicsQueue eQueue = commands.getQueue();
 	if ( eQueue != SIRGraphicsQueue::SIR_GRAPHICS_QUEUE_DIRECT && eQueue != SIRGraphicsQueue::SIR_GRAPHICS_QUEUE_COMPUTE ) {
@@ -138,7 +138,7 @@ SIRGraphicsResult sirHiZRecordPyramid( SIRGraphicsCommandList& commands, const s
 	if ( eValid != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return eValid;
 	}
-	const sirHiZDispatchPlan_t& plan = *resources.pPlan;
+	const SIRHiZDispatchPlan& plan = *resources.pPlan;
 	for ( uint32_t iMip = 0; iMip < plan.nPassCount; ++iMip ) {
 		sirGraphicsBarrier_t szBarriers[2];
 		memset( szBarriers, 0, sizeof( szBarriers ) );
@@ -167,7 +167,7 @@ SIRGraphicsResult sirHiZRecordPyramid( SIRGraphicsCommandList& commands, const s
 		if ( eResult != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 			return eResult;
 		}
-		const sirHiZDispatch_t& pass = plan.szPasses[iMip];
+		const SIRHiZDispatch& pass = plan.szPasses[iMip];
 		eResult = commands.dispatch( pass.nWorkgroupsX, pass.nWorkgroupsY, 1 );
 		if ( eResult != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 			return eResult;

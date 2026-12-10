@@ -1,4 +1,4 @@
-#include <Renderer/Drivers/D3D9/SIRD3D9Validation.h>
+#include <Renderer/Drivers/D3d9/SIRD3D9Validation.h>
 #include <assert.h>
 
 int main( void )
@@ -23,7 +23,7 @@ int main( void )
 	assert( sirD3D9ValidateShaderTokens( szVertex, 7, SIR_GRAPHICS_STAGE_VERTEX, 0x0300 ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	float aFloatRegisters[8] = {};
 	int32_t aIntegerRegisters[4] = {};
-	sirD3D9ShaderConstants_t constants = {};
+	SIRD3D9ShaderConstants constants = {};
 	constants.nStage = SIR_GRAPHICS_STAGE_VERTEX;
 	constants.nFirstRegister = 254;
 	constants.nRegisterCount = 2;
@@ -152,7 +152,7 @@ int main( void )
 	assert( sirD3D9ValidateDrawRange( SIR_GRAPHICS_TOPOLOGY_POINTS, 1, 0, 1 ) == SIR_GRAPHICS_SUCCESS );
 	assert( sirD3D9ValidateDrawRange( SIR_GRAPHICS_TOPOLOGY_TRIANGLES, 0, 0, 10 ) == SIR_GRAPHICS_INVALID_ARGUMENT );
 	assert( sirD3D9ValidateDrawRange( SIR_GRAPHICS_TOPOLOGY_PATCHES, 1, 0, 10 ) == SIR_GRAPHICS_UNSUPPORTED );
-	sirD3D9TextureUploadLayout_t upload = {};
+	SIRD3D9TextureUploadLayout upload = {};
 	upload.eFormat = SIR_GRAPHICS_FORMAT_RGBA8_UNORM;
 	upload.nWidth = 7;
 	upload.nHeight = 3;

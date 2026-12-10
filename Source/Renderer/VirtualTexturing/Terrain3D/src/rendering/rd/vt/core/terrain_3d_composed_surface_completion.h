@@ -13,9 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_COMPOSED_SURFACE_COMPLETION_H__
+#define __SIR_TERRAIN_3D_COMPOSED_SURFACE_COMPLETION_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // CS10: submission epochs are acknowledged only by completed GPU readbacks.
-#ifndef TERRAIN3D_COMPOSED_SURFACE_COMPLETION_H
-#define TERRAIN3D_COMPOSED_SURFACE_COMPLETION_H
 
 #include <stdint.h>
 
@@ -31,4 +40,4 @@ inline bool t3d_comp_surf_gpu_submission_epoch_valid( const uint64_t nSubmission
 	return nSubmissionEpoch != 0u && nSubmissionEpoch > nCompletedEpoch;
 }
 
-#endif
+#endif // __SIR_TERRAIN_3D_COMPOSED_SURFACE_COMPLETION_H__

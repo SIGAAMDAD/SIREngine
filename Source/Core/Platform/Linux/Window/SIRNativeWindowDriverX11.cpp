@@ -13,6 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#include <Core/Platform/Shared/System/SIRPlatformTime.h>
 #include "SIRNativeWindowDriverX11.h"
 
 #include <Core/Platform/Shared/Threading/SIRScopedLock.h>
@@ -54,11 +55,7 @@ static void clearRecovery( void ) noexcept
 
 static uint64_t getEventTimestamp( void ) noexcept
 {
-	timespec time{};
-	if ( clock_gettime( CLOCK_MONOTONIC, &time ) != 0 ) {
-		return 0;
-	}
-	return static_cast<uint64_t>( time.tv_sec ) * UINT64_C( 1000000000 ) + static_cast<uint64_t>( time.tv_nsec );
+	return SIRPlatformTime::getMonotonicNanoseconds();
 }
 
 static SIRWindowResult setX11Title( Display *pDisplay, Window hWindow, const char *pszTitle ) noexcept
@@ -76,8 +73,9 @@ static SIRWindowResult setX11Title( Display *pDisplay, Window hWindow, const cha
 	const Atom hName = XInternAtom( pDisplay, "_NET_WM_NAME", False );
 	const Atom hUtf8 = XInternAtom( pDisplay, "UTF8_STRING", False );
 	if ( hName != None && hUtf8 != None ) {
-		XChangeProperty( pDisplay, hWindow, hName, hUtf8, 8, PropModeReplace,
-		                 reinterpret_cast<const unsigned char *>( pszTitle ), static_cast<int>( nLength ) );
+		XChangeProperty(
+			pDisplay, hWindow, hName, hUtf8, 8, PropModeReplace, reinterpret_cast<const unsigned char *>( pszTitle ), static_cast<int>( nLength )
+		);
 	}
 	return SIRWindowResult::Ok;
 }
@@ -99,51 +97,86 @@ static SIRKeycode mapX11Keycode( KeySym nSymbol ) noexcept
 		return static_cast<SIRKeycode>( static_cast<uint32_t>( SIRKeycode::F13 ) + static_cast<uint32_t>( nSymbol - XK_F13 ) );
 	}
 	switch ( nSymbol ) {
-	case XK_BackSpace: return SIRKeycode::Backspace;
-	case XK_Tab: return SIRKeycode::Tab;
-	case XK_Return: return SIRKeycode::Return;
-	case XK_Escape: return SIRKeycode::Escape;
-	case XK_Delete: return SIRKeycode::Delete;
-	case XK_Left: return SIRKeycode::Left;
-	case XK_Right: return SIRKeycode::Right;
-	case XK_Up: return SIRKeycode::Up;
-	case XK_Down: return SIRKeycode::Down;
-	case XK_Home: return SIRKeycode::Home;
-	case XK_End: return SIRKeycode::End;
-	case XK_Prior: return SIRKeycode::PageUp;
-	case XK_Next: return SIRKeycode::PageDown;
-	case XK_Insert: return SIRKeycode::Insert;
-	case XK_Caps_Lock: return SIRKeycode::CapsLock;
-	case XK_Num_Lock: return SIRKeycode::NumLockClear;
-	case XK_Scroll_Lock: return SIRKeycode::ScrollLock;
-	case XK_Pause: return SIRKeycode::Pause;
-	case XK_Print: return SIRKeycode::PrintScreen;
-	case XK_KP_Enter: return SIRKeycode::KeypadEnter;
-	case XK_Shift_L: return SIRKeycode::LeftShift;
-	case XK_Shift_R: return SIRKeycode::RightShift;
-	case XK_Control_L: return SIRKeycode::LeftCtrl;
-	case XK_Control_R: return SIRKeycode::RightCtrl;
-	case XK_Alt_L: return SIRKeycode::LeftAlt;
-	case XK_Alt_R: return SIRKeycode::RightAlt;
-	case XK_Super_L: return SIRKeycode::LeftGUI;
-	case XK_Super_R: return SIRKeycode::RightGUI;
-	default: return SIRKeycode::Unknown;
+	case XK_BackSpace:
+		return SIRKeycode::Backspace;
+	case XK_Tab:
+		return SIRKeycode::Tab;
+	case XK_Return:
+		return SIRKeycode::Return;
+	case XK_Escape:
+		return SIRKeycode::Escape;
+	case XK_Delete:
+		return SIRKeycode::Delete;
+	case XK_Left:
+		return SIRKeycode::Left;
+	case XK_Right:
+		return SIRKeycode::Right;
+	case XK_Up:
+		return SIRKeycode::Up;
+	case XK_Down:
+		return SIRKeycode::Down;
+	case XK_Home:
+		return SIRKeycode::Home;
+	case XK_End:
+		return SIRKeycode::End;
+	case XK_Prior:
+		return SIRKeycode::PageUp;
+	case XK_Next:
+		return SIRKeycode::PageDown;
+	case XK_Insert:
+		return SIRKeycode::Insert;
+	case XK_Caps_Lock:
+		return SIRKeycode::CapsLock;
+	case XK_Num_Lock:
+		return SIRKeycode::NumLockClear;
+	case XK_Scroll_Lock:
+		return SIRKeycode::ScrollLock;
+	case XK_Pause:
+		return SIRKeycode::Pause;
+	case XK_Print:
+		return SIRKeycode::PrintScreen;
+	case XK_KP_Enter:
+		return SIRKeycode::KeypadEnter;
+	case XK_Shift_L:
+		return SIRKeycode::LeftShift;
+	case XK_Shift_R:
+		return SIRKeycode::RightShift;
+	case XK_Control_L:
+		return SIRKeycode::LeftCtrl;
+	case XK_Control_R:
+		return SIRKeycode::RightCtrl;
+	case XK_Alt_L:
+		return SIRKeycode::LeftAlt;
+	case XK_Alt_R:
+		return SIRKeycode::RightAlt;
+	case XK_Super_L:
+		return SIRKeycode::LeftGUI;
+	case XK_Super_R:
+		return SIRKeycode::RightGUI;
+	default:
+		return SIRKeycode::Unknown;
 	}
 }
 
 static SIRMouseButton mapX11MouseButton( uint32_t nButton ) noexcept
 {
 	switch ( nButton ) {
-	case Button1: return SIRMouseButton::Left;
-	case Button2: return SIRMouseButton::Middle;
-	case Button3: return SIRMouseButton::Right;
-	case 8: return SIRMouseButton::X1;
-	case 9: return SIRMouseButton::X2;
-	default: return SIRMouseButton::Unknown;
+	case Button1:
+		return SIRMouseButton::Left;
+	case Button2:
+		return SIRMouseButton::Middle;
+	case Button3:
+		return SIRMouseButton::Right;
+	case 8:
+		return SIRMouseButton::X1;
+	case 9:
+		return SIRMouseButton::X2;
+	default:
+		return SIRMouseButton::Unknown;
 	}
 }
 
-SIRNativeWindowDriverX11::SIRNativeWindowDriverX11( SIRSPSCEventRing<SIREventData>& eventQueue ) noexcept
+SIRNativeWindowDriverX11::SIRNativeWindowDriverX11( SIRSPSCEventRing<SIREventData, 0>& eventQueue ) noexcept
 	: SIRNativeWindowDriver( eventQueue )
 {
 }
@@ -162,10 +195,10 @@ SIRWindowResult SIRNativeWindowDriverX11::flushPendingEvents( void ) noexcept
 {
 	for ( uint32_t iEvent = 0; iEvent < m_nPendingCount; ++iEvent ) {
 		const SIREventEnqueueStatus eResult = m_EventQueue.tryEnqueue( m_PendingEvents[iEvent] );
-		if ( eResult == SIREventEnqueueStatus::SIR_EVENT_ENQUEUE_STOPPED ) {
+		if ( eResult == SIREventEnqueueStatus::EventEnqueueStopped ) {
 			return SIRWindowResult::Stopped;
 		}
-		if ( eResult != SIREventEnqueueStatus::SIR_EVENT_ENQUEUE_OK ) {
+		if ( eResult != SIREventEnqueueStatus::EventEnqueueOk ) {
 			if ( iEvent != 0 ) {
 				m_PendingEvents[0] = m_PendingEvents[1];
 				--m_nPendingCount;
@@ -177,8 +210,7 @@ SIRWindowResult SIRNativeWindowDriverX11::flushPendingEvents( void ) noexcept
 	return SIRWindowResult::Ok;
 }
 
-SIRWindowResult SIRNativeWindowDriverX11::queueWindowEvent( SIREventType eType, uint32_t nWindowId,
-                                                          int32_t nData1, int32_t nData2 ) noexcept
+SIRWindowResult SIRNativeWindowDriverX11::queueWindowEvent( SIREventType eType, uint32_t nWindowId, int32_t nData1, int32_t nData2 ) noexcept
 {
 	SIREventData event{};
 	event.type = eType;
@@ -201,10 +233,10 @@ SIRWindowResult SIRNativeWindowDriverX11::queueEvent( const SIREventData& event 
 	}
 
 	const SIREventEnqueueStatus eResult = m_EventQueue.tryEnqueue( event );
-	if ( eResult == SIREventEnqueueStatus::SIR_EVENT_ENQUEUE_STOPPED ) {
+	if ( eResult == SIREventEnqueueStatus::EventEnqueueStopped ) {
 		return SIRWindowResult::Stopped;
 	}
-	if ( eResult != SIREventEnqueueStatus::SIR_EVENT_ENQUEUE_OK ) {
+	if ( eResult != SIREventEnqueueStatus::EventEnqueueOk ) {
 		m_PendingEvents[m_nPendingCount++] = event;
 		return SIRWindowResult::Busy;
 	}
@@ -235,7 +267,7 @@ SIRWindowResult SIRNativeWindowDriverX11::handleKeyboardEvent( const XKeyEvent& 
 		output.key.modifiers = output.key.modifiers | SIRKeyModifier::Alt;
 	}
 	if ( ( event.state & Mod4Mask ) != 0 ) {
-		output.key.modifiers = output.key.modifiers | SIRKeyModifier::GUI;
+		output.key.modifiers = output.key.modifiers | SIRKeyModifier::Gui;
 	}
 	if ( ( event.state & LockMask ) != 0 ) {
 		output.key.modifiers = output.key.modifiers | SIRKeyModifier::CapsLock;
@@ -432,9 +464,8 @@ SIRWindowResult SIRNativeWindowDriverX11::initialize( void ) noexcept
 		int nMajor = 1;
 		int nMinor = 0;
 		if ( XRRQueryVersion( pDisplay, &nMajor, &nMinor ) ) {
-			const int nMask = RRScreenChangeNotifyMask |
-                                 ( nMajor > 1 || ( nMajor == 1 && nMinor >= 2 )
-                                       ? RROutputChangeNotifyMask | RRCrtcChangeNotifyMask : 0 );
+			const int nMask =
+				RRScreenChangeNotifyMask | ( nMajor > 1 || ( nMajor == 1 && nMinor >= 2 ) ? RROutputChangeNotifyMask | RRCrtcChangeNotifyMask : 0 );
 			XRRSelectInput( pDisplay, m_nRootWindow, nMask );
 			m_nRandrEventBase = nRandrEvent;
 		}
@@ -488,17 +519,25 @@ SIRWindowResult SIRNativeWindowDriverX11::createWindowNative( const SIRNativeWin
 	}
 
 	const int nScreen = DefaultScreen( m_pDisplay );
-	const Window hWindow = XCreateSimpleWindow( m_pDisplay, RootWindow( m_pDisplay, nScreen ), static_cast<int>( config.nPositionX ),
-	                                              static_cast<int>( config.nPositionY ), config.nWidth, config.nHeight, 0, 0, 0 );
+	const Window hWindow = XCreateSimpleWindow(
+		m_pDisplay,
+		RootWindow( m_pDisplay, nScreen ),
+		static_cast<int>( config.nPositionX ),
+		static_cast<int>( config.nPositionY ),
+		config.nWidth,
+		config.nHeight,
+		0,
+		0,
+		0
+	);
 	if ( hWindow == 0 ) {
 		return SIRWindowResult::NativeFailure;
 	}
-	constexpr long X11_EVENT_MASK = StructureNotifyMask | FocusChangeMask | EnterWindowMask | LeaveWindowMask | ExposureMask |
-                                KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask;
+	constexpr long X11_EVENT_MASK = StructureNotifyMask | FocusChangeMask | EnterWindowMask | LeaveWindowMask | ExposureMask | KeyPressMask | KeyReleaseMask |
+									ButtonPressMask | ButtonReleaseMask | PointerMotionMask;
 	XSelectInput( m_pDisplay, hWindow, X11_EVENT_MASK );
 	Atom hDelete = m_nDeleteWindow;
-	if ( !XSetWMProtocols( m_pDisplay, hWindow, &hDelete, 1 ) ||
-         setX11Title( m_pDisplay, hWindow, config.szName.cStr() ) != SIRWindowResult::Ok ) {
+	if ( !XSetWMProtocols( m_pDisplay, hWindow, &hDelete, 1 ) || setX11Title( m_pDisplay, hWindow, config.szName.cStr() ) != SIRWindowResult::Ok ) {
 		static_cast<void>( XDestroyWindow( m_pDisplay, hWindow ) );
 		return SIRWindowResult::NativeFailure;
 	}
@@ -793,8 +832,7 @@ SIRWindowResult SIRNativeWindowDriverX11::processWindowEvent( const XEvent& even
 		m_bWindowLost = true;
 		break;
 	case ClientMessage:
-		if ( event.xclient.format == 32 && event.xclient.message_type == m_nProtocols &&
-                 static_cast<Atom>( event.xclient.data.l[0] ) == m_nDeleteWindow ) {
+		if ( event.xclient.format == 32 && event.xclient.message_type == m_nProtocols && static_cast<Atom>( event.xclient.data.l[0] ) == m_nDeleteWindow ) {
 			eResult = queueWindowEvent( SIREventType::WindowCloseRequested, nWindowId );
 		}
 		break;
@@ -814,8 +852,7 @@ SIRWindowResult SIRNativeWindowDriverX11::pumpEventsNative( void ) noexcept
 		XEvent event{};
 		XNextEvent( m_pDisplay, &event );
 #ifdef SIR_WINDOW_XRANDR_AVAILABLE
-		if ( m_nRandrEventBase >= 0 &&
-             ( event.type == m_nRandrEventBase + RRScreenChangeNotify || event.type == m_nRandrEventBase + RRNotify ) ) {
+		if ( m_nRandrEventBase >= 0 && ( event.type == m_nRandrEventBase + RRScreenChangeNotify || event.type == m_nRandrEventBase + RRNotify ) ) {
 			if ( event.type == m_nRandrEventBase + RRScreenChangeNotify ) {
 				XRRUpdateConfiguration( &event );
 			}

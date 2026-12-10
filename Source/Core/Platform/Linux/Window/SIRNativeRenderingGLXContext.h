@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_GLX_CONTEXT_H__
-#define __SIR_NATIVE_GLX_CONTEXT_H__
+#ifndef __SIR_NATIVE_RENDERING_GLX_CONTEXT_H__
+#define __SIR_NATIVE_RENDERING_GLX_CONTEXT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,8 +24,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Platform/Shared/Window/SIRNativeRenderingContext.h>
-#include <Core/Platform/Shared/Window/SIRNativeRenderingGLContext.h>
+#include <Core/Platform/Shared/Rendering/SIRNativeRenderingContext.h>
+#include <Core/Platform/Shared/Rendering/SIRNativeRenderingGLContext.h>
 #include <Core/Platform/Shared/Window/SIRNativeWindowDriver.h>
 #include <GL/glx.h>
 
@@ -51,4 +51,4 @@ private:
 	GLXDrawable m_hGLXWindow;
 };
 
-#endif // _SIR_NATIVE_GLX_CONTENT_H__
+#endif // __SIR_NATIVE_RENDERING_GLX_CONTEXT_H__

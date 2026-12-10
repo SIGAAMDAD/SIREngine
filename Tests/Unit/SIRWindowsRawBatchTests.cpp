@@ -40,12 +40,12 @@ static bool testKeyboardTransitions( void )
 		return false;
 	}
 
-	const sirInputFrame_t *pFrame = service.frame();
+	const SIRInputFrame *pFrame = service.frame();
 	const uint32_t nScan = 30 | 0x100;
 	const uint32_t nMask = 1U << ( nScan % 32 );
 	const bool bValid = pFrame != nullptr && pFrame->nCount == 3 && pFrame->events[1].nControl == nScan && pFrame->events[1].nValue == 1 &&
 	                    pFrame->events[2].nValue == 0 && pFrame->events[1].nReceivedNs != 0 &&
-	                    pFrame->events[1].eClock == SIR_INPUT_CLOCK_ENGINE_MONOTONIC &&
+	                    pFrame->events[1].eClock == InputClockEngineMonotonic &&
 	                    ( pFrame->state[0].nPressed[nScan / 32] & nMask ) != 0 && ( pFrame->state[0].nReleased[nScan / 32] & nMask ) != 0 &&
 	                    ( pFrame->state[0].nHeld[nScan / 32] & nMask ) == 0;
 	service.shutdown();
@@ -77,7 +77,7 @@ static bool testHighRateMouseBatch( void )
 	if ( !sirInputDecodeWindowsRawBatch( service, szRecords, 128, sizeof( szRecords ) ) || !service.publish() ) {
 		return false;
 	}
-	const sirInputFrame_t *pFrame = service.frame();
+	const SIRInputFrame *pFrame = service.frame();
 	const uint32_t nMask = 1;
 	const bool bValid = pFrame != nullptr && pFrame->nCount == 133 && pFrame->state[0].nMotionX == 128 &&
 	                    pFrame->state[0].nMotionY == -128 && ( pFrame->state[0].nPressed[0] & nMask ) != 0 &&
@@ -119,7 +119,7 @@ static bool testRejectMalformedBatchWithoutMutation( void )
 int main( void )
 {
 	if ( !testKeyboardTransitions() || !testHighRateMouseBatch() || !testRejectMalformedBatchWithoutMutation() ) {
-		fputs( "SIRWindowsRawBatchTests FAILED\n", stderr );
+		fputs( "SIRWindowsRawBatchTests Failed\n", stderr );
 		return 1;
 	}
 	puts( "SIRWindowsRawBatchTests PASS" );

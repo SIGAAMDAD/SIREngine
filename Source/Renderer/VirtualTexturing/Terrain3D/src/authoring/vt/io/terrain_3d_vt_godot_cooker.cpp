@@ -46,8 +46,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 using namespace godot;
 
-static bool t3d_vt_godot_extract_texture( const Ref<Texture2D>& rTexture, const Image::Format eFormat, PackedByteArray& rBytes,
-                                          t3dVTCookImageView_t& rView )
+static bool t3d_vt_godot_extract_texture( const Ref<Texture2D>& rTexture, const Image::Format eFormat, PackedByteArray& rBytes, t3dVTCookImageView_t& rView )
 {
 	memset( &rView, 0, sizeof( rView ) );
 	rBytes.clear();
@@ -90,17 +89,18 @@ static bool t3d_vt_godot_extract_texture( const Ref<Texture2D>& rTexture, const 
 	default:
 		return false;
 	}
-	const uint64_t nRequiredBytes = static_cast<uint64_t>(pImage->get_width() * pImage->get_height()) * nComponents;
-	if ( nRequiredBytes != static_cast<uint64_t>(rBytes.size() )) {
+	const uint64_t nRequiredBytes = static_cast<uint64_t>( pImage->get_width() * pImage->get_height() ) * nComponents;
+	if ( nRequiredBytes != static_cast<uint64_t>( rBytes.size() ) ) {
 		return false;
 	}
 	rView.m_pPixels = rBytes.ptr();
-	rView.m_nWidth = static_cast<uint32_t>(pImage->get_width());
-	rView.m_nHeight = static_cast<uint32_t>(pImage->get_height());
+	rView.m_nWidth = static_cast<uint32_t>( pImage->get_width() );
+	rView.m_nHeight = static_cast<uint32_t>( pImage->get_height() );
 	rView.m_nComponents = nComponents;
 	rView.m_nRowBytes = rView.m_nWidth * nComponents;
 	return true;
 }
+
 static bool t3d_vt_godot_tile_has_cutout_alpha( const t3dVTEncodeTileRequest_t& rRequest )
 {
 	if ( rRequest.m_nComponents < 4u ) {
@@ -124,7 +124,7 @@ static bool t3d_vt_godot_reference_fallback( const t3dVTEncodeTileRequest_t& rRe
 
 static bool t3d_vt_godot_encode_tile( void *pUser, const t3dVTEncodeTileRequest_t& rRequest, uint32_t& rWrittenBytes )
 {
-	static_cast<void>(pUser);
+	static_cast<void>( pUser );
 	rWrittenBytes = 0u;
 	const bool bV1 = rRequest.m_nContractVersion == T3D_VT_FILE_FORMAT_VERSION;
 	// Quality 0 favors deterministic reference encoding over the Godot compressor.
@@ -157,7 +157,7 @@ static bool t3d_vt_godot_encode_tile( void *pUser, const t3dVTEncodeTileRequest_
 		eSourceFormat = Image::FORMAT_RG8;
 	}
 	Ref<Image> pImage =
-	    Image::create_from_data( static_cast<int32_t>(rRequest.m_nWidth), static_cast<int32_t>(rRequest.m_nHeight), false, eSourceFormat, SourceBytes );
+		Image::create_from_data( static_cast<int32_t>( rRequest.m_nWidth ), static_cast<int32_t>( rRequest.m_nHeight ), false, eSourceFormat, SourceBytes );
 	if ( pImage.is_null() || pImage->is_empty() ) {
 		return t3d_vt_godot_reference_fallback( rRequest, rWrittenBytes );
 	}
@@ -182,12 +182,12 @@ static bool t3d_vt_godot_encode_tile( void *pUser, const t3dVTEncodeTileRequest_
 	}
 	const PackedByteArray Compressed = pImage->get_data();
 	const uint32_t nExpectedBytes =
-	    bV1 ? t3d_vt_pack_expected_physical_tile_bytes( rRequest.m_nFormat ) : t3d_vt_pack_expected_tile_bytes( rRequest.m_nFormat );
-	if ( Compressed.size() != static_cast<int64_t>(nExpectedBytes) || Compressed.size() > static_cast<int64_t>(rRequest.m_nDestinationCapacity) ) {
+		bV1 ? t3d_vt_pack_expected_physical_tile_bytes( rRequest.m_nFormat ) : t3d_vt_pack_expected_tile_bytes( rRequest.m_nFormat );
+	if ( Compressed.size() != static_cast<int64_t>( nExpectedBytes ) || Compressed.size() > static_cast<int64_t>( rRequest.m_nDestinationCapacity ) ) {
 		return t3d_vt_godot_reference_fallback( rRequest, rWrittenBytes );
 	}
-	memcpy( rRequest.m_pDestination, Compressed.ptr(), static_cast<size_t>(Compressed.size() ));
-	rWrittenBytes = static_cast<uint32_t>(Compressed.size());
+	memcpy( rRequest.m_pDestination, Compressed.ptr(), static_cast<size_t>( Compressed.size() ) );
+	rWrittenBytes = static_cast<uint32_t>( Compressed.size() );
 	if ( bAlbedo && rRequest.m_nFormat == nBc7Format && rRequest.m_nAlphaThreshold != 0u && rRequest.m_nQuality >= 2u ) {
 		// Retain BPTC's color quality; repair only blocks whose decoded cutoff
 		// coverage changed. The reference RGBA fit constrains each alpha class.
@@ -204,8 +204,8 @@ static bool t3d_vt_godot_encode_tile( void *pUser, const t3dVTEncodeTileRequest_
 					for ( uint32_t x = 0u; x < 4u; ++x ) {
 						const uint32_t offset = ( ( by * 4u + y ) * rRequest.m_nWidth + bx * 4u + x ) * 4u;
 						memcpy( block + ( y * 4u + x ) * 4u, rRequest.m_pSourcePixels + offset, 4u );
-						coverage_changed |= ( rRequest.m_pSourcePixels[offset + 3u] >= rRequest.m_nAlphaThreshold ) !=
-						                    ( decoded[offset + 3u] >= rRequest.m_nAlphaThreshold );
+						coverage_changed |=
+							( rRequest.m_pSourcePixels[offset + 3u] >= rRequest.m_nAlphaThreshold ) != ( decoded[offset + 3u] >= rRequest.m_nAlphaThreshold );
 					}
 				}
 				if ( coverage_changed ) {
@@ -238,13 +238,13 @@ static uint64_t t3d_vt_godot_hash_u64( uint64_t nHash, const uint64_t nValue )
 	return t3dHashFnv1a64( &nValue, sizeof( nValue ), nHash );
 }
 
-static void t3d_vt_godot_clear_source( t3dVTGodotSource_t& rSource )
+static void t3d_vt_godot_clear_source( SIRVTGodotSource& rSource )
 {
 	for ( uint32_t iChannel = 0u; iChannel < T3D_VT_LOGICAL_CHANNEL_COUNT; ++iChannel ) {
 		rSource.m_ChannelBytes[iChannel].clear();
 		memset( &rSource.m_Channels[iChannel], 0, sizeof( rSource.m_Channels[iChannel] ) );
 		memset( &rSource.m_ChannelDesc[iChannel], 0, sizeof( rSource.m_ChannelDesc[iChannel] ) );
-		rSource.m_ChannelDesc[iChannel].m_nLogicalChannel = static_cast<uint8_t>(iChannel);
+		rSource.m_ChannelDesc[iChannel].m_nLogicalChannel = static_cast<uint8_t>( iChannel );
 	}
 	rSource.m_nStableKey = 0u;
 	rSource.m_nAuthoredChannelMask = 0u;
@@ -263,33 +263,37 @@ static uint32_t t3d_vt_godot_source_extent( const t3dVTCookImageView_t& rView )
 	return nExtent;
 }
 
-static uint64_t t3d_vt_godot_channel_fingerprint( const t3dVTCookImageView_t& rView, const PackedByteArray& rBytes,
-                                                  const t3dVTLogicalChannel_t Channel )
+static uint64_t t3d_vt_godot_channel_fingerprint( const t3dVTCookImageView_t& rView, const PackedByteArray& rBytes, const t3dVTLogicalChannel_t Channel )
 {
 	if ( rView.m_pPixels == NULL || rBytes.is_empty() ) {
 		return 0u;
 	}
 	uint64_t nHash = 1469598103934665603ULL;
-	nHash = t3d_vt_godot_hash_u64( nHash, static_cast<uint32_t>(Channel) );
+	nHash = t3d_vt_godot_hash_u64( nHash, static_cast<uint32_t>( Channel ) );
 	if ( Channel == T3D_VT_LOGICAL_CHANNEL_ALBEDO ) {
 		nHash = t3d_vt_godot_hash_u64( nHash, T3D_VT_REFERENCE_ALBEDO_CODEC_REVISION );
 	}
 	nHash = t3d_vt_godot_hash_u64( nHash, rView.m_nWidth );
 	nHash = t3d_vt_godot_hash_u64( nHash, rView.m_nHeight );
 	nHash = t3d_vt_godot_hash_u64( nHash, rView.m_nComponents );
-	nHash = t3dHashFnv1a64( rBytes.ptr(), static_cast<uint64_t>(rBytes.size(), nHash ));
+	nHash = t3dHashFnv1a64( rBytes.ptr(), static_cast<uint64_t>( rBytes.size(), nHash ) );
 	return nHash == 0u ? 1u : nHash;
 }
 
-static void t3d_vt_godot_finalize_source_channel( t3dVTGodotSource_t& rSource, const t3dVTLogicalChannel_t Channel,
-                                                  const t3dVTConsumer_t Consumer, const uint32_t nWrapMode, const bool bAlphaScissor )
+static void t3d_vt_godot_finalize_source_channel(
+	SIRVTGodotSource& rSource,
+	const t3dVTLogicalChannel_t Channel,
+	const t3dVTConsumer_t Consumer,
+	const uint32_t nWrapMode,
+	const bool bAlphaScissor
+)
 {
-	const uint32_t iChannel = static_cast<uint32_t>(Channel);
+	const uint32_t iChannel = static_cast<uint32_t>( Channel );
 	t3dVTGodotSourceChannel_t& desc = rSource.m_ChannelDesc[iChannel];
 	const t3dVTCookImageView_t& view = rSource.m_Channels[iChannel];
-	desc.m_nLogicalChannel = static_cast<uint8_t>(Channel);
-	desc.m_nConsumer = static_cast<uint8_t>(Consumer);
-	desc.m_nWrapMode = static_cast<uint8_t>(nWrapMode);
+	desc.m_nLogicalChannel = static_cast<uint8_t>( Channel );
+	desc.m_nConsumer = static_cast<uint8_t>( Consumer );
+	desc.m_nWrapMode = static_cast<uint8_t>( nWrapMode );
 	desc.m_bAlphaScissor = bAlphaScissor ? 1u : 0u;
 	if ( view.m_pPixels == NULL || rSource.m_ChannelBytes[iChannel].is_empty() ) {
 		return;
@@ -302,18 +306,17 @@ static void t3d_vt_godot_finalize_source_channel( t3dVTGodotSource_t& rSource, c
 	rSource.m_nAuthoredChannelMask |= T3D_VT_LOGICAL_CHANNEL_BIT( Channel );
 }
 
-static void t3d_vt_godot_resolve_source_profile( t3dVTGodotSource_t& rSource )
+static void t3d_vt_godot_resolve_source_profile( SIRVTGodotSource& rSource )
 {
 	uint32_t nSourceExtent[T3D_VT_LOGICAL_CHANNEL_COUNT];
 	for ( uint32_t iChannel = 0u; iChannel < T3D_VT_LOGICAL_CHANNEL_COUNT; ++iChannel ) {
 		nSourceExtent[iChannel] = rSource.m_ChannelDesc[iChannel].m_nSourceExtent;
 	}
 	rSource.m_eHighestAvailableProfile =
-	    t3d_vt_fixed_profile_highest_supported( static_cast<t3dVTConsumer_t>(rSource.m_nConsumer), rSource.m_nAuthoredChannelMask, nSourceExtent );
+		t3d_vt_fixed_profile_highest_supported( static_cast<t3dVTConsumer_t>( rSource.m_nConsumer ), rSource.m_nAuthoredChannelMask, nSourceExtent );
 }
 
-bool t3d_vt_godot_extract_instance_source( const Ref<Terrain3DRenderingMaterial>& rMaterial, uint64_t nStableKey,
-                                           t3dVTGodotSource_t& rSource )
+bool t3d_vt_godot_extract_instance_source( const Ref<Terrain3DRenderingMaterial>& rMaterial, uint64_t nStableKey, SIRVTGodotSource& rSource )
 {
 	t3d_vt_godot_clear_source( rSource );
 	if ( rMaterial.is_null() ) {
@@ -325,25 +328,34 @@ bool t3d_vt_godot_extract_instance_source( const Ref<Terrain3DRenderingMaterial>
 	if ( nStableKey == 0u ) {
 		return false;
 	}
-	if ( !t3d_vt_godot_extract_texture( rMaterial->getAlbedoTexture(), Image::FORMAT_RGBA8,
-	                                    rSource.m_ChannelBytes[T3D_VT_LOGICAL_CHANNEL_ALBEDO],
-	                                    rSource.m_Channels[T3D_VT_LOGICAL_CHANNEL_ALBEDO] ) ||
-	     !t3d_vt_godot_extract_texture( rMaterial->getNormalTexture(), Image::FORMAT_RG8,
-	                                    rSource.m_ChannelBytes[T3D_VT_LOGICAL_CHANNEL_NORMAL],
-	                                    rSource.m_Channels[T3D_VT_LOGICAL_CHANNEL_NORMAL] ) ||
-	     !t3d_vt_godot_extract_texture( rMaterial->getSurfaceTexture(), Image::FORMAT_RGBA8,
-	                                    rSource.m_ChannelBytes[T3D_VT_LOGICAL_CHANNEL_ORM],
-	                                    rSource.m_Channels[T3D_VT_LOGICAL_CHANNEL_ORM] ) ) {
+	if ( !t3d_vt_godot_extract_texture(
+			 rMaterial->getAlbedoTexture(),
+			 Image::FORMAT_RGBA8,
+			 rSource.m_ChannelBytes[T3D_VT_LOGICAL_CHANNEL_ALBEDO],
+			 rSource.m_Channels[T3D_VT_LOGICAL_CHANNEL_ALBEDO]
+		 ) ||
+		 !t3d_vt_godot_extract_texture(
+			 rMaterial->getNormalTexture(),
+			 Image::FORMAT_RG8,
+			 rSource.m_ChannelBytes[T3D_VT_LOGICAL_CHANNEL_NORMAL],
+			 rSource.m_Channels[T3D_VT_LOGICAL_CHANNEL_NORMAL]
+		 ) ||
+		 !t3d_vt_godot_extract_texture(
+			 rMaterial->getSurfaceTexture(),
+			 Image::FORMAT_RGBA8,
+			 rSource.m_ChannelBytes[T3D_VT_LOGICAL_CHANNEL_ORM],
+			 rSource.m_Channels[T3D_VT_LOGICAL_CHANNEL_ORM]
+		 ) ) {
 		return false;
 	}
 
 	rSource.m_nStableKey = nStableKey;
-	rSource.m_nConsumer = static_cast<uint32_t>(T3D_VT_CONSUMER_INSTANCE);
-	rSource.m_nOrmSourceLayout = static_cast<uint32_t>(rMaterial->getSurfaceTextureLayout());
-	if ( rSource.m_nOrmSourceLayout > static_cast<uint32_t>(SURFACE_TEXTURE_ROUGHNESS_A) ) {
+	rSource.m_nConsumer = static_cast<uint32_t>( T3D_VT_CONSUMER_INSTANCE );
+	rSource.m_nOrmSourceLayout = static_cast<uint32_t>( rMaterial->getSurfaceTextureLayout() );
+	if ( rSource.m_nOrmSourceLayout > static_cast<uint32_t>( SURFACE_TEXTURE_ROUGHNESS_A ) ) {
 		return false;
 	}
-	if ( rMaterial->usesDirectOrmChannels() && rSource.m_nOrmSourceLayout == static_cast<uint32_t>(SURFACE_TEXTURE_ORM) ) {
+	if ( rMaterial->usesDirectOrmChannels() && rSource.m_nOrmSourceLayout == static_cast<uint32_t>( SURFACE_TEXTURE_ORM ) ) {
 		rSource.m_nSourceFlags |= T3D_VT_GODOT_SOURCE_DIRECT_ORM;
 	}
 	bool bTextureAlpha = false;
@@ -360,49 +372,65 @@ bool t3d_vt_godot_extract_instance_source( const Ref<Terrain3DRenderingMaterial>
 	if ( rMaterial->isAlphaScissor() || rMaterial->getBaseColor().a < 1.0f || bTextureAlpha ) {
 		rSource.m_nSourceFlags |= T3D_VT_GODOT_SOURCE_HAS_ALPHA | T3D_VT_GODOT_SOURCE_ALBEDO_RGBA;
 	}
-	const bool bClamp = rMaterial->getSamplerClass() == static_cast<int32_t>(T3D_VT_SAMPLER_LINEAR_CLAMP) ||
-	                    rMaterial->getSamplerClass() == static_cast<int32_t>(T3D_VT_SAMPLER_NEAREST_CLAMP);
+	const bool bClamp = rMaterial->getSamplerClass() == static_cast<int32_t>( T3D_VT_SAMPLER_LINEAR_CLAMP ) ||
+						rMaterial->getSamplerClass() == static_cast<int32_t>( T3D_VT_SAMPLER_NEAREST_CLAMP );
 	const uint32_t nWrapMode = bClamp ? T3D_VT_COOK_WRAP_CLAMP : T3D_VT_COOK_WRAP_REPEAT;
-	t3d_vt_godot_finalize_source_channel( rSource, T3D_VT_LOGICAL_CHANNEL_ALBEDO, T3D_VT_CONSUMER_INSTANCE, nWrapMode,
-	                                      rMaterial->isAlphaScissor() );
+	t3d_vt_godot_finalize_source_channel( rSource, T3D_VT_LOGICAL_CHANNEL_ALBEDO, T3D_VT_CONSUMER_INSTANCE, nWrapMode, rMaterial->isAlphaScissor() );
 	t3d_vt_godot_finalize_source_channel( rSource, T3D_VT_LOGICAL_CHANNEL_NORMAL, T3D_VT_CONSUMER_INSTANCE, nWrapMode, false );
 	t3d_vt_godot_finalize_source_channel( rSource, T3D_VT_LOGICAL_CHANNEL_ORM, T3D_VT_CONSUMER_INSTANCE, nWrapMode, false );
 	// Match the shader's packed cutoff and uniform opacity. The first covered
 	// source byte is ceil(cutoff / opacity), rather than a rounded raw cutoff.
-	rSource.m_ChannelDesc[T3D_VT_LOGICAL_CHANNEL_ALBEDO].m_nAlphaThreshold =
-	    static_cast<uint8_t>(CLAMP( static_cast<int32_t>(ceilf( static_cast<float>(t3dPackUnorm8Nearest( rMaterial->getAlphaScissorThreshold() )))) /
-		                                    MAX( static_cast<float>(rMaterial->getBaseColor().a, 0.0001f ) )),
-		                  0, 255 );
+	rSource.m_ChannelDesc[T3D_VT_LOGICAL_CHANNEL_ALBEDO].m_nAlphaThreshold = static_cast<uint8_t>(
+		CLAMP(
+			static_cast<int32_t>( ceilf( static_cast<float>( t3dPackUnorm8Nearest( rMaterial->getAlphaScissorThreshold() ) ) ) ) /
+			MAX( static_cast<float>( rMaterial->getBaseColor().a, 0.0001f ) )
+		),
+		0,
+		255
+	);
 	t3d_vt_godot_resolve_source_profile( rSource );
 	return true;
 }
 
-bool t3d_vt_godot_extract_terrain_source( const Ref<Terrain3DAssets>& rAssets, const uint32_t nLogicalMaterialId, const uint64_t nStableKey,
-                                          t3dVTGodotSource_t& rSource )
+bool t3d_vt_godot_extract_terrain_source(
+	const Ref<Terrain3DAssets>& rAssets,
+	const uint32_t nLogicalMaterialId,
+	const uint64_t nStableKey,
+	SIRVTGodotSource& rSource
+)
 {
 	t3d_vt_godot_clear_source( rSource );
-	if ( rAssets.is_null() || !rAssets->usesPackedPbr() || nLogicalMaterialId >= static_cast<uint32_t>(rAssets->getTextureCount()) ||
-	     nLogicalMaterialId >= T3D_MAX_TEXTURE_ASSETS || nStableKey == 0u ) {
+	if ( rAssets.is_null() || !rAssets->usesPackedPbr() || nLogicalMaterialId >= static_cast<uint32_t>( rAssets->getTextureCount() ) ||
+		 nLogicalMaterialId >= T3D_MAX_TEXTURE_ASSETS || nStableKey == 0u ) {
 		return false;
 	}
-	const Ref<Terrain3DTextureAsset> asset = rAssets->getTextureAssetstatic_cast<int>(nLogicalMaterialId);
+	const Ref<Terrain3DTextureAsset> asset = rAssets->getTextureAssetstatic_cast<int>( nLogicalMaterialId );
 	if ( asset.is_null() ) {
 		return false;
 	}
-	if ( !t3d_vt_godot_extract_texture( asset->getAlbedoTexture(), Image::FORMAT_RGBA8,
-	                                    rSource.m_ChannelBytes[T3D_VT_LOGICAL_CHANNEL_ALBEDO],
-	                                    rSource.m_Channels[T3D_VT_LOGICAL_CHANNEL_ALBEDO] ) ||
-	     !t3d_vt_godot_extract_texture( asset->getEffectiveSurfaceTexture(), Image::FORMAT_RGBA8,
-	                                    rSource.m_ChannelBytes[T3D_VT_LOGICAL_CHANNEL_PBR],
-	                                    rSource.m_Channels[T3D_VT_LOGICAL_CHANNEL_PBR] ) ||
-	     !t3d_vt_godot_extract_texture( asset->getEffectiveDisplacementTexture(), Image::FORMAT_R8,
-	                                    rSource.m_ChannelBytes[T3D_VT_LOGICAL_CHANNEL_HEIGHT],
-	                                    rSource.m_Channels[T3D_VT_LOGICAL_CHANNEL_HEIGHT] ) ) {
+	if ( !t3d_vt_godot_extract_texture(
+			 asset->getAlbedoTexture(),
+			 Image::FORMAT_RGBA8,
+			 rSource.m_ChannelBytes[T3D_VT_LOGICAL_CHANNEL_ALBEDO],
+			 rSource.m_Channels[T3D_VT_LOGICAL_CHANNEL_ALBEDO]
+		 ) ||
+		 !t3d_vt_godot_extract_texture(
+			 asset->getEffectiveSurfaceTexture(),
+			 Image::FORMAT_RGBA8,
+			 rSource.m_ChannelBytes[T3D_VT_LOGICAL_CHANNEL_PBR],
+			 rSource.m_Channels[T3D_VT_LOGICAL_CHANNEL_PBR]
+		 ) ||
+		 !t3d_vt_godot_extract_texture(
+			 asset->getEffectiveDisplacementTexture(),
+			 Image::FORMAT_R8,
+			 rSource.m_ChannelBytes[T3D_VT_LOGICAL_CHANNEL_HEIGHT],
+			 rSource.m_Channels[T3D_VT_LOGICAL_CHANNEL_HEIGHT]
+		 ) ) {
 		return false;
 	}
 
 	rSource.m_nStableKey = nStableKey;
-	rSource.m_nConsumer = static_cast<uint32_t>(T3D_VT_CONSUMER_CLIPMAP);
+	rSource.m_nConsumer = static_cast<uint32_t>( T3D_VT_CONSUMER_CLIPMAP );
 	t3d_vt_godot_finalize_source_channel( rSource, T3D_VT_LOGICAL_CHANNEL_ALBEDO, T3D_VT_CONSUMER_CLIPMAP, T3D_VT_COOK_WRAP_REPEAT, false );
 	t3d_vt_godot_finalize_source_channel( rSource, T3D_VT_LOGICAL_CHANNEL_PBR, T3D_VT_CONSUMER_CLIPMAP, T3D_VT_COOK_WRAP_REPEAT, false );
 	t3d_vt_godot_finalize_source_channel( rSource, T3D_VT_LOGICAL_CHANNEL_HEIGHT, T3D_VT_CONSUMER_CLIPMAP, T3D_VT_COOK_WRAP_REPEAT, false );
@@ -410,11 +438,11 @@ bool t3d_vt_godot_extract_terrain_source( const Ref<Terrain3DAssets>& rAssets, c
 	return true;
 }
 
-bool t3d_vt_godot_make_sparse_cook_source( const t3dVTGodotSource_t& rSource, t3dVTCookSparseSource_t& rCookSource )
+bool t3d_vt_godot_make_sparse_cook_source( const SIRVTGodotSource& rSource, t3dVTCookSparseSource_t& rCookSource )
 {
 	memset( &rCookSource, 0, sizeof( rCookSource ) );
-	if ( rSource.m_nStableKey == 0u || rSource.m_eHighestAvailableProfile == T3D_VT_FIXED_PROFILE_INVALID ||
-	     rSource.m_nConsumer > T3D_VT_CONSUMER_COMPOSED || rSource.m_nOrmSourceLayout > T3D_VT_SURFACE_SOURCE_ROUGHNESS_A ) {
+	if ( rSource.m_nStableKey == 0u || rSource.m_eHighestAvailableProfile == T3D_VT_FIXED_PROFILE_INVALID || rSource.m_nConsumer > T3D_VT_CONSUMER_COMPOSED ||
+		 rSource.m_nOrmSourceLayout > T3D_VT_SURFACE_SOURCE_ROUGHNESS_A ) {
 		return false;
 	}
 	rCookSource.m_nStableKey = rSource.m_nStableKey;
@@ -435,8 +463,7 @@ bool t3d_vt_godot_make_sparse_cook_source( const t3dVTGodotSource_t& rSource, t3
 	return true;
 }
 
-static Ref<Terrain3DRenderingMaterial> t3d_vt_godot_find_material_by_stable_key( const Ref<Terrain3DAssets>& rAssets,
-                                                                                 const uint64_t nStableKey )
+static Ref<Terrain3DRenderingMaterial> t3d_vt_godot_find_material_by_stable_key( const Ref<Terrain3DAssets>& rAssets, const uint64_t nStableKey )
 {
 	if ( rAssets.is_null() || nStableKey == 0u ) {
 		return Ref<Terrain3DRenderingMaterial>();
@@ -466,8 +493,7 @@ static Ref<Terrain3DRenderingMaterial> t3d_vt_godot_find_material_by_stable_key(
 	return Ref<Terrain3DRenderingMaterial>();
 }
 
-bool t3d_vt_godot_extract_source_by_stable_key( const Ref<Terrain3DAssets>& rAssets, const uint64_t nStableKey, t3dVTGodotSource_t& rSource,
-                                                bool& rAuthored )
+bool t3d_vt_godot_extract_source_by_stable_key( const Ref<Terrain3DAssets>& rAssets, const uint64_t nStableKey, SIRVTGodotSource& rSource, bool& rAuthored )
 {
 	rAuthored = false;
 	if ( rAssets.is_null() || nStableKey == 0u ) {
@@ -488,27 +514,30 @@ bool t3d_vt_godot_extract_source_by_stable_key( const Ref<Terrain3DAssets>& rAss
 	rSource.m_nStableKey = nStableKey;
 	return true;
 }
-struct t3dVTEditorAllocationBudget_t
+
+struct SIRVTEditorAllocationBudget
 {
 	uint64_t m_nLimit = T3D_VT_COOK_WORKING_BYTE_LIMIT;
 	uint64_t m_nLiveBytes = 0u;
 };
-struct t3dVTEditorAllocationHeader_t
+
+struct SIRVTEditorAllocationHeader
 {
 	void *m_pBase;
 	uint64_t m_nChargedBytes;
 };
+
 static void *t3d_vt_godot_editor_allocate( void *pUser, const uint64_t nBytes, const uint32_t nAlignment )
 {
 	if ( nBytes == 0u || nBytes > SIZE_MAX || nAlignment == 0u || ( nAlignment & ( nAlignment - 1u ) ) != 0u ) {
 		return NULL;
 	}
-	const uint32_t nEffectiveAlignment = MAX( nAlignment, static_cast<uint32_t>(alignof( t3dVTEditorAllocationHeader_t ) ));
-	const uint64_t nExtra = static_cast<uint64_t>(nEffectiveAlignment) - 1u + sizeof( t3dVTEditorAllocationHeader_t );
+	const uint32_t nEffectiveAlignment = MAX( nAlignment, static_cast<uint32_t>( alignof( SIRVTEditorAllocationHeader ) ) );
+	const uint64_t nExtra = static_cast<uint64_t>( nEffectiveAlignment ) - 1u + sizeof( SIRVTEditorAllocationHeader );
 	if ( nBytes > SIZE_MAX - nExtra ) {
 		return NULL;
 	}
-	t3dVTEditorAllocationBudget_t *const pBudget = static_cast<t3dVTEditorAllocationBudget_t *>(pUser);
+	SIRVTEditorAllocationBudget *const pBudget = static_cast<SIRVTEditorAllocationBudget *>( pUser );
 	if ( pBudget != NULL && ( pBudget->m_nLiveBytes > pBudget->m_nLimit || nBytes + nExtra > pBudget->m_nLimit - pBudget->m_nLiveBytes ) ) {
 		return NULL;
 	}
@@ -516,22 +545,22 @@ static void *t3d_vt_godot_editor_allocate( void *pUser, const uint64_t nBytes, c
 	if ( pBase == NULL ) {
 		return NULL;
 	}
-	const uintptr_t nStart = static_cast<uintptr_t>(pBase) + sizeof( t3dVTEditorAllocationHeader_t );
-	const uintptr_t nAligned = ( nStart + nEffectiveAlignment - 1u ) & ~( static_cast<uintptr_t>(nEffectiveAlignment) - 1u );
-	t3dVTEditorAllocationHeader_t& header = static_cast<t3dVTEditorAllocationHeader_t *>(nAligned)[-1];
+	const uintptr_t nStart = static_cast<uintptr_t>( pBase ) + sizeof( SIRVTEditorAllocationHeader );
+	const uintptr_t nAligned = ( nStart + nEffectiveAlignment - 1u ) & ~( static_cast<uintptr_t>( nEffectiveAlignment ) - 1u );
+	SIRVTEditorAllocationHeader& header = static_cast<SIRVTEditorAllocationHeader *>( nAligned )[-1];
 	header.m_pBase = pBase;
 	header.m_nChargedBytes = nBytes + nExtra;
 	if ( pBudget != NULL ) {
 		pBudget->m_nLiveBytes += header.m_nChargedBytes;
 	}
-	return static_cast<void *>(nAligned);
+	return static_cast<void *>( nAligned );
 }
 
 static void t3d_vt_godot_editor_free( void *pUser, void *pMemory )
 {
 	if ( pMemory != NULL ) {
-		const t3dVTEditorAllocationHeader_t& header = static_cast<t3dVTEditorAllocationHeader_t *>(pMemory)[-1];
-		t3dVTEditorAllocationBudget_t *const pBudget = static_cast<t3dVTEditorAllocationBudget_t *>(pUser);
+		const SIRVTEditorAllocationHeader& header = static_cast<SIRVTEditorAllocationHeader *>( pMemory )[-1];
+		SIRVTEditorAllocationBudget *const pBudget = static_cast<SIRVTEditorAllocationBudget *>( pUser );
 		if ( pBudget != NULL ) {
 			pBudget->m_nLiveBytes -= header.m_nChargedBytes;
 		}
@@ -544,21 +573,21 @@ static void t3d_vt_godot_editor_free( void *pUser, void *pMemory )
 
 // t3dVTEditorChannelCacheDiskHeader_s centralized in Terrain3DTypes.h.
 
-typedef struct t3dVTEditorFragment_s
+struct SIRVTEditorFragment
 {
 	uint64_t m_nStableKey;
 	uint64_t m_nKey;
 	PackedByteArray m_Bytes;
-} t3dVTEditorFragment_t;
+};
 
-typedef struct t3dVTEditorUniquePayload_s
+struct SIRVTEditorUniquePayload
 {
 	t3dVTPackPayloadRecord_t m_Record;
 	// The immutable input fragments outlive the merge. Borrow their payloads
 	// until concatenation instead of allocating another complete byte copy.
 	const uint8_t *m_pBytes = NULL;
 	uint32_t m_nBytes = 0u;
-} t3dVTEditorUniquePayload_t;
+};
 
 // t3dVTEditorTimedEncoder_s centralized in Terrain3DTypes.h.
 
@@ -573,18 +602,16 @@ static String t3d_vt_godot_cache_key_text( const uint64_t nKey )
 	return String::num_uint64( nKey, 16 );
 }
 
-static String t3d_vt_godot_channel_cache_path( const t3dVTEditorCookCache_t& rCache, const uint64_t nKey )
+static String t3d_vt_godot_channel_cache_path( const SIRVTEditorCookCache& rCache, const uint64_t nKey )
 {
-	return rCache.m_CacheDirectory.is_empty()
-	           ? String()
-			   : rCache.m_CacheDirectory.path_join( String( "channel_" ) + t3d_vt_godot_cache_key_text( nKey ) + ".bin" );
+	return rCache.m_CacheDirectory.is_empty() ? String()
+											  : rCache.m_CacheDirectory.path_join( String( "channel_" ) + t3d_vt_godot_cache_key_text( nKey ) + ".bin" );
 }
 
-static String t3d_vt_godot_allocation_cache_path( const t3dVTEditorCookCache_t& rCache, const uint64_t nKey )
+static String t3d_vt_godot_allocation_cache_path( const SIRVTEditorCookCache& rCache, const uint64_t nKey )
 {
-	return rCache.m_CacheDirectory.is_empty()
-	           ? String()
-			   : rCache.m_CacheDirectory.path_join( String( "allocation_" ) + t3d_vt_godot_cache_key_text( nKey ) + ".t3dvt" );
+	return rCache.m_CacheDirectory.is_empty() ? String()
+											  : rCache.m_CacheDirectory.path_join( String( "allocation_" ) + t3d_vt_godot_cache_key_text( nKey ) + ".t3dvt" );
 }
 
 static bool t3d_vt_godot_write_cache_atomic( const String& rPath, const PackedByteArray& rBytes )
@@ -598,7 +625,7 @@ static bool t3d_vt_godot_write_cache_atomic( const String& rPath, const PackedBy
 
 static bool t3d_vt_godot_timed_encode_tile( void *pUser, const t3dVTEncodeTileRequest_t& rRequest, uint32_t& rWrittenBytes )
 {
-	t3dVTEditorTimedEncoder_t *const pTimed = static_cast<t3dVTEditorTimedEncoder_t *>(pUser);
+	t3dVTEditorTimedEncoder_t *const pTimed = static_cast<t3dVTEditorTimedEncoder_t *>( pUser );
 	if ( pTimed == NULL || pTimed->m_Base.m_pEncodeTile == NULL ) {
 		return false;
 	}
@@ -611,7 +638,7 @@ static bool t3d_vt_godot_timed_encode_tile( void *pUser, const t3dVTEncodeTileRe
 	return bOk;
 }
 
-void t3d_vt_godot_editor_cache_reset( t3dVTEditorCookCache_t& rCache )
+void t3d_vt_godot_editor_cache_reset( SIRVTEditorCookCache& rCache )
 {
 	rCache.m_ChannelEntries.clear();
 	rCache.m_AllocationEntries.clear();
@@ -619,7 +646,7 @@ void t3d_vt_godot_editor_cache_reset( t3dVTEditorCookCache_t& rCache )
 	rCache.m_nLifetimeMisses = 0u;
 }
 
-void t3d_vt_godot_editor_cache_set_directory( t3dVTEditorCookCache_t& rCache, const String& rDirectory )
+void t3d_vt_godot_editor_cache_set_directory( SIRVTEditorCookCache& rCache, const String& rDirectory )
 {
 	rCache.m_CacheDirectory = rDirectory;
 	if ( !rDirectory.is_empty() ) {
@@ -627,21 +654,29 @@ void t3d_vt_godot_editor_cache_set_directory( t3dVTEditorCookCache_t& rCache, co
 	}
 }
 
-static t3dVTEditorChannelCacheEntry_t *t3d_vt_godot_find_channel_cache( t3dVTEditorCookCache_t& rCache, const uint64_t nKey,
-                                                                        const uint32_t nChannel, const uint32_t nTargetExtent )
+static SIRVTEditorChannelCacheEntry *t3d_vt_godot_find_channel_cache(
+	SIRVTEditorCookCache& rCache,
+	const uint64_t nKey,
+	const uint32_t nChannel,
+	const uint32_t nTargetExtent
+)
 {
 	for ( size_t iEntry = 0u; iEntry < rCache.m_ChannelEntries.size(); ++iEntry ) {
-		t3dVTEditorChannelCacheEntry_t& rEntry = rCache.m_ChannelEntries[iEntry];
-		if ( rEntry.m_nKey == nKey && rEntry.m_nLogicalChannel == nChannel && rEntry.m_nTargetExtent == nTargetExtent &&
-		     !rEntry.m_Bytes.is_empty() ) {
+		SIRVTEditorChannelCacheEntry& rEntry = rCache.m_ChannelEntries[iEntry];
+		if ( rEntry.m_nKey == nKey && rEntry.m_nLogicalChannel == nChannel && rEntry.m_nTargetExtent == nTargetExtent && !rEntry.m_Bytes.is_empty() ) {
 			return &rEntry;
 		}
 	}
 	return NULL;
 }
 
-static bool t3d_vt_godot_load_channel_cache_disk( t3dVTEditorCookCache_t& rCache, const uint64_t nKey, const uint32_t nChannel,
-                                                  const uint32_t nTargetExtent, t3dVTEditorChannelCacheEntry_t *& rpEntry )
+static bool t3d_vt_godot_load_channel_cache_disk(
+	SIRVTEditorCookCache& rCache,
+	const uint64_t nKey,
+	const uint32_t nChannel,
+	const uint32_t nTargetExtent,
+	SIRVTEditorChannelCacheEntry *& rpEntry
+)
 {
 	rpEntry = NULL;
 	const String path = t3d_vt_godot_channel_cache_path( rCache, nKey );
@@ -654,24 +689,22 @@ static bool t3d_vt_godot_load_channel_cache_disk( t3dVTEditorCookCache_t& rCache
 		return false;
 	}
 	const PackedByteArray fileBytes = cache_file->get_buffer( cache_file->get_length() );
-	if ( fileBytes.size() < static_cast<int64_t>(sizeof( t3dVTEditorChannelCacheDiskHeader_t ) )) {
+	if ( fileBytes.size() < static_cast<int64_t>( sizeof( t3dVTEditorChannelCacheDiskHeader_t ) ) ) {
 		return false;
 	}
 	t3dVTEditorChannelCacheDiskHeader_t header;
 	memcpy( &header, fileBytes.ptr(), sizeof( header ) );
-	if ( header.m_nMagic != T3D_VT_EDITOR_CHANNEL_CACHE_MAGIC || header.m_nVersion != T3D_VT_EDITOR_CHANNEL_CACHE_VERSION ||
-	     header.m_nKey != nKey || header.m_nLogicalChannel != nChannel || header.m_nTargetExtent != nTargetExtent ||
-	     header.m_nPayloadBytes == 0u || header.m_nPayloadBytes > INT64_MAX ||
-	     static_cast<uint64_t>(fileBytes.size() != sizeof( header )) + header.m_nPayloadBytes ||
-	     header.m_Layout.m_nTotalBytes != header.m_nPayloadBytes || header.m_Layout.m_nMipCount == 0u ||
-	     header.m_Layout.m_nMipCount > T3D_VT_MAX_MIPS ) {
+	if ( header.m_nMagic != T3D_VT_EDITOR_CHANNEL_CACHE_MAGIC || header.m_nVersion != T3D_VT_EDITOR_CHANNEL_CACHE_VERSION || header.m_nKey != nKey ||
+		 header.m_nLogicalChannel != nChannel || header.m_nTargetExtent != nTargetExtent || header.m_nPayloadBytes == 0u ||
+		 header.m_nPayloadBytes > INT64_MAX || static_cast<uint64_t>( fileBytes.size() != sizeof( header ) ) + header.m_nPayloadBytes ||
+		 header.m_Layout.m_nTotalBytes != header.m_nPayloadBytes || header.m_Layout.m_nMipCount == 0u || header.m_Layout.m_nMipCount > T3D_VT_MAX_MIPS ) {
 		return false;
 	}
 	const uint8_t *const pPayload = fileBytes.ptr() + sizeof( header );
 	if ( t3d_vt_pack_checksum32( pPayload, header.m_nPayloadBytes ) != header.m_nPayloadChecksum ) {
 		return false;
 	}
-	t3dVTEditorChannelCacheEntry_t entry;
+	SIRVTEditorChannelCacheEntry entry;
 	entry.m_nKey = nKey;
 	entry.m_nLogicalChannel = nChannel;
 	entry.m_nTargetExtent = nTargetExtent;
@@ -679,11 +712,11 @@ static bool t3d_vt_godot_load_channel_cache_disk( t3dVTEditorCookCache_t& rCache
 	if ( !entry.m_memory.reserve( header.m_nPayloadBytes ) ) {
 		return false;
 	}
-	entry.m_Bytes.resizestatic_cast<int64_t>(header.m_nPayloadBytes);
-	if ( entry.m_Bytes.size() != static_cast<int64_t>(header.m_nPayloadBytes) ) {
+	entry.m_Bytes.resizestatic_cast<int64_t>( header.m_nPayloadBytes );
+	if ( entry.m_Bytes.size() != static_cast<int64_t>( header.m_nPayloadBytes ) ) {
 		return false;
 	}
-	memcpy( entry.m_Bytes.ptrw(), pPayload, static_cast<size_t>(header.m_nPayloadBytes) );
+	memcpy( entry.m_Bytes.ptrw(), pPayload, static_cast<size_t>( header.m_nPayloadBytes ) );
 	if ( !t3dContainerReserveCold( rCache.m_ChannelEntries, rCache.m_ChannelEntries.size() + 1u ) ) {
 		return false;
 	}
@@ -692,7 +725,7 @@ static bool t3d_vt_godot_load_channel_cache_disk( t3dVTEditorCookCache_t& rCache
 	return true;
 }
 
-static void t3d_vt_godot_store_channel_cache_disk( const t3dVTEditorCookCache_t& rCache, const t3dVTEditorChannelCacheEntry_t& rEntry )
+static void t3d_vt_godot_store_channel_cache_disk( const SIRVTEditorCookCache& rCache, const SIRVTEditorChannelCacheEntry& rEntry )
 {
 	const String path = t3d_vt_godot_channel_cache_path( rCache, rEntry.m_nKey );
 	if ( path.is_empty() || rEntry.m_Bytes.is_empty() ) {
@@ -706,27 +739,26 @@ static void t3d_vt_godot_store_channel_cache_disk( const t3dVTEditorCookCache_t&
 	header.m_nTargetExtent = rEntry.m_nTargetExtent;
 	header.m_nKey = rEntry.m_nKey;
 	header.m_Layout = rEntry.m_Layout;
-	header.m_nPayloadBytes = static_cast<uint64_t>(rEntry.m_Bytes.size());
+	header.m_nPayloadBytes = static_cast<uint64_t>( rEntry.m_Bytes.size() );
 	header.m_nPayloadChecksum = t3d_vt_pack_checksum32( rEntry.m_Bytes.ptr(), header.m_nPayloadBytes );
 	PackedByteArray fileBytes;
 	Terrain3DMemoryReservation file_memory;
 	if ( !file_memory.resize( sizeof( header ) + header.m_nPayloadBytes ) ) {
 		return;
 	}
-	fileBytes.resize( static_cast<int64_t>(  sizeof( header ) + header.m_nPayloadBytes  ) );
-	if ( fileBytes.size() != static_cast<int64_t>(  sizeof( header ) + header.m_nPayloadBytes  ) ) {
+	fileBytes.resize( static_cast<int64_t>( sizeof( header ) + header.m_nPayloadBytes ) );
+	if ( fileBytes.size() != static_cast<int64_t>( sizeof( header ) + header.m_nPayloadBytes ) ) {
 		return;
 	}
 	memcpy( fileBytes.ptrw(), &header, sizeof( header ) );
-	memcpy( fileBytes.ptrw() + sizeof( header ), rEntry.m_Bytes.ptr(), static_cast<size_t>(header.m_nPayloadBytes) );
-	static_cast<void>(t3d_vt_godot_write_cache_atomic( path, fileBytes ));
+	memcpy( fileBytes.ptrw() + sizeof( header ), rEntry.m_Bytes.ptr(), static_cast<size_t>( header.m_nPayloadBytes ) );
+	static_cast<void>( t3d_vt_godot_write_cache_atomic( path, fileBytes ) );
 }
 
-static t3dVTEditorAllocationCacheEntry_t *t3d_vt_godot_find_allocation_cache( t3dVTEditorCookCache_t& rCache, const uint64_t nStableKey,
-                                                                              const uint64_t nKey )
+static SIRVTEditorAllocationCacheEntry *t3d_vt_godot_find_allocation_cache( SIRVTEditorCookCache& rCache, const uint64_t nStableKey, const uint64_t nKey )
 {
 	for ( size_t iEntry = 0u; iEntry < rCache.m_AllocationEntries.size(); ++iEntry ) {
-		t3dVTEditorAllocationCacheEntry_t& rEntry = rCache.m_AllocationEntries[iEntry];
+		SIRVTEditorAllocationCacheEntry& rEntry = rCache.m_AllocationEntries[iEntry];
 		if ( rEntry.m_nStableKey == nStableKey && rEntry.m_nKey == nKey && !rEntry.m_PackageBytes.is_empty() ) {
 			return &rEntry;
 		}
@@ -740,12 +772,16 @@ static bool t3d_vt_godot_validate_allocation_fragment( const PackedByteArray& rB
 		return false;
 	}
 	t3dVTPackBaselineView_t view;
-	return t3d_vt_pack_open_baseline_view( rBytes.ptr(), static_cast<uint64_t>(rBytes.size(), view )) && view.m_pHeader->m_nAllocationCount == 1u &&
-	       view.m_pAllocationKeys[0].m_nStableKey == nStableKey;
+	return t3d_vt_pack_open_baseline_view( rBytes.ptr(), static_cast<uint64_t>( rBytes.size(), view ) ) && view.m_pHeader->m_nAllocationCount == 1u &&
+		   view.m_pAllocationKeys[0].m_nStableKey == nStableKey;
 }
 
-static bool t3d_vt_godot_load_allocation_cache_disk( t3dVTEditorCookCache_t& rCache, const uint64_t nStableKey, const uint64_t nKey,
-                                                     t3dVTEditorAllocationCacheEntry_t *& rpEntry )
+static bool t3d_vt_godot_load_allocation_cache_disk(
+	SIRVTEditorCookCache& rCache,
+	const uint64_t nStableKey,
+	const uint64_t nKey,
+	SIRVTEditorAllocationCacheEntry *& rpEntry
+)
 {
 	rpEntry = NULL;
 	const String path = t3d_vt_godot_allocation_cache_path( rCache, nKey );
@@ -761,7 +797,7 @@ static bool t3d_vt_godot_load_allocation_cache_disk( t3dVTEditorCookCache_t& rCa
 	if ( !t3d_vt_godot_validate_allocation_fragment( bytes, nStableKey ) ) {
 		return false;
 	}
-	t3dVTEditorAllocationCacheEntry_t entry;
+	SIRVTEditorAllocationCacheEntry entry;
 	entry.m_nStableKey = nStableKey;
 	entry.m_nKey = nKey;
 	entry.m_PackageBytes = bytes;
@@ -774,25 +810,29 @@ static bool t3d_vt_godot_load_allocation_cache_disk( t3dVTEditorCookCache_t& rCa
 	return true;
 }
 
-static void t3d_vt_godot_store_allocation_cache_disk( const t3dVTEditorCookCache_t& rCache,
-                                                      const t3dVTEditorAllocationCacheEntry_t& rEntry )
+static void t3d_vt_godot_store_allocation_cache_disk( const SIRVTEditorCookCache& rCache, const SIRVTEditorAllocationCacheEntry& rEntry )
 {
 	const String path = t3d_vt_godot_allocation_cache_path( rCache, rEntry.m_nKey );
 	if ( !path.is_empty() && !rEntry.m_PackageBytes.is_empty() ) {
-		static_cast<void>(t3d_vt_godot_write_cache_atomic( path, rEntry.m_PackageBytes ));
+		static_cast<void>( t3d_vt_godot_write_cache_atomic( path, rEntry.m_PackageBytes ) );
 	}
 }
 
-static uint64_t t3d_vt_godot_channel_cache_key( const t3dVTEditorCookCache_t& rCache, const t3dVTGodotSource_t& rSource,
-                                                const t3dVTLogicalChannel_t Channel, const uint32_t nTargetExtent,
-                                                const uint32_t nCompressionQuality, const uint32_t nMipQuality )
+static uint64_t t3d_vt_godot_channel_cache_key(
+	const SIRVTEditorCookCache& rCache,
+	const SIRVTGodotSource& rSource,
+	const t3dVTLogicalChannel_t Channel,
+	const uint32_t nTargetExtent,
+	const uint32_t nCompressionQuality,
+	const uint32_t nMipQuality
+)
 {
-	const t3dVTGodotSourceChannel_t& rDesc = rSource.m_ChannelDesc[static_cast<uint32_t>(Channel)];
+	const t3dVTGodotSourceChannel_t& rDesc = rSource.m_ChannelDesc[static_cast<uint32_t>( Channel )];
 	uint64_t nHash = 1469598103934665603ULL;
 	nHash = t3d_vt_godot_hash_u64( nHash, rDesc.m_nSourceFingerprint );
-	// ORM channel interpretation changes the filtered pixels even when source bytes do not.
+	// Orm channel interpretation changes the filtered pixels even when source bytes do not.
 	nHash = t3d_vt_godot_hash_u64( nHash, rSource.m_nOrmSourceLayout );
-	nHash = t3d_vt_godot_hash_u64( nHash, static_cast<uint32_t>(Channel) );
+	nHash = t3d_vt_godot_hash_u64( nHash, static_cast<uint32_t>( Channel ) );
 	nHash = t3d_vt_godot_hash_u64( nHash, rSource.m_nConsumer );
 	nHash = t3d_vt_godot_hash_u64( nHash, nTargetExtent );
 	nHash = t3d_vt_godot_hash_u64( nHash, rDesc.m_nWrapMode );
@@ -808,15 +848,18 @@ static uint64_t t3d_vt_godot_channel_cache_key( const t3dVTEditorCookCache_t& rC
 	return nHash == 0u ? 1u : nHash;
 }
 
-static uint64_t t3d_vt_godot_allocation_cache_key( const t3dVTGodotSource_t& rSource,
-                                                   const uint64_t nChannelKeys[T3D_VT_LOGICAL_CHANNEL_COUNT],
-                                                   const t3dVTCookerSettings_t& rSettings, const uint32_t nAllocationFlags )
+static uint64_t t3d_vt_godot_allocation_cache_key(
+	const SIRVTGodotSource& rSource,
+	const uint64_t nChannelKeys[T3D_VT_LOGICAL_CHANNEL_COUNT],
+	const t3dVTCookerSettings_t& rSettings,
+	const uint32_t nAllocationFlags
+)
 {
 	uint64_t nHash = 1469598103934665603ULL;
 	nHash = t3d_vt_godot_hash_u64( nHash, rSource.m_nStableKey );
 	nHash = t3d_vt_godot_hash_u64( nHash, rSource.m_nAuthoredChannelMask );
 	nHash = t3d_vt_godot_hash_u64( nHash, rSource.m_nConsumer );
-	nHash = t3d_vt_godot_hash_u64( nHash, static_cast<uint32_t>(rSource.m_eHighestAvailableProfile) );
+	nHash = t3d_vt_godot_hash_u64( nHash, static_cast<uint32_t>( rSource.m_eHighestAvailableProfile ) );
 	nHash = t3d_vt_godot_hash_u64( nHash, rSource.m_nSourceFlags );
 	nHash = t3d_vt_godot_hash_u64( nHash, rSource.m_nOrmSourceLayout );
 	nHash = t3d_vt_godot_hash_u64( nHash, rSettings.m_nMipQuality );
@@ -829,22 +872,28 @@ static uint64_t t3d_vt_godot_allocation_cache_key( const t3dVTGodotSource_t& rSo
 	return nHash == 0u ? 1u : nHash;
 }
 
-static bool t3d_vt_godot_prepare_channel_cache( t3dVTEditorCookCache_t& rCache, const t3dVTGodotSource_t& rSource,
-                                                t3dVTCookSparseSource_t& rCookSource, const t3dVTLogicalChannel_t Channel,
-                                                const t3dVTCookerSettings_t& rSettings, const t3dVTCookAllocator_t& rAllocator,
-                                                t3dVTEditorCookTelemetry_t& rTelemetry, uint64_t& rChannelKey, const bool bForceRebuild )
+static bool t3d_vt_godot_prepare_channel_cache(
+	SIRVTEditorCookCache& rCache,
+	const SIRVTGodotSource& rSource,
+	t3dVTCookSparseSource_t& rCookSource,
+	const t3dVTLogicalChannel_t Channel,
+	const t3dVTCookerSettings_t& rSettings,
+	const t3dVTCookAllocator_t& rAllocator,
+	t3dVTEditorCookTelemetry_t& rTelemetry,
+	uint64_t& rChannelKey,
+	const bool bForceRebuild
+)
 {
 	const uint32_t nTargetExtent = t3d_vt_fixed_profile_channel_extent( rSource.m_eHighestAvailableProfile, Channel );
 	if ( nTargetExtent == 0u || ( rSource.m_nAuthoredChannelMask & T3D_VT_LOGICAL_CHANNEL_BIT( Channel ) ) == 0u ) {
 		rChannelKey = 0u;
 		return true;
 	}
-	rChannelKey =
-	    t3d_vt_godot_channel_cache_key( rCache, rSource, Channel, nTargetExtent, rSettings.m_nCompressionQuality, rSettings.m_nMipQuality );
-	t3dVTEditorChannelCacheEntry_t *pEntry =
-	    bForceRebuild ? NULL : t3d_vt_godot_find_channel_cache( rCache, rChannelKey, static_cast<uint32_t>(Channel), nTargetExtent );
+	rChannelKey = t3d_vt_godot_channel_cache_key( rCache, rSource, Channel, nTargetExtent, rSettings.m_nCompressionQuality, rSettings.m_nMipQuality );
+	SIRVTEditorChannelCacheEntry *pEntry =
+		bForceRebuild ? NULL : t3d_vt_godot_find_channel_cache( rCache, rChannelKey, static_cast<uint32_t>( Channel ), nTargetExtent );
 	if ( !bForceRebuild && pEntry == NULL ) {
-		static_cast<void>(t3d_vt_godot_load_channel_cache_disk( rCache, rChannelKey, static_cast<uint32_t>(Channel), nTargetExtent, pEntry ));
+		static_cast<void>( t3d_vt_godot_load_channel_cache_disk( rCache, rChannelKey, static_cast<uint32_t>( Channel ), nTargetExtent, pEntry ) );
 	}
 	if ( pEntry != NULL ) {
 		++rTelemetry.m_nChannelCacheHits;
@@ -856,9 +905,10 @@ static bool t3d_vt_godot_prepare_channel_cache( t3dVTEditorCookCache_t& rCache, 
 		const uint64_t nStart = t3d_vt_godot_now_usec();
 		uint8_t *pMipBytes = NULL;
 		t3dVTMipChainLayout_t layout;
-		if ( !t3d_vt_cooker_build_channel_pyramid( rAllocator, rCookSource, rSource.m_eHighestAvailableProfile, Channel, pMipBytes, layout,
-		                                           rSettings.m_nMipQuality ) ||
-		     pMipBytes == NULL || layout.m_nTotalBytes == 0u || layout.m_nTotalBytes > INT64_MAX ) {
+		if ( !t3d_vt_cooker_build_channel_pyramid(
+				 rAllocator, rCookSource, rSource.m_eHighestAvailableProfile, Channel, pMipBytes, layout, rSettings.m_nMipQuality
+			 ) ||
+			 pMipBytes == NULL || layout.m_nTotalBytes == 0u || layout.m_nTotalBytes > INT64_MAX ) {
 			if ( pMipBytes != NULL ) {
 				rAllocator.m_pFree( rAllocator.m_pUser, pMipBytes );
 			}
@@ -868,21 +918,21 @@ static bool t3d_vt_godot_prepare_channel_cache( t3dVTEditorCookCache_t& rCache, 
 		if ( nEnd >= nStart ) {
 			rTelemetry.m_nFilterUsec += nEnd - nStart;
 		}
-		t3dVTEditorChannelCacheEntry_t entry;
+		SIRVTEditorChannelCacheEntry entry;
 		entry.m_nKey = rChannelKey;
 		entry.m_nTargetExtent = nTargetExtent;
-		entry.m_nLogicalChannel = static_cast<uint32_t>(Channel);
+		entry.m_nLogicalChannel = static_cast<uint32_t>( Channel );
 		entry.m_Layout = layout;
 		if ( !entry.m_memory.reserve( layout.m_nTotalBytes ) ) {
 			rAllocator.m_pFree( rAllocator.m_pUser, pMipBytes );
 			return false;
 		}
-		entry.m_Bytes.resizestatic_cast<int64_t>(layout.m_nTotalBytes);
-		if ( entry.m_Bytes.size() != static_cast<int64_t>(layout.m_nTotalBytes) ) {
+		entry.m_Bytes.resizestatic_cast<int64_t>( layout.m_nTotalBytes );
+		if ( entry.m_Bytes.size() != static_cast<int64_t>( layout.m_nTotalBytes ) ) {
 			rAllocator.m_pFree( rAllocator.m_pUser, pMipBytes );
 			return false;
 		}
-		memcpy( entry.m_Bytes.ptrw(), pMipBytes, static_cast<size_t>(layout.m_nTotalBytes) );
+		memcpy( entry.m_Bytes.ptrw(), pMipBytes, static_cast<size_t>( layout.m_nTotalBytes ) );
 		rAllocator.m_pFree( rAllocator.m_pUser, pMipBytes );
 		if ( !t3dContainerReserveCold( rCache.m_ChannelEntries, rCache.m_ChannelEntries.size() + 1u ) ) {
 			return false;
@@ -891,26 +941,34 @@ static bool t3d_vt_godot_prepare_channel_cache( t3dVTEditorCookCache_t& rCache, 
 		pEntry = &rCache.m_ChannelEntries.back();
 		t3d_vt_godot_store_channel_cache_disk( rCache, *pEntry );
 	}
-	rCookSource.m_PreparedChannels[static_cast<uint32_t>(Channel)].m_pMipBytes = pEntry->m_Bytes.ptr();
-	rCookSource.m_PreparedChannels[static_cast<uint32_t>(Channel)].m_Layout = pEntry->m_Layout;
-	rCookSource.m_PreparedChannels[static_cast<uint32_t>(Channel)].m_nTargetExtent = pEntry->m_nTargetExtent;
+	rCookSource.m_PreparedChannels[static_cast<uint32_t>( Channel )].m_pMipBytes = pEntry->m_Bytes.ptr();
+	rCookSource.m_PreparedChannels[static_cast<uint32_t>( Channel )].m_Layout = pEntry->m_Layout;
+	rCookSource.m_PreparedChannels[static_cast<uint32_t>( Channel )].m_nTargetExtent = pEntry->m_nTargetExtent;
 	return true;
 }
 
-static bool t3d_vt_godot_cook_allocation_fragment( const Ref<Terrain3DAssets>& rAssets, const uint64_t nStableKey,
-                                                   t3dVTEditorCookCache_t& rCache, const t3dVTCookerSettings_t& rSettings,
-                                                   const t3dVTCookAllocator_t& rAllocator, t3dVTEditorCookTelemetry_t& rTelemetry,
-                                                   const bool bShippingImmutable, PackedByteArray& rFragmentBytes, uint64_t& rAllocationKey,
-                                                   String *const pError, const bool bForceRebuild = false )
+static bool t3d_vt_godot_cook_allocation_fragment(
+	const Ref<Terrain3DAssets>& rAssets,
+	const uint64_t nStableKey,
+	SIRVTEditorCookCache& rCache,
+	const t3dVTCookerSettings_t& rSettings,
+	const t3dVTCookAllocator_t& rAllocator,
+	t3dVTEditorCookTelemetry_t& rTelemetry,
+	const bool bShippingImmutable,
+	PackedByteArray& rFragmentBytes,
+	uint64_t& rAllocationKey,
+	String *const pError,
+	const bool bForceRebuild = false
+)
 {
 	rFragmentBytes.clear();
 	rAllocationKey = 0u;
 	rTelemetry.m_nStage = T3D_VT_EDITOR_COOK_STAGE_EXTRACT;
 	const uint64_t nExtractStart = t3d_vt_godot_now_usec();
-	t3dVTGodotSource_t source;
+	SIRVTGodotSource source;
 	bool bAuthored = false;
 	if ( !t3d_vt_godot_extract_source_by_stable_key( rAssets, nStableKey, source, bAuthored ) || !bAuthored ||
-	     source.m_eHighestAvailableProfile == T3D_VT_FIXED_PROFILE_INVALID ) {
+		 source.m_eHighestAvailableProfile == T3D_VT_FIXED_PROFILE_INVALID ) {
 		if ( pError ) {
 			*pError = "VT V1 cooker could not extract an authored source";
 		}
@@ -935,32 +993,31 @@ static bool t3d_vt_godot_cook_allocation_fragment( const Ref<Terrain3DAssets>& r
 			nAllocationFlags |= T3D_VT_ALLOCATION_HAS_HEIGHT;
 		}
 	} else {
-		nAllocationFlags |= ( cookSource.m_nWrapMode == T3D_VT_COOK_WRAP_CLAMP ? T3D_VT_ALLOCATION_CLAMP : T3D_VT_ALLOCATION_REPEAT ) |
-		                    T3D_VT_ALLOCATION_EDITOR_DYNAMIC;
+		nAllocationFlags |=
+			( cookSource.m_nWrapMode == T3D_VT_COOK_WRAP_CLAMP ? T3D_VT_ALLOCATION_CLAMP : T3D_VT_ALLOCATION_REPEAT ) | T3D_VT_ALLOCATION_EDITOR_DYNAMIC;
 	}
 	if ( ( source.m_nSourceFlags & T3D_VT_GODOT_SOURCE_ALBEDO_RGBA ) != 0u ) {
 		nAllocationFlags |= T3D_VT_ALLOCATION_ALBEDO_RGBA;
 	}
-	cookSource.m_nAllocationFlags = static_cast<uint16_t>(nAllocationFlags);
+	cookSource.m_nAllocationFlags = static_cast<uint16_t>( nAllocationFlags );
 	uint64_t channelKeys[T3D_VT_LOGICAL_CHANNEL_COUNT];
 	memset( channelKeys, 0, sizeof( channelKeys ) );
 	for ( uint32_t iChannel = 0u; iChannel < T3D_VT_LOGICAL_CHANNEL_COUNT; ++iChannel ) {
-		const t3dVTLogicalChannel_t Channel = static_cast<t3dVTLogicalChannel_t>(iChannel);
+		const t3dVTLogicalChannel_t Channel = static_cast<t3dVTLogicalChannel_t>( iChannel );
 		const uint32_t nTargetExtent = t3d_vt_fixed_profile_channel_extent( source.m_eHighestAvailableProfile, Channel );
 		if ( nTargetExtent != 0u && ( source.m_nAuthoredChannelMask & T3D_VT_LOGICAL_CHANNEL_BIT( Channel ) ) != 0u ) {
-			channelKeys[iChannel] = t3d_vt_godot_channel_cache_key( rCache, source, Channel, nTargetExtent, rSettings.m_nCompressionQuality,
-			                                                        rSettings.m_nMipQuality );
+			channelKeys[iChannel] =
+				t3d_vt_godot_channel_cache_key( rCache, source, Channel, nTargetExtent, rSettings.m_nCompressionQuality, rSettings.m_nMipQuality );
 		}
 	}
 	rAllocationKey = t3d_vt_godot_allocation_cache_key( source, channelKeys, rSettings, nAllocationFlags );
-	cookSource.m_nGenerationSeed = static_cast<uint32_t>(  rAllocationKey ^ ( rAllocationKey >> 32u )  );
+	cookSource.m_nGenerationSeed = static_cast<uint32_t>( rAllocationKey ^ ( rAllocationKey >> 32u ) );
 	if ( cookSource.m_nGenerationSeed == 0u ) {
 		cookSource.m_nGenerationSeed = 1u;
 	}
-	t3dVTEditorAllocationCacheEntry_t *pAllocationCache =
-	    bForceRebuild ? NULL : t3d_vt_godot_find_allocation_cache( rCache, nStableKey, rAllocationKey );
+	SIRVTEditorAllocationCacheEntry *pAllocationCache = bForceRebuild ? NULL : t3d_vt_godot_find_allocation_cache( rCache, nStableKey, rAllocationKey );
 	if ( !bForceRebuild && pAllocationCache == NULL ) {
-		static_cast<void>(t3d_vt_godot_load_allocation_cache_disk( rCache, nStableKey, rAllocationKey, pAllocationCache ));
+		static_cast<void>( t3d_vt_godot_load_allocation_cache_disk( rCache, nStableKey, rAllocationKey, pAllocationCache ) );
 	}
 	if ( pAllocationCache != NULL ) {
 		++rTelemetry.m_nAllocationCacheHits;
@@ -973,9 +1030,10 @@ static bool t3d_vt_godot_cook_allocation_fragment( const Ref<Terrain3DAssets>& r
 	++rCache.m_nLifetimeMisses;
 	for ( uint32_t iChannel = 0u; iChannel < T3D_VT_LOGICAL_CHANNEL_COUNT; ++iChannel ) {
 		uint64_t nPreparedKey = 0u;
-		if ( !t3d_vt_godot_prepare_channel_cache( rCache, source, cookSource, static_cast<t3dVTLogicalChannel_t>(iChannel), rSettings, rAllocator,
-		                                          rTelemetry, nPreparedKey, bForceRebuild ) ||
-		     nPreparedKey != channelKeys[iChannel] ) {
+		if ( !t3d_vt_godot_prepare_channel_cache(
+				 rCache, source, cookSource, static_cast<t3dVTLogicalChannel_t>( iChannel ), rSettings, rAllocator, rTelemetry, nPreparedKey, bForceRebuild
+			 ) ||
+			 nPreparedKey != channelKeys[iChannel] ) {
 			rCache.m_ChannelEntries.clear();
 			if ( pError ) {
 				*pError = "VT V1 cooker could not prepare a channel pyramid";
@@ -993,7 +1051,7 @@ static bool t3d_vt_godot_cook_allocation_fragment( const Ref<Terrain3DAssets>& r
 	rTelemetry.m_nStage = T3D_VT_EDITOR_COOK_STAGE_PAGE;
 	const uint64_t nCookStart = t3d_vt_godot_now_usec();
 	const bool bCooked = t3d_vt_cooker_cook_sparse_pages( rSettings, &cookSource, 1u, encoder, rAllocator, NULL, package );
-	// Prepared pyramids are borrowed only by the sparse cook. Encoded fragments
+	// SIRPrepared pyramids are borrowed only by the sparse cook. Encoded fragments
 	// and the disk cache retain reusable results; keeping raw pyramids for every
 	// material consumes the headroom needed to serialize and merge the package.
 	rCache.m_ChannelEntries.clear();
@@ -1024,16 +1082,16 @@ static bool t3d_vt_godot_cook_allocation_fragment( const Ref<Terrain3DAssets>& r
 		t3d_vt_cooker_release_sparse_package( package );
 		return false;
 	}
-	rFragmentBytes.resizestatic_cast<int64_t>(nBytes);
+	rFragmentBytes.resizestatic_cast<int64_t>( nBytes );
 	uint64_t nWritten = 0u;
-	const bool bWritten = rFragmentBytes.size() == static_cast<int64_t>(nBytes) &&
-	                      t3d_vt_pack_write( packSource, rFragmentBytes.ptrw(), nBytes, nWritten ) && nWritten == nBytes;
+	const bool bWritten = rFragmentBytes.size() == static_cast<int64_t>( nBytes ) && t3d_vt_pack_write( packSource, rFragmentBytes.ptrw(), nBytes, nWritten ) &&
+						  nWritten == nBytes;
 	t3d_vt_cooker_release_sparse_package( package );
 	if ( !bWritten || !t3d_vt_godot_validate_allocation_fragment( rFragmentBytes, nStableKey ) ) {
 		rFragmentBytes.clear();
 		return false;
 	}
-	t3dVTEditorAllocationCacheEntry_t entry;
+	SIRVTEditorAllocationCacheEntry entry;
 	entry.m_nStableKey = nStableKey;
 	entry.m_nKey = rAllocationKey;
 	entry.m_PackageBytes = rFragmentBytes;
@@ -1052,15 +1110,15 @@ static bool t3d_vt_godot_cook_allocation_fragment( const Ref<Terrain3DAssets>& r
 	return true;
 }
 
-static void t3d_vt_godot_sort_fragments( eastl::vector<t3dVTEditorFragment_t, Terrain3DEastlAllocator>& rFragments )
+static void t3d_vt_godot_sort_fragments( eastl::vector<SIRVTEditorFragment, Terrain3DEastlAllocator>& rFragments )
 {
 	// Stable equal-key order is part of the existing cooked package layout.
-	eastl::stable_sort( rFragments.begin(), rFragments.end(),
-	                    []( const t3dVTEditorFragment_t& a, const t3dVTEditorFragment_t& b ) { return a.m_nStableKey < b.m_nStableKey; } );
+	eastl::stable_sort( rFragments.begin(), rFragments.end(), []( const SIRVTEditorFragment& a, const SIRVTEditorFragment& b ) {
+		return a.m_nStableKey < b.m_nStableKey;
+	} );
 }
 
-static bool t3d_vt_godot_payload_bytes( const t3dVTPackBaselineView_t& rView, const uint32_t nPayloadId, const uint8_t *& rpBytes,
-                                        uint32_t& rBytes )
+static bool t3d_vt_godot_payload_bytes( const t3dVTPackBaselineView_t& rView, const uint32_t nPayloadId, const uint8_t *& rpBytes, uint32_t& rBytes )
 {
 	rpBytes = NULL;
 	rBytes = 0u;
@@ -1069,12 +1127,12 @@ static bool t3d_vt_godot_payload_bytes( const t3dVTPackBaselineView_t& rView, co
 	}
 	const t3dVTPackPayloadRecord_t& rPayload = rView.m_pPayloads[nPayloadId];
 	if ( rPayload.m_nClusterId >= rView.m_pHeader->m_nClusterCount || rPayload.m_nCodec != T3D_VT_PACK_CODEC_NONE ||
-	     rPayload.m_nStoredBytes != rPayload.m_nDecodedBytes ) {
+		 rPayload.m_nStoredBytes != rPayload.m_nDecodedBytes ) {
 		return false;
 	}
 	const t3dVTPackClusterRecord_t& rCluster = rView.m_pClusters[rPayload.m_nClusterId];
 	if ( rCluster.m_nCodec != T3D_VT_PACK_CODEC_NONE || rPayload.m_nClusterOffset > rCluster.m_nDecodedBytes ||
-	     rPayload.m_nDecodedBytes > rCluster.m_nDecodedBytes - rPayload.m_nClusterOffset ) {
+		 rPayload.m_nDecodedBytes > rCluster.m_nDecodedBytes - rPayload.m_nClusterOffset ) {
 		return false;
 	}
 	rpBytes = rView.m_pPayloadData + rCluster.m_nPayloadDataOffset + rPayload.m_nClusterOffset;
@@ -1082,49 +1140,53 @@ static bool t3d_vt_godot_payload_bytes( const t3dVTPackBaselineView_t& rView, co
 	return true;
 }
 
-struct t3dVTEditorPayloadIndex_t
+struct SIRVTEditorPayloadIndex
 {
 	eastl::vector<uint32_t, Terrain3DEastlAllocator> m_heads;
 	eastl::vector<uint32_t, Terrain3DEastlAllocator> m_next;
 	uint64_t m_nComparisons = 0u;
+
 	bool prepare( const uint32_t nCount )
 	{
 		uint64_t nBuckets = 1u;
-		while ( nBuckets < static_cast<uint64_t>(nCount) * 2u ) {
+		while ( nBuckets < static_cast<uint64_t>( nCount ) * 2u ) {
 			nBuckets *= 2u;
 		}
-		return t3dVectorResizeCold( m_heads, static_cast<size_t>(nBuckets), UINT32_MAX ) && t3dContainerReserveCold( m_next, nCount );
+		return t3dVectorResizeCold( m_heads, static_cast<size_t>( nBuckets ), UINT32_MAX ) && t3dContainerReserveCold( m_next, nCount );
 	}
 };
 
-static uint32_t t3d_vt_godot_find_or_add_payload( eastl::vector<t3dVTEditorUniquePayload_t, Terrain3DEastlAllocator>& rPayloads,
-                                                  t3dVTEditorPayloadIndex_t& rIndex, const t3dVTPackPayloadRecord_t& rPayload,
-                                                  const uint8_t *const pBytes, const uint32_t nBytes )
+static uint32_t t3d_vt_godot_find_or_add_payload(
+	eastl::vector<SIRVTEditorUniquePayload, Terrain3DEastlAllocator>& rPayloads,
+	SIRVTEditorPayloadIndex& rIndex,
+	const t3dVTPackPayloadRecord_t& rPayload,
+	const uint8_t *const pBytes,
+	const uint32_t nBytes
+)
 {
-	// Hash actual bytes, not just the supplied signature. Equality still checks
+	// SIRHash actual bytes, not just the supplied signature. Equality still checks
 	// metadata and bytes so a hash collision never merges distinct payloads.
 	uint64_t nHash = t3d_vt_pack_hash64( pBytes, nBytes ) * 1099511628211ull + rPayload.m_nContentSignature;
-	nHash ^= static_cast<uint64_t>(rPayload.m_nFormat) << 32u;
+	nHash ^= static_cast<uint64_t>( rPayload.m_nFormat ) << 32u;
 	nHash ^= rPayload.m_nFlags;
 	nHash ^= nHash >> 30u;
 	nHash *= 0xbf58476d1ce4e5b9ull;
 	nHash ^= nHash >> 27u;
 	nHash *= 0x94d049bb133111ebull;
 	nHash ^= nHash >> 31u;
-	const size_t nBucket = static_cast<size_t>(  nHash & ( rIndex.m_heads.size() - 1u )  );
+	const size_t nBucket = static_cast<size_t>( nHash & ( rIndex.m_heads.size() - 1u ) );
 	for ( uint32_t iPayload = rIndex.m_heads[nBucket]; iPayload != UINT32_MAX; iPayload = rIndex.m_next[iPayload] ) {
 		++rIndex.m_nComparisons;
-		const t3dVTEditorUniquePayload_t& rExisting = rPayloads[iPayload];
+		const SIRVTEditorUniquePayload& rExisting = rPayloads[iPayload];
 		if ( rExisting.m_Record.m_nContentSignature == rPayload.m_nContentSignature && rExisting.m_Record.m_nFormat == rPayload.m_nFormat &&
-		     rExisting.m_Record.m_nFlags == rPayload.m_nFlags && rExisting.m_nBytes == nBytes &&
-		     memcmp( rExisting.m_pBytes, pBytes, nBytes ) == 0 ) {
+			 rExisting.m_Record.m_nFlags == rPayload.m_nFlags && rExisting.m_nBytes == nBytes && memcmp( rExisting.m_pBytes, pBytes, nBytes ) == 0 ) {
 			return iPayload;
 		}
 	}
 	if ( rPayloads.size() == rPayloads.capacity() || rIndex.m_next.size() == rIndex.m_next.capacity() ) {
 		return UINT32_MAX;
 	}
-	t3dVTEditorUniquePayload_t entry;
+	SIRVTEditorUniquePayload entry;
 	entry.m_Record = rPayload;
 	entry.m_Record.m_nClusterId = 0u;
 	entry.m_Record.m_nClusterOffset = 0u;
@@ -1134,25 +1196,25 @@ static uint32_t t3d_vt_godot_find_or_add_payload( eastl::vector<t3dVTEditorUniqu
 	entry.m_pBytes = pBytes;
 	entry.m_nBytes = nBytes;
 	rPayloads.push_back( entry );
-	const uint32_t nId = static_cast<uint32_t>(rPayloads.size()) - 1u;
+	const uint32_t nId = static_cast<uint32_t>( rPayloads.size() ) - 1u;
 	rIndex.m_next.push_back( rIndex.m_heads[nBucket] );
 	rIndex.m_heads[nBucket] = nId;
 	return nId;
 }
 
-struct t3dVTEditorAllocationInput_t
+struct SIRVTEditorAllocationInput
 {
 	uint32_t nFragment;
 	uint32_t nAllocation;
 	uint64_t nStableKey;
 };
 
-static bool t3dVTAllocationInputLess( const t3dVTEditorAllocationInput_t& a, const t3dVTEditorAllocationInput_t& b )
+static bool t3dVTAllocationInputLess( const SIRVTEditorAllocationInput& a, const SIRVTEditorAllocationInput& b )
 {
 	return a.nStableKey < b.nStableKey;
 }
 
-struct t3dVTEditorMergePlan_t
+struct SIRVTEditorMergePlan
 {
 	uint64_t m_nAllocations = 0u, m_nPages = 0u, m_nTails = 0u, m_nViews = 0u, m_nPayloads = 0u;
 	uint64_t m_nInputBytes = 0u, m_nWorkingBytes = 0u;
@@ -1164,35 +1226,38 @@ static bool t3dVTMergeAddBytes( uint64_t& rBytes, const uint64_t nCount, const u
 	return t3dCheckedMultiply( nCount, nStride, nBytes ) && t3dCheckedAdd( rBytes, nBytes, rBytes );
 }
 
-static bool t3dVTPlanMerge( const eastl::vector<t3dVTEditorFragment_t, Terrain3DEastlAllocator>& rFragments,
-                            eastl::vector<t3dVTPackBaselineView_t, Terrain3DEastlAllocator>& rViews, t3dVTEditorMergePlan_t& rPlan,
-                            const uint64_t nWorkingByteLimit )
+static bool t3dVTPlanMerge(
+	const eastl::vector<SIRVTEditorFragment, Terrain3DEastlAllocator>& rFragments,
+	eastl::vector<t3dVTPackBaselineView_t, Terrain3DEastlAllocator>& rViews,
+	SIRVTEditorMergePlan& rPlan,
+	const uint64_t nWorkingByteLimit
+)
 {
 	if ( rFragments.empty() || rFragments.size() > UINT32_MAX ||
-	     !t3dVTMergeAddBytes( rPlan.m_nWorkingBytes, rFragments.size(), sizeof( t3dVTPackBaselineView_t ) ) ||
-	     rPlan.m_nWorkingBytes > nWorkingByteLimit || !t3dVectorResizeCold( rViews, rFragments.size() ) ) {
+		 !t3dVTMergeAddBytes( rPlan.m_nWorkingBytes, rFragments.size(), sizeof( t3dVTPackBaselineView_t ) ) || rPlan.m_nWorkingBytes > nWorkingByteLimit ||
+		 !t3dVectorResizeCold( rViews, rFragments.size() ) ) {
 		return false;
 	}
 	for ( size_t i = 0u; i < rFragments.size(); ++i ) {
 		const PackedByteArray& bytes = rFragments[i].m_Bytes;
 		t3dVTPackBaselineView_t& view = rViews[i];
-		if ( !t3d_vt_pack_open_baseline_view( bytes.ptr(), static_cast<uint64_t>(bytes.size(), view )) ||
-		     ( rFragments[i].m_nStableKey != 0u &&
-		       ( view.m_pHeader->m_nAllocationCount != 1u || view.m_pAllocationKeys[0].m_nStableKey != rFragments[i].m_nStableKey ) ) ) {
+		if ( !t3d_vt_pack_open_baseline_view( bytes.ptr(), static_cast<uint64_t>( bytes.size(), view ) ) ||
+			 ( rFragments[i].m_nStableKey != 0u &&
+				 ( view.m_pHeader->m_nAllocationCount != 1u || view.m_pAllocationKeys[0].m_nStableKey != rFragments[i].m_nStableKey ) ) ) {
 			return false;
 		}
 		const t3dVTPackHeader_t& header = *view.m_pHeader;
-		if ( !t3dCheckedAdd( rPlan.m_nInputBytes, static_cast<uint64_t>(bytes.size(), rPlan.m_nInputBytes )) ||
-		     !t3dCheckedAdd( rPlan.m_nAllocations, static_cast<uint64_t>(header.m_nAllocationCount), rPlan.m_nAllocations ) ||
-		     !t3dCheckedAdd( rPlan.m_nPages, static_cast<uint64_t>(header.m_nPageCount), rPlan.m_nPages ) ||
-		     !t3dCheckedAdd( rPlan.m_nTails, static_cast<uint64_t>(header.m_nTailCount), rPlan.m_nTails ) ||
-		     !t3dCheckedAdd( rPlan.m_nViews, static_cast<uint64_t>(header.m_nQualityViewCount), rPlan.m_nViews ) ||
-		     !t3dCheckedAdd( rPlan.m_nPayloads, static_cast<uint64_t>(header.m_nPayloadCount), rPlan.m_nPayloads ) ) {
+		if ( !t3dCheckedAdd( rPlan.m_nInputBytes, static_cast<uint64_t>( bytes.size(), rPlan.m_nInputBytes ) ) ||
+			 !t3dCheckedAdd( rPlan.m_nAllocations, static_cast<uint64_t>( header.m_nAllocationCount ), rPlan.m_nAllocations ) ||
+			 !t3dCheckedAdd( rPlan.m_nPages, static_cast<uint64_t>( header.m_nPageCount ), rPlan.m_nPages ) ||
+			 !t3dCheckedAdd( rPlan.m_nTails, static_cast<uint64_t>( header.m_nTailCount ), rPlan.m_nTails ) ||
+			 !t3dCheckedAdd( rPlan.m_nViews, static_cast<uint64_t>( header.m_nQualityViewCount ), rPlan.m_nViews ) ||
+			 !t3dCheckedAdd( rPlan.m_nPayloads, static_cast<uint64_t>( header.m_nPayloadCount ), rPlan.m_nPayloads ) ) {
 			return false;
 		}
 	}
 	if ( rPlan.m_nAllocations > UINT32_MAX / T3D_VT_LOGICAL_CHANNEL_COUNT || rPlan.m_nPages > UINT32_MAX || rPlan.m_nTails > UINT32_MAX ||
-	     rPlan.m_nViews > UINT32_MAX || rPlan.m_nPayloads > UINT32_MAX / 4u ) {
+		 rPlan.m_nViews > UINT32_MAX || rPlan.m_nPayloads > UINT32_MAX / 4u ) {
 		return false;
 	}
 	// Admit the bounded metadata first. Borrowed input bytes are already owned
@@ -1201,20 +1266,24 @@ static bool t3dVTPlanMerge( const eastl::vector<t3dVTEditorFragment_t, Terrain3D
 	// Include allocator/header slack for all table allocations and fragment maps.
 	const uint64_t nAllocationSlack = sizeof( t3dEastlAllocationHeader_t ) + T3D_EASTL_DEFAULT_ALIGNMENT + sizeof( t3dNativeMemoryHeader );
 	return t3dVTMergeAddBytes( rPlan.m_nWorkingBytes, rFragments.size() + 14u, nAllocationSlack ) &&
-	       t3dVTMergeAddBytes( rPlan.m_nWorkingBytes, rFragments.size(),
-	                           sizeof( t3dVTEditorFragment_t ) + sizeof( eastl::vector<uint32_t, Terrain3DEastlAllocator> ) ) &&
-	       t3dVTMergeAddBytes( rPlan.m_nWorkingBytes, rPlan.m_nAllocations,
-	                           sizeof( t3dVTEditorAllocationInput_t ) + sizeof( t3dVTPackAllocationRecord_t ) +
-	                               sizeof( t3dVTPackAllocationKeyRecord_t ) +
-	                               T3D_VT_LOGICAL_CHANNEL_COUNT * sizeof( t3dVTChannelAllocation_t ) ) &&
-	       t3dVTMergeAddBytes( rPlan.m_nWorkingBytes, rPlan.m_nPages, sizeof( t3dVTPackPageRecord_t ) ) &&
-	       t3dVTMergeAddBytes( rPlan.m_nWorkingBytes, rPlan.m_nTails, sizeof( t3dVTPackTailRecord_t ) ) &&
-	       t3dVTMergeAddBytes( rPlan.m_nWorkingBytes, rPlan.m_nViews, sizeof( t3dVTPackQualityView_t ) ) &&
-	       t3dVTMergeAddBytes( rPlan.m_nWorkingBytes, rPlan.m_nPayloads,
-	                           sizeof( t3dVTEditorUniquePayload_t ) + sizeof( t3dVTPackPayloadRecord_t ) + 6u * sizeof( uint32_t ) );
+		   t3dVTMergeAddBytes(
+			   rPlan.m_nWorkingBytes, rFragments.size(), sizeof( SIRVTEditorFragment ) + sizeof( eastl::vector<uint32_t, Terrain3DEastlAllocator> )
+		   ) &&
+		   t3dVTMergeAddBytes(
+			   rPlan.m_nWorkingBytes,
+			   rPlan.m_nAllocations,
+			   sizeof( SIRVTEditorAllocationInput ) + sizeof( t3dVTPackAllocationRecord_t ) + sizeof( t3dVTPackAllocationKeyRecord_t ) +
+				   T3D_VT_LOGICAL_CHANNEL_COUNT * sizeof( t3dVTChannelAllocation_t )
+		   ) &&
+		   t3dVTMergeAddBytes( rPlan.m_nWorkingBytes, rPlan.m_nPages, sizeof( t3dVTPackPageRecord_t ) ) &&
+		   t3dVTMergeAddBytes( rPlan.m_nWorkingBytes, rPlan.m_nTails, sizeof( t3dVTPackTailRecord_t ) ) &&
+		   t3dVTMergeAddBytes( rPlan.m_nWorkingBytes, rPlan.m_nViews, sizeof( t3dVTPackQualityView_t ) ) &&
+		   t3dVTMergeAddBytes(
+			   rPlan.m_nWorkingBytes, rPlan.m_nPayloads, sizeof( SIRVTEditorUniquePayload ) + sizeof( t3dVTPackPayloadRecord_t ) + 6u * sizeof( uint32_t )
+		   );
 }
 
-static bool t3dVTMergeAdmitWorkingBytes( const uint64_t nRequired, const uint64_t nLimit, t3dVTMergeStatistics_t *const pStatistics )
+static bool t3dVTMergeAdmitWorkingBytes( const uint64_t nRequired, const uint64_t nLimit, SIRVTMergeStatistics *const pStatistics )
 {
 	if ( pStatistics != NULL ) {
 		pStatistics->m_nWorkingBytes = MAX( pStatistics->m_nWorkingBytes, nRequired );
@@ -1223,12 +1292,15 @@ static bool t3dVTMergeAdmitWorkingBytes( const uint64_t nRequired, const uint64_
 	return nRequired <= nLimit;
 }
 
-static bool t3d_vt_godot_merge_allocation_fragments( const eastl::vector<t3dVTEditorFragment_t, Terrain3DEastlAllocator>& rFragments,
-                                                     const uint32_t nPackageGeneration, PackedByteArray& rPackageBytes,
-                                                     const uint64_t nWorkingByteLimit = T3D_VT_COOK_WORKING_BYTE_LIMIT,
-                                                     t3dVTMergeStatistics_t *const pStatistics = NULL,
-                                                     Terrain3DSharedMemoryReservation *const pPackageMemory = NULL,
-                                                     String *const pMergeError = NULL )
+static bool t3d_vt_godot_merge_allocation_fragments(
+	const eastl::vector<SIRVTEditorFragment, Terrain3DEastlAllocator>& rFragments,
+	const uint32_t nPackageGeneration,
+	PackedByteArray& rPackageBytes,
+	const uint64_t nWorkingByteLimit = T3D_VT_COOK_WORKING_BYTE_LIMIT,
+	SIRVTMergeStatistics *const pStatistics = NULL,
+	Terrain3DSharedMemoryReservation *const pPackageMemory = NULL,
+	String *const pMergeError = NULL
+)
 {
 	const char *stage = "input validation";
 	const auto fail = [&]() {
@@ -1246,15 +1318,15 @@ static bool t3d_vt_godot_merge_allocation_fragments( const eastl::vector<t3dVTEd
 	eastl::vector<t3dVTPackPageRecord_t, Terrain3DEastlAllocator> pages;
 	eastl::vector<t3dVTPackTailRecord_t, Terrain3DEastlAllocator> tails;
 	eastl::vector<t3dVTPackQualityView_t, Terrain3DEastlAllocator> views;
-	eastl::vector<t3dVTEditorUniquePayload_t, Terrain3DEastlAllocator> uniquePayloads;
-	t3dVTEditorMergePlan_t plan;
-	t3dVTEditorPayloadIndex_t payloadIndex;
+	eastl::vector<SIRVTEditorUniquePayload, Terrain3DEastlAllocator> uniquePayloads;
+	SIRVTEditorMergePlan plan;
+	SIRVTEditorPayloadIndex payloadIndex;
 	eastl::vector<t3dVTPackBaselineView_t, Terrain3DEastlAllocator> inputViews;
 	eastl::vector<eastl::vector<uint32_t, Terrain3DEastlAllocator>, Terrain3DEastlAllocator> payloadMaps;
-	eastl::vector<t3dVTEditorAllocationInput_t, Terrain3DEastlAllocator> inputs;
+	eastl::vector<SIRVTEditorAllocationInput, Terrain3DEastlAllocator> inputs;
 	if ( !t3dVTPlanMerge( rFragments, inputViews, plan, nWorkingByteLimit ) ) {
 		if ( plan.m_nWorkingBytes > nWorkingByteLimit ) {
-			static_cast<void>(t3dVTMergeAdmitWorkingBytes( plan.m_nWorkingBytes, nWorkingByteLimit, pStatistics ));
+			static_cast<void>( t3dVTMergeAdmitWorkingBytes( plan.m_nWorkingBytes, nWorkingByteLimit, pStatistics ) );
 		}
 		return fail();
 	}
@@ -1264,17 +1336,18 @@ static bool t3d_vt_godot_merge_allocation_fragments( const eastl::vector<t3dVTEd
 		return fail();
 	}
 	stage = "metadata allocation";
-	if ( !t3dVectorResizeCold( payloadMaps, rFragments.size() ) || !t3dContainerReserveCold( inputs, static_cast<size_t>(plan.m_nAllocations) ) ||
-	     !t3dContainerReserveCold( allocations, static_cast<size_t>(plan.m_nAllocations) ) ||
-	     !t3dContainerReserveCold( keys, static_cast<size_t>(plan.m_nAllocations) ) ||
-	     !t3dContainerReserveCold( channels, static_cast<size_t>(plan.m_nAllocations) * T3D_VT_LOGICAL_CHANNEL_COUNT ) ||
-	     !t3dContainerReserveCold( pages, static_cast<size_t>(plan.m_nPages) ) || !t3dContainerReserveCold( tails, static_cast<size_t>(plan.m_nTails) ) ||
-	     !t3dContainerReserveCold( views, static_cast<size_t>(plan.m_nViews) ) ||
-	     !t3dContainerReserveCold( uniquePayloads, static_cast<size_t>(plan.m_nPayloads) ) || !payloadIndex.preparestatic_cast<uint32_t>(plan.m_nPayloads) ) {
+	if ( !t3dVectorResizeCold( payloadMaps, rFragments.size() ) || !t3dContainerReserveCold( inputs, static_cast<size_t>( plan.m_nAllocations ) ) ||
+		 !t3dContainerReserveCold( allocations, static_cast<size_t>( plan.m_nAllocations ) ) ||
+		 !t3dContainerReserveCold( keys, static_cast<size_t>( plan.m_nAllocations ) ) ||
+		 !t3dContainerReserveCold( channels, static_cast<size_t>( plan.m_nAllocations ) * T3D_VT_LOGICAL_CHANNEL_COUNT ) ||
+		 !t3dContainerReserveCold( pages, static_cast<size_t>( plan.m_nPages ) ) || !t3dContainerReserveCold( tails, static_cast<size_t>( plan.m_nTails ) ) ||
+		 !t3dContainerReserveCold( views, static_cast<size_t>( plan.m_nViews ) ) ||
+		 !t3dContainerReserveCold( uniquePayloads, static_cast<size_t>( plan.m_nPayloads ) ) ||
+		 !payloadIndex.preparestatic_cast<uint32_t>( plan.m_nPayloads ) ) {
 		return fail();
 	}
 	stage = "payload extraction";
-	for ( uint32_t iFragment = 0u; iFragment < static_cast<uint32_t>(rFragments.size(); ++iFragment )) {
+	for ( uint32_t iFragment = 0u; iFragment < static_cast<uint32_t>( rFragments.size(); ++iFragment ) ) {
 		t3dVTPackBaselineView_t& view = inputViews[iFragment];
 		for ( uint32_t iAllocation = 0u; iAllocation < view.m_pHeader->m_nAllocationCount; ++iAllocation ) {
 			inputs.push_back( { iFragment, iAllocation, view.m_pAllocationKeys[iAllocation].m_nStableKey } );
@@ -1301,13 +1374,13 @@ static bool t3d_vt_godot_merge_allocation_fragments( const eastl::vector<t3dVTEd
 	stage = "allocation remapping";
 	eastl::sort( inputs.begin(), inputs.end(), &t3dVTAllocationInputLess );
 	for ( size_t iInput = 0u; iInput < inputs.size(); ++iInput ) {
-		const t3dVTEditorAllocationInput_t& input = inputs[iInput];
+		const SIRVTEditorAllocationInput& input = inputs[iInput];
 		if ( iInput != 0u && inputs[iInput - 1u].nStableKey == input.nStableKey ) {
 			return fail();
 		}
 		const t3dVTPackBaselineView_t& view = inputViews[input.nFragment];
 		const eastl::vector<uint32_t, Terrain3DEastlAllocator>& payloadMap = payloadMaps[input.nFragment];
-		const uint32_t nNewAllocation = static_cast<uint32_t>(allocations.size());
+		const uint32_t nNewAllocation = static_cast<uint32_t>( allocations.size() );
 		allocations.push_back( view.m_pAllocations[input.nAllocation] );
 		t3dVTPackAllocationKeyRecord_t key = view.m_pAllocationKeys[input.nAllocation];
 		key.m_nAllocationId = nNewAllocation;
@@ -1316,7 +1389,7 @@ static bool t3d_vt_godot_merge_allocation_fragments( const eastl::vector<t3dVTEd
 			t3dVTChannelAllocation_t channel = view.m_pChannelAllocations[input.nAllocation * T3D_VT_LOGICAL_CHANNEL_COUNT + iChannel];
 			if ( channel.m_nMipCount != 0u ) {
 				const uint32_t nOldBase = channel.m_nBaseVirtualPage;
-				const uint32_t nNewBase = static_cast<uint32_t>(pages.size());
+				const uint32_t nNewBase = static_cast<uint32_t>( pages.size() );
 				for ( uint32_t iPage = 0u; iPage < channel.m_nPageCount; ++iPage ) {
 					t3dVTPackPageRecord_t page = view.m_pPages[nOldBase + iPage];
 					page.m_nVirtualPage = nNewBase + iPage;
@@ -1331,7 +1404,7 @@ static bool t3d_vt_godot_merge_allocation_fragments( const eastl::vector<t3dVTEd
 				tail.m_nCanonicalAllocationId = nNewAllocation;
 				tail.m_nPayloadId = payloadMap[tail.m_nPayloadId];
 				channel.m_nBaseVirtualPage = nNewBase;
-				channel.m_nTailIndex = static_cast<uint32_t>(tails.size());
+				channel.m_nTailIndex = static_cast<uint32_t>( tails.size() );
 				tails.push_back( tail );
 			}
 			channels.push_back( channel );
@@ -1361,7 +1434,7 @@ static bool t3d_vt_godot_merge_allocation_fragments( const eastl::vector<t3dVTEd
 		}
 	}
 	uint32_t nPayloadOffset = 0u;
-	for ( uint32_t iPayload = 0u; iPayload < static_cast<uint32_t>(uniquePayloads.size(); ++iPayload )) {
+	for ( uint32_t iPayload = 0u; iPayload < static_cast<uint32_t>( uniquePayloads.size(); ++iPayload ) ) {
 		payloads[iPayload] = uniquePayloads[iPayload].m_Record;
 		payloads[iPayload].m_nClusterId = 0u;
 		payloads[iPayload].m_nClusterOffset = nPayloadOffset;
@@ -1370,10 +1443,10 @@ static bool t3d_vt_godot_merge_allocation_fragments( const eastl::vector<t3dVTEd
 	t3dVTPackClusterRecord_t cluster;
 	memset( &cluster, 0, sizeof( cluster ) );
 	cluster.m_nPayloadDataOffset = 0u;
-	cluster.m_nStoredBytes = static_cast<uint32_t>(nPayloadBytes);
-	cluster.m_nDecodedBytes = static_cast<uint32_t>(nPayloadBytes);
+	cluster.m_nStoredBytes = static_cast<uint32_t>( nPayloadBytes );
+	cluster.m_nDecodedBytes = static_cast<uint32_t>( nPayloadBytes );
 	cluster.m_nFirstPayload = 0u;
-	cluster.m_nPayloadCount = static_cast<uint32_t>(payloads.size());
+	cluster.m_nPayloadCount = static_cast<uint32_t>( payloads.size() );
 	cluster.m_nCodec = T3D_VT_PACK_CODEC_NONE;
 	t3dVTPackFormatFamilyRecord_t formatFamilies[T3D_VT_LOGICAL_CHANNEL_COUNT];
 	if ( !t3d_vt_pack_init_format_family_records( formatFamilies, T3D_VT_LOGICAL_CHANNEL_COUNT ) ) {
@@ -1382,20 +1455,20 @@ static bool t3d_vt_godot_merge_allocation_fragments( const eastl::vector<t3dVTEd
 	t3dVTSerializedPackSource_t packSource;
 	memset( &packSource, 0, sizeof( packSource ) );
 	packSource.m_pAllocations = allocations.data();
-	packSource.m_nAllocationCount = static_cast<uint32_t>(allocations.size());
+	packSource.m_nAllocationCount = static_cast<uint32_t>( allocations.size() );
 	packSource.m_pAllocationKeys = keys.data();
 	packSource.m_pChannelAllocations = channels.data();
-	packSource.m_nChannelAllocationCount = static_cast<uint32_t>(channels.size());
+	packSource.m_nChannelAllocationCount = static_cast<uint32_t>( channels.size() );
 	packSource.m_pPages = pages.empty() ? NULL : pages.data();
-	packSource.m_nPageCount = static_cast<uint32_t>(pages.size());
+	packSource.m_nPageCount = static_cast<uint32_t>( pages.size() );
 	packSource.m_pPayloads = payloads.data();
-	packSource.m_nPayloadCount = static_cast<uint32_t>(payloads.size());
+	packSource.m_nPayloadCount = static_cast<uint32_t>( payloads.size() );
 	packSource.m_pClusters = &cluster;
 	packSource.m_nClusterCount = 1u;
 	packSource.m_pTails = tails.data();
-	packSource.m_nTailCount = static_cast<uint32_t>(tails.size());
+	packSource.m_nTailCount = static_cast<uint32_t>( tails.size() );
 	packSource.m_pQualityViews = views.data();
-	packSource.m_nQualityViewCount = static_cast<uint32_t>(views.size());
+	packSource.m_nQualityViewCount = static_cast<uint32_t>( views.size() );
 	packSource.m_pFormatFamilies = formatFamilies;
 	packSource.m_nFormatFamilyCount = T3D_VT_LOGICAL_CHANNEL_COUNT;
 	packSource.m_nPayloadDataBytes = nPayloadBytes;
@@ -1412,14 +1485,14 @@ static bool t3d_vt_godot_merge_allocation_fragments( const eastl::vector<t3dVTEd
 	Terrain3DSharedMemoryReservation outputMemory;
 	uint64_t nWorkingBytes = 0u;
 	if ( !t3dCheckedAdd( plan.m_nWorkingBytes, nBytes + 64u, nWorkingBytes ) ||
-	     !t3dVTMergeAdmitWorkingBytes( nWorkingBytes, nWorkingByteLimit, pStatistics ) ) {
+		 !t3dVTMergeAdmitWorkingBytes( nWorkingBytes, nWorkingByteLimit, pStatistics ) ) {
 		return fail();
 	}
-	if ( !outputMemory.reserve( nBytes + 64u ) || output.resizestatic_cast<int64_t>(nBytes) != OK ) {
+	if ( !outputMemory.reserve( nBytes + 64u ) || output.resizestatic_cast<int64_t>( nBytes ) != OK ) {
 		return fail();
 	}
 	uint8_t *const pPayloadBytes = output.ptrw() + nMetadataBytes;
-	for ( uint32_t iPayload = 0u; iPayload < static_cast<uint32_t>(uniquePayloads.size(); ++iPayload )) {
+	for ( uint32_t iPayload = 0u; iPayload < static_cast<uint32_t>( uniquePayloads.size(); ++iPayload ) ) {
 		memcpy( pPayloadBytes + payloads[iPayload].m_nClusterOffset, uniquePayloads[iPayload].m_pBytes, uniquePayloads[iPayload].m_nBytes );
 	}
 	cluster.m_nContentSignature = t3d_vt_pack_hash64( pPayloadBytes, nPayloadBytes );
@@ -1450,7 +1523,7 @@ bool t3d_vt_godot_cook_source_fragment( const t3dVTCookSparseSource_t& rSource, 
 	t3dVTCookerSettings_t settings{};
 	t3d_vt_cooker_default_settings( settings );
 	t3dVTCookAllocator_t allocator{};
-	t3dVTEditorAllocationBudget_t budget;
+	SIRVTEditorAllocationBudget budget;
 	budget.m_nLimit = nWorkingByteLimit;
 	allocator.m_pUser = &budget;
 	allocator.m_pAllocate = &t3d_vt_godot_editor_allocate;
@@ -1464,8 +1537,8 @@ bool t3d_vt_godot_cook_source_fragment( const t3dVTCookSparseSource_t& rSource, 
 		t3dVTSerializedPackSource_t packSource{};
 		if ( t3d_vt_cooker_build_pack_source( package, packSource ) ) {
 			const uint64_t nBytes = t3d_vt_pack_compute_bytes( packSource );
-			if ( budget.m_nLiveBytes <= budget.m_nLimit && nBytes != 0u && nBytes <= INT64_MAX &&
-			     nBytes <= budget.m_nLimit - budget.m_nLiveBytes && rBytes.resizestatic_cast<int64_t>(nBytes) == OK ) {
+			if ( budget.m_nLiveBytes <= budget.m_nLimit && nBytes != 0u && nBytes <= INT64_MAX && nBytes <= budget.m_nLimit - budget.m_nLiveBytes &&
+				 rBytes.resizestatic_cast<int64_t>( nBytes ) == OK ) {
 				uint64_t nWritten = 0u;
 				bWritten = t3d_vt_pack_write( packSource, rBytes.ptrw(), nBytes, nWritten ) && nWritten == nBytes;
 			}
@@ -1478,40 +1551,54 @@ bool t3d_vt_godot_cook_source_fragment( const t3dVTCookSparseSource_t& rSource, 
 	return bWritten;
 }
 
-bool t3d_vt_godot_merge_packages( const PackedByteArray *pPackages, const uint32_t nCount, const uint32_t nGeneration,
-                                  PackedByteArray& rPackageBytes, const uint64_t nWorkingByteLimit,
-                                  t3dVTMergeStatistics_t *const pStatistics, Terrain3DSharedMemoryReservation *const pPackageMemory )
+bool t3d_vt_godot_merge_packages(
+	const PackedByteArray *pPackages,
+	const uint32_t nCount,
+	const uint32_t nGeneration,
+	PackedByteArray& rPackageBytes,
+	const uint64_t nWorkingByteLimit,
+	SIRVTMergeStatistics *const pStatistics,
+	Terrain3DSharedMemoryReservation *const pPackageMemory
+)
 {
 	if ( pStatistics != NULL ) {
-		*pStatistics = t3dVTMergeStatistics_t{};
+		*pStatistics = SIRVTMergeStatistics{};
 	}
 	if ( pPackages == NULL || nCount == 0u ) {
 		return false;
 	}
-	eastl::vector<t3dVTEditorFragment_t, Terrain3DEastlAllocator> fragments;
-	if ( !t3dVTMergeAdmitWorkingBytes( static_cast<uint64_t>(nCount * sizeof(  t3dVTEditorFragment_t  )), nWorkingByteLimit, pStatistics ) ||
-	     !t3dContainerReserveCold( fragments, nCount ) ) {
+	eastl::vector<SIRVTEditorFragment, Terrain3DEastlAllocator> fragments;
+	if ( !t3dVTMergeAdmitWorkingBytes( static_cast<uint64_t>( nCount * sizeof( SIRVTEditorFragment ) ), nWorkingByteLimit, pStatistics ) ||
+		 !t3dContainerReserveCold( fragments, nCount ) ) {
 		return false;
 	}
 	for ( uint32_t i = 0u; i < nCount; ++i ) {
 		if ( pPackages[i].is_empty() ) {
 			continue;
 		}
-		t3dVTEditorFragment_t fragment{};
+		SIRVTEditorFragment fragment{};
 		fragment.m_Bytes = pPackages[i];
 		fragments.push_back( fragment );
 	}
 	return t3d_vt_godot_merge_allocation_fragments( fragments, nGeneration, rPackageBytes, nWorkingByteLimit, pStatistics, pPackageMemory );
 }
 
-bool t3d_vt_godot_cook_editor_package_incremental( const Ref<Terrain3DAssets>& rAssets, const uint64_t *const pStableKeys,
-                                                   const t3dRenderingMaterialGpu_t *const pMaterialRecords, const uint32_t nMaterialCount,
-                                                   t3dVTEditorCookCache_t& rCache, PackedByteArray& rPackageBytes, uint64_t& rFingerprint,
-                                                   uint32_t& rPackageGeneration, t3dVTEditorCookTelemetry_t& rTelemetry,
-                                                   String *const pError, Terrain3DSharedMemoryReservation *const pPackageMemory,
-                                                   const bool bForceRebuild )
+bool t3d_vt_godot_cook_editor_package_incremental(
+	const Ref<Terrain3DAssets>& rAssets,
+	const uint64_t *const pStableKeys,
+	const t3dRenderingMaterialGpu_t *const pMaterialRecords,
+	const uint32_t nMaterialCount,
+	SIRVTEditorCookCache& rCache,
+	PackedByteArray& rPackageBytes,
+	uint64_t& rFingerprint,
+	uint32_t& rPackageGeneration,
+	t3dVTEditorCookTelemetry_t& rTelemetry,
+	String *const pError,
+	Terrain3DSharedMemoryReservation *const pPackageMemory,
+	const bool bForceRebuild
+)
 {
-	static_cast<void>(pMaterialRecords); // Runtime-only scalar/material state must not invalidate page payloads.
+	static_cast<void>( pMaterialRecords ); // Runtime-only scalar/material state must not invalidate page payloads.
 	rPackageBytes.clear();
 	rFingerprint = 0u;
 	rPackageGeneration = 0u;
@@ -1550,12 +1637,12 @@ bool t3d_vt_godot_cook_editor_package_incremental( const Ref<Terrain3DAssets>& r
 	t3dVTCookerSettings_t settings;
 	t3d_vt_cooker_default_settings( settings );
 	t3dVTCookAllocator_t allocator;
-	t3dVTEditorAllocationBudget_t allocation_budget;
+	SIRVTEditorAllocationBudget allocation_budget;
 	allocation_budget.m_nLimit = t3dMemoryCompositionLimit( g_t3dMemoryAccount );
 	allocator.m_pUser = &allocation_budget;
 	allocator.m_pAllocate = &t3d_vt_godot_editor_allocate;
 	allocator.m_pFree = &t3d_vt_godot_editor_free;
-	eastl::vector<t3dVTEditorFragment_t, Terrain3DEastlAllocator> fragments;
+	eastl::vector<SIRVTEditorFragment, Terrain3DEastlAllocator> fragments;
 	if ( !t3dContainerReserveCold( fragments, nMaterialCount ) ) {
 		if ( pError ) {
 			*pError = "VT editor V1 incremental cooker could not allocate fragment staging";
@@ -1569,10 +1656,11 @@ bool t3d_vt_godot_cook_editor_package_incremental( const Ref<Terrain3DAssets>& r
 			}
 			return false;
 		}
-		t3dVTEditorFragment_t fragment;
+		SIRVTEditorFragment fragment;
 		fragment.m_nStableKey = pStableKeys[iMaterial];
-		if ( !t3d_vt_godot_cook_allocation_fragment( rAssets, fragment.m_nStableKey, rCache, settings, allocator, rTelemetry, false,
-		                                             fragment.m_Bytes, fragment.m_nKey, pError, bForceRebuild ) ) {
+		if ( !t3d_vt_godot_cook_allocation_fragment(
+				 rAssets, fragment.m_nStableKey, rCache, settings, allocator, rTelemetry, false, fragment.m_Bytes, fragment.m_nKey, pError, bForceRebuild
+			 ) ) {
 			return false;
 		}
 		fragments.push_back( fragment );
@@ -1585,28 +1673,29 @@ bool t3d_vt_godot_cook_editor_package_incremental( const Ref<Terrain3DAssets>& r
 		nFingerprint = t3d_vt_godot_hash_u64( nFingerprint, fragments[iFragment].m_nKey );
 	}
 	rFingerprint = nFingerprint == 0u ? 1u : nFingerprint;
-	rPackageGeneration = static_cast<uint32_t>(  rFingerprint ^ ( rFingerprint >> 32u )  );
+	rPackageGeneration = static_cast<uint32_t>( rFingerprint ^ ( rFingerprint >> 32u ) );
 	if ( rPackageGeneration == 0u ) {
 		rPackageGeneration = 1u;
 	}
 	rTelemetry.m_nStage = T3D_VT_EDITOR_COOK_STAGE_PACK;
 	const uint64_t nPackStart = t3d_vt_godot_now_usec();
-	t3dVTMergeStatistics_t statistics;
+	SIRVTMergeStatistics statistics;
 	const uint64_t denied_before = g_t3dMemoryAccount ? g_t3dMemoryAccount->stats().denied : 0u;
 	String merge_error;
 	const uint64_t composition_limit = t3dMemoryCompositionLimit( g_t3dMemoryAccount );
-	if ( !t3d_vt_godot_merge_allocation_fragments( fragments, rPackageGeneration, rPackageBytes, composition_limit, &statistics,
-	                                               pPackageMemory, &merge_error ) ) {
+	if ( !t3d_vt_godot_merge_allocation_fragments(
+			 fragments, rPackageGeneration, rPackageBytes, composition_limit, &statistics, pPackageMemory, &merge_error
+		 ) ) {
 		if ( pError ) {
 			*pError = "VT editor V1 incremental cooker could not stage the deterministic package: ";
 			if ( g_t3dMemoryAccount && g_t3dMemoryAccount->stats().denied != denied_before ) {
 				const auto memory = g_t3dMemoryAccount->stats();
-				*pError += String( "shared memory budget exhausted (committed=" ) + String::num_uint64( memory.committed ) +
-				           String( ", limit=" ) + String::num_uint64( memory.limit ) + String( ", planned_working_bytes=" ) +
-				           String::num_uint64( statistics.m_nWorkingBytes ) + String( ")" );
+				*pError += String( "shared memory budget exhausted (committed=" ) + String::num_uint64( memory.committed ) + String( ", limit=" ) +
+						   String::num_uint64( memory.limit ) + String( ", planned_working_bytes=" ) + String::num_uint64( statistics.m_nWorkingBytes ) +
+						   String( ")" );
 			} else if ( statistics.m_bWorkingLimitExceeded ) {
-				*pError += String( "composition working limit exceeded (required=" ) + String::num_uint64( statistics.m_nWorkingBytes ) +
-				           String( ", limit=" ) + String::num_uint64( composition_limit ) + String( ")" );
+				*pError += String( "composition working limit exceeded (required=" ) + String::num_uint64( statistics.m_nWorkingBytes ) + String( ", limit=" ) +
+						   String::num_uint64( composition_limit ) + String( ")" );
 			} else {
 				*pError += "invalid allocation fragments or failed package serialization";
 				*pError += String( " (stage=" ) + merge_error + String( ")" );
@@ -1619,8 +1708,8 @@ bool t3d_vt_godot_cook_editor_package_incremental( const Ref<Terrain3DAssets>& r
 		rTelemetry.m_nPackUsec += nPackEnd - nPackStart;
 	}
 	t3dVTPackBaselineView_t finalView;
-	if ( !t3d_vt_pack_open_baseline_view( rPackageBytes.ptr(), static_cast<uint64_t>(rPackageBytes.size(), finalView )) ||
-	     finalView.m_pHeader->m_nAllocationCount != nMaterialCount ) {
+	if ( !t3d_vt_pack_open_baseline_view( rPackageBytes.ptr(), static_cast<uint64_t>( rPackageBytes.size(), finalView ) ) ||
+		 finalView.m_pHeader->m_nAllocationCount != nMaterialCount ) {
 		rPackageBytes.clear();
 		if ( pError ) {
 			*pError = "VT editor V1 incremental cooker staged an invalid package";
@@ -1629,7 +1718,7 @@ bool t3d_vt_godot_cook_editor_package_incremental( const Ref<Terrain3DAssets>& r
 	}
 	// Newly encoded allocation fragments are disposable until the aggregate package validates.
 	for ( size_t i = 0u; i < rCache.m_AllocationEntries.size(); ++i ) {
-		t3dVTEditorAllocationCacheEntry_t& entry = rCache.m_AllocationEntries[i];
+		SIRVTEditorAllocationCacheEntry& entry = rCache.m_AllocationEntries[i];
 		if ( !entry.m_bPendingDiskWrite ) {
 			continue;
 		}
@@ -1643,13 +1732,17 @@ bool t3d_vt_godot_cook_editor_package_incremental( const Ref<Terrain3DAssets>& r
 	return true;
 }
 
-static bool t3d_vt_godot_validate_shipping_package( const Ref<Terrain3DAssets>& rAssets, const PackedByteArray& rPackageBytes,
-                                                    const uint32_t nExpectedAllocationCount, String *const pError )
+static bool t3d_vt_godot_validate_shipping_package(
+	const Ref<Terrain3DAssets>& rAssets,
+	const PackedByteArray& rPackageBytes,
+	const uint32_t nExpectedAllocationCount,
+	String *const pError
+)
 {
 	t3dVTPackBaselineView_t view;
-	if ( rPackageBytes.is_empty() || !t3d_vt_pack_open_baseline_view( rPackageBytes.ptr(), static_cast<uint64_t>(rPackageBytes.size(), view )) ||
-	     view.m_pHeader->m_nVersion != T3D_VT_FILE_FORMAT_VERSION || view.m_pHeader->m_nAllocationCount != nExpectedAllocationCount ||
-	     view.m_pHeader->m_nFullySupportedProfileMask == 0u ) {
+	if ( rPackageBytes.is_empty() || !t3d_vt_pack_open_baseline_view( rPackageBytes.ptr(), static_cast<uint64_t>( rPackageBytes.size(), view ) ) ||
+		 view.m_pHeader->m_nVersion != T3D_VT_FILE_FORMAT_VERSION || view.m_pHeader->m_nAllocationCount != nExpectedAllocationCount ||
+		 view.m_pHeader->m_nFullySupportedProfileMask == 0u ) {
 		if ( pError ) {
 			*pError = "VT shipping V1 package failed structural validation";
 		}
@@ -1659,18 +1752,17 @@ static bool t3d_vt_godot_validate_shipping_package( const Ref<Terrain3DAssets>& 
 	for ( uint32_t iAllocation = 0u; iAllocation < nExpectedAllocationCount; ++iAllocation ) {
 		const t3dVTPackAllocationRecord_t& allocation = view.m_pAllocations[iAllocation];
 		const t3dVTPackAllocationKeyRecord_t& key = view.m_pAllocationKeys[iAllocation];
-		if ( ( allocation.m_nFlags & T3D_VT_ALLOCATION_SHIPPING_IMMUTABLE ) == 0u ||
-		     ( allocation.m_nFlags & T3D_VT_ALLOCATION_EDITOR_DYNAMIC ) != 0u ) {
+		if ( ( allocation.m_nFlags & T3D_VT_ALLOCATION_SHIPPING_IMMUTABLE ) == 0u || ( allocation.m_nFlags & T3D_VT_ALLOCATION_EDITOR_DYNAMIC ) != 0u ) {
 			if ( pError ) {
 				*pError = "VT shipping V1 package contains a non-shipping allocation";
 			}
 			return false;
 		}
-		t3dVTGodotSource_t source;
+		SIRVTGodotSource source;
 		bool bAuthored = false;
 		if ( !t3d_vt_godot_extract_source_by_stable_key( rAssets, key.m_nStableKey, source, bAuthored ) || !bAuthored ||
-		     source.m_eHighestAvailableProfile == T3D_VT_FIXED_PROFILE_INVALID || allocation.m_nConsumer != source.m_nConsumer ||
-		     allocation.m_nHighestAvailableProfile != static_cast<uint8_t>(source.m_eHighestAvailableProfile) ) {
+			 source.m_eHighestAvailableProfile == T3D_VT_FIXED_PROFILE_INVALID || allocation.m_nConsumer != source.m_nConsumer ||
+			 allocation.m_nHighestAvailableProfile != static_cast<uint8_t>( source.m_eHighestAvailableProfile ) ) {
 			if ( pError ) {
 				*pError = "VT shipping V1 allocation/source contract mismatch";
 			}
@@ -1681,7 +1773,7 @@ static bool t3d_vt_godot_validate_shipping_package( const Ref<Terrain3DAssets>& 
 		for ( uint32_t iChannel = 0u; iChannel < T3D_VT_LOGICAL_CHANNEL_COUNT; ++iChannel ) {
 			sourceExtent[iChannel] = source.m_ChannelDesc[iChannel].m_nSourceExtent;
 			if ( ( source.m_nAuthoredChannelMask & T3D_VT_LOGICAL_CHANNEL_BIT( iChannel ) ) != 0u &&
-			     t3d_vt_fixed_profile_channel_extent( source.m_eHighestAvailableProfile, static_cast<t3dVTLogicalChannel_t>(iChannel) ) != 0u ) {
+				 t3d_vt_fixed_profile_channel_extent( source.m_eHighestAvailableProfile, static_cast<t3dVTLogicalChannel_t>( iChannel ) ) != 0u ) {
 				nExpectedAllocationMask |= T3D_VT_LOGICAL_CHANNEL_BIT( iChannel );
 			}
 		}
@@ -1692,10 +1784,11 @@ static bool t3d_vt_godot_validate_shipping_package( const Ref<Terrain3DAssets>& 
 			return false;
 		}
 		for ( uint32_t iProfile = 0u; iProfile <= allocation.m_nHighestAvailableProfile; ++iProfile ) {
-			const t3dVTFixedProfile_t Profile = static_cast<t3dVTFixedProfile_t>(iProfile);
-			if ( !t3d_vt_fixed_profile_source_supports( Profile, static_cast<t3dVTConsumer_t>(source.m_nConsumer), source.m_nAuthoredChannelMask,
-			                                            sourceExtent ) ||
-			     nViewCursor >= view.m_pHeader->m_nQualityViewCount ) {
+			const t3dVTFixedProfile_t Profile = static_cast<t3dVTFixedProfile_t>( iProfile );
+			if ( !t3d_vt_fixed_profile_source_supports(
+					 Profile, static_cast<t3dVTConsumer_t>( source.m_nConsumer ), source.m_nAuthoredChannelMask, sourceExtent
+				 ) ||
+				 nViewCursor >= view.m_pHeader->m_nQualityViewCount ) {
 				if ( pError ) {
 					*pError = "VT shipping V1 quality view would require an upscale";
 				}
@@ -1712,10 +1805,9 @@ static bool t3d_vt_godot_validate_shipping_package( const Ref<Terrain3DAssets>& 
 			for ( uint32_t iChannel = 0u; iChannel < T3D_VT_LOGICAL_CHANNEL_COUNT; ++iChannel ) {
 				const uint32_t nBit = T3D_VT_LOGICAL_CHANNEL_BIT( iChannel );
 				const bool bEnabled = ( nExpectedAllocationMask & nBit ) != 0u &&
-				                      t3d_vt_fixed_profile_channel_extent( Profile, static_cast<t3dVTLogicalChannel_t>(iChannel) ) != 0u;
+									  t3d_vt_fixed_profile_channel_extent( Profile, static_cast<t3dVTLogicalChannel_t>( iChannel ) ) != 0u;
 				if ( !bEnabled ) {
-					if ( qualityView.m_nBaseMip[iChannel] != T3D_VT_PACK_INVALID_MIP ||
-					     qualityView.m_nMaxMip[iChannel] != T3D_VT_PACK_INVALID_MIP ) {
+					if ( qualityView.m_nBaseMip[iChannel] != T3D_VT_PACK_INVALID_MIP || qualityView.m_nMaxMip[iChannel] != T3D_VT_PACK_INVALID_MIP ) {
 						return false;
 					}
 					continue;
@@ -1723,9 +1815,10 @@ static bool t3d_vt_godot_validate_shipping_package( const Ref<Terrain3DAssets>& 
 				nExpectedViewMask |= nBit;
 				const t3dVTChannelAllocation_t& channel = view.m_pChannelAllocations[iAllocation * T3D_VT_LOGICAL_CHANNEL_COUNT + iChannel];
 				uint8_t nExpectedBaseMip = T3D_VT_PACK_INVALID_MIP;
-				if ( !t3d_vt_fixed_profile_quality_base_mip( source.m_eHighestAvailableProfile, Profile, static_cast<t3dVTLogicalChannel_t>(iChannel),
-				                                             channel.m_nMipCount, nExpectedBaseMip ) ||
-				     qualityView.m_nBaseMip[iChannel] != nExpectedBaseMip || qualityView.m_nMaxMip[iChannel] != channel.m_nMipCount - 1u ) {
+				if ( !t3d_vt_fixed_profile_quality_base_mip(
+						 source.m_eHighestAvailableProfile, Profile, static_cast<t3dVTLogicalChannel_t>( iChannel ), channel.m_nMipCount, nExpectedBaseMip
+					 ) ||
+					 qualityView.m_nBaseMip[iChannel] != nExpectedBaseMip || qualityView.m_nMaxMip[iChannel] != channel.m_nMipCount - 1u ) {
 					if ( pError ) {
 						*pError = "VT shipping V1 quality-view mip mapping is invalid";
 					}
@@ -1749,11 +1842,17 @@ static bool t3d_vt_godot_validate_shipping_package( const Ref<Terrain3DAssets>& 
 	return true;
 }
 
-bool t3d_vt_godot_cook_runtime_package( const Ref<Terrain3DAssets>& rAssets, const uint64_t *const pStableKeys,
-                                        const t3dRenderingMaterialGpu_t *const pMaterialRecords, const uint32_t nMaterialCount,
-                                        PackedByteArray& rPackageBytes, uint32_t& rPackageGeneration, String *const pError )
+bool t3d_vt_godot_cook_runtime_package(
+	const Ref<Terrain3DAssets>& rAssets,
+	const uint64_t *const pStableKeys,
+	const t3dRenderingMaterialGpu_t *const pMaterialRecords,
+	const uint32_t nMaterialCount,
+	PackedByteArray& rPackageBytes,
+	uint32_t& rPackageGeneration,
+	String *const pError
+)
 {
-	static_cast<void>(pMaterialRecords);
+	static_cast<void>( pMaterialRecords );
 	rPackageBytes.clear();
 	rPackageGeneration = 0u;
 	if ( rAssets.is_null() || pStableKeys == NULL || nMaterialCount == 0u ) {
@@ -1768,11 +1867,11 @@ bool t3d_vt_godot_cook_runtime_package( const Ref<Terrain3DAssets>& rAssets, con
 	allocator.m_pUser = NULL;
 	allocator.m_pAllocate = &t3d_vt_godot_editor_allocate;
 	allocator.m_pFree = &t3d_vt_godot_editor_free;
-	t3dVTEditorCookCache_t cache;
+	SIRVTEditorCookCache cache;
 	t3d_vt_godot_editor_cache_reset( cache );
 	t3dVTEditorCookTelemetry_t telemetry;
 	memset( &telemetry, 0, sizeof( telemetry ) );
-	eastl::vector<t3dVTEditorFragment_t, Terrain3DEastlAllocator> fragments;
+	eastl::vector<SIRVTEditorFragment, Terrain3DEastlAllocator> fragments;
 	if ( !t3dContainerReserveCold( fragments, nMaterialCount ) ) {
 		if ( pError ) {
 			*pError = "VT shipping V1 cooker could not allocate fragment staging";
@@ -1786,10 +1885,11 @@ bool t3d_vt_godot_cook_runtime_package( const Ref<Terrain3DAssets>& rAssets, con
 			}
 			return false;
 		}
-		t3dVTEditorFragment_t fragment;
+		SIRVTEditorFragment fragment;
 		fragment.m_nStableKey = pStableKeys[iMaterial];
-		if ( !t3d_vt_godot_cook_allocation_fragment( rAssets, fragment.m_nStableKey, cache, settings, allocator, telemetry, true,
-		                                             fragment.m_Bytes, fragment.m_nKey, pError ) ) {
+		if ( !t3d_vt_godot_cook_allocation_fragment(
+				 rAssets, fragment.m_nStableKey, cache, settings, allocator, telemetry, true, fragment.m_Bytes, fragment.m_nKey, pError
+			 ) ) {
 			return false;
 		}
 		fragments.push_back( fragment );
@@ -1801,27 +1901,26 @@ bool t3d_vt_godot_cook_runtime_package( const Ref<Terrain3DAssets>& rAssets, con
 		nFingerprint = t3d_vt_godot_hash_u64( nFingerprint, fragments[iFragment].m_nStableKey );
 		nFingerprint = t3d_vt_godot_hash_u64( nFingerprint, fragments[iFragment].m_nKey );
 	}
-	rPackageGeneration = static_cast<uint32_t>(  nFingerprint ^ ( nFingerprint >> 32u )  );
+	rPackageGeneration = static_cast<uint32_t>( nFingerprint ^ ( nFingerprint >> 32u ) );
 	if ( rPackageGeneration == 0u ) {
 		rPackageGeneration = 1u;
 	}
-	t3dVTMergeStatistics_t statistics{};
+	SIRVTMergeStatistics statistics{};
 	String merge_error;
 	const uint64_t composition_limit = t3dMemoryCompositionLimit( g_t3dMemoryAccount );
 	const uint64_t denied_before = g_t3dMemoryAccount ? g_t3dMemoryAccount->stats().denied : 0u;
-	if ( !t3d_vt_godot_merge_allocation_fragments( fragments, rPackageGeneration, rPackageBytes, composition_limit, &statistics, NULL,
-	                                               &merge_error ) ) {
+	if ( !t3d_vt_godot_merge_allocation_fragments( fragments, rPackageGeneration, rPackageBytes, composition_limit, &statistics, NULL, &merge_error ) ) {
 		rPackageBytes.clear();
 		rPackageGeneration = 0u;
 		if ( pError ) {
 			*pError = String( "VT shipping V1 package merge failed (stage=" ) + merge_error + String( ")" );
 			if ( g_t3dMemoryAccount && g_t3dMemoryAccount->stats().denied != denied_before ) {
 				const auto memory = g_t3dMemoryAccount->stats();
-				*pError += String( ": shared memory budget exhausted (committed=" ) + String::num_uint64( memory.committed ) +
-				           String( ", limit=" ) + String::num_uint64( memory.limit ) + String( ")" );
+				*pError += String( ": shared memory budget exhausted (committed=" ) + String::num_uint64( memory.committed ) + String( ", limit=" ) +
+						   String::num_uint64( memory.limit ) + String( ")" );
 			} else if ( statistics.m_bWorkingLimitExceeded ) {
 				*pError += String( ": composition working limit exceeded (required=" ) + String::num_uint64( statistics.m_nWorkingBytes ) +
-				           String( ", limit=" ) + String::num_uint64( composition_limit ) + String( ")" );
+						   String( ", limit=" ) + String::num_uint64( composition_limit ) + String( ")" );
 			}
 		}
 		return false;
@@ -1840,8 +1939,7 @@ bool t3d_vt_godot_cook_runtime_package( const Ref<Terrain3DAssets>& rAssets, con
 	return true;
 }
 
-bool t3d_vt_godot_collect_asset_materials( const Ref<Terrain3DAssets>& rAssets, t3dVTGodotAssetMaterials_t& rMaterials,
-                                           String *const pError )
+bool t3d_vt_godot_collect_asset_materials( const Ref<Terrain3DAssets>& rAssets, SIRVTGodotAssetMaterials& rMaterials, String *const pError )
 {
 	rMaterials.m_stableKeys.clear();
 	rMaterials.m_records.clear();
@@ -1852,8 +1950,7 @@ bool t3d_vt_godot_collect_asset_materials( const Ref<Terrain3DAssets>& rAssets, 
 		}
 		return false;
 	}
-	const uint32_t nTerrainMaterialCount =
-	    rAssets->usesPackedPbr() ? static_cast<uint32_t>(MIN( rAssets->getTextureCount(), T3D_MAX_TEXTURE_ASSETS )) : 0u;
+	const uint32_t nTerrainMaterialCount = rAssets->usesPackedPbr() ? static_cast<uint32_t>( MIN( rAssets->getTextureCount(), T3D_MAX_TEXTURE_ASSETS ) ) : 0u;
 	uint32_t nMaxMaterialRefs = nTerrainMaterialCount;
 	const int nMeshCount = rAssets->getMeshCount();
 	for ( int iMesh = 0; iMesh < nMeshCount; ++iMesh ) {
@@ -1862,13 +1959,13 @@ bool t3d_vt_godot_collect_asset_materials( const Ref<Terrain3DAssets>& rAssets, 
 			continue;
 		}
 		const TypedArray<Terrain3DRenderingMaterial> surfaceMaterials = asset->getSurfaceRenderingMaterials();
-		if ( surfaceMaterials.size() > INT32_MAX - 2 || nMaxMaterialRefs > UINT32_MAX - static_cast<uint32_t>(surfaceMaterials.size() - 2u )) {
+		if ( surfaceMaterials.size() > INT32_MAX - 2 || nMaxMaterialRefs > UINT32_MAX - static_cast<uint32_t>( surfaceMaterials.size() - 2u ) ) {
 			if ( pError ) {
 				*pError = "VT asset material collector material reference count overflowed";
 			}
 			return false;
 		}
-		nMaxMaterialRefs += static_cast<uint32_t>(surfaceMaterials.size()) + 2u;
+		nMaxMaterialRefs += static_cast<uint32_t>( surfaceMaterials.size() ) + 2u;
 	}
 	if ( nMaxMaterialRefs == 0u ) {
 		if ( pError ) {
@@ -1876,8 +1973,7 @@ bool t3d_vt_godot_collect_asset_materials( const Ref<Terrain3DAssets>& rAssets, 
 		}
 		return true;
 	}
-	if ( !t3dContainerReserveCold( rMaterials.m_stableKeys, nMaxMaterialRefs ) ||
-	     !t3dContainerReserveCold( rMaterials.m_records, nMaxMaterialRefs ) ) {
+	if ( !t3dContainerReserveCold( rMaterials.m_stableKeys, nMaxMaterialRefs ) || !t3dContainerReserveCold( rMaterials.m_records, nMaxMaterialRefs ) ) {
 		if ( pError ) {
 			*pError = "VT asset material collector could not allocate material identity tables";
 		}
@@ -1888,7 +1984,7 @@ bool t3d_vt_godot_collect_asset_materials( const Ref<Terrain3DAssets>& rAssets, 
 	uint64_t *const pStableKeys = rMaterials.m_stableKeys.data();
 	t3dRenderingMaterialGpu_t *const pMaterialRecords = rMaterials.m_records.data();
 	for ( uint32_t iMaterial = 0u; iMaterial < nTerrainMaterialCount; ++iMaterial ) {
-		const Ref<Terrain3DTextureAsset> asset = rAssets->getTextureAssetstatic_cast<int>(iMaterial);
+		const Ref<Terrain3DTextureAsset> asset = rAssets->getTextureAssetstatic_cast<int>( iMaterial );
 		if ( asset.is_null() ) {
 			continue;
 		}
@@ -1907,14 +2003,13 @@ bool t3d_vt_godot_collect_asset_materials( const Ref<Terrain3DAssets>& rAssets, 
 		// neutral texture backing. Do not manufacture a required ALBEDO channel.
 		// If any texture is authored, keep the material in the VT set so a missing
 		// required ALBEDO still fails validation instead of being silently hidden.
-		if ( rMaterial->getAlbedoTexture().is_null() && rMaterial->getNormalTexture().is_null() &&
-		     rMaterial->getSurfaceTexture().is_null() ) {
+		if ( rMaterial->getAlbedoTexture().is_null() && rMaterial->getNormalTexture().is_null() && rMaterial->getSurfaceTexture().is_null() ) {
 			return true;
 		}
 		const uint64_t nStableKey = rMaterial->getVtStableKey();
 		uint32_t nReservedTerrainId = 0u;
 		if ( nStableKey == 0u || t3d_vt_decode_terrain_material_stable_key( nStableKey, nReservedTerrainId ) ||
-		     t3d_vt_is_terrain_region_stable_key( nStableKey ) ) {
+			 t3d_vt_is_terrain_region_stable_key( nStableKey ) ) {
 			return false;
 		}
 		for ( uint32_t iKey = 0u; iKey < rMaterialCount; ++iKey ) {
@@ -1922,8 +2017,7 @@ bool t3d_vt_godot_collect_asset_materials( const Ref<Terrain3DAssets>& rAssets, 
 				return true;
 			}
 		}
-		if ( rMaterialCount >= nMaxMaterialRefs ||
-		     !t3d_vt_godot_compile_material_record( rMaterial, 0u, pMaterialRecords[rMaterialCount] ) ) {
+		if ( rMaterialCount >= nMaxMaterialRefs || !t3d_vt_godot_compile_material_record( rMaterial, 0u, pMaterialRecords[rMaterialCount] ) ) {
 			return false;
 		}
 		pStableKeys[rMaterialCount++] = nStableKey;
@@ -1936,7 +2030,7 @@ bool t3d_vt_godot_collect_asset_materials( const Ref<Terrain3DAssets>& rAssets, 
 			continue;
 		}
 		bCollected = asset->ensureRenderingMaterialStableKeysCold() && appendMaterial( asset->getRenderingMaterialOverride() ) &&
-		             appendMaterial( asset->getRenderingMaterialOverlay() );
+					 appendMaterial( asset->getRenderingMaterialOverlay() );
 		const TypedArray<Terrain3DRenderingMaterial> surfaceMaterials = asset->getSurfaceRenderingMaterials();
 		for ( int iMaterial = 0; bCollected && iMaterial < surfaceMaterials.size(); ++iMaterial ) {
 			bCollected = appendMaterial( surfaceMaterials[iMaterial] );
@@ -1958,34 +2052,39 @@ bool t3d_vt_godot_collect_asset_materials( const Ref<Terrain3DAssets>& rAssets, 
 	return true;
 }
 
-bool t3d_vt_godot_cook_runtime_assets_package( const Ref<Terrain3DAssets>& rAssets, PackedByteArray& rPackageBytes,
-                                               uint32_t& rPackageGeneration, uint32_t& rMaterialCount, String *const pError )
+bool t3d_vt_godot_cook_runtime_assets_package(
+	const Ref<Terrain3DAssets>& rAssets,
+	PackedByteArray& rPackageBytes,
+	uint32_t& rPackageGeneration,
+	uint32_t& rMaterialCount,
+	String *const pError
+)
 {
 	rPackageBytes.clear();
 	rPackageGeneration = 0u;
 	rMaterialCount = 0u;
-	t3dVTGodotAssetMaterials_t materials;
+	SIRVTGodotAssetMaterials materials;
 	if ( !t3d_vt_godot_collect_asset_materials( rAssets, materials, pError ) ) {
 		return false;
 	}
-	rMaterialCount = static_cast<uint32_t>(materials.m_stableKeys.size());
+	rMaterialCount = static_cast<uint32_t>( materials.m_stableKeys.size() );
 	if ( rMaterialCount == 0u ) {
 		return true;
 	}
-	return t3d_vt_godot_cook_runtime_package( rAssets, materials.m_stableKeys.data(), materials.m_records.data(), rMaterialCount,
-	                                          rPackageBytes, rPackageGeneration, pError );
+	return t3d_vt_godot_cook_runtime_package(
+		rAssets, materials.m_stableKeys.data(), materials.m_records.data(), rMaterialCount, rPackageBytes, rPackageGeneration, pError
+	);
 }
 
-bool t3d_vt_godot_compile_material_record( const Ref<Terrain3DRenderingMaterial>& rMaterial, const uint32_t nAllocationId,
-                                           t3dRenderingMaterialGpu_t& rRecord )
+bool t3d_vt_godot_compile_material_record( const Ref<Terrain3DRenderingMaterial>& rMaterial, const uint32_t nAllocationId, t3dRenderingMaterialGpu_t& rRecord )
 {
 	if ( rMaterial.is_null() || nAllocationId == T3D_VT_INVALID_ALLOCATION ) {
 		return false;
 	}
-	t3dRenderingMaterialVTBindings_t Bindings;
-	Bindings.m_nVtAllocation = nAllocationId;
-	Bindings.m_nOverlayVtAllocation = T3D_VT_INVALID_ALLOCATION;
-	return rMaterial->compileVtRecordCold( Bindings, rRecord );
+	t3dRenderingMaterialVTBindings_t SIRRenderBindings;
+	SIRRenderBindings.m_nVtAllocation = nAllocationId;
+	SIRRenderBindings.m_nOverlayVtAllocation = T3D_VT_INVALID_ALLOCATION;
+	return rMaterial->compileVtRecordCold( SIRRenderBindings, rRecord );
 }
 
 // Existing CS13 sidecar output is a cold page source, never a second physical
@@ -1996,31 +2095,40 @@ bool t3d_vt_godot_compile_material_record( const Ref<Terrain3DRenderingMaterial>
 // UCMP-03: decode one complete authored composed mip from the validated .t3sc
 // sidecar into its V1 logical format. The BC decoder is the existing CS15
 // decoder. No independent GPU residency or second page table is created.
-static bool t3d_comp_surf_ucmp_decode_mip_cold( const t3dComposedSurfaceSidecarView_t& rView, const uint8_t *const pSidecar,
-                                                const uint64_t nSidecarBytes, const uint64_t nRegionKey, const uint32_t nMip,
-                                                const uint32_t nTiles, const uint32_t nFormat, const uint32_t nChannel,
-                                                const uint32_t nComponents, uint8_t *const pOutput, const uint32_t nOutputExtent )
+static bool t3d_comp_surf_ucmp_decode_mip_cold(
+	const SIRComposedSurfaceSidecarView& rView,
+	const uint8_t *const pSidecar,
+	const uint64_t nSidecarBytes,
+	const uint64_t nRegionKey,
+	const uint32_t nMip,
+	const uint32_t nTiles,
+	const uint32_t nFormat,
+	const uint32_t nChannel,
+	const uint32_t nComponents,
+	uint8_t *const pOutput,
+	const uint32_t nOutputExtent
+)
 {
 	if ( !pOutput || !nTiles || nTiles > 4u || !nOutputExtent )
 		return false;
 	const uint32_t nativeExtent = nTiles * T3D_COMP_SURF_PAGE_INTERIOR;
 	PackedByteArray native, decoded;
-	if ( native.resize( int64_t( nativeExtent ) * nativeExtent * nComponents ) != OK ||
-	     decoded.resize( T3D_COMP_SURF_RGBA_SCRATCH_BYTES ) != OK )
+	if ( native.resize( int64_t( nativeExtent ) * nativeExtent * nComponents ) != OK || decoded.resize( T3D_COMP_SURF_RGBA_SCRATCH_BYTES ) != OK )
 		return false;
 	uint8_t *const pNative = native.ptrw();
 	for ( uint32_t pageY = 0u; pageY < nTiles; ++pageY ) {
 		for ( uint32_t pageX = 0u; pageX < nTiles; ++pageX ) {
 			uint32_t index = UINT32_MAX;
 			t3dComposedSurfacePageRecord_t page{};
-			if ( !t3d_comp_surf_find_page_location( rView, nRegionKey, nMip, pageX, pageY, index ) ||
-			     !t3d_comp_surf_sidecar_record( rView, index, page ) || page.m_nChannelMask != T3D_COMP_SURF_CHANNEL_MASK_ALL )
+			if ( !t3d_comp_surf_find_page_location( rView, nRegionKey, nMip, pageX, pageY, index ) || !t3d_comp_surf_sidecar_record( rView, index, page ) ||
+				 page.m_nChannelMask != T3D_COMP_SURF_CHANNEL_MASK_ALL )
 				return false;
 			const t3dComposedSurfaceChannelRecord_t& blob = page.m_channels[nChannel];
 			if ( !t3d_comp_surf_range_within( blob.m_nFileOffset, blob.m_nByteCount, nSidecarBytes ) ||
-			     !t3d_comp_surf_validate_channel_payload( blob, pSidecar + blob.m_nFileOffset, blob.m_nByteCount ) ||
-			     !t3d_composed_surface_pack_decode_godot_image( NULL, nFormat, pSidecar + blob.m_nFileOffset, blob.m_nByteCount,
-			                                                    decoded.ptrw(), T3D_COMP_SURF_RGBA_SCRATCH_BYTES ) )
+				 !t3d_comp_surf_validate_channel_payload( blob, pSidecar + blob.m_nFileOffset, blob.m_nByteCount ) ||
+				 !t3d_composed_surface_pack_decode_godot_image(
+					 NULL, nFormat, pSidecar + blob.m_nFileOffset, blob.m_nByteCount, decoded.ptrw(), T3D_COMP_SURF_RGBA_SCRATCH_BYTES
+				 ) )
 				return false;
 			const uint8_t *const rgba = decoded.ptr();
 			for ( uint32_t y = 0u; y < T3D_COMP_SURF_PAGE_INTERIOR; ++y ) {
@@ -2029,8 +2137,7 @@ static bool t3d_comp_surf_ucmp_decode_mip_cold( const t3dComposedSurfaceSidecarV
 					const uint32_t ny = pageY * T3D_COMP_SURF_PAGE_INTERIOR + y;
 					const uint32_t rx = x + T3D_COMP_SURF_PAGE_GUTTER;
 					const uint32_t ry = y + T3D_COMP_SURF_PAGE_GUTTER;
-					memcpy( pNative + ( ny * nativeExtent + nx ) * nComponents, rgba + ( ry * T3D_COMP_SURF_PHYSICAL_TILE + rx ) * 4u,
-					        nComponents );
+					memcpy( pNative + ( ny * nativeExtent + nx ) * nComponents, rgba + ( ry * T3D_COMP_SURF_PHYSICAL_TILE + rx ) * 4u, nComponents );
 				}
 			}
 		}
@@ -2045,16 +2152,24 @@ static bool t3d_comp_surf_ucmp_decode_mip_cold( const t3dComposedSurfaceSidecarV
 	return true;
 }
 
-static bool t3d_comp_surf_ucmp_prepare_channel_cold( const t3dComposedSurfaceSidecarView_t& rView, const uint8_t *const pSidecar,
-                                                     const uint64_t nSidecarBytes, const uint64_t nRegionKey, const uint32_t nTiles,
-                                                     const uint32_t nChannel, const t3dVTLogicalChannel_t eLogical,
-                                                     const t3dVTPhysicalFormatFamily_t eFormat, const uint32_t nComponents,
-                                                     const uint32_t nOutputExtent, PackedByteArray& rPrepared,
-                                                     t3dVTMipChainLayout_t& rLayout )
+static bool t3d_comp_surf_ucmp_prepare_channel_cold(
+	const SIRComposedSurfaceSidecarView& rView,
+	const uint8_t *const pSidecar,
+	const uint64_t nSidecarBytes,
+	const uint64_t nRegionKey,
+	const uint32_t nTiles,
+	const uint32_t nChannel,
+	const t3dVTLogicalChannel_t eLogical,
+	const t3dVTPhysicalFormatFamily_t eFormat,
+	const uint32_t nComponents,
+	const uint32_t nOutputExtent,
+	PackedByteArray& rPrepared,
+	t3dVTMipChainLayout_t& rLayout
+)
 {
 	rPrepared.clear();
 	if ( !t3d_vt_page_builder_layout_mips( nOutputExtent, nOutputExtent, nComponents, rLayout ) || rLayout.m_nTotalBytes > INT32_MAX ||
-	     rPrepared.resizestatic_cast<int64_t>(rLayout.m_nTotalBytes) != OK )
+		 rPrepared.resizestatic_cast<int64_t>( rLayout.m_nTotalBytes ) != OK )
 		return false;
 	const uint32_t sourceExtent = nTiles * T3D_COMP_SURF_PAGE_INTERIOR;
 	uint32_t sourceMipMax = 0u;
@@ -2075,8 +2190,19 @@ static bool t3d_comp_surf_ucmp_prepare_channel_cold( const t3dComposedSurfaceSid
 		if ( checkExtent > extent )
 			break;
 		const uint32_t tiles = MAX( 1u, nTiles >> sampledMip );
-		if ( !t3d_comp_surf_ucmp_decode_mip_cold( rView, pSidecar, nSidecarBytes, nRegionKey, sampledMip, tiles, static_cast<uint32_t>(eFormat),
-		                                          nChannel, nComponents, rPrepared.ptrw() + rLayout.m_Levels[level].m_nOffset, extent ) )
+		if ( !t3d_comp_surf_ucmp_decode_mip_cold(
+				 rView,
+				 pSidecar,
+				 nSidecarBytes,
+				 nRegionKey,
+				 sampledMip,
+				 tiles,
+				 static_cast<uint32_t>( eFormat ),
+				 nChannel,
+				 nComponents,
+				 rPrepared.ptrw() + rLayout.m_Levels[level].m_nOffset,
+				 extent
+			 ) )
 			return false;
 		lastWritten = level;
 	}
@@ -2088,11 +2214,10 @@ static bool t3d_comp_surf_ucmp_prepare_channel_cold( const t3dComposedSurfaceSid
 	// normals. Build the remaining tail from the last authored composed mip.
 	const t3dVTMipLevelLayout_t& last = rLayout.m_Levels[lastWritten];
 	t3dVTMipChainLayout_t tailLayout{};
-	if ( !t3d_vt_page_builder_layout_mips( last.m_nWidth, last.m_nHeight, nComponents, tailLayout ) ||
-	     tailLayout.m_nTotalBytes > INT32_MAX )
+	if ( !t3d_vt_page_builder_layout_mips( last.m_nWidth, last.m_nHeight, nComponents, tailLayout ) || tailLayout.m_nTotalBytes > INT32_MAX )
 		return false;
 	PackedByteArray tail;
-	if ( tail.resizestatic_cast<int64_t>(tailLayout.m_nTotalBytes) != OK )
+	if ( tail.resizestatic_cast<int64_t>( tailLayout.m_nTotalBytes ) != OK )
 		return false;
 	memcpy( tail.ptrw(), rPrepared.ptr() + last.m_nOffset, last.m_nBytes );
 	if ( !t3d_vt_page_builder_build_logical_channel_mips_u8( eLogical, false, 0u, tail.ptrw(), tailLayout.m_nTotalBytes, tailLayout, 1u ) )
@@ -2107,9 +2232,14 @@ static bool t3d_comp_surf_ucmp_prepare_channel_cold( const t3dComposedSurfaceSid
 	return true;
 }
 
-bool t3d_vt_godot_import_composed_sidecar( const uint8_t *const pSidecar, const uint64_t nSidecarBytes,
-                                           const uint64_t nExpectedSourceFingerprint, const uint32_t nPackageGeneration,
-                                           PackedByteArray& rFragment, String *const pError )
+bool t3d_vt_godot_import_composed_sidecar(
+	const uint8_t *const pSidecar,
+	const uint64_t nSidecarBytes,
+	const uint64_t nExpectedSourceFingerprint,
+	const uint32_t nPackageGeneration,
+	PackedByteArray& rFragment,
+	String *const pError
+)
 {
 	rFragment.clear();
 	const auto fail = [&]( const char *const pszReason ) -> bool {
@@ -2118,16 +2248,15 @@ bool t3d_vt_godot_import_composed_sidecar( const uint8_t *const pSidecar, const 
 		return false;
 	};
 	if ( !pSidecar || nSidecarBytes > SIZE_MAX || nSidecarBytes < sizeof( t3dComposedSurfaceFileHeader_t ) || !nExpectedSourceFingerprint ||
-	     !nPackageGeneration )
+		 !nPackageGeneration )
 		return fail( "Invalid composed V1 sidecar import inputs" );
-	t3dComposedSurfaceSidecarView_t view{};
-	if ( !t3d_comp_surf_open_sidecar_cold( pSidecar, static_cast<size_t>(nSidecarBytes), nExpectedSourceFingerprint, view ) ||
-	     !view.m_header.m_nPageCount || !t3d_comp_surf_validate_sidecar_bytes( pSidecar, static_cast<size_t>(nSidecarBytes), true ) )
+	SIRComposedSurfaceSidecarView view{};
+	if ( !t3d_comp_surf_open_sidecar_cold( pSidecar, static_cast<size_t>( nSidecarBytes ), nExpectedSourceFingerprint, view ) || !view.m_header.m_nPageCount ||
+		 !t3d_comp_surf_validate_sidecar_bytes( pSidecar, static_cast<size_t>( nSidecarBytes ), true ) )
 		return fail( "Stale, corrupt or invalid composed sidecar" );
 
 	const t3dVTLogicalChannel_t logical[3] = { T3D_VT_LOGICAL_CHANNEL_ALBEDO, T3D_VT_LOGICAL_CHANNEL_NORMAL, T3D_VT_LOGICAL_CHANNEL_PBR };
-	const t3dVTPhysicalFormatFamily_t format[3] = { T3D_VT_PHYSICAL_FORMAT_BC1_UNORM, T3D_VT_PHYSICAL_FORMAT_BC5_UNORM,
-	                                                T3D_VT_PHYSICAL_FORMAT_BC7_UNORM };
+	const t3dVTPhysicalFormatFamily_t format[3] = { T3D_VT_PHYSICAL_FORMAT_BC1_UNORM, T3D_VT_PHYSICAL_FORMAT_BC5_UNORM, T3D_VT_PHYSICAL_FORMAT_BC7_UNORM };
 	const uint32_t components[3] = { 4u, 2u, 4u };
 	eastl::vector<PackedByteArray, Terrain3DEastlAllocator> fragments;
 	if ( !t3dContainerReserveCold( fragments, MIN( view.m_header.m_nPageCount, T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY ) ) )
@@ -2137,7 +2266,7 @@ bool t3d_vt_godot_import_composed_sidecar( const uint8_t *const pSidecar, const 
 	for ( uint32_t index = 0u; index < view.m_header.m_nPageCount; ) {
 		t3dComposedSurfacePageRecord_t first{};
 		if ( !t3d_comp_surf_sidecar_record( view, index, first ) || first.m_nRegionKey <= previousRegion ||
-		     first.m_nRegionKey > T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY )
+			 first.m_nRegionKey > T3D_TERRAIN_MEGAVT_ALLOCATION_CAPACITY )
 			return fail( "Composed region order or stable-key range invalid" );
 		t3dComposedSurfacePageRecord_t records[T3D_COMP_SURF_MAX_REGION_MIP_PAGES]{};
 		uint32_t count = 0u;
@@ -2166,36 +2295,46 @@ bool t3d_vt_godot_import_composed_sidecar( const uint8_t *const pSidecar, const 
 		source.m_nAuthoredChannelMask = T3D_VT_COMPOSED_REQUIRED_CHANNEL_MASK;
 		source.m_nWrapMode = T3D_VT_COOK_WRAP_CLAMP;
 		source.m_nAllocationFlags = T3D_VT_ALLOCATION_MEGATEXTURE | T3D_VT_ALLOCATION_CLAMP | T3D_VT_ALLOCATION_SHIPPING_IMMUTABLE;
-		source.m_nGenerationSeed = static_cast<uint32_t>(  signature ^ ( signature >> 32u )  );
+		source.m_nGenerationSeed = static_cast<uint32_t>( signature ^ ( signature >> 32u ) );
 		if ( !source.m_nGenerationSeed )
 			source.m_nGenerationSeed = 1u;
 		PackedByteArray prepared[3];
 		for ( uint32_t channel = 0u; channel < 3u; ++channel ) {
 			t3dVTMipChainLayout_t layout{};
-			if ( !t3d_comp_surf_ucmp_prepare_channel_cold( view, pSidecar, nSidecarBytes, first.m_nRegionKey, tiles, channel,
-			                                               logical[channel], format[channel], components[channel], outputExtent[channel],
-			                                               prepared[channel], layout ) )
+			if ( !t3d_comp_surf_ucmp_prepare_channel_cold(
+					 view,
+					 pSidecar,
+					 nSidecarBytes,
+					 first.m_nRegionKey,
+					 tiles,
+					 channel,
+					 logical[channel],
+					 format[channel],
+					 components[channel],
+					 outputExtent[channel],
+					 prepared[channel],
+					 layout
+				 ) )
 				return fail( "Composed mip decode or V1 channel preparation failed" );
-			t3dVTCookPreparedChannel_t& p = source.m_PreparedChannels[static_cast<uint32_t>(logical[channel])];
+			t3dVTCookPreparedChannel_t& p = source.m_PreparedChannels[static_cast<uint32_t>( logical[channel] )];
 			p.m_pMipBytes = prepared[channel].ptr();
 			p.m_Layout = layout;
 			p.m_nTargetExtent = outputExtent[channel];
-			t3dVTCookImageView_t& image = source.m_Channels[static_cast<uint32_t>(logical[channel])];
+			t3dVTCookImageView_t& image = source.m_Channels[static_cast<uint32_t>( logical[channel] )];
 			image.m_pPixels = prepared[channel].ptr();
 			image.m_nWidth = outputExtent[channel];
 			image.m_nHeight = outputExtent[channel];
 			image.m_nComponents = components[channel];
 			image.m_nRowBytes = outputExtent[channel] * components[channel];
-			source.m_nSourceFingerprint[static_cast<uint32_t>(logical[channel])] = signature ^ ( uint64_t( channel + 1u ) << 56u );
+			source.m_nSourceFingerprint[static_cast<uint32_t>( logical[channel] )] = signature ^ ( uint64_t( channel + 1u ) << 56u );
 		}
 		PackedByteArray fragment;
 		if ( !t3d_vt_godot_cook_source_fragment( source, fragment ) || fragment.is_empty() )
 			return fail( "Composed V1 prepared channel cook failed" );
 		fragments.push_back( fragment );
 	}
-	if ( fragments.empty() ||
-	     !t3d_vt_godot_merge_packages( fragments.data(), static_cast<uint32_t>(fragments.size(), nPackageGeneration, rFragment )) ||
-	     rFragment.is_empty() ) {
+	if ( fragments.empty() || !t3d_vt_godot_merge_packages( fragments.data(), static_cast<uint32_t>( fragments.size(), nPackageGeneration, rFragment ) ) ||
+		 rFragment.is_empty() ) {
 		rFragment.clear();
 		return fail( "Composed V1 package merge failed" );
 	}

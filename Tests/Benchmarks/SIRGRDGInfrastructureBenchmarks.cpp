@@ -36,12 +36,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 static constexpr const char *SIR_GRDG_BENCHMARK_FILE = "sir_grdg_benchmark_fixture.bin";
 static constexpr uint64_t SIR_GRDG_BENCHMARK_FILE_BYTES = 2 * 1024 * 1024;
 
-typedef struct sirGRDGBenchmarkAllocator_s
+struct SIRGRDGBenchmarkAllocator
 {
 	std::atomic<int64_t> nOutstanding;
 	std::atomic<uint64_t> nAllocations;
-} sirGRDGBenchmarkAllocator_t;
-
+};
 static void *sirGRDGBenchmarkAllocate( void *pContext, uint64_t nBytes, uint32_t nAlignment, uint32_t ) noexcept
 {
 	if ( nBytes == 0 || nBytes > SIZE_MAX ) {
@@ -57,7 +56,7 @@ static void *sirGRDGBenchmarkAllocate( void *pContext, uint64_t nBytes, uint32_t
 	}
 #endif
 	if ( pData != nullptr ) {
-		sirGRDGBenchmarkAllocator_t *pStats = ( sirGRDGBenchmarkAllocator_t * )pContext;
+		SIRGRDGBenchmarkAllocator *pStats = ( SIRGRDGBenchmarkAllocator * )pContext;
 		pStats->nOutstanding.fetch_add( 1, std::memory_order_relaxed );
 		pStats->nAllocations.fetch_add( 1, std::memory_order_relaxed );
 	}
@@ -66,7 +65,7 @@ static void *sirGRDGBenchmarkAllocate( void *pContext, uint64_t nBytes, uint32_t
 
 static void sirGRDGBenchmarkFree( void *pContext, void *pData, uint64_t, uint32_t, uint32_t ) noexcept
 {
-	( ( sirGRDGBenchmarkAllocator_t * )pContext )->nOutstanding.fetch_sub( 1, std::memory_order_relaxed );
+	( ( SIRGRDGBenchmarkAllocator * )pContext )->nOutstanding.fetch_sub( 1, std::memory_order_relaxed );
 #if defined( _WIN32 )
 	_aligned_free( pData );
 #else
@@ -74,7 +73,7 @@ static void sirGRDGBenchmarkFree( void *pContext, void *pData, uint64_t, uint32_
 #endif
 }
 
-static SIRResourceGraphConfig sirGRDGBenchmarkConfig( sirGRDGBenchmarkAllocator_t& rAllocator, uint32_t nResources ) noexcept
+static SIRResourceGraphConfig sirGRDGBenchmarkConfig( SIRGRDGBenchmarkAllocator& rAllocator, uint32_t nResources ) noexcept
 {
 	SIRResourceGraphConfig config = {};
 	config.m_Allocator = { &rAllocator, sirGRDGBenchmarkAllocate, sirGRDGBenchmarkFree };
@@ -105,15 +104,15 @@ public:
 			m_Bytes[( size_t )i] = ( uint8_t )( ( i * 83 + ( i >> 8 ) + 41 ) & 255 );
 		}
 		SIRPlatformFileSystem::removeFile( SIR_GRDG_BENCHMARK_FILE );
-		if ( m_File.open( SIR_GRDG_BENCHMARK_FILE, SIR_FILE_OPEN_WRITE | SIR_FILE_OPEN_CREATE | SIR_FILE_OPEN_TRUNCATE ) != SIR_FILE_OK ) {
+		if ( m_File.open( SIR_GRDG_BENCHMARK_FILE, FileOpenWrite | FileOpenCreate | FileOpenTruncate ) != FileOk ) {
 			return false;
 		}
 		uint64_t nWritten = 0;
-		if ( m_File.writeAt( 0, m_Bytes.data(), SIR_GRDG_BENCHMARK_FILE_BYTES, &nWritten ) != SIR_FILE_OK ||
-		     nWritten != SIR_GRDG_BENCHMARK_FILE_BYTES || m_File.close() != SIR_FILE_OK ) {
+		if ( m_File.writeAt( 0, m_Bytes.data(), SIR_GRDG_BENCHMARK_FILE_BYTES, &nWritten ) != FileOk ||
+		     nWritten != SIR_GRDG_BENCHMARK_FILE_BYTES || m_File.close() != FileOk ) {
 			return false;
 		}
-		return m_File.open( SIR_GRDG_BENCHMARK_FILE, SIR_FILE_OPEN_READ ) == SIR_FILE_OK;
+		return m_File.open( SIR_GRDG_BENCHMARK_FILE, FileOpenRead ) == FileOk;
 	}
 
 	~SIRGRDGBenchmarkFixture( void )
@@ -123,7 +122,7 @@ public:
 	}
 };
 
-static void SIRBenchmarkGRDGNativeReadAt( benchmark::State& state )
+static void SIRBenchmarkGRDGNativeReadAt( benchmark::SIRState& state )
 {
 	SIRGRDGBenchmarkFixture fixture;
 	if ( !fixture.init() ) {
@@ -136,7 +135,7 @@ static void SIRBenchmarkGRDGNativeReadAt( benchmark::State& state )
 	for ( auto _ : state ) {
 		( void )_;
 		uint64_t nRead = 0;
-		if ( fixture.m_File.readAt( 17, output.data(), nBytes, &nRead ) != SIR_FILE_OK || nRead != nBytes ) {
+		if ( fixture.m_File.readAt( 17, output.data(), nBytes, &nRead ) != FileOk || nRead != nBytes ) {
 			state.SkipWithError( "SIRPlatformFile::readAt failed" );
 			bFailed = true;
 			break;
@@ -149,7 +148,7 @@ static void SIRBenchmarkGRDGNativeReadAt( benchmark::State& state )
 	state.SetBytesProcessed( state.iterations() * ( int64_t )nBytes );
 }
 
-static void SIRBenchmarkGRDGMappedCopy( benchmark::State& state )
+static void SIRBenchmarkGRDGMappedCopy( benchmark::SIRState& state )
 {
 	SIRGRDGBenchmarkFixture fixture;
 	if ( !fixture.init() ) {
@@ -162,14 +161,14 @@ static void SIRBenchmarkGRDGMappedCopy( benchmark::State& state )
 	for ( auto _ : state ) {
 		( void )_;
 		SIRPlatformFileMapping mapping;
-		if ( mapping.map( fixture.m_File, 17, nBytes, SIR_FILE_MAP_READ_ONLY ) != SIR_FILE_OK ) {
+		if ( mapping.map( fixture.m_File, 17, nBytes, FileMapReadOnly ) != FileOk ) {
 			state.SkipWithError( "Native file mapping failed" );
 			bFailed = true;
 			break;
 		}
 		memcpy( output.data(), mapping.getData(), ( size_t )nBytes );
 		benchmark::DoNotOptimize( output.data() );
-		if ( mapping.unmap() != SIR_FILE_OK ) {
+		if ( mapping.unmap() != FileOk ) {
 			state.SkipWithError( "Native file unmapping failed" );
 			bFailed = true;
 			break;
@@ -181,19 +180,19 @@ static void SIRBenchmarkGRDGMappedCopy( benchmark::State& state )
 	state.SetBytesProcessed( state.iterations() * ( int64_t )nBytes );
 }
 
-static void SIRBenchmarkGRDGLookup( benchmark::State& state )
+static void SIRBenchmarkGRDGLookup( benchmark::SIRState& state )
 {
 	const uint32_t nResources = ( uint32_t )state.range( 0 );
-	sirGRDGBenchmarkAllocator_t allocator = {};
+	SIRGRDGBenchmarkAllocator allocator = {};
 	SIRResourceGraph graph( sirGRDGBenchmarkConfig( allocator, nResources + 8 ) );
 	if ( !graph.isReady() ) {
 		state.SkipWithError( "GRDG lookup graph init failed" );
 		return;
 	}
 	for ( uint32_t i = 0; i < nResources; ++i ) {
-		SIRResourcePublication publication = { { i + 1, 75, 0 }, SIR_RESOURCE_KIND_BLOB, 1, 7, nullptr, 0, nullptr, 0 };
+		SIRResourcePublication publication = { { i + 1, 75, 0 }, ResourceKindBlob, 1, 7, nullptr, 0, nullptr, 0 };
 		SIRResourceHandle handle = {};
-		if ( graph.getWriter()->publish( publication, &handle ) != SIR_RESOURCE_RESULT_SUCCESS ) {
+		if ( graph.getWriter()->publish( publication, &handle ) != ResourceResultSuccess ) {
 			state.SkipWithError( "GRDG lookup setup failed" );
 			return;
 		}
@@ -206,8 +205,8 @@ static void SIRBenchmarkGRDGLookup( benchmark::State& state )
 		SIRResourceReadScope scope( graph );
 		SIRResourceHandle handle = {};
 		SIRResourceView view;
-		if ( !scope.isActive() || graph.find( scope, key, &handle ) != SIR_RESOURCE_RESULT_SUCCESS ||
-		     graph.resolve( scope, handle, &view ) != SIR_RESOURCE_RESULT_SUCCESS || view.getRevision() != 1 ) {
+		if ( !scope.isActive() || graph.find( scope, key, &handle ) != ResourceResultSuccess ||
+		     graph.resolve( scope, handle, &view ) != ResourceResultSuccess || view.getRevision() != 1 ) {
 			state.SkipWithError( "GRDG lookup/resolve failed" );
 			bFailed = true;
 			break;
@@ -221,10 +220,10 @@ static void SIRBenchmarkGRDGLookup( benchmark::State& state )
 	state.counters["active_records"] = ( double )graph.getStats().m_nLiveResources;
 }
 
-static void SIRBenchmarkGRDGPublishReplace( benchmark::State& state )
+static void SIRBenchmarkGRDGPublishReplace( benchmark::SIRState& state )
 {
 	const uint64_t nBytes = ( uint64_t )state.range( 0 );
-	sirGRDGBenchmarkAllocator_t allocator = {};
+	SIRGRDGBenchmarkAllocator allocator = {};
 	SIRResourceGraph graph( sirGRDGBenchmarkConfig( allocator, 8 ) );
 	if ( !graph.isReady() ) {
 		state.SkipWithError( "GRDG publish graph init failed" );
@@ -238,7 +237,7 @@ static void SIRBenchmarkGRDGPublishReplace( benchmark::State& state )
 		SIRResourceStagingHandle staging = {};
 		SIRResourceMutableBytes bytes = {};
 		SIRResourceGraphWriter *pWriter = graph.getWriter();
-		if ( pWriter->allocateStaging( nBytes, 16, 0, &staging, &bytes ) != SIR_RESOURCE_RESULT_SUCCESS ) {
+		if ( pWriter->allocateStaging( nBytes, 16, 0, &staging, &bytes ) != ResourceResultSuccess ) {
 			state.SkipWithError( "GRDG staging budget exhausted" );
 			bFailed = true;
 			break;
@@ -246,9 +245,9 @@ static void SIRBenchmarkGRDGPublishReplace( benchmark::State& state )
 		memset( bytes.m_pData, ( int )( nRevision & 255 ), ( size_t )nBytes );
 		const SIRResourceContentKey content = { nRevision + 1, UINT64_C( 0xa17c4f ), 7, 0 };
 		const SIRResourceChunkPublication chunk = { { 0 }, content, staging, false };
-		const SIRResourcePublication publication = { key, SIR_RESOURCE_KIND_BLOB, 1, 7, &chunk, 1, nullptr, 0 };
+		const SIRResourcePublication publication = { key, ResourceKindBlob, 1, 7, &chunk, 1, nullptr, 0 };
 		SIRResourceHandle handle = {};
-		if ( pWriter->publishExpected( publication, nRevision, &handle ) != SIR_RESOURCE_RESULT_SUCCESS ) {
+		if ( pWriter->publishExpected( publication, nRevision, &handle ) != ResourceResultSuccess ) {
 			pWriter->cancelStaging( staging );
 			state.SkipWithError( "GRDG transactional publication failed" );
 			bFailed = true;
@@ -265,7 +264,7 @@ static void SIRBenchmarkGRDGPublishReplace( benchmark::State& state )
 	state.counters["committed_bytes"] = ( double )graph.getStats().m_nCommittedBytes;
 }
 
-static void SIRBenchmarkGRDGFileIngest( benchmark::State& state )
+static void SIRBenchmarkGRDGFileIngest( benchmark::SIRState& state )
 {
 	const uint64_t nBytes = ( uint64_t )state.range( 0 );
 	const sirResourceFileReadMode_t eMode = state.range( 1 ) == 0 ? SIR_RESOURCE_FILE_READ_AT : SIR_RESOURCE_FILE_READ_MAPPED;
@@ -274,7 +273,7 @@ static void SIRBenchmarkGRDGFileIngest( benchmark::State& state )
 		state.SkipWithError( "Cannot create GRDG ingest fixture" );
 		return;
 	}
-	sirGRDGBenchmarkAllocator_t allocator = {};
+	SIRGRDGBenchmarkAllocator allocator = {};
 	SIRMemoryManager memory;
 	if ( !sirGRDGBenchmarkMemory( memory ) ) {
 		state.SkipWithError( "Cannot initialize GRDG benchmark memory" );
@@ -288,11 +287,11 @@ static void SIRBenchmarkGRDGFileIngest( benchmark::State& state )
 			return;
 		}
 		SIRResourceFileLoad loader( graph, scheduler );
-		sirResourceFileLoadRequest_t request = {};
+		SIRResourceFileLoadRequest request = {};
 		request.keyResource = { 9001, 77, 0 };
 		request.keyContent = { UINT64_C( 0x1234 ), UINT64_C( 0xabcd ), 7, 0 };
 		request.idChunk = { 0 };
-		request.eKind = SIR_RESOURCE_KIND_BLOB;
+		request.eKind = ResourceKindBlob;
 		request.eMode = eMode;
 		request.nSchemaVersion = 1;
 		request.nFormatId = 7;
@@ -305,13 +304,13 @@ static void SIRBenchmarkGRDGFileIngest( benchmark::State& state )
 		for ( auto _ : state ) {
 			( void )_;
 			request.nExpectedRevision = nRevision;
-			if ( loader.begin( SIR_GRDG_BENCHMARK_FILE, request ) != SIR_RESOURCE_RESULT_SUCCESS || scheduler.pumpCPU( 1 ) != 1 ) {
+			if ( loader.begin( SIR_GRDG_BENCHMARK_FILE, request ) != ResourceResultSuccess || scheduler.pumpCPU( 1 ) != 1 ) {
 				state.SkipWithError( "GRDG ingest dispatch failed" );
 				bFailed = true;
 				break;
 			}
 			SIRResourceHandle handle = {};
-			if ( loader.poll( &handle ) != SIR_RESOURCE_RESULT_SUCCESS ) {
+			if ( loader.poll( &handle ) != ResourceResultSuccess ) {
 				state.SkipWithError( "GRDG ingest publish failed" );
 				bFailed = true;
 				break;
@@ -334,7 +333,7 @@ static void SIRBenchmarkGRDGFileIngest( benchmark::State& state )
 	}
 }
 
-static void SIRBenchmarkGRDGPageRetireCancel( benchmark::State& state )
+static void SIRBenchmarkGRDGPageRetireCancel( benchmark::SIRState& state )
 {
 	SIRMemoryManager memory;
 	if ( !sirGRDGBenchmarkMemory( memory ) ) {
@@ -364,7 +363,7 @@ static void SIRBenchmarkGRDGPageRetireCancel( benchmark::State& state )
 	memory.shutdown();
 }
 
-static void SIRBenchmarkGRDGPageDrainRecommit( benchmark::State& state )
+static void SIRBenchmarkGRDGPageDrainRecommit( benchmark::SIRState& state )
 {
 	SIRMemoryManager memory;
 	if ( !sirGRDGBenchmarkMemory( memory ) ) {
@@ -387,7 +386,7 @@ static void SIRBenchmarkGRDGPageDrainRecommit( benchmark::State& state )
 			bFailed = true;
 			break;
 		}
-		const sirPageDrainReport_t result = memory.drainPendingDecommits( nBytes );
+		const SIRPageDrainReport result = memory.drainPendingDecommits( nBytes );
 		if ( result.nDecommittedBytes != nBytes || !pSegment->commit( 0, nBytes ) ) {
 			state.SkipWithError( "GRDG page decommit/recommit failed" );
 			bFailed = true;

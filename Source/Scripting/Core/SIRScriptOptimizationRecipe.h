@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SCRIPTOPTIMIZATIONRECIPE_H__
-#define __SIR_SCRIPTOPTIMIZATIONRECIPE_H__
+#ifndef __SIR_SCRIPT_OPTIMIZATION_RECIPE_H__
+#define __SIR_SCRIPT_OPTIMIZATION_RECIPE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,35 +29,38 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // All four digests are canonical 32-byte SHA-256 values selected by the
 // frontend: complete dependency closure, frontend/tool version, native
 // optimizer/tool version, and all code generation options/target features.
-typedef struct sirScriptOptimizerRecipeIngredients_s
+struct SIRScriptOptimizerRecipeIngredients
 {
 	uint8_t szDependencies[32];
 	uint8_t szFrontend[32];
 	uint8_t szOptimizer[32];
 	uint8_t szOptions[32];
-} sirScriptOptimizerRecipeIngredients_t;
+};
 
-typedef struct sirScriptOptimizerRecipe_s
+struct SIRScriptOptimizerRecipe
 {
 	uint8_t szBytes[248];
-	sirScriptCacheKey_t key;
-} sirScriptOptimizerRecipe_t;
+	SIRScriptCacheKey key;
+};
 
 class SIRScriptOptimizationRecipe
 {
 public:
 	static constexpr uint32_t RECIPE_BYTES = 248;
 
-	static SIRScriptResult build( const sirScriptOptimizationRequest_t& request, const sirScriptOptimizerRecipeIngredients_t& ingredients,
-	                                const void *pInput, sirScriptOptimizerRecipe_t *pRecipe ) noexcept;
-	static SIRScriptResult verify( const sirScriptOptimizationRequest_t& request, const void *pInput, const void *pRecipe,
-	                                 uint64_t nRecipeBytes ) noexcept;
+	static SIRScriptResult build(
+		const SIRScriptOptimizationRequest& request,
+		const SIRScriptOptimizerRecipeIngredients& ingredients,
+		const void *pInput,
+		SIRScriptOptimizerRecipe *pRecipe
+	) noexcept;
+	static SIRScriptResult verify( const SIRScriptOptimizationRequest& request, const void *pInput, const void *pRecipe, uint64_t nRecipeBytes ) noexcept;
 
 protected:
 	// Only canonical bytes participate in the recipe digest; never pointers.
 
 private:
-	static bool validRequest( const sirScriptOptimizationRequest_t& request ) noexcept;
+	static bool validRequest( const SIRScriptOptimizationRequest& request ) noexcept;
 };
 
-#endif // __SIR_SCRIPTOPTIMIZATIONRECIPE_H__
+#endif // __SIR_SCRIPT_OPTIMIZATION_RECIPE_H__

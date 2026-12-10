@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D10/SIRD3D10Formats.h>
+#include <Renderer/Drivers/D3d10/SIRD3D10Formats.h>
 #include <Renderer/SIRGraphicsTypes.h>
 #include <cstddef>
 #include <cstdint>

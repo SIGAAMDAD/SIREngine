@@ -33,9 +33,9 @@ static bool testAdaptiveBake( void )
 	const float uv[8] = { 0, 0, 1, 0, 0, 1, 1, 1 };
 	const float normals[12] = { 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1 };
 	const uint32_t indices[6] = { 0, 1, 2, 1, 3, 2 };
-	const sirGeometryCookMaterial_t materials[2] = { { 0, 3, 100 }, { 3, 3, 101 } };
+	const SIRGeometryCookMaterial materials[2] = { { 0, 3, 100 }, { 3, 3, 101 } };
 	float heights[9] = { 0, 0, 0, 0, 1, 0, 0, 0, 0 };
-	sirGeometryCookInput_t input = {};
+	SIRGeometryCookInput input = {};
 	input.key = { 911, 1, 0, 0 };
 	input.nResourceTypeId = 103;
 	input.nPackageId = 42;
@@ -53,10 +53,10 @@ static bool testAdaptiveBake( void )
 	input.nTargetRootTriangles = 2;
 	input.fMaxSimplificationError = 0.3f;
 	input.bCookCollision = true;
-	const sirDisplacementImage_t image = { heights, 3, 3 };
-	sirDisplacementRecipe_t recipe = { 1.0f, 0, 0.1f, 5, 10000, 10000, SIR_DISPLACEMENT_CLAMP };
-	sirDisplacementBakeResult_t a = {};
-	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &a ) == SIR_PACK_OK );
+	const SIRDisplacementImage image = { heights, 3, 3 };
+	SIRDisplacementRecipe recipe = { 1.0f, 0, 0.1f, 5, 10000, 10000, SIRDisplacementSampler::Clamp };
+	SIRDisplacementBakeResult a = {};
+	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &a ) == PackOk );
 	CHECK( a.indices.size() > 6 && a.positionsXYZ.size() / 3 > 4 );
 	CHECK( a.materials.size() == 2 && a.materials[0].nFirstIndex == 0 );
 	CHECK( a.materials[0].nIndexCount > 3 && a.materials[1].nFirstIndex == a.materials[0].nIndexCount );
@@ -78,24 +78,24 @@ static bool testAdaptiveBake( void )
 			used |= a.indices[i] == high;
 		CHECK( used );
 	}
-	sirDisplacementBakeResult_t b = {};
-	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &b ) == SIR_PACK_OK );
+	SIRDisplacementBakeResult b = {};
+	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &b ) == PackOk );
 	CHECK( a.positionsXYZ == b.positionsXYZ && a.texcoordsUV == b.texcoordsUV && a.indices == b.indices );
 	CHECK( a.nRevision == b.nRevision && memcmp( a.szAuthoringDigest, b.szAuthoringDigest, 32 ) == 0 );
 	heights[4] = 0.75f;
-	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &b ) == SIR_PACK_OK );
+	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &b ) == PackOk );
 	CHECK( a.nRevision != b.nRevision );
 	heights[4] = 1;
 	recipe.fAmplitude = 0.5f;
-	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &b ) == SIR_PACK_OK );
+	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &b ) == PackOk );
 	CHECK( a.nRevision != b.nRevision );
 	const std::vector<uint32_t> savedIndices = a.indices;
 	recipe.nMaxTriangles = 2;
-	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &a ) == SIR_PACK_OUT_OF_CAPACITY );
+	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &a ) == PackOutOfCapacity );
 	CHECK( a.indices == savedIndices );
 	recipe.nMaxTriangles = 1000;
 	heights[4] = std::numeric_limits<float>::quiet_NaN();
-	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &a ) == SIR_PACK_INVALID_ARGUMENT );
+	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &a ) == PackInvalidArgument );
 	CHECK( a.indices == savedIndices );
 	return true;
 }
@@ -105,9 +105,9 @@ static bool testNoSubdivisionAndRepeat( void )
 	const float xyz[9] = { 0, 0, 0, 1, 0, 0, 0, 1, 0 };
 	const float uv[6] = { 0, 0, 1, 0, 0, 1 };
 	const uint32_t indices[3] = { 0, 1, 2 };
-	const sirGeometryCookMaterial_t material = { 0, 3, 1 };
+	const SIRGeometryCookMaterial material = { 0, 3, 1 };
 	const float heights[4] = { 0, 1, 1, 0 };
-	sirGeometryCookInput_t input = {};
+	SIRGeometryCookInput input = {};
 	input.key = { 101, 4, 0, 0 };
 	input.pPositionsXYZ = xyz;
 	input.nVertexCount = 3;
@@ -116,10 +116,10 @@ static bool testNoSubdivisionAndRepeat( void )
 	input.nIndexCount = 3;
 	input.pMaterials = &material;
 	input.nMaterialCount = 1;
-	const sirDisplacementImage_t image = { heights, 2, 2 };
-	const sirDisplacementRecipe_t recipe = { 0, 0.5f, 0.001f, 4, 128, 128, SIR_DISPLACEMENT_REPEAT };
-	sirDisplacementBakeResult_t a = {};
-	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &a ) == SIR_PACK_OK );
+	const SIRDisplacementImage image = { heights, 2, 2 };
+	const SIRDisplacementRecipe recipe = { 0, 0.5f, 0.001f, 4, 128, 128, SIRDisplacementSampler::Repeat };
+	SIRDisplacementBakeResult a = {};
+	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &a ) == PackOk );
 	CHECK( a.indices.size() == 3 && a.positionsXYZ.size() == 9 );
 	for ( uint32_t i = 0; i < 9; ++i )
 		CHECK( a.positionsXYZ[i] == xyz[i] );
@@ -134,9 +134,9 @@ static bool testIndependentMaterialCorners( void )
 	float uv[12] = { 0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1 };
 	const float normals[18] = { 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1 };
 	const uint32_t indices[6] = { 0, 1, 2, 3, 4, 5 };
-	const sirGeometryCookMaterial_t materials[2] = { { 0, 3, 100 }, { 3, 3, 101 } };
+	const SIRGeometryCookMaterial materials[2] = { { 0, 3, 100 }, { 3, 3, 101 } };
 	const float heights[9] = { 0, 0, 0, 0, 1, 0, 0, 0, 0 };
-	sirGeometryCookInput_t input = {};
+	SIRGeometryCookInput input = {};
 	input.key = { 123, 5, 0, 0 };
 	input.pPositionsXYZ = xyz;
 	input.nVertexCount = 6;
@@ -146,10 +146,10 @@ static bool testIndependentMaterialCorners( void )
 	input.nIndexCount = 6;
 	input.pMaterials = materials;
 	input.nMaterialCount = 2;
-	const sirDisplacementImage_t image = { heights, 3, 3 };
-	const sirDisplacementRecipe_t recipe = { 1.0f, 0, 0.1f, 5, 10000, 10000, SIR_DISPLACEMENT_CLAMP };
-	sirDisplacementBakeResult_t out = {};
-	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &out ) == SIR_PACK_OK );
+	const SIRDisplacementImage image = { heights, 3, 3 };
+	const SIRDisplacementRecipe recipe = { 1.0f, 0, 0.1f, 5, 10000, 10000, SIRDisplacementSampler::Clamp };
+	SIRDisplacementBakeResult out = {};
+	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &out ) == PackOk );
 	uint32_t seamVertices[2] = {};
 	for ( uint32_t m = 0; m < 2; ++m ) {
 		for ( uint32_t i = out.materials[m].nFirstIndex; i < out.materials[m].nFirstIndex + out.materials[m].nIndexCount; ++i ) {
@@ -169,7 +169,7 @@ static bool testIndependentMaterialCorners( void )
 	uv[10] = 0;
 	uv[11] = 0;
 	const std::vector<uint32_t> prior = out.indices;
-	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &out ) == SIR_PACK_INVALID_FORMAT );
+	CHECK( SIRDisplacementCooker::bake( input, image, recipe, &out ) == PackInvalidFormat );
 	CHECK( out.indices == prior );
 	return true;
 }

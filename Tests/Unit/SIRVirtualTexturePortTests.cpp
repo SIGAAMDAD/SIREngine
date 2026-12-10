@@ -39,14 +39,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static bool testFeedbackGrid( void ) noexcept
 {
-	sirVirtualTextureFeedbackLayout_t grid = {};
+	SIRVirtualTextureFeedbackLayout grid = {};
 	SIR_TEST( sirVTFeedbackGridLayout( 130600, &grid ) );
 	SIR_TEST( grid.nWidth == 240 && grid.nHeight == 136 && grid.nSlotBytes == 130600 && grid.nTotalBytes == 522400 );
 	SIR_TEST( sirVTFeedbackGridLayout( 130599, &grid ) && grid.nWidth == 160 && grid.nHeight == 90 );
 	SIR_TEST( !sirVTFeedbackGridLayout( 1, &grid ) && grid.nWidth == 0 );
 	SIR_TEST( sirVTFeedbackGridLayout( 130600, &grid ) );
 
-	sirVirtualTextureFeedbackRequest_t request = {};
+	SIRVirtualTextureFeedbackRequest request = {};
 	request.layout = grid;
 	request.nViewportWidth = 1920;
 	request.nViewportHeight = 1080;
@@ -54,29 +54,29 @@ static bool testFeedbackGrid( void ) noexcept
 	request.nAllocationCount = 70;
 	request.nPageCount = 1024;
 	request.nMaterialMask = 0x44;
-	sirVirtualTextureFeedbackGridParams_t params = {};
+	SIRVirtualTextureFeedbackGridParams params = {};
 	SIR_TEST( sirVTFeedbackGridParams( request, &params ) );
 	SIR_TEST( params.nGridWidth == 240 && params.nAllocationCount == 70 && params.nFlags == 1 &&
 	          params.nPredictedTerrainMaterials == 0x44 && params.nGridHeightAndViewportWidth == ( 1920U << 16U | 136U ) &&
 	          params.nWriteSlotAndViewportHeight == ( 1080U << 16U | 2U ) && params.nSlotStrideWords == 32650 );
-	sirVirtualTextureFeedbackStamp_t stamp = { 77, 8, 4, 15, 0x123456789ABCULL };
-	sirVirtualTextureFeedbackHeader_t header = {};
+	SIRVirtualTextureFeedbackStamp stamp = { 77, 8, 4, 15, 0x123456789ABCULL };
+	SIRVirtualTextureFeedbackHeader header = {};
 	SIR_TEST( sirVTFeedbackMakeHeader( request, stamp, &header ) && header.nVersion == SIR_VT_FEEDBACK_GRID_VERSION &&
 	          header.nWordCount == 240U * 136U );
-	sirVirtualTextureFeedbackSlot_t slot = {};
+	SIRVirtualTextureFeedbackSlot slot = {};
 	SIR_TEST( !sirVTFeedbackMarkDrawn( &slot ) && !sirVTFeedbackSubmitSlot( &slot, true ) );
 	SIR_TEST( sirVTFeedbackPrepareSlot( &slot, header ) );
 	SIR_TEST( !sirVTFeedbackPrepareSlot( &slot, header ) && sirVTFeedbackMarkDrawn( &slot ) );
 	SIR_TEST( sirVTFeedbackSubmitSlot( &slot, true ) );
-	sirVirtualTextureFeedbackHeader_t stale = header;
+	SIRVirtualTextureFeedbackHeader stale = header;
 	stale.nFeedbackEpoch++;
-	SIR_TEST( !sirVTFeedbackCompleteSlot( &slot, stale ) && slot.eState == SIR_VT_FEEDBACK_SLOT_READBACK_SUBMITTED );
+	SIR_TEST( !sirVTFeedbackCompleteSlot( &slot, stale ) && slot.eState == VtFeedbackSlotReadbackSubmitted );
 	sirVTFeedbackInvalidateSlot( &slot );
-	SIR_TEST( slot.bRetireOnCallback && !sirVTFeedbackCompleteSlot( &slot, header ) && slot.eState == SIR_VT_FEEDBACK_SLOT_FREE );
+	SIR_TEST( slot.bRetireOnCallback && !sirVTFeedbackCompleteSlot( &slot, header ) && slot.eState == VtFeedbackSlotFree );
 	SIR_TEST( sirVTFeedbackPrepareSlot( &slot, header ) && sirVTFeedbackMarkDrawn( &slot ) && sirVTFeedbackSubmitSlot( &slot, true ) &&
-	          sirVTFeedbackCompleteSlot( &slot, header ) && slot.eState == SIR_VT_FEEDBACK_SLOT_READY );
+	          sirVTFeedbackCompleteSlot( &slot, header ) && slot.eState == VtFeedbackSlotReady );
 	sirVTFeedbackInvalidateSlot( &slot );
-	SIR_TEST( slot.eState == SIR_VT_FEEDBACK_SLOT_FREE );
+	SIR_TEST( slot.eState == VtFeedbackSlotFree );
 	request.nSlot = SIR_VT_FEEDBACK_SLOTS;
 	SIR_TEST( !sirVTFeedbackGridParams( request, &params ) );
 	return true;
@@ -84,29 +84,29 @@ static bool testFeedbackGrid( void ) noexcept
 
 static bool testFeedbackMulti( void ) noexcept
 {
-	sirVirtualTextureFeedbackLayout_t layout = {};
+	SIRVirtualTextureFeedbackLayout layout = {};
 	SIR_TEST( sirVTFeedbackMultiLayout( 1175080, &layout ) );
 	SIR_TEST( layout.nWidth == 240 && layout.nHeight == 136 && layout.nSlotBytes == 1175080 && layout.nTotalBytes == 4700320 );
 	SIR_TEST( sirVTFeedbackMultiLayout( 1175079, &layout ) && layout.nWidth == 160 && layout.nHeight == 90 );
 	SIR_TEST( sirVTFeedbackMultiLayout( 1175080, &layout ) );
-	sirVirtualTextureFeedbackRequest_t request = {};
+	SIRVirtualTextureFeedbackRequest request = {};
 	request.layout = layout;
 	request.nViewportWidth = 1920;
 	request.nViewportHeight = 1080;
 	request.nSlot = 3;
 	request.nPageCount = 321;
 	request.nSourceLayers = 4;
-	sirVirtualTextureFeedbackMultiParams_t params = {};
+	SIRVirtualTextureFeedbackMultiParams params = {};
 	SIR_TEST( sirVTFeedbackMultiParams( request, &params ) );
 	SIR_TEST( params.nSourceLayers == 4 && params.nPixelLimit == 256 && params.nRecordWords == 9 &&
 	          params.nSlotWords == ( 240U * 136U * 9U + 10U ) );
-	sirVirtualTextureFeedbackHeader_t header = {};
-	sirVirtualTextureFeedbackStamp_t stamp = { 33, 6, 8, 9, 0x887766554433ULL };
+	SIRVirtualTextureFeedbackHeader header = {};
+	SIRVirtualTextureFeedbackStamp stamp = { 33, 6, 8, 9, 0x887766554433ULL };
 	SIR_TEST( sirVTFeedbackMakeHeader( request, stamp, &header ) && header.nVersion == SIR_VT_FEEDBACK_MULTI_VERSION &&
 	          header.nWordCount == 240U * 136U * 9U );
-	sirVirtualTextureFeedbackSlot_t slot = {};
+	SIRVirtualTextureFeedbackSlot slot = {};
 	SIR_TEST( sirVTFeedbackPrepareSlot( &slot, header ) && sirVTFeedbackMarkDrawn( &slot ) );
-	SIR_TEST( !sirVTFeedbackSubmitSlot( &slot, false ) && slot.eState == SIR_VT_FEEDBACK_SLOT_FREE );
+	SIR_TEST( !sirVTFeedbackSubmitSlot( &slot, false ) && slot.eState == VtFeedbackSlotFree );
 	request.nSourceLayers = 9;
 	SIR_TEST( !sirVTFeedbackMultiParams( request, &params ) );
 	request.nSourceLayers = 4;
@@ -129,7 +129,7 @@ static void putRecord( std::vector<uint8_t>& bytes, uint64_t nOffset, const T& r
 
 static void signPack( std::vector<uint8_t>& bytes )
 {
-	sirVirtualTexturePackHeader_t header = {};
+	SIRVirtualTexturePackHeader header = {};
 	memcpy( &header, bytes.data(), sizeof( header ) );
 	header.nContentSignature = sirVTPackHash64( bytes.data() + SIR_VT_PACK_HEADER_BYTES, bytes.size() - SIR_VT_PACK_HEADER_BYTES );
 	header.nHeaderChecksum = 0;
@@ -139,7 +139,7 @@ static void signPack( std::vector<uint8_t>& bytes )
 
 static std::vector<uint8_t> makeValidPack( void )
 {
-	sirVirtualTexturePackHeader_t header = {};
+	SIRVirtualTexturePackHeader header = {};
 	header.nMagic = SIR_VT_PACK_MAGIC;
 	header.nVersion = SIR_VT_PACK_VERSION;
 	header.nHeaderBytes = SIR_VT_PACK_HEADER_BYTES;
@@ -161,25 +161,25 @@ static std::vector<uint8_t> makeValidPack( void )
 	header.nFullySupportedProfileMask = 1;
 	uint64_t nCursor = SIR_VT_PACK_HEADER_BYTES;
 	header.nAllocationOffset = nCursor;
-	nCursor = align16( nCursor + sizeof( sirVirtualTexturePackAllocationRecord_t ) );
+	nCursor = align16( nCursor + sizeof( SIRVirtualTexturePackAllocationRecord ) );
 	header.nAllocationKeyOffset = nCursor;
-	nCursor = align16( nCursor + sizeof( sirVirtualTexturePackAllocationKey_t ) );
+	nCursor = align16( nCursor + sizeof( SIRVirtualTexturePackAllocationKey ) );
 	header.nChannelAllocationOffset = nCursor;
-	nCursor = align16( nCursor + sizeof( sirVirtualTexturePackChannelAllocation_t ) * SIR_VT_PACK_CHANNEL_COUNT );
+	nCursor = align16( nCursor + sizeof( SIRVirtualTexturePackChannelAllocation ) * SIR_VT_PACK_CHANNEL_COUNT );
 	header.nPageOffset = nCursor;
-	nCursor = align16( nCursor + sizeof( sirVirtualTexturePackPageRecord_t ) );
+	nCursor = align16( nCursor + sizeof( SIRVirtualTexturePackPageRecord ) );
 	header.nPayloadDirectoryOffset = nCursor;
-	nCursor = align16( nCursor + sizeof( sirVirtualTexturePackPayloadRecord_t ) );
+	nCursor = align16( nCursor + sizeof( SIRVirtualTexturePackPayloadRecord ) );
 	header.nClusterDirectoryOffset = nCursor;
-	nCursor = align16( nCursor + sizeof( sirVirtualTexturePackClusterRecord_t ) );
+	nCursor = align16( nCursor + sizeof( SIRVirtualTexturePackClusterRecord ) );
 	header.nTailMetadataOffset = nCursor;
-	nCursor = align16( nCursor + sizeof( sirVirtualTexturePackTailRecord_t ) );
+	nCursor = align16( nCursor + sizeof( SIRVirtualTexturePackTailRecord ) );
 	header.nQualityViewOffset = nCursor;
-	nCursor = align16( nCursor + sizeof( sirVirtualTexturePackQualityView_t ) );
+	nCursor = align16( nCursor + sizeof( SIRVirtualTexturePackQualityView ) );
 	header.nFormatFamilyOffset = nCursor;
-	nCursor = align16( nCursor + sizeof( sirVirtualTexturePackFamilyRecord_t ) * SIR_VT_PACK_CHANNEL_COUNT );
+	nCursor = align16( nCursor + sizeof( SIRVirtualTexturePackFamilyRecord ) * SIR_VT_PACK_CHANNEL_COUNT );
 	header.nPayloadDataOffset = nCursor;
-	header.nPayloadDataBytes = sirVTPackPhysicalTileBytes( SIR_VT_PHYSICAL_BC1 );
+	header.nPayloadDataBytes = sirVTPackPhysicalTileBytes( VtPhysicalBc1 );
 	header.nPackageBytes = nCursor + header.nPayloadDataBytes;
 	header.szChannelPageCount[0] = 1;
 	header.szChannelTailCount[0] = 1;
@@ -187,7 +187,7 @@ static std::vector<uint8_t> makeValidPack( void )
 	for ( uint32_t i = 0; i < header.nPayloadDataBytes; ++i ) {
 		bytes[( size_t )header.nPayloadDataOffset + i] = ( uint8_t )( i * 3U );
 	}
-	sirVirtualTexturePackAllocationRecord_t allocation = {};
+	SIRVirtualTexturePackAllocationRecord allocation = {};
 	allocation.nGeneration = 7;
 	allocation.nContentId = 19;
 	allocation.nChannelMask = 1;
@@ -195,10 +195,10 @@ static std::vector<uint8_t> makeValidPack( void )
 	allocation.nAvailableProfiles = 1;
 	allocation.nConsumer = 1; // INSTANCE: albedo is mandatory.
 	putRecord( bytes, header.nAllocationOffset, allocation );
-	sirVirtualTexturePackAllocationKey_t key = { UINT64_C( 0x123456789 ), 0, 19 };
+	SIRVirtualTexturePackAllocationKey key = { UINT64_C( 0x123456789 ), 0, 19 };
 	putRecord( bytes, header.nAllocationKeyOffset, key );
 	for ( uint32_t i = 0; i < SIR_VT_PACK_CHANNEL_COUNT; ++i ) {
-		sirVirtualTexturePackChannelAllocation_t channel = {};
+		SIRVirtualTexturePackChannelAllocation channel = {};
 		channel.nTailIndex = UINT32_MAX;
 		if ( i == 0 ) {
 			channel.nBasePage = 0;
@@ -210,7 +210,7 @@ static std::vector<uint8_t> makeValidPack( void )
 		}
 		putRecord( bytes, header.nChannelAllocationOffset + i * sizeof( channel ), channel );
 	}
-	sirVirtualTexturePackPageRecord_t page = {};
+	SIRVirtualTexturePackPageRecord page = {};
 	page.nVirtualPage = 0;
 	page.nParentPage = UINT32_MAX;
 	page.nAllocationId = 0;
@@ -219,8 +219,8 @@ static std::vector<uint8_t> makeValidPack( void )
 	page.nContentId = 19;
 	page.nChannel = 0;
 	putRecord( bytes, header.nPageOffset, page );
-	sirVirtualTexturePackPayloadRecord_t payload = {};
-	payload.nFormat = SIR_VT_PHYSICAL_BC1;
+	SIRVirtualTexturePackPayloadRecord payload = {};
+	payload.nFormat = VtPhysicalBc1;
 	payload.nClusterId = 0;
 	payload.nStoredBytes = header.nPayloadDataBytes;
 	payload.nDecodedBytes = header.nPayloadDataBytes;
@@ -229,7 +229,7 @@ static std::vector<uint8_t> makeValidPack( void )
 	payload.nChecksum = sirVTPackChecksum32( bytes.data() + header.nPayloadDataOffset, header.nPayloadDataBytes );
 	payload.nContentSignature = sirVTPackHash64( bytes.data() + header.nPayloadDataOffset, header.nPayloadDataBytes );
 	putRecord( bytes, header.nPayloadDirectoryOffset, payload );
-	sirVirtualTexturePackClusterRecord_t cluster = {};
+	SIRVirtualTexturePackClusterRecord cluster = {};
 	cluster.nContentSignature = payload.nContentSignature;
 	cluster.nStoredBytes = header.nPayloadDataBytes;
 	cluster.nDecodedBytes = header.nPayloadDataBytes;
@@ -237,7 +237,7 @@ static std::vector<uint8_t> makeValidPack( void )
 	cluster.nPayloadCount = 1;
 	cluster.nChecksum = payload.nChecksum;
 	putRecord( bytes, header.nClusterDirectoryOffset, cluster );
-	sirVirtualTexturePackTailRecord_t tail = {};
+	SIRVirtualTexturePackTailRecord tail = {};
 	tail.nContentSignature = payload.nContentSignature;
 	tail.nCanonicalAllocationId = 0;
 	tail.nPayloadId = 0;
@@ -251,7 +251,7 @@ static std::vector<uint8_t> makeValidPack( void )
 	tail.nChannel = 0;
 	tail.nLayout = SIR_VT_TAIL_LAYOUT_HORIZONTAL;
 	putRecord( bytes, header.nTailMetadataOffset, tail );
-	sirVirtualTexturePackQualityView_t quality = {};
+	SIRVirtualTexturePackQualityView quality = {};
 	quality.nChannelMask = 1;
 	for ( uint32_t i = 0; i < SIR_VT_PACK_CHANNEL_COUNT; ++i ) {
 		quality.szBaseMip[i] = i == 0 ? 0 : UINT8_MAX;
@@ -261,7 +261,7 @@ static std::vector<uint8_t> makeValidPack( void )
 	const uint8_t families[6] = { 0, 1, 3, 2, 0, 3 };
 	const uint8_t semantics[6] = { 0, 1, 2, 3, 4, 4 };
 	for ( uint32_t i = 0; i < SIR_VT_PACK_CHANNEL_COUNT; ++i ) {
-		sirVirtualTexturePackFamilyRecord_t family = {};
+		SIRVirtualTexturePackFamilyRecord family = {};
 		family.nChannel = ( uint8_t )i;
 		family.nFamily = families[i];
 		family.nSemantic = semantics[i];
@@ -278,23 +278,23 @@ static bool testPackContract( void )
 	SIR_TEST( sirVTPackHash64( nullptr, 0 ) == UINT64_C( 1469598103934665603 ) );
 	SIR_TEST( sirVTPackHash64( nullptr, 2 ) == 0 );
 	SIR_TEST( sirVTPackChecksum32( "123456789", 9 ) == 0xCBF43926U );
-	SIR_TEST( sirVTPackPhysicalTileBytes( SIR_VT_PHYSICAL_BC1 ) == 9248 );
-	SIR_TEST( sirVTPackPhysicalTileBytes( SIR_VT_PHYSICAL_BC7 ) == 18496 );
-	SIR_TEST( sirVTPackPhysicalTileBytes( SIR_VT_PHYSICAL_BC5 ) == 18496 );
-	SIR_TEST( sirVTPackPhysicalTileBytes( SIR_VT_PHYSICAL_R8 ) == 18496 );
-	SIR_TEST( sirVTPackPhysicalTileBytes( SIR_VT_PHYSICAL_R16 ) == 36992 );
+	SIR_TEST( sirVTPackPhysicalTileBytes( VtPhysicalBc1 ) == 9248 );
+	SIR_TEST( sirVTPackPhysicalTileBytes( VtPhysicalBc7 ) == 18496 );
+	SIR_TEST( sirVTPackPhysicalTileBytes( VtPhysicalBc5 ) == 18496 );
+	SIR_TEST( sirVTPackPhysicalTileBytes( VtPhysicalR8 ) == 18496 );
+	SIR_TEST( sirVTPackPhysicalTileBytes( VtPhysicalR16 ) == 36992 );
 	SIR_TEST( sirVTPackPhysicalTileBytes( ( sirVirtualTexturePhysicalFamily_t )99 ) == 0 );
 	std::vector<uint8_t> bytes = makeValidPack();
-	sirVirtualTexturePackView_t view = {};
-	sirVirtualTexturePackInput_t input = { bytes.data(), bytes.size(), bytes.size(), false };
+	SIRVirtualTexturePackView view = {};
+	SIRVirtualTexturePackInput input = { bytes.data(), bytes.size(), bytes.size(), false };
 	SIR_TEST( sirVTPackOpenDirectories( input, &view ) );
-	SIR_TEST( !view.bMetadataOnly && view.szDirectories[SIR_VT_PACK_PAYLOAD_DATA].pData != nullptr );
-	SIR_TEST( view.szDirectories[SIR_VT_PACK_PAYLOAD_DATA].nBytes == sirVTPackPhysicalTileBytes( SIR_VT_PHYSICAL_BC1 ) );
-	sirVirtualTexturePackView_t metadata = {};
+	SIR_TEST( !view.bMetadataOnly && view.szDirectories[VtPackPayloadData].pData != nullptr );
+	SIR_TEST( view.szDirectories[VtPackPayloadData].nBytes == sirVTPackPhysicalTileBytes( VtPhysicalBc1 ) );
+	SIRVirtualTexturePackView metadata = {};
 	input.bMetadataOnly = true;
 	input.nAvailableBytes = view.header.nPayloadDataOffset;
 	SIR_TEST( sirVTPackOpenDirectories( input, &metadata ) && metadata.bMetadataOnly &&
-	          metadata.szDirectories[SIR_VT_PACK_PAYLOAD_DATA].pData == nullptr );
+	          metadata.szDirectories[VtPackPayloadData].pData == nullptr );
 	input.nAvailableBytes--;
 	SIR_TEST( !sirVTPackOpenDirectories( input, &metadata ) );
 	input.bMetadataOnly = false;
@@ -309,7 +309,7 @@ static bool testPackContract( void )
 	bytes[128] ^= 0x11;
 	SIR_TEST( !sirVTPackOpenDirectories( input, &view ) );
 	bytes = restore;
-	sirVirtualTexturePackHeader_t invalid = {};
+	SIRVirtualTexturePackHeader invalid = {};
 	memcpy( &invalid, bytes.data(), sizeof( invalid ) );
 	invalid.nPayloadDataOffset = invalid.nFormatFamilyOffset;
 	invalid.nHeaderChecksum = 0;
@@ -325,12 +325,12 @@ static bool testPackContract( void )
 static bool testNativeClusterDecode( void )
 {
 	std::vector<uint8_t> bytes = makeValidPack();
-	const sirVirtualTexturePackInput_t input = { bytes.data(), bytes.size(), bytes.size(), false };
-	sirVirtualTexturePackView_t view = {};
+	const SIRVirtualTexturePackInput input = { bytes.data(), bytes.size(), bytes.size(), false };
+	SIRVirtualTexturePackView view = {};
 	SIR_TEST( sirVTPackOpenValidated( input, &view ) );
 	const uint32_t nDecoded = ( uint32_t )view.header.nPayloadDataBytes;
 	std::vector<uint8_t> decoded( nDecoded, 0xCE );
-	sirVirtualTextureClusterBuffers_t buffers = { bytes.data() + view.header.nPayloadDataOffset, nDecoded, decoded.data(), nDecoded };
+	SIRVirtualTextureClusterBuffers buffers = { bytes.data() + view.header.nPayloadDataOffset, nDecoded, decoded.data(), nDecoded };
 	SIR_TEST( sirVTDecodePackCluster( view, 0, buffers, nullptr ) );
 	SIR_TEST( memcmp( decoded.data(), buffers.pStoredBytes, nDecoded ) == 0 );
 	SIR_TEST( !sirVTDecodePackCluster( view, 1, buffers, nullptr ) );
@@ -346,13 +346,13 @@ static bool testNativeClusterDecode( void )
 	// File-backed metadata-only cluster decoding uses the same validated V1 records.
 	const char *pszPath = "sir_vt_decode_native_test.pack";
 	SIRPlatformFile file;
-	SIR_TEST( file.open( pszPath, static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_WRITE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_CREATE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_TRUNCATE ) ) == sirFileResult::SIR_FILE_OK );
+	SIR_TEST( file.open( pszPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenWrite ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenCreate ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenTruncate ) ) == SIRFileResult::FileOk );
 	uint64_t nWritten = 0;
-	SIR_TEST( file.write( bytes.data(), bytes.size(), &nWritten ) == sirFileResult::SIR_FILE_OK && nWritten == bytes.size() );
-	SIR_TEST( file.close() == sirFileResult::SIR_FILE_OK );
+	SIR_TEST( file.write( bytes.data(), bytes.size(), &nWritten ) == SIRFileResult::FileOk && nWritten == bytes.size() );
+	SIR_TEST( file.close() == SIRFileResult::FileOk );
 	std::vector<uint8_t> metadata( ( size_t )view.header.nPayloadDataOffset );
 	SIRVirtualTexturePackFileSource source;
-	sirVirtualTexturePackView_t fromDisk = {};
+	SIRVirtualTexturePackView fromDisk = {};
 	SIR_TEST( source.open( pszPath, { metadata.data(), metadata.size() }, true, &fromDisk ) );
 	std::vector<uint8_t> stored( nDecoded );
 	buffers = { stored.data(), nDecoded, decoded.data(), nDecoded };
@@ -364,12 +364,12 @@ static bool testNativeClusterDecode( void )
 	fromDisk.header.nPackageGeneration++;
 	SIR_TEST( !source.readCluster( fromDisk, 0, buffers, nullptr ) && source.getReadCount() == 1 );
 	source.close();
-	SIR_TEST( SIRPlatformFileSystem::removeFile( pszPath ) == sirFileResult::SIR_FILE_OK );
+	SIR_TEST( SIRPlatformFileSystem::removeFile( pszPath ) == SIRFileResult::FileOk );
 	return true;
 }
 
 #if defined( SIR_VT_TEST_ZSTD )
-static bool sirVTTestDecodeZstd( void *, const sirVirtualTextureCodecFrame_t& frame, uint32_t *pProducedBytes ) noexcept
+static bool sirVTTestDecodeZstd( void *, const SIRVirtualTextureCodecFrame& frame, uint32_t *pProducedBytes ) noexcept
 {
 	const size_t nDecoded = ZSTD_decompress( frame.pOutput, frame.nOutputCapacity, frame.pInput, frame.nInputBytes );
 	if ( ZSTD_isError( nDecoded ) || nDecoded > UINT32_MAX ) {
@@ -382,7 +382,7 @@ static bool sirVTTestDecodeZstd( void *, const sirVirtualTextureCodecFrame_t& fr
 static bool testCompressedClusterDecode( void )
 {
 	const std::vector<uint8_t> original = makeValidPack();
-	sirVirtualTexturePackHeader_t header = {};
+	SIRVirtualTexturePackHeader header = {};
 	memcpy( &header, original.data(), sizeof( header ) );
 	const uint32_t nDecoded = ( uint32_t )header.nPayloadDataBytes;
 	const size_t nBound = ZSTD_compressBound( nDecoded );
@@ -396,7 +396,7 @@ static bool testCompressedClusterDecode( void )
 	header.nPayloadDataBytes = nStored;
 	header.nPackageBytes = bytes.size();
 	header.nFlags |= SIR_VT_PACK_FLAG_OUTER_COMPRESSION;
-	sirVirtualTexturePackClusterRecord_t cluster = {};
+	SIRVirtualTexturePackClusterRecord cluster = {};
 	memcpy( &cluster, bytes.data() + header.nClusterDirectoryOffset, sizeof( cluster ) );
 	cluster.nStoredBytes = nStored;
 	cluster.nCodec = 1;
@@ -405,12 +405,12 @@ static bool testCompressedClusterDecode( void )
 	putRecord( bytes, header.nClusterDirectoryOffset, cluster );
 	putRecord( bytes, 0, header );
 	signPack( bytes );
-	sirVirtualTexturePackView_t view = {};
-	const sirVirtualTexturePackInput_t input = { bytes.data(), bytes.size(), bytes.size(), false };
+	SIRVirtualTexturePackView view = {};
+	const SIRVirtualTexturePackInput input = { bytes.data(), bytes.size(), bytes.size(), false };
 	SIR_TEST( sirVTPackOpenValidated( input, &view ) );
 	std::vector<uint8_t> decoded( nDecoded, 0xCE );
-	sirVirtualTextureClusterBuffers_t buffers = { encoded.data(), ( uint32_t )encoded.size(), decoded.data(), nDecoded };
-	const sirVirtualTextureClusterCodec_t codec = { nullptr, sirVTTestDecodeZstd };
+	SIRVirtualTextureClusterBuffers buffers = { encoded.data(), ( uint32_t )encoded.size(), decoded.data(), nDecoded };
+	const SIRVirtualTextureClusterCodec codec = { nullptr, sirVTTestDecodeZstd };
 	SIR_TEST( !sirVTDecodePackCluster( view, 0, buffers, nullptr ) );
 	SIR_TEST( sirVTDecodePackCluster( view, 0, buffers, &codec ) );
 	SIR_TEST( memcmp( decoded.data(), original.data() + header.nPayloadDataOffset, nDecoded ) == 0 );
@@ -428,17 +428,17 @@ static bool testCompressedClusterDecode( void )
 static bool testValidatedPack( void )
 {
 	std::vector<uint8_t> bytes = makeValidPack();
-	sirVirtualTexturePackInput_t input = { bytes.data(), bytes.size(), bytes.size(), false };
-	sirVirtualTexturePackView_t view = {};
+	SIRVirtualTexturePackInput input = { bytes.data(), bytes.size(), bytes.size(), false };
+	SIRVirtualTexturePackView view = {};
 	SIR_TEST( sirVTPackOpenValidated( input, &view ) );
 	SIR_TEST( !view.bMetadataOnly && view.header.nPageCount == 1 );
-	sirVirtualTexturePackPageRecord_t page = {};
+	SIRVirtualTexturePackPageRecord page = {};
 	SIR_TEST( sirVTPackGetPage( view, 0, &page ) && page.nGeneration == 7 && page.nContentId == 19 );
 	SIR_TEST( !sirVTPackGetPage( view, 1, &page ) && !sirVTPackGetPage( view, 0, nullptr ) );
 	input.bMetadataOnly = true;
 	input.nAvailableBytes = view.header.nPayloadDataOffset;
 	SIR_TEST( sirVTPackOpenValidated( input, &view ) && view.bMetadataOnly );
-	SIR_TEST( view.szDirectories[SIR_VT_PACK_PAYLOAD_DATA].pData == nullptr );
+	SIR_TEST( view.szDirectories[VtPackPayloadData].pData == nullptr );
 	input.bMetadataOnly = false;
 	input.nAvailableBytes = bytes.size();
 	std::vector<uint8_t> unaligned( bytes.size() + 1 );
@@ -447,7 +447,7 @@ static bool testValidatedPack( void )
 	SIR_TEST( sirVTPackOpenValidated( input, &view ) );
 	input.pBytes = bytes.data();
 	const std::vector<uint8_t> original = bytes;
-	const sirVirtualTexturePackHeader_t *pHeader = ( const sirVirtualTexturePackHeader_t * )original.data();
+	const SIRVirtualTexturePackHeader *pHeader = ( const SIRVirtualTexturePackHeader * )original.data();
 	const uint64_t nAllocation = pHeader->nAllocationOffset;
 	const uint64_t nKey = pHeader->nAllocationKeyOffset;
 	const uint64_t nChannel = pHeader->nChannelAllocationOffset;
@@ -464,7 +464,7 @@ static bool testValidatedPack( void )
 		bytes[( size_t )badOffsets[i]] ^= 0x40;
 		signPack( bytes );
 		SIR_TEST( !sirVTPackOpenValidated( input, &view ) );
-		SIR_TEST( view.szDirectories[SIR_VT_PACK_ALLOCATIONS].pData == nullptr );
+		SIR_TEST( view.szDirectories[VtPackAllocations].pData == nullptr );
 	}
 	bytes = original;
 	bytes[( size_t )pHeader->nPayloadDataOffset + 37] ^= 0x77;
@@ -480,17 +480,17 @@ static bool testPackFileSource( void )
 	static constexpr const char *pszPath = "sir_vt_sparse_v1_native_test.pack";
 	std::vector<uint8_t> bytes = makeValidPack();
 	SIRPlatformFile writer;
-	SIR_TEST( writer.open( pszPath, static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_WRITE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_CREATE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_TRUNCATE ) ) == sirFileResult::SIR_FILE_OK );
+	SIR_TEST( writer.open( pszPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenWrite ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenCreate ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenTruncate ) ) == SIRFileResult::FileOk );
 	uint64_t nWritten = 0;
-	SIR_TEST( writer.write( bytes.data(), bytes.size(), &nWritten ) == sirFileResult::SIR_FILE_OK && nWritten == bytes.size() );
-	SIR_TEST( writer.close() == sirFileResult::SIR_FILE_OK );
+	SIR_TEST( writer.write( bytes.data(), bytes.size(), &nWritten ) == SIRFileResult::FileOk && nWritten == bytes.size() );
+	SIR_TEST( writer.close() == SIRFileResult::FileOk );
 	std::vector<uint8_t> metadata( 8192 );
 	SIRVirtualTexturePackFileSource source;
-	sirVirtualTexturePackView_t view = {};
-	sirVirtualTexturePackMetadataBuffer_t buffer = { metadata.data(), metadata.size() };
+	SIRVirtualTexturePackView view = {};
+	SIRVirtualTexturePackMetadataBuffer buffer = { metadata.data(), metadata.size() };
 	SIR_TEST( !source.open( pszPath, { metadata.data(), 32 }, true, &view ) && !source.isOpen() );
 	SIR_TEST( source.open( pszPath, buffer, true, &view ) && source.isOpen() );
-	SIR_TEST( source.getPayloadBytes() == sirVTPackPhysicalTileBytes( SIR_VT_PHYSICAL_BC1 ) );
+	SIR_TEST( source.getPayloadBytes() == sirVTPackPhysicalTileBytes( VtPhysicalBc1 ) );
 	SIR_TEST( source.getPackageGeneration() == 1 && source.getReadCount() == 0 );
 	uint8_t szPayload[64] = {};
 	SIR_TEST( source.readPayload( 3, szPayload, sizeof( szPayload ) ) );
@@ -501,21 +501,21 @@ static bool testPackFileSource( void )
 	source.close();
 	SIR_TEST( !source.isOpen() && !source.readPayload( 0, szPayload, 64 ) );
 	bytes.back() ^= 0x55;
-	SIR_TEST( writer.open( pszPath, static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_WRITE ) | static_cast<uint32_t>( sirFileOpenFlag::SIR_FILE_OPEN_TRUNCATE ) ) == sirFileResult::SIR_FILE_OK );
-	SIR_TEST( writer.write( bytes.data(), bytes.size(), &nWritten ) == sirFileResult::SIR_FILE_OK && nWritten == bytes.size() );
-	SIR_TEST( writer.close() == sirFileResult::SIR_FILE_OK );
+	SIR_TEST( writer.open( pszPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenWrite ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenTruncate ) ) == SIRFileResult::FileOk );
+	SIR_TEST( writer.write( bytes.data(), bytes.size(), &nWritten ) == SIRFileResult::FileOk && nWritten == bytes.size() );
+	SIR_TEST( writer.close() == SIRFileResult::FileOk );
 	SIR_TEST( !source.open( pszPath, buffer, true, &view ) && !source.isOpen() );
 	SIR_TEST( source.open( pszPath, buffer, false, &view ) && source.isOpen() );
-	SIR_TEST( view.bMetadataOnly && view.szDirectories[SIR_VT_PACK_PAYLOAD_DATA].pData == nullptr );
+	SIR_TEST( view.bMetadataOnly && view.szDirectories[VtPackPayloadData].pData == nullptr );
 	source.close();
-	SIR_TEST( SIRPlatformFileSystem::removeFile( pszPath ) == sirFileResult::SIR_FILE_OK );
+	SIR_TEST( SIRPlatformFileSystem::removeFile( pszPath ) == SIRFileResult::FileOk );
 	return true;
 }
 
 static bool testCompactTail( void ) noexcept
 {
-	sirVirtualTextureTailRequest_t request = { 0, 4, 128, 64, true };
-	sirVirtualTextureTailPlacement_t result = {};
+	SIRVirtualTextureTailRequest request = { 0, 4, 128, 64, true };
+	SIRVirtualTextureTailPlacement result = {};
 	SIR_TEST( sirVTPlaceCompactTail( request, &result ) && result.nAtlasX == 0 && result.nAtlasY == 0 && result.nNextHalf == 1 );
 	request.nNextHalf = result.nNextHalf;
 	SIR_TEST( sirVTPlaceCompactTail( request, &result ) && result.nAtlasX == 64 && result.nAtlasY == 0 && result.nNextHalf == 2 );
@@ -543,23 +543,23 @@ static std::vector<T> copyDirectory( const std::vector<uint8_t>& bytes, uint64_t
 static bool testNativePackWriter( void )
 {
 	const std::vector<uint8_t> bytes = makeValidPack();
-	sirVirtualTexturePackHeader_t header = {};
+	SIRVirtualTexturePackHeader header = {};
 	memcpy( &header, bytes.data(), sizeof( header ) );
 	const auto allocations =
-	    copyDirectory<sirVirtualTexturePackAllocationRecord_t>( bytes, header.nAllocationOffset, header.nAllocationCount );
-	const auto keys = copyDirectory<sirVirtualTexturePackAllocationKey_t>( bytes, header.nAllocationKeyOffset, header.nAllocationCount );
+	    copyDirectory<SIRVirtualTexturePackAllocationRecord>( bytes, header.nAllocationOffset, header.nAllocationCount );
+	const auto keys = copyDirectory<SIRVirtualTexturePackAllocationKey>( bytes, header.nAllocationKeyOffset, header.nAllocationCount );
 	const auto channels =
-	    copyDirectory<sirVirtualTexturePackChannelAllocation_t>( bytes, header.nChannelAllocationOffset, header.nChannelAllocationCount );
-	const auto pages = copyDirectory<sirVirtualTexturePackPageRecord_t>( bytes, header.nPageOffset, header.nPageCount );
+	    copyDirectory<SIRVirtualTexturePackChannelAllocation>( bytes, header.nChannelAllocationOffset, header.nChannelAllocationCount );
+	const auto pages = copyDirectory<SIRVirtualTexturePackPageRecord>( bytes, header.nPageOffset, header.nPageCount );
 	const auto payloads =
-	    copyDirectory<sirVirtualTexturePackPayloadRecord_t>( bytes, header.nPayloadDirectoryOffset, header.nPayloadCount );
+	    copyDirectory<SIRVirtualTexturePackPayloadRecord>( bytes, header.nPayloadDirectoryOffset, header.nPayloadCount );
 	const auto clusters =
-	    copyDirectory<sirVirtualTexturePackClusterRecord_t>( bytes, header.nClusterDirectoryOffset, header.nClusterCount );
-	const auto tails = copyDirectory<sirVirtualTexturePackTailRecord_t>( bytes, header.nTailMetadataOffset, header.nTailCount );
-	const auto quality = copyDirectory<sirVirtualTexturePackQualityView_t>( bytes, header.nQualityViewOffset, header.nQualityViewCount );
+	    copyDirectory<SIRVirtualTexturePackClusterRecord>( bytes, header.nClusterDirectoryOffset, header.nClusterCount );
+	const auto tails = copyDirectory<SIRVirtualTexturePackTailRecord>( bytes, header.nTailMetadataOffset, header.nTailCount );
+	const auto quality = copyDirectory<SIRVirtualTexturePackQualityView>( bytes, header.nQualityViewOffset, header.nQualityViewCount );
 	const auto families =
-	    copyDirectory<sirVirtualTexturePackFamilyRecord_t>( bytes, header.nFormatFamilyOffset, header.nFormatFamilyCount );
-	sirVirtualTexturePackSource_t source = {};
+	    copyDirectory<SIRVirtualTexturePackFamilyRecord>( bytes, header.nFormatFamilyOffset, header.nFormatFamilyCount );
+	SIRVirtualTexturePackSource source = {};
 	source.pAllocations = allocations.data();
 	source.pAllocationKeys = keys.data();
 	source.pChannelAllocations = channels.data();
@@ -593,27 +593,27 @@ static bool testNativePackWriter( void )
 	// The donor permits the already-cooked payload at its final output offset.
 	std::vector<uint8_t> alias( bytes.size(), 0xCC );
 	memcpy( alias.data() + nMetadata, source.pPayloadData, source.nPayloadDataBytes );
-	sirVirtualTexturePackSource_t aliased = source;
+	SIRVirtualTexturePackSource aliased = source;
 	aliased.pPayloadData = alias.data() + nMetadata;
 	SIR_TEST( sirVTWritePack( aliased, alias.data(), alias.size(), &nWritten ) && alias == bytes );
 
 	SIR_TEST( !sirVTWritePack( source, written.data(), written.size() - 1U, &nWritten ) && nWritten == 0 );
 	SIR_TEST( !sirVTWritePack( source, written.data(), written.size(), nullptr ) );
 	SIR_TEST( !sirVTMeasurePack( source, nullptr, &nTotal ) );
-	sirVirtualTexturePackSource_t invalid = source;
+	SIRVirtualTexturePackSource invalid = source;
 	invalid.pPayloadData = nullptr;
 	SIR_TEST( !sirVTWritePack( invalid, written.data(), written.size(), &nWritten ) && nWritten == 0 );
 	invalid = source;
 	invalid.nPayloadDataBytes = UINT64_MAX;
 	SIR_TEST( !sirVTMeasurePack( invalid, &nMetadata, &nTotal ) && nMetadata == 0 && nTotal == 0 );
 	invalid = source;
-	invalid.pAllocations = ( const sirVirtualTexturePackAllocationRecord_t * )written.data();
+	invalid.pAllocations = ( const SIRVirtualTexturePackAllocationRecord * )written.data();
 	SIR_TEST( !sirVTWritePack( invalid, written.data(), written.size(), &nWritten ) );
 	invalid = source;
 	invalid.nChannelAllocationCount++;
 	SIR_TEST( !sirVTMeasurePack( invalid, &nMetadata, &nTotal ) );
 	invalid = source;
-	sirVirtualTexturePackPageRecord_t badPage = pages[0];
+	SIRVirtualTexturePackPageRecord badPage = pages[0];
 	badPage.nAllocationId = UINT32_MAX;
 	invalid.pPages = &badPage;
 	SIR_TEST( !sirVTWritePack( invalid, written.data(), written.size(), &nWritten ) && nWritten == 0 );
@@ -621,8 +621,8 @@ static bool testNativePackWriter( void )
 	invalid.nPackageGeneration++;
 	SIR_TEST( sirVTWritePack( invalid, written.data(), written.size(), &nWritten ) );
 	SIR_TEST( written != bytes );
-	sirVirtualTexturePackView_t validated = {};
-	const sirVirtualTexturePackInput_t encoded = { written.data(), written.size(), written.size(), false };
+	SIRVirtualTexturePackView validated = {};
+	const SIRVirtualTexturePackInput encoded = { written.data(), written.size(), written.size(), false };
 	SIR_TEST( sirVTPackOpenValidated( encoded, &validated ) && validated.header.nPackageGeneration == invalid.nPackageGeneration );
 	return true;
 }

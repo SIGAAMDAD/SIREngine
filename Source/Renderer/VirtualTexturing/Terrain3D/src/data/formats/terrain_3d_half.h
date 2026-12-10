@@ -13,9 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
+#ifndef __SIR_TERRAIN_3D_HALF_H__
+#define __SIR_TERRAIN_3D_HALF_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 // IEEE-754 binary16 conversion shared by storage, material and geometry code.
-#ifndef TERRAIN3D_HALF_H
-#define TERRAIN3D_HALF_H
 
 #include <stdint.h>
 #include <string.h>
@@ -26,7 +35,7 @@ inline uint16_t t3dHalfEncode( const float fValue )
 {
 	uint32_t bits = 0u;
 	memcpy( &bits, &fValue, sizeof( bits ) );
-	const uint16_t sign = static_cast<uint16_t>(  ( bits >> 16u ) & 0x8000u  );
+	const uint16_t sign = static_cast<uint16_t>( ( bits >> 16u ) & 0x8000u );
 	uint32_t mantissa = bits & 0x007fffffu;
 	const uint32_t source_exponent = ( bits >> 23u ) & 0xffu;
 
@@ -37,7 +46,7 @@ inline uint16_t t3dHalfEncode( const float fValue )
 		return ( uint16_t )( sign | 0x7e00u | static_cast<uint16_t>( mantissa >> 13u ) );
 	}
 
-	int32_t exponent = static_cast<int32_t>( source_exponent )-127 + 15;
+	int32_t exponent = static_cast<int32_t>( source_exponent ) - 127 + 15;
 	if ( exponent >= 31 ) {
 		return static_cast<uint16_t>( sign | 0x7c00u );
 	}
@@ -48,7 +57,7 @@ inline uint16_t t3dHalfEncode( const float fValue )
 		mantissa |= 0x00800000u;
 		const uint32_t shift = static_cast<uint32_t>( 14 - exponent );
 		const uint32_t rounding = ( static_cast<uint32_t>( 1 ) << ( shift - 1u ) ) - 1u + ( ( mantissa >> shift ) & 1u );
-		return static_cast<uint16_t>(  sign | ( uint16_t )( ( mantissa + rounding ) >> shift )  );
+		return static_cast<uint16_t>( sign | ( uint16_t )( ( mantissa + rounding ) >> shift ) );
 	}
 
 	mantissa += 0x00000fffu + ( ( mantissa >> 13u ) & 1u );
@@ -94,4 +103,4 @@ inline float t3dHalfDecode( const uint16_t nValue )
 	return fResult;
 }
 
-#endif // TERRAIN3D_HALF_H
+#endif // __SIR_TERRAIN_3D_HALF_H__

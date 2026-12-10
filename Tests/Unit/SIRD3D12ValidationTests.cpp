@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Renderer/Drivers/D3D12/SIRD3D12Validation.h>
+#include <Renderer/Drivers/D3d12/SIRD3D12Validation.h>
 #include <math.h>
 #include <stdio.h>
 
@@ -63,7 +63,7 @@ static int sirTestTextureCopy( void ) noexcept
 	copy.nBytesPerRow = 256;
 	copy.nRowsPerImage = 16;
 	copy.nDepth = 1;
-	sirD3D12CopyLimits_t limits = { 16, 16, 4, 4096 };
+	SIRD3D12CopyLimits limits = { 16, 16, 4, 4096 };
 	if ( sirD3D12ValidateCopyRegion( copy, limits ) != SIR_GRAPHICS_SUCCESS ) {
 		return 8;
 	}
@@ -269,7 +269,7 @@ static int sirTestValidatorBranches( void ) noexcept
 	copy.nDepth = 1;
 	copy.nRowsPerImage = 16;
 	copy.nBytesPerRow = 256;
-	sirD3D12CopyLimits_t limits = { 16, 16, 4, 4096 };
+	SIRD3D12CopyLimits limits = { 16, 16, 4, 4096 };
 	if ( sirD3D12ValidateCopyRegion( copy, limits ) != SIR_GRAPHICS_SUCCESS ) {
 		return 43;
 	}
@@ -480,18 +480,18 @@ int main( void )
 	const int nDXIL = sirTestDXILContainer();
 	const int nQueues = sirTestQueueDependencies();
 	if ( nHeap != 0 || nCopy != 0 || nViewport != 0 || nBindings != 0 || nExternal != 0 || nFeatures != 0 || nExtra != 0 ) {
-		printf( "D3D12 portable validation failed: heap=%d copy=%d viewport=%d bindings=%d external=%d features=%d extra=%d\n", nHeap,
+		printf( "D3d12 portable validation failed: heap=%d copy=%d viewport=%d bindings=%d external=%d features=%d extra=%d\n", nHeap,
 		        nCopy, nViewport, nBindings, nExternal, nFeatures, nExtra );
 		return 1;
 	}
 	if ( nQueues != 0 ) {
-		printf( "D3D12 queue dependency validation failed: %d\n", nQueues );
+		printf( "D3d12 queue dependency validation failed: %d\n", nQueues );
 		return 1;
 	}
 	if ( nDXIL != 0 ) {
-		printf( "D3D12 DXIL container validation failed: %d\n", nDXIL );
+		printf( "D3d12 Dxil container validation failed: %d\n", nDXIL );
 		return 1;
 	}
-	printf( "D3D12 portable validation suites PASS\n" );
+	printf( "D3d12 portable validation suites PASS\n" );
 	return 0;
 }

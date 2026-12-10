@@ -39,21 +39,20 @@ constexpr uint32_t SIR_FIXED_RECIPE_MAX_BYTES = SIR_FIXED_RECIPE_BASE_BYTES + SI
 // A decoded recipe owns the stage and light arrays. Never copy the resulting
 // object after decoding: recipe.pStages/pLights point into that exact object.
 // GPU backend ownership and resource lifetimes are unchanged.
-typedef struct sirShaderFixedDecoded_s
+struct SIRShaderFixedDecoded
 {
 	sirGraphicsABIFixedRecipe_t recipe;
 	sirGraphicsABIFixedStage_t szStages[SIR_FIXED_RECIPE_MAX_STAGES];
 	sirGraphicsABIFixedLight_t szLights[SIR_FIXED_RECIPE_MAX_LIGHTS];
 	uint64_t nContentHash;
-} sirShaderFixedDecoded_t;
-
+};
 // Exact, endian-defined binary artifact. No pointers, allocation, shader
 // source, padding, or host-size-dependent values are persisted.
 // Sizing calls return CAPACITY_EXCEEDED plus required size; destination is
 // never touched on validation or insufficient-capacity failure.
-sirShaderCookResult_t sirShaderFixedCook( const sirGraphicsABIFixedRecipe_t& recipe, void *pDestination, uint32_t nCapacity,
+SIRShaderCookResult sirShaderFixedCook( const sirGraphicsABIFixedRecipe_t& recipe, void *pDestination, uint32_t nCapacity,
                                           uint32_t *pRequiredBytes ) noexcept;
-sirShaderCookResult_t sirShaderFixedLoad( const void *pBytes, uint32_t nBytes, sirShaderFixedDecoded_t *pOut ) noexcept;
-sirShaderCookResult_t sirShaderFixedValidate( const void *pBytes, uint32_t nBytes ) noexcept;
+SIRShaderCookResult sirShaderFixedLoad( const void *pBytes, uint32_t nBytes, SIRShaderFixedDecoded *pOut ) noexcept;
+SIRShaderCookResult sirShaderFixedValidate( const void *pBytes, uint32_t nBytes ) noexcept;
 
 #endif // __SIRENGINE_SIRFIXEDRECIPECOOKER_H__

@@ -13,10 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
+#ifndef __SIR_TERRAIN_3D_VIRTUAL_TEXTURE_H__
+#define __SIR_TERRAIN_3D_VIRTUAL_TEXTURE_H__
 
-#ifndef TERRAIN3D_VIRTUAL_TEXTURE_H
-#define TERRAIN3D_VIRTUAL_TEXTURE_H
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+// Copyright © 2023-2026 Cory Petkovsek, Roope Palmroos, and Contributors.
 
 #include "Terrain3DTypes.h"
 #include "Terrain3DConstants.h"
@@ -34,16 +42,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <godot_cpp/variant/dictionary.hpp>
 
-struct t3dRdForwardPassContext_s;
+struct SIRRdForwardPassContext;
 
-typedef struct t3dVTStagedRequest_s
+struct SIRVTStagedRequest
 {
-	t3dVTRuntimeRequest_t Request;
+	t3dVTRuntimeRequest_t SIRRequest;
 	uint16_t nProducer;
 	uint16_t nReserved;
-} t3dVTStagedRequest_t;
+};
 
-typedef struct t3dVTMaterialReadSnapshot_s
+struct SIRVTMaterialReadSnapshot
 {
 	uint32_t nDatabaseKind;
 	uint32_t nDatabaseGeneration;
@@ -52,7 +60,7 @@ typedef struct t3dVTMaterialReadSnapshot_s
 	uint64_t nPackageContentSignature;
 	uint64_t nPackagePublicationGeneration;
 	uint32_t nMaterialAllocation[T3D_RD_MATERIAL_LAYER_COUNT];
-} t3dVTMaterialReadSnapshot_t;
+};
 
 class Terrain3DVirtualTexture
 {
@@ -98,56 +106,68 @@ public:
 	// any rollback complete in this render-thread call; consumers see one commit.
 	bool servicePackageRepublishWarm( uint64_t nMaxBytes, uint32_t nMaxWorkUnits );
 	void abortPackageRepublishWarm();
+
 	bool isPackageRepublishPendingWarm() const
 	{
 		return m_bWarmPackagePending;
 	}
+
 	bool isPackageResourceRebuildRequiredWarm() const
 	{
 		return m_bWarmResourceRebuildRequired;
 	}
+
 	bool isPackageRollbackReadyWarm() const
 	{
 		return m_bWarmRollbackReady;
 	}
+
 	uint64_t getPackagePublicationGeneration() const
 	{
 		return m_nPackagePublicationGeneration.load( T3D_MEMORY_ORDER_ACQUIRE );
 	}
+
 	bool clearPackageCold( void );
 	void set_startup_generation( uint32_t nGeneration );
 	void cancel_startup_cold( uint32_t nGeneration );
+
 	EA_FORCE_INLINE t3dStartupDomainSnapshot_t get_startup_snapshot() const
 	{
 		return t3dStartupDomainSnapshot( m_startupState );
 	}
+
 	void mark_startup_failed( uint32_t nGeneration );
 	godot::Dictionary get_startup_diagnostics() const;
 	bool findMaterialAllocationCold( uint64_t nStableKey, uint32_t& rAllocationId ) const;
-	bool snapshotMaterialReadStateCold( t3dVTMaterialReadSnapshot_t& rSnapshot ) const;
-	bool snapshotTerrainMegaVTReadStateCold( uint32_t *pAllocationIds, uint32_t *pCookedGenerations, uint8_t *pCookedValid,
-	                                         uint32_t nCount ) const;
+	bool snapshotMaterialReadStateCold( SIRVTMaterialReadSnapshot& rSnapshot ) const;
+	bool snapshotTerrainMegaVTReadStateCold( uint32_t *pAllocationIds, uint32_t *pCookedGenerations, uint8_t *pCookedValid, uint32_t nCount ) const;
+
 	// Called on the render lane when publishing a bounded diagnostics sample.
 	EA_FORCE_INLINE bool hasFileBackedPackageOnRenderThread() const
 	{
 		return m_bRuntimePackLoaded && m_RuntimePack.pFileSource != NULL;
 	}
+
 	EA_FORCE_INLINE uint64_t getPackageMetadataBytesOnRenderThread() const
 	{
 		return m_bRuntimePackLoaded ? m_RuntimePack.nOwnedBytes : 0u;
 	}
+
 	EA_FORCE_INLINE uint64_t getPackageFileBytesOnRenderThread() const
 	{
 		return m_bRuntimePackLoaded ? m_RuntimePack.nPackageBytes : 0u;
 	}
+
 	EA_FORCE_INLINE uint64_t getPredictionIncompleteFallbacksOnRenderThread() const
 	{
 		return m_nSpatialDemandIncompleteFallbacks;
 	}
+
 	EA_FORCE_INLINE bool isPredictionCurrentCellCompleteOnRenderThread() const
 	{
 		return m_bSpatialDemandCurrentCellComplete;
 	}
+
 	uint32_t getActiveAllocationCount() const;
 	uint32_t getActiveVirtualPageCount() const;
 	uint32_t getLoadedPackageAllocationCountCold() const;
@@ -175,64 +195,89 @@ public:
 	bool getPhysicalFormatFamilyBindingV1( uint32_t nFamily, godot::RID& rRid, uint32_t& rLayerCount ) const;
 	t3dVTResidencyState_t& get_residency();
 	const t3dVTResidencyState_t& get_residency() const;
-	t3dVTStreamingState_t& get_streaming();
-	const t3dVTStreamingState_t& get_streaming() const;
+	SIRVTStreamingState& get_streaming();
+	const SIRVTStreamingState& get_streaming() const;
 	Terrain3DVTGpu& get_gpu();
 	const Terrain3DVTGpu& get_gpu() const;
 	const t3dVirtualTextureStats_t& get_stats() const;
 	t3dVTFinalTelemetry_t get_final_telemetry_reference_debug() const;
 	void service_fragment_feedback_hot( uint32_t nFrameId );
 	void service_streaming_hot( uint32_t nFrameId );
-	bool shouldRefreshMaterialDemandHot( uint32_t nLane, const t3dRdForwardPassContext_s& rContext, uint64_t nSourceSignature );
-	uint32_t stage_material_footprint_hot( uint32_t nAllocationId, uint32_t nFrameId, const float pUvMin[2], const float pUvMax[2],
-	                                       uint16_t nWantedMip, uint32_t nMaxRequests, uint16_t nPriority, t3dVTRequestProducer_t eProducer,
-	                                       uint32_t nFootprintWindow = UINT32_MAX, bool *pFullyStaged = NULL );
+	bool shouldRefreshMaterialDemandHot( uint32_t nLane, const SIRRdForwardPassContext& rContext, uint64_t nSourceSignature );
+	uint32_t stage_material_footprint_hot(
+		uint32_t nAllocationId,
+		uint32_t nFrameId,
+		const float pUvMin[2],
+		const float pUvMax[2],
+		uint16_t nWantedMip,
+		uint32_t nMaxRequests,
+		uint16_t nPriority,
+		t3dVTRequestProducer_t eProducer,
+		uint32_t nFootprintWindow = UINT32_MAX,
+		bool *pFullyStaged = NULL
+	);
 	// Cold-only source staging; empty bytes disable prediction for missing/unsaved sidecars.
 	bool stageDemandIndexCold( const uint8_t *pBytes, uint64_t nBytes, const godot::String& rSourceIdentity );
 	// T04: v1 is an optional sibling of the canonical v2 presence sidecar.
 	bool stageDemandV1Cold( const godot::String& rPath, const godot::String& rSourceIdentity );
 	bool stagedDemandMatchesLoadedPackageCold() const;
 	bool load_spatial_demand_index_cold( const uint8_t *pBytes, uint64_t nBytes );
-	uint32_t stage_spatial_demand_hot( float fCameraX, float fCameraZ, float fForwardX, float fForwardZ, uint32_t nFrameId,
-	                                   float fFovDegrees = 90.0f, uint32_t nViewportHeight = 256u );
+	uint32_t stage_spatial_demand_hot(
+		float fCameraX,
+		float fCameraZ,
+		float fForwardX,
+		float fForwardZ,
+		uint32_t nFrameId,
+		float fFovDegrees = 90.0f,
+		uint32_t nViewportHeight = 256u
+	);
 	bool shouldScanTerrainAllocationHot( float fCameraX, float fCameraZ, uint32_t nAllocation, uint32_t nFrameId );
-	bool configure_feedback_policy_cold( const t3dVTFeedbackPolicy_t& rPolicy, uint32_t nPhysicalCapDivisor );
+	bool configure_feedback_policy_cold( const SIRVTFeedbackPolicy& rPolicy, uint32_t nPhysicalCapDivisor );
 	bool service_feedback_grid_hot( uint32_t nFrameId, uint64_t nViewportKey, uint32_t nDeviceGeneration );
 	// P31e: consume V1 readbacks for diagnostics only, after V2 staging.
 	void service_multi_feedback_shadow_hot( uint32_t nFrameId, uint64_t nViewportKey, uint32_t nDeviceGeneration );
 	void update_feedback_view_hot( float fCameraX, float fCameraZ, float fForwardX, float fForwardZ, uint32_t nFrameId );
+
 	uint64_t get_feedback_resident_rescues() const
 	{
 		return m_nFeedbackResidentRescues;
 	}
+
 	uint64_t get_feedback_staged_requests() const
 	{
 		return m_nFeedbackStagedRequests;
 	}
+
 	uint64_t get_feedback_rejected_noise() const
 	{
 		return m_nFeedbackRejectedNoise;
 	}
+
 	uint64_t get_feedback_parent_promotions() const
 	{
 		return m_nFeedbackParentPromotions;
 	}
+
 	uint64_t get_feedback_invalid_parents() const
 	{
 		return m_nFeedbackInvalidParents;
 	}
+
 	uint64_t get_feedback_grid_direct_unique_pages() const
 	{
 		return m_nFeedbackGridDirectUniquePages;
 	}
+
 	uint64_t get_feedback_grid_selected_candidates() const
 	{
 		return m_nFeedbackGridSelectedCandidates;
 	}
+
 	const t3dVTFeedbackMultiShadowStats_t& get_multi_feedback_shadow_stats_hot() const
 	{
 		return m_multiFeedbackShadowStats;
 	}
+
 	bool flush_staged_material_requests_hot( uint32_t nFrameId, uint32_t& rTerrainAccepted, uint32_t& rInstanceAccepted );
 
 	bool claim_stream_job_owner_hot( uint32_t& rJobIndex );
@@ -243,18 +288,37 @@ public:
 
 private:
 	void rebuildFarRegionAllocationTableCold();
-	uint32_t stage_region_surface_demand_hot( float fCameraX, float fCameraZ, float fForwardX, float fForwardZ, uint32_t nFrameId,
-	                                          float fFovDegrees, uint32_t nViewportHeight );
-	uint32_t stage_v1_demand_hot( float fCameraX, float fCameraZ, float fForwardX, float fForwardZ, uint32_t nFrameId, float fFovDegrees,
-	                              uint32_t nViewportHeight );
+	uint32_t stage_region_surface_demand_hot(
+		float fCameraX,
+		float fCameraZ,
+		float fForwardX,
+		float fForwardZ,
+		uint32_t nFrameId,
+		float fFovDegrees,
+		uint32_t nViewportHeight
+	);
+	uint32_t stage_v1_demand_hot(
+		float fCameraX,
+		float fCameraZ,
+		float fForwardX,
+		float fForwardZ,
+		uint32_t nFrameId,
+		float fFovDegrees,
+		uint32_t nViewportHeight
+	);
 	bool stage_feedback_page_hot( uint32_t nPage, uint16_t nMip, uint16_t nPriority, uint32_t nFrameId );
 	void streamWorkerMain( void );
 	void stopStreamWorkerCold( void );
 	bool dispatchStreamJobHot( uint32_t nJob );
 	bool open_package_candidate( const void *pBytes, uint64_t nBytes, t3dVTPackRuntimeStorage_t& rCandidate );
 	bool validate_package_limits( const t3dVTPackRuntimeStorage_t& rCandidate ) const;
-	bool publish_package_state_warm( const t3dVTDatabaseView_t& rDatabase, bool bNeutral, uint64_t nMaxBytes, uint32_t nMaxWorkUnits,
-	                                 bool *pMutationStarted = NULL );
+	bool publish_package_state_warm(
+		const t3dVTDatabaseView_t& rDatabase,
+		bool bNeutral,
+		uint64_t nMaxBytes,
+		uint32_t nMaxWorkUnits,
+		bool *pMutationStarted = NULL
+	);
 	bool allocate_cpu_image_cold();
 	void release_cpu_image_cold();
 	bool prepare_neutral_legacy_cpu_cold();
@@ -315,7 +379,7 @@ private:
 	bool m_bStreamWorkerStop = false;
 	t3dWorldLimits_t m_Limits;
 	t3dVTResidencyState_t m_Residency;
-	t3dVTStreamingState_t m_Streaming;
+	SIRVTStreamingState m_Streaming;
 	t3dVTStreamingLimits_t m_StreamingLimits;
 	t3dVTResidencyPolicy_t m_ResidencyPolicy;
 	t3dVTDatabaseView_t m_NeutralDatabase;
@@ -356,7 +420,7 @@ private:
 	uint32_t *m_pFreePhysicalSlots;
 	t3dVTRetiredPageSet_t *m_pRetiredPageSets;
 	uint32_t *m_pLastEvictedFrame;
-	t3dVTStagedRequest_t *m_pStagedRequests;
+	SIRVTStagedRequest *m_pStagedRequests;
 	uint32_t *m_pStagedByPage;
 	Terrain3DVTFeedbackReducer m_feedbackReducer;
 	t3dVTFeedbackMultiShadowStats_t m_multiFeedbackShadowStats{};
@@ -366,8 +430,8 @@ private:
 	uint32_t *m_pFeedbackDirect = NULL;
 	uint32_t *m_pFeedbackAggregate = NULL;
 	uint32_t *m_pFeedbackTouched = NULL;
-	t3dVTFeedbackCandidate_t *m_pFeedbackCandidates = NULL;
-	t3dVTFeedbackPolicy_t m_feedbackPolicy;
+	SIRVTFeedbackCandidate *m_pFeedbackCandidates = NULL;
+	SIRVTFeedbackPolicy m_feedbackPolicy;
 	uint32_t m_nFeedbackPhysicalCapDivisor = 3u; // Zero disables the optional cache-fraction cap.
 	uint64_t m_nFeedbackParentPromotions = 0u;
 	uint64_t m_nFeedbackInvalidParents = 0u;
@@ -434,4 +498,4 @@ private:
 	bool m_bHotSealed;
 };
 
-#endif // TERRAIN3D_VIRTUAL_TEXTURE_H
+#endif // __SIR_TERRAIN_3D_VIRTUAL_TEXTURE_H__

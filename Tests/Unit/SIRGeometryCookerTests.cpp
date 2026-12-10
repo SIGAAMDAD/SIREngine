@@ -32,24 +32,24 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // Every material-region boundary vertex must survive both coarse LOD cuts.
 // The quantized position decode is used, rather than trusting raw source indices.
-static bool testMaterialSeam( const SIRMeshPackSchema& mesh, const sirGeometryCookOutput_t& cooked )
+static bool testMaterialSeam( const SIRMeshPackSchema& mesh, const SIRGeometryCookOutput& cooked )
 {
 	bool rootSeam[2][9] = {};
 	bool middleSeam[2][9] = {};
 	for ( uint32_t iPage = 0; iPage < 3; ++iPage ) {
-		sirMeshPackPage_t page = {};
+		SIRMeshPackPage page = {};
 		CHECK( mesh.pageAt( iPage, &page ) == SIR_MESH_PACK_OK );
 		const std::vector<uint8_t>& bytes = cooked.pages[iPage];
 		for ( uint32_t i = 0; i < page.nClusterCount; ++i ) {
 			const uint32_t iCluster = page.nFirstCluster + i;
-			sirMeshPackCluster_t cluster = {};
+			SIRMeshPackCluster cluster = {};
 			CHECK( mesh.clusterAt( iCluster, &cluster ) == SIR_MESH_PACK_OK );
 			CHECK( cluster.nByteOffset + 8 <= bytes.size() );
 			const uint32_t material = sirPackRead32( bytes.data() + cluster.nByteOffset + 4 );
 			CHECK( material == 100 || material == 101 );
 			for ( uint32_t v = 0; v < cluster.nVertexCount; ++v ) {
-				sirMeshPackVertex_t decoded = {};
-				const sirMeshPackVertexQuery_t query = { bytes.data(), bytes.size(), iPage, iCluster, v };
+				SIRMeshPackVertex decoded = {};
+				const SIRMeshPackVertexQuery query = { bytes.data(), bytes.size(), iPage, iCluster, v };
 				CHECK( mesh.decodeVertex( query, &decoded ) == SIR_MESH_PACK_OK );
 				const float y = decoded.szPosition[1];
 				const int row = ( int )std::round( y );
@@ -76,7 +76,7 @@ static bool testGrid( void )
 {
 	std::vector<float> xyz;
 	std::vector<uint32_t> indices;
-	sirGeometryCookMaterial_t materials[2] = {};
+	SIRGeometryCookMaterial materials[2] = {};
 	static constexpr uint32_t nGrid = 9;
 	for ( uint32_t y = 0; y < nGrid; ++y ) {
 		for ( uint32_t x = 0; x < nGrid; ++x ) {
@@ -99,7 +99,7 @@ static bool testGrid( void )
 		}
 		materials[material].nIndexCount = ( uint32_t )indices.size() - materials[material].nFirstIndex;
 	}
-	sirGeometryCookInput_t input = {};
+	SIRGeometryCookInput input = {};
 	input.key = { 0x7531ULL, 42, 3, 0 };
 	input.nResourceTypeId = 103;
 	input.nPackageId = 0x123456;
@@ -115,8 +115,8 @@ static bool testGrid( void )
 	input.nTargetRootTriangles = 24;
 	input.fMaxSimplificationError = 0.5f;
 	input.bCookCollision = true;
-	sirGeometryCookOutput_t cooked;
-	CHECK( SIRGeometryCooker::cook( input, &cooked ) == SIR_PACK_OK );
+	SIRGeometryCookOutput cooked;
+	CHECK( SIRGeometryCooker::cook( input, &cooked ) == PackOk );
 	CHECK( cooked.pages.size() > 1 );
 	CHECK( !cooked.catalog.empty() && !cooked.shard.empty() );
 	SIRMeshPackSchema mesh;
@@ -124,14 +124,14 @@ static bool testGrid( void )
 	CHECK( mesh.getKey().nAssetId == input.key.nAssetId );
 	CHECK( mesh.getPageCount() == cooked.pages.size() );
 	CHECK( mesh.getGroupCount() > cooked.pages.size() );
-	sirMeshPackGroup_t root = {};
+	SIRMeshPackGroup root = {};
 	CHECK( mesh.groupAt( 0, &root ) == SIR_MESH_PACK_OK );
 	CHECK( root.nParent == SIR_MESH_PACK_NO_PARENT && root.nPage == 0 );
 	CHECK( root.nChildCount == 2 && root.nLevel == 2 );
 	CHECK( root.fError >= 0 );
 	bool hasPackedLeafPage = false;
 	for ( uint32_t i = 0; i < cooked.pages.size(); ++i ) {
-		sirMeshPackPage_t page = {};
+		SIRMeshPackPage page = {};
 		CHECK( mesh.pageAt( i, &page ) == SIR_MESH_PACK_OK );
 		CHECK( i == 0 ? page.nParent == SIR_MESH_PACK_NO_PARENT : page.nParent < i );
 		CHECK( mesh.verifyPage( i, cooked.pages[i].data(), cooked.pages[i].size() ) == SIR_MESH_PACK_OK );
@@ -145,57 +145,57 @@ static bool testGrid( void )
 	const uint64_t nScratch = SIRPackCatalog::requiredScratch( 1, 1 );
 	std::vector<uint8_t> scratch( ( size_t )nScratch );
 	SIRPackCatalog catalog;
-	CHECK( catalog.open( cooked.catalog.data(), cooked.catalog.size(), scratch.data(), scratch.size() ) == SIR_PACK_OK );
+	CHECK( catalog.open( cooked.catalog.data(), cooked.catalog.size(), scratch.data(), scratch.size() ) == PackOk );
 	CHECK( catalog.getResourceCount() == 1 && catalog.getShardCount() == 1 );
-	CHECK( catalog.validateShard( 0, cooked.shard.data(), cooked.shard.size() ) == SIR_PACK_OK );
-	sirPackResource_t resource = {};
-	CHECK( catalog.findResource( { input.key.nAssetId, input.nResourceTypeId, input.key.nVariant }, &resource ) == SIR_PACK_OK );
+	CHECK( catalog.validateShard( 0, cooked.shard.data(), cooked.shard.size() ) == PackOk );
+	SIRPackResource resource = {};
+	CHECK( catalog.findResource( { input.key.nAssetId, input.nResourceTypeId, input.key.nVariant }, &resource ) == PackOk );
 	CHECK( resource.nRevision == input.key.nRevision && resource.nFormatId == SIR_MESH_PACK_FORMAT_ID );
 	CHECK( mesh.validateResource( resource ) == SIR_MESH_PACK_OK );
-	CHECK( resource.nSchemaVersion == SIR_MESH_PACK_VERSION && resource.nKind == SIR_RESOURCE_KIND_GEOMETRY );
+	CHECK( resource.nSchemaVersion == SIR_MESH_PACK_VERSION && resource.nKind == ResourceKindGeometry );
 	CHECK( resource.nChunkCount == cooked.pages.size() + 2 );
-	sirMeshPackCollision_t collision = {};
+	SIRMeshPackCollision collision = {};
 	CHECK( mesh.collisionAt( 0, &collision ) == SIR_MESH_PACK_OK );
 	CHECK( collision.nFlags == SIR_MESH_PACK_COLLISION_SOURCE_FLAGS );
 	for ( uint32_t i = 0; i < resource.nChunkCount; ++i ) {
-		sirPackChunk_t chunk = {};
-		CHECK( catalog.chunkAt( i, &chunk ) == SIR_PACK_OK );
+		SIRPackChunk chunk = {};
+		CHECK( catalog.chunkAt( i, &chunk ) == PackOk );
 		CHECK( mesh.validateChunk( i, chunk ) == SIR_MESH_PACK_OK );
 		CHECK( chunk.nShardIndex == 0 && chunk.nOffset <= cooked.shard.size() );
 		CHECK( chunk.nEncodedBytes <= cooked.shard.size() - chunk.nOffset );
-		CHECK( catalog.verifyDecodedChunk( i, cooked.shard.data() + chunk.nOffset, chunk.nEncodedBytes ) == SIR_PACK_OK );
+		CHECK( catalog.verifyDecodedChunk( i, cooked.shard.data() + chunk.nOffset, chunk.nEncodedBytes ) == PackOk );
 		if ( i == collision.nChunkId ) {
 			CHECK( mesh.verifyCollision( 0, cooked.shard.data() + chunk.nOffset, chunk.nEncodedBytes ) == SIR_MESH_PACK_OK );
 		}
 	}
-	sirGeometryCookOutput_t repeat;
-	CHECK( SIRGeometryCooker::cook( input, &repeat ) == SIR_PACK_OK );
+	SIRGeometryCookOutput repeat;
+	CHECK( SIRGeometryCooker::cook( input, &repeat ) == PackOk );
 	CHECK( cooked.manifest == repeat.manifest && cooked.catalog == repeat.catalog && cooked.shard == repeat.shard );
 	const std::vector<uint8_t> original = cooked.catalog;
 	input.nIndexCount -= 1;
-	CHECK( SIRGeometryCooker::cook( input, &cooked ) == SIR_PACK_INVALID_ARGUMENT );
+	CHECK( SIRGeometryCooker::cook( input, &cooked ) == PackInvalidArgument );
 	CHECK( cooked.catalog == original );
 	input.nIndexCount += 1;
 	input.nMaxVerticesPerMeshlet = 17;
-	CHECK( SIRGeometryCooker::cook( input, &cooked ) == SIR_PACK_INVALID_ARGUMENT );
+	CHECK( SIRGeometryCooker::cook( input, &cooked ) == PackInvalidArgument );
 	input.nMaxVerticesPerMeshlet = 32;
 	xyz[0] = std::numeric_limits<float>::quiet_NaN();
-	CHECK( SIRGeometryCooker::cook( input, &cooked ) == SIR_PACK_INVALID_ARGUMENT );
+	CHECK( SIRGeometryCooker::cook( input, &cooked ) == PackInvalidArgument );
 	xyz[0] = 0;
 	const uint32_t nPrior = indices[0];
 	indices[0] = input.nVertexCount + 1;
-	CHECK( SIRGeometryCooker::cook( input, &cooked ) == SIR_PACK_INVALID_ARGUMENT );
+	CHECK( SIRGeometryCooker::cook( input, &cooked ) == PackInvalidArgument );
 	indices[0] = nPrior;
 	const uint32_t nOldMaterial = materials[0].nMaterialId;
 	materials[0].nMaterialId = 0xffffffffU;
-	CHECK( SIRGeometryCooker::cook( input, &cooked ) == SIR_PACK_INVALID_ARGUMENT );
+	CHECK( SIRGeometryCooker::cook( input, &cooked ) == PackInvalidArgument );
 	materials[0].nMaterialId = nOldMaterial;
 	input.bCookCollision = false;
-	sirGeometryCookOutput_t noCollision;
-	CHECK( SIRGeometryCooker::cook( input, &noCollision ) == SIR_PACK_OK );
+	SIRGeometryCookOutput noCollision;
+	CHECK( SIRGeometryCooker::cook( input, &noCollision ) == PackOk );
 	SIRPackCatalog collisionCatalog;
-	CHECK( collisionCatalog.open( noCollision.catalog.data(), noCollision.catalog.size(), scratch.data(), scratch.size() ) == SIR_PACK_OK );
-	CHECK( collisionCatalog.findResource( { input.key.nAssetId, input.nResourceTypeId, input.key.nVariant }, &resource ) == SIR_PACK_OK );
+	CHECK( collisionCatalog.open( noCollision.catalog.data(), noCollision.catalog.size(), scratch.data(), scratch.size() ) == PackOk );
+	CHECK( collisionCatalog.findResource( { input.key.nAssetId, input.nResourceTypeId, input.key.nVariant }, &resource ) == PackOk );
 	CHECK( resource.nChunkCount == noCollision.pages.size() + 1 );
 
 	// Exercise the production offline displacement -> meshoptimizer -> SIRPack
@@ -210,19 +210,19 @@ static bool testGrid( void )
 	std::vector<float> heights = { 0, 0, 0, 0, 1, 0, 0, 0, 0 };
 	input.pTexcoordsUV = uv.data();
 	input.bCookCollision = true;
-	sirDisplacementImage_t image = { heights.data(), 3, 3 };
-	sirDisplacementRecipe_t recipe = { 0.05f, 0, 0.15f, 3, 10000, 10000, SIR_DISPLACEMENT_CLAMP };
-	sirGeometryCookOutput_t displaced = {};
-	CHECK( SIRGeometryCooker::cookDisplaced( input, image, recipe, &displaced ) == SIR_PACK_OK );
+	SIRDisplacementImage image = { heights.data(), 3, 3 };
+	SIRDisplacementRecipe recipe = { 0.05f, 0, 0.15f, 3, 10000, 10000, SIRDisplacementSampler::Clamp };
+	SIRGeometryCookOutput displaced = {};
+	CHECK( SIRGeometryCooker::cookDisplaced( input, image, recipe, &displaced ) == PackOk );
 	SIRMeshPackSchema displacedSchema;
 	CHECK( displacedSchema.open( displaced.manifest.data(), displaced.manifest.size() ) == SIR_MESH_PACK_OK );
 	CHECK( displacedSchema.getKey().nRevision != input.key.nRevision );
-	sirGeometryCookOutput_t duplicate = {};
-	CHECK( SIRGeometryCooker::cookDisplaced( input, image, recipe, &duplicate ) == SIR_PACK_OK );
+	SIRGeometryCookOutput duplicate = {};
+	CHECK( SIRGeometryCooker::cookDisplaced( input, image, recipe, &duplicate ) == PackOk );
 	CHECK( displaced.manifest == duplicate.manifest && displaced.catalog == duplicate.catalog && displaced.shard == duplicate.shard );
 	const std::vector<uint8_t> originalDisplacedManifest = displaced.manifest;
 	heights[4] = 0.75f;
-	CHECK( SIRGeometryCooker::cookDisplaced( input, image, recipe, &duplicate ) == SIR_PACK_OK );
+	CHECK( SIRGeometryCooker::cookDisplaced( input, image, recipe, &duplicate ) == PackOk );
 	CHECK( duplicate.manifest != originalDisplacedManifest );
 	// Authoring pixels are discarded; runtime validation consumes only the
 	// immutable cooked catalog/shard and the portable collision source.
@@ -230,17 +230,17 @@ static bool testGrid( void )
 	heights.shrink_to_fit();
 	image.pHeights = nullptr;
 	SIRPackCatalog displacedCatalog;
-	CHECK( displacedCatalog.open( displaced.catalog.data(), displaced.catalog.size(), scratch.data(), scratch.size() ) == SIR_PACK_OK );
-	CHECK( displacedCatalog.validateShard( 0, displaced.shard.data(), displaced.shard.size() ) == SIR_PACK_OK );
-	sirPackResource_t displacedResource = {};
+	CHECK( displacedCatalog.open( displaced.catalog.data(), displaced.catalog.size(), scratch.data(), scratch.size() ) == PackOk );
+	CHECK( displacedCatalog.validateShard( 0, displaced.shard.data(), displaced.shard.size() ) == PackOk );
+	SIRPackResource displacedResource = {};
 	CHECK( displacedCatalog.findResource( { input.key.nAssetId, input.nResourceTypeId, input.key.nVariant }, &displacedResource ) ==
-	       SIR_PACK_OK );
+	       PackOk );
 	CHECK( displacedSchema.validateResource( displacedResource ) == SIR_MESH_PACK_OK );
-	sirMeshPackCollision_t displacedCollision = {};
+	SIRMeshPackCollision displacedCollision = {};
 	CHECK( displacedSchema.collisionAt( 0, &displacedCollision ) == SIR_MESH_PACK_OK );
 	CHECK( displacedCollision.nRevision == displacedSchema.getKey().nRevision );
-	sirPackChunk_t displacedChunk = {};
-	CHECK( displacedCatalog.chunkAt( displacedCollision.nChunkId, &displacedChunk ) == SIR_PACK_OK );
+	SIRPackChunk displacedChunk = {};
+	CHECK( displacedCatalog.chunkAt( displacedCollision.nChunkId, &displacedChunk ) == PackOk );
 	CHECK( displacedSchema.verifyCollision( 0, displaced.shard.data() + displacedChunk.nOffset, displacedChunk.nEncodedBytes ) ==
 	       SIR_MESH_PACK_OK );
 	return true;
