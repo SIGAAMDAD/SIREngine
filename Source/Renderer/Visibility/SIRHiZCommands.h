@@ -45,6 +45,7 @@ struct SIRHiZCommandResources
 	SIRGraphicsState eDepthBefore;
 	SIRGraphicsState ePyramidBefore;
 };
+
 // All argument validation happens before recording. If a driver call fails,
 // the command list has partial commands and must be reset/discarded by caller.
 // A successful return means recorded commands, not GPU completion.

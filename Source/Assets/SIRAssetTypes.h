@@ -89,7 +89,7 @@ enum class SIRAssetGUID : uint64_t
 
 enum class SIRAssetOrdinal : uint32_t
 {
-	Invalid = std::numeric_limits<uint32_t>::max()
+	Invalid = UINT32_MAX
 };
 
 enum class SIRAssetType : uint16_t

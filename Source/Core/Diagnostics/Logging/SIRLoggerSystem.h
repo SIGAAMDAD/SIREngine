@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LOGGER_SYSTEM_H__
-#define __SIR_LOGGER_SYSTEM_H__
+#ifndef __SIR_LOGGERSYSTEM_H__
+#define __SIR_LOGGERSYSTEM_H__
 
 #include <Core/SIRPCH.h>
 
@@ -35,6 +35,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Platform/Shared/Diagnostics/SIRPlatformLogFileSink.h>
 #include <Core/Platform/Shared/Diagnostics/SIRPlatformLogConsoleSink.h>
 #include <Core/Platform/Shared/Diagnostics/SIRDebuggerLogSink.h>
+
 class SIRLoggerSystem final : public SIREngineSystem
 {
 public:
@@ -59,17 +60,28 @@ public:
 	static void flushRegisteredThread( void ) noexcept;
 	// Normal-thread fatal path only, never called from an asynchronous signal.
 	static void panic( const SIREmergencyRecord& rRecord ) noexcept;
-	SIRLogCategoryRegistry& getCategories() noexcept { return m_Categories; }
+
+	SIRLogCategoryRegistry& getCategories() noexcept
+	{
+		return m_Categories;
+	}
+
 	SIRLogStats getStats() const noexcept;
 	static SIRLogResult registerCurrentThread() noexcept;
 	static void unregisterCurrentThread() noexcept;
 	static void countFiltered() noexcept;
 	static SIRLogResult begin( const SIRLogCategoryBase& category, const SIRLogSite& rSite, SIRLogWriteSlot& rSlot ) noexcept;
 	static void finish( SIRLogRecord& record, SIRStringFormatResult result ) noexcept;
+
 private:
 	struct SIRProducer
 	{
-		explicit SIRProducer( const SIRContainerAllocator *const& pAllocator ) noexcept : queue( pAllocator ), messages( pAllocator ) {}
+		explicit SIRProducer( const SIRContainerAllocator *const& pAllocator ) noexcept
+			: queue( pAllocator ),
+			  messages( pAllocator )
+		{
+		}
+
 		SIRSPSCQueue<SIRLogRecord> queue;
 		SIRConcurrentStorage<char> messages;
 		std::atomic<uint64_t> nPublished{ 0 };
@@ -79,6 +91,7 @@ private:
 		uint64_t nThreadId{};
 		bool bAssigned{};
 	};
+
 	struct SIRSinkSlot
 	{
 		SIRLoggerSink *pSink{};
@@ -86,10 +99,13 @@ private:
 		bool bReplayPending{};
 		bool bPanicSafe{};
 	};
+
 	struct SIRAtomicStats
 	{
-		std::atomic<uint64_t> nAccepted{}, nFiltered{}, nDroppedFull{}, nUnregistered{}, nRejectedRegistration{}, nTruncated{}, nFormatErrors{}, nReentrant{}, nSinkLost{}, nSinkErrors{};
+		std::atomic<uint64_t> nAccepted{}, nFiltered{}, nDroppedFull{}, nUnregistered{}, nRejectedRegistration{}, nTruncated{}, nFormatErrors{}, nReentrant{},
+			nSinkLost{}, nSinkErrors{};
 	};
+
 	static void worker( void *pContext ) noexcept;
 	void runWorker() noexcept;
 	bool hasPending() const noexcept;
@@ -135,4 +151,4 @@ private:
 	SIRPlatformLogConsoleSink m_Console;
 	SIRDebuggerLogSink m_Debugger;
 };
-#endif // __SIR_LOGGER_SYSTEM_H__
+#endif // __SIR_LOGGERSYSTEM_H__

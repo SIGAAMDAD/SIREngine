@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SHARED_STRING_H__
-#define __SIR_SHARED_STRING_H__
+#ifndef __SIR_SHAREDSTRING_H__
+#define __SIR_SHAREDSTRING_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,7 +26,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Strings/SIRString.h>
 
-struct SIRSharedStringBlock;
 struct SIRSharedStringHeader;
 struct SIRSharedStringSlabHeader;
 
@@ -44,7 +43,18 @@ public:
 	SIRSharedStringSlab& operator=( SIRSharedStringSlab&& ) = delete;
 	[[nodiscard]] bool tryInitialize( const SIRContainerAllocator *pAllocator, uint32_t nPayloadCapacity ) noexcept;
 	[[nodiscard]] uint32_t getPayloadCapacity( void ) const noexcept;
+	[[nodiscard]] bool try_initialize( uint32_t nPayloadCapacity ) noexcept
+	{
+		return tryInitialize( getDefaultAllocator(), nPayloadCapacity );
+	}
 	void reset( void ) noexcept;
+
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_initialize( const SIRContainerAllocator *pAllocator, uint32_t nPayloadCapacity ) noexcept
+	{
+		return tryInitialize( pAllocator, nPayloadCapacity );
+	}
 
 private:
 	friend class SIRSharedString;
@@ -52,40 +62,43 @@ private:
 	[[nodiscard]] bool allocate( SIRStringView view, SIRSharedStringHeader *& pHeader ) noexcept;
 	[[nodiscard]] static SIRSharedStringSlabHeader *ownerOf( const SIRSharedStringHeader *pHeader ) noexcept;
 	static void release( SIRSharedStringHeader *pHeader ) noexcept;
+	static void releaseStorage( SIRStringExternalStorage *pStorage ) noexcept;
 	static void destroy( SIRSharedStringSlabHeader *pSlab ) noexcept;
 	SIRSharedStringSlabHeader *m_pSlab{};
 };
 
-// Immutable, allocator-domain-owned storage. A share acquires one atomic reference.
-// The allocator descriptor and its context must outlive all shares. Distinct handles
-// may be used on different threads; mutation of the same handle requires synchronization.
-class SIRSharedString final
+// Common pooled ownership; a slab is an optional physical storage provider.
+class SIRSharedString final : public SIRString
 {
 public:
-	explicit SIRSharedString() noexcept = default;
-	explicit SIRSharedString( const SIRSharedString& ) = delete;
-	explicit SIRSharedString( SIRSharedString&& other ) noexcept;
-	~SIRSharedString() noexcept;
-	SIRSharedString& operator=( const SIRSharedString& ) = delete;
-	SIRSharedString& operator=( SIRSharedString&& other ) noexcept;
+	SIRSharedString( const SIRSharedString& rOther ) = default;
+	SIRSharedString( SIRSharedString&& rOther ) noexcept = default;
+	SIRSharedString& operator=( const SIRSharedString& rOther ) = default;
+	SIRSharedString& operator=( SIRSharedString&& rOther ) noexcept = default;
+	~SIRSharedString( void ) noexcept = default;
 
-	[[nodiscard]] SIRStringView getView( void ) const noexcept;
-	[[nodiscard]] const char *cStr( void ) const noexcept;
+	static bool try_clone_construct( SIRSharedString *pDestination, const SIRSharedString& rSource ) noexcept
+	{
+		return tryCloneOwner( pDestination, rSource );
+	}
+
+	using SIRString::operator=;
+	explicit SIRSharedString( void ) noexcept = default;
+	explicit SIRSharedString( SIRStringPool& rPool ) noexcept : SIRString( rPool ) {}
+	using SIRString::tryAssign;
+	using SIRString::try_assign;
 	[[nodiscard]] bool tryAssign( const SIRContainerAllocator *pAllocator, SIRStringView view ) noexcept;
-	[[nodiscard]] bool tryAssign( SIRSharedStringSlab& slab, SIRStringView view ) noexcept;
-	// Descriptor and its null-terminated payload must have static lifetime.
-	[[nodiscard]] bool tryBindStatic( const SIRStringView& staticView ) noexcept;
+	[[nodiscard]] bool tryAssign( SIRSharedStringSlab& rSlab, SIRStringView view ) noexcept;
+	[[nodiscard]] bool try_assign_with_fallback( SIRSharedStringSlab& rSlab, SIRStringView view ) noexcept;
+	[[nodiscard]] bool tryBindStatic( const SIRStringView& rView ) noexcept;
 	bool tryBindStatic( const SIRStringView&& ) = delete;
-	[[nodiscard]] bool tryShare( const SIRSharedString& other ) noexcept;
+	[[nodiscard]] bool tryShare( const SIRSharedString& rOther ) noexcept;
 	void reset( void ) noexcept;
-
-private:
-	[[nodiscard]] bool isStatic( void ) const noexcept;
-	[[nodiscard]] bool isSlab( void ) const noexcept;
-	[[nodiscard]] SIRSharedStringHeader *getHeader( void ) const noexcept;
-	[[nodiscard]] SIRSharedStringBlock *getBlock( void ) const noexcept;
-	// Low two bits: 0 heap, 1 static view, 2 slab slot.
-	uintptr_t m_nStorage{};
+	[[nodiscard]] bool try_assign( const SIRContainerAllocator *pAllocator, SIRStringView view ) noexcept { return tryAssign( pAllocator, view ); }
+	[[nodiscard]] bool try_assign( SIRSharedStringSlab& rSlab, SIRStringView view ) noexcept { return tryAssign( rSlab, view ); }
+	[[nodiscard]] bool try_bind_static( const SIRStringView& rView ) noexcept { return tryBindStatic( rView ); }
+	bool try_bind_static( const SIRStringView&& ) = delete;
+	[[nodiscard]] bool try_share( const SIRSharedString& rOther ) noexcept { return tryShare( rOther ); }
 };
 
-#endif // __SIR_SHARED_STRING_H__
+#endif // __SIR_SHAREDSTRING_H__

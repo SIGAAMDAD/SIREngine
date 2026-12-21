@@ -14,10 +14,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Memory/Allocators/SIRSlabAllocator.h>
-#include <Core/Algorithms/SIRArithmeticOps.h>
 #include <Core/Memory/SIRMemoryManager.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 #include <Core/Memory/SIRMemorySegment.h>
+#include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
 
 #include <cstring>
 #include <limits>
@@ -64,7 +64,7 @@ uint64_t SIRSlabAllocator::getRequiredMetadataBytes( uint64_t nSegmentBytes, uin
 	}
 	uint64_t nBytes = nSlabs * sizeof( SIRSlabDesc );
 	nBytes += ( SIR_ROUND_UP_MULTIPLE( nSlots, 64ull ) / 64 ) * sizeof( uint64_t ) + 8;
-	return nBytes;
+	return SIR_ALIGN_UP( nBytes, SIRVirtualMemory::getPageSize() );
 }
 
 bool SIRSlabAllocator::init( SIRMemorySegment *pSegment, uint32_t nObjectBytes, uint32_t nAlignment, uint64_t nSlabBytes )
@@ -76,6 +76,10 @@ bool SIRSlabAllocator::initInternal( SIRMemorySegment *pSegment, uint32_t nObjec
 {
 	if ( m_pSegment != nullptr || pSegment == nullptr || nObjectBytes == 0 || !SIR_IS_POWER_OF_TWO( nAlignment ) || nAlignment > pSegment->getPageSize() ||
 		 nSlabBytes < pSegment->getPageSize() || nSlabBytes % pSegment->getPageSize() != 0 || nSlabBytes > UINT32_MAX ) {
+		return false;
+	}
+	SIRSegmentOwnershipClaim claim( pSegment, this );
+	if ( !claim ) {
 		return false;
 	}
 	uint64_t nStride = 0;
@@ -91,9 +95,9 @@ bool SIRSlabAllocator::initInternal( SIRMemorySegment *pSegment, uint32_t nObjec
 	if ( nSlabs == 0 || nSlabs > UINT32_MAX || nSlabs * nSlotsPerSlab > UINT32_MAX || nSlotsPerSlab == 0 ) {
 		return false;
 	}
-	SIRSlabDesc *pDescs = ( static_cast<SIRSlabDesc *>(
-		pSegment->getManager()->allocateMetadata( nSlabs * sizeof( SIRSlabDesc ), alignof( SIRSlabDesc ), pSegment->getDomain() )
-	) );
+	const uint64_t nDescBytes = SIR_ALIGN_UP( nSlabs * sizeof( SIRSlabDesc ), alignof( uint64_t ) );
+	const uint64_t nBitBytes = bTrackLive ? ( SIR_ROUND_UP_MULTIPLE( nSlabs * nSlotsPerSlab, 64ull ) / 64 ) * sizeof( uint64_t ) : 0;
+	SIRSlabDesc *pDescs = static_cast<SIRSlabDesc *>( pSegment->getManager()->allocateRecyclableMetadata( nDescBytes + nBitBytes, pSegment->getDomain() ) );
 	if ( pDescs == nullptr ) {
 		return false;
 	}
@@ -104,15 +108,7 @@ bool SIRSlabAllocator::initInternal( SIRMemorySegment *pSegment, uint32_t nObjec
 		pDescs[i].nMagazineCount = 0;
 		pDescs[i].nState = static_cast<uint32_t>( SIRSlabState::SlabDormant );
 	}
-	uint64_t *pLiveBits = nullptr;
-	if ( bTrackLive ) {
-		const uint64_t nWords = SIR_ROUND_UP_MULTIPLE( nSlabs * nSlotsPerSlab, 64ull ) / 64;
-		pLiveBits =
-			static_cast<uint64_t *>( pSegment->getManager()->allocateMetadata( nWords * sizeof( uint64_t ), alignof( uint64_t ), pSegment->getDomain() ) );
-		if ( pLiveBits == nullptr ) {
-			return false;
-		}
-	}
+	uint64_t *pLiveBits = bTrackLive ? reinterpret_cast<uint64_t *>( reinterpret_cast<uint8_t *>( pDescs ) + nDescBytes ) : nullptr;
 	m_pLiveBits = pLiveBits;
 	m_pSegment = pSegment;
 	m_pDescs = pDescs;
@@ -123,12 +119,16 @@ bool SIRSlabAllocator::initInternal( SIRMemorySegment *pSegment, uint32_t nObjec
 	m_nStrideShift = SIR_IS_POWER_OF_TWO( nStride ) ? SIRBitOps::firstBit( nStride ) : 0;
 	m_nSlabCount = static_cast<uint32_t>( nSlabs );
 	m_nSlotsPerSlab = static_cast<uint32_t>( nSlotsPerSlab );
+	claim.retain();
 	return true;
 }
 
 void SIRSlabAllocator::unlink( uint32_t nIndex )
 {
 	SIRSlabDesc& desc = m_pDescs[nIndex];
+	if ( desc.nState == static_cast<uint32_t>( SIRSlabState::SlabEmpty ) ) {
+		--m_nEmptyCount;
+	}
 	uint32_t *pHead = desc.nState == static_cast<uint32_t>( SIRSlabState::SlabPartial ) ? &m_nPartialHead
 					  : desc.nState == static_cast<uint32_t>( SIRSlabState::SlabEmpty ) ? &m_nEmptyHead
 																						: &m_nDormantHead;
@@ -147,6 +147,9 @@ void SIRSlabAllocator::unlink( uint32_t nIndex )
 void SIRSlabAllocator::link( uint32_t nIndex, uint32_t nState )
 {
 	SIRSlabDesc& desc = m_pDescs[nIndex];
+	if ( nState == static_cast<uint32_t>( SIRSlabState::SlabEmpty ) ) {
+		++m_nEmptyCount;
+	}
 	uint32_t *pHead = nState == static_cast<uint32_t>( SIRSlabState::SlabPartial ) ? &m_nPartialHead
 					  : nState == static_cast<uint32_t>( SIRSlabState::SlabEmpty ) ? &m_nEmptyHead
 																				   : &m_nDormantHead;
@@ -318,22 +321,31 @@ bool SIRSlabAllocator::trimEmptySlabsTo( uint32_t nKeepWarm )
 		m_nActiveSlab = SIR_SLAB_NONE;
 		link( nEmpty, static_cast<uint32_t>( SIRSlabState::SlabEmpty ) );
 	}
-	uint32_t nWarm = 0;
-	for ( uint32_t i = m_nEmptyHead; i != SIR_SLAB_NONE; i = m_pDescs[i].nNext ) {
-		++nWarm;
-	}
-	while ( nWarm > nKeepWarm && m_nEmptyHead != SIR_SLAB_NONE ) {
-		const uint32_t nIndex = m_nEmptyHead;
-		if ( !m_pSegment->decommit( static_cast<uint64_t>( nIndex ) * m_nSlabBytes, m_nSlabBytes ) ) {
+	while ( m_nEmptyCount > nKeepWarm && m_nEmptyHead != SIR_SLAB_NONE ) {
+		constexpr uint32_t BATCH = 32;
+		SIRPageRange szRanges[BATCH];
+		uint32_t szIndices[BATCH];
+		uint32_t nCount = 0;
+		uint32_t nIndex = m_nEmptyHead;
+		const uint32_t nLimit = m_nEmptyCount - nKeepWarm;
+		while ( nIndex != SIR_SLAB_NONE && nCount < BATCH && nCount < nLimit ) {
+			szIndices[nCount] = nIndex;
+			szRanges[nCount++] = { uint64_t( nIndex ) * m_nSlabBytes, m_nSlabBytes };
+			nIndex = m_pDescs[nIndex].nNext;
+		}
+		const uint32_t nDone = m_pSegment->decommitBatch( szRanges, nCount );
+		for ( uint32_t i = 0; i < nDone; ++i ) {
+			nIndex = szIndices[i];
+			unlink( nIndex );
+			m_pDescs[nIndex].nFresh = 0;
+			m_pDescs[nIndex].nFreeHead = SIR_SLAB_NONE;
+			m_pDescs[nIndex].nMagazineCount = 0;
+			link( nIndex, static_cast<uint32_t>( SIRSlabState::SlabDecommitted ) );
+			--m_nCommittedSlabs;
+		}
+		if ( nDone != nCount ) {
 			return false;
 		}
-		unlink( nIndex );
-		m_pDescs[nIndex].nFresh = 0;
-		m_pDescs[nIndex].nFreeHead = SIR_SLAB_NONE;
-		m_pDescs[nIndex].nMagazineCount = 0;
-		link( nIndex, static_cast<uint32_t>( SIRSlabState::SlabDecommitted ) );
-		--m_nCommittedSlabs;
-		--nWarm;
 	}
 	return true;
 }
@@ -346,12 +358,26 @@ bool SIRSlabAllocator::shutdown( void )
 	if ( !trimEmptySlabs() ) {
 		return false;
 	}
+	const uint64_t nDescBytes = SIR_ALIGN_UP( uint64_t( m_nSlabCount ) * sizeof( SIRSlabDesc ), alignof( uint64_t ) );
+	const uint64_t nBitBytes =
+		m_pLiveBits != nullptr ? ( SIR_ROUND_UP_MULTIPLE( uint64_t( m_nSlabCount ) * m_nSlotsPerSlab, 64ull ) / 64 ) * sizeof( uint64_t ) : 0;
+	if ( !m_pSegment->getManager()->releaseRecyclableMetadata( m_pDescs, nDescBytes + nBitBytes, m_pSegment->getDomain() ) ) {
+		return false;
+	}
+	if ( !m_pSegment->releaseAllocator( this ) ) {
+		return false;
+	}
 	m_pSegment = nullptr;
 	m_pDescs = nullptr;
 	m_pBase = nullptr;
 	m_nSlabCount = 0;
 	m_nActiveSlab = SIR_SLAB_NONE;
 	m_nCommittedSlabs = 0;
+	m_nEmptyCount = 0;
+	m_nEmptyHead = SIR_SLAB_NONE;
+	m_nPartialHead = SIR_SLAB_NONE;
+	m_nDormantHead = SIR_SLAB_NONE;
+	m_nNextDormant = 0;
 	m_pLiveBits = nullptr;
 	return true;
 }

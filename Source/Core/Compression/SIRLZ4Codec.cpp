@@ -45,12 +45,10 @@ SIRCompressionResult SIRLZ4Codec::encode( const SIRSpan<uint8_t>& rInput, SIRSpa
 	if ( rOutput.size() < nBound ) {
 		return SIRCompressionResult::CompressionInsufficientCapacity;
 	}
-	const int nEncoded = LZ4_compress_default(
-		reinterpret_cast<const char *>( rInput.data() ),
+	const int nEncoded = LZ4_compress_default( reinterpret_cast<const char *>( rInput.data() ),
 		reinterpret_cast<char *>( rOutput.data() ),
 		static_cast<int>( rInput.size() ),
-		static_cast<int>( rOutput.size() )
-	);
+		static_cast<int>( rOutput.size() ) );
 	if ( nEncoded <= 0 ) {
 		return SIRCompressionResult::CompressionEncodingFailed;
 	}
@@ -72,12 +70,10 @@ SIRCompressionResult SIRLZ4Codec::decode( const SIRSpan<uint8_t>& rInput, SIRSpa
 	if ( rOutput.size() == 0 ) {
 		return SIRCompressionResult::CompressionInsufficientCapacity;
 	}
-	const int nDecoded = LZ4_decompress_safe(
-		reinterpret_cast<const char *>( rInput.data() ),
+	const int nDecoded = LZ4_decompress_safe( reinterpret_cast<const char *>( rInput.data() ),
 		reinterpret_cast<char *>( rOutput.data() ),
 		static_cast<int>( rInput.size() ),
-		static_cast<int>( rOutput.size() )
-	);
+		static_cast<int>( rOutput.size() ) );
 	if ( nDecoded < 0 ) {
 		return SIRCompressionResult::CompressionCorruptedData;
 	}

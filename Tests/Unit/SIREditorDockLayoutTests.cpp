@@ -1,4 +1,4 @@
-#include <Editor/Widgets/SIREditorDockLayout.h>
+#include <Editor/Widgets/Shell/SIREditorDockLayout.h>
 #include <assert.h>
 #include <stdio.h>
 

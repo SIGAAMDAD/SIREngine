@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_INPUT_SYSTEM_H__
-#define __SIR_INPUT_SYSTEM_H__
+#ifndef __SIR_INPUTSYSTEM_H__
+#define __SIR_INPUTSYSTEM_H__
 
 #include <Core/SIRPCH.h>
 
@@ -39,15 +39,20 @@ class SIRInputSystem final : public SIREngineSystem
 public:
 	explicit SIRInputSystem( const SIRSharedPtr<SIRNativeInputDriver>& inputDriver ) noexcept;
 	~SIRInputSystem() noexcept override;
+	SIRInputSystem( const SIRInputSystem& ) = delete;
+	SIRInputSystem( SIRInputSystem&& ) = delete;
+	SIRInputSystem& operator=( const SIRInputSystem& ) = delete;
+	SIRInputSystem& operator=( SIRInputSystem&& ) = delete;
 
-	virtual SIRSystemResult initialize( void ) noexcept override;
-	virtual void update( float fDeltaSeconds ) noexcept override;
-	virtual SIRSystemResult shutdown( void ) noexcept override;
+	SIRSystemResult initialize( void ) noexcept override;
+	void update( float fDeltaSeconds ) noexcept override;
+	SIRSystemResult shutdown( void ) noexcept override;
 
 private:
 	SIREvent<SIRButtonBindingEvent> m_ButtonBindingEvent;
 
 	SIRSharedPtr<SIRNativeInputDriver> m_InputDriver;
+	bool m_bInitialized = false;
 };
 
-#endif // __SIR_INPUT_SYSTEM_H__
+#endif // __SIR_INPUTSYSTEM_H__

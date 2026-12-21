@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONST_HASH_H__
-#define __SIR_CONST_HASH_H__
+#ifndef __SIR_CONSTHASH_H__
+#define __SIR_CONSTHASH_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 
 #include <assert.h>
 #include <stddef.h>
@@ -63,4 +63,4 @@ constexpr uint64_t SIRConstHash<TFunction>::hashBytes( const uint8_t *pBytes, si
 	return static_cast<const TFunction *>( this )->hashBytesImpl( pBytes, nBytes, nSeed );
 }
 
-#endif // __SIR_CONST_HASH_H__
+#endif // __SIR_CONSTHASH_H__

@@ -13,14 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_GRAPH_BUILDER_H__
-#define __SIR_GRAPH_BUILDER_H__
+#ifndef __SIR_GRAPHBUILDER_H__
+#define __SIR_GRAPHBUILDER_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/Containers/Graphs/SIRCSRGraph.h>
 
@@ -54,13 +56,71 @@ public:
 		SelfLoopPolicy eSelfLoops = SelfLoopPolicy::KEEP;
 	};
 
-	explicit SIRGraphBuilder( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRGraphBuilder( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Cursors( pAllocator )
 	{
 	}
 
-	SIRGraphBuilder( const SIRGraphBuilder& ) = delete;
-	SIRGraphBuilder& operator=( const SIRGraphBuilder& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRGraphBuilder, CAN_FALLIBLE_COPY>::Type;
+
+	SIRGraphBuilder( CopyArgument rOther )
+		: SIRGraphBuilder( rOther.m_Cursors.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRGraphBuilder( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRGraphBuilder( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRGraphBuilder& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRGraphBuilder *pDestination, const SIRGraphBuilder& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRGraphBuilder( rSource.m_Cursors.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRGraphBuilder();
+		return false;
+	}
+
+	bool try_copy_from( const SIRGraphBuilder& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRGraphBuilder replacement( m_Cursors.get_allocator() );
+		if ( !replacement.m_Cursors.try_copy_from( rOther.m_Cursors ) ) {
+			return false;
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRGraphBuilder( SIRGraphBuilder&& rOther ) noexcept
+		: SIRGraphBuilder( rOther.m_Cursors.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRGraphBuilder& operator=( SIRGraphBuilder&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_Cursors = std::move( rOther.m_Cursors );
+		}
+		return *this;
+	}
+
+	~SIRGraphBuilder( void ) noexcept = default;
+
 
 	template <typename Offset>
 	bool try_build( SIRSpan<const EdgeInput> rEdges, uint32_t nVertices, BuildOptions options, SIRCSRGraph<Offset>& rOutput ) noexcept
@@ -306,17 +366,14 @@ public:
 	};
 
 	template <typename Weight, typename Offset>
-	bool try_build_weighted(
-		SIRSpan<const WeightedEdgeInput<Weight>> rEdges,
+	bool try_build_weighted( SIRSpan<const WeightedEdgeInput<Weight>> rEdges,
 		uint32_t nVertices,
 		BuildOptions options,
-		WeightedOutput<Weight, Offset> output
-	) noexcept
+		WeightedOutput<Weight, Offset> output ) noexcept
 	{
 		static_assert(
 			std::is_trivially_copyable<Weight>::value && std::is_nothrow_copy_constructible<Weight>::value && std::is_nothrow_move_assignable<Weight>::value,
-			"Cooked property values must be trivial and nonthrowing"
-		);
+			"Cooked property values must be trivial and nonthrowing" );
 		if ( nVertices == UINT32_MAX || rEdges.size() > UINT32_MAX ) {
 			return false;
 		}
@@ -455,12 +512,10 @@ private:
 	}
 
 	template <typename Weight, typename Offset>
-	bool scatter_weighted(
-		SIRSpan<const WeightedEdgeInput<Weight>> rEdges,
+	bool scatter_weighted( SIRSpan<const WeightedEdgeInput<Weight>> rEdges,
 		SIRCSRGraph<Offset>& rGraph,
 		BuildOptions options,
-		WeightedOutput<Weight, Offset> output
-	) noexcept
+		WeightedOutput<Weight, Offset> output ) noexcept
 	{
 		SIRVector<Weight> weights( output.rWeights.get_allocator() );
 		const uint32_t nEdges = ( uint32_t )rGraph.m_RowOffsets.back();
@@ -509,19 +564,17 @@ private:
 		}
 	}
 
-	static bool valid_options( BuildOptions options ) noexcept
+	static constexpr bool valid_options( BuildOptions options ) noexcept
 	{
 		return options.eDuplicates <= DuplicatePolicy::KEEP && options.eSelfLoops <= SelfLoopPolicy::KEEP;
 	}
 
 	template <typename Weight, typename Offset>
-	bool publish_weighted(
-		SIRSpan<const WeightedEdgeInput<Weight>> rEdges,
+	bool publish_weighted( SIRSpan<const WeightedEdgeInput<Weight>> rEdges,
 		SIRVector<uint64_t>& rOrdinals,
 		SIRCSRGraph<Offset>& rGraph,
 		BuildOptions options,
-		WeightedOutput<Weight, Offset> output
-	) noexcept
+		WeightedOutput<Weight, Offset> output ) noexcept
 	{
 		SIRVector<Weight> weights( output.rWeights.get_allocator() );
 		bool eResult = rGraph.m_EdgeDestinations.reserve( rOrdinals.size() );
@@ -604,4 +657,4 @@ private:
 	SIRVector<uint32_t> m_Cursors;
 };
 
-#endif // __SIR_GRAPH_BUILDER_H__
+#endif // __SIR_GRAPHBUILDER_H__

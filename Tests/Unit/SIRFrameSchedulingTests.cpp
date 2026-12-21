@@ -12,7 +12,6 @@ express or implied, including but not limited to the warranties
 of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
-#include <Core/SIRApplication.h>
 #include <Core/Scheduling/SIRPublishedState.h>
 #include <Core/Scheduling/SIRSubsystemCommandQueue.h>
 #include <Core/Scheduling/SIRTimelineCoordinator.h>
@@ -25,12 +24,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <cstdio>
 #include <cstdlib>
 
-#define SIR_FRAME_CHECK( bCondition )                                                                                                      \
-	do {                                                                                                                                   \
-		if ( !( bCondition ) ) {                                                                                                           \
-			fprintf( stderr, "frame foundation failed %s:%d: %s\n", __FILE__, __LINE__, #bCondition );                                     \
-			abort();                                                                                                                       \
-		}                                                                                                                                  \
+#define SIR_FRAME_CHECK( bCondition )                                                                  \
+	do {                                                                                               \
+		if ( !( bCondition ) ) {                                                                       \
+			fprintf( stderr, "frame foundation failed %s:%d: %s\n", __FILE__, __LINE__, #bCondition ); \
+			abort();                                                                                   \
+		}                                                                                              \
 	} while ( 0 )
 
 struct SIRTestSnapshot
@@ -38,6 +37,7 @@ struct SIRTestSnapshot
 	uint64_t nTick;
 	uint64_t nMirror;
 };
+
 static void testTimeline( void )
 {
 	SIRTimelineCoordinator timeline;
@@ -93,9 +93,10 @@ struct SIRQueueProducerContext
 	std::atomic<uint32_t> *pFinished;
 	uint32_t nStart;
 };
+
 static void queueProducerEntry( void *pContext )
 {
-	SIRQueueProducerContext *pProducer = ( SIRQueueProducerContext * )pContext;
+	SIRQueueProducerContext *pProducer = (SIRQueueProducerContext *)pContext;
 	for ( uint32_t iCommand = 0; iCommand < 200; ++iCommand ) {
 		while ( !pProducer->pQueue->tryEnqueue( pProducer->nStart + iCommand, 0, iCommand ) ) {
 			std::this_thread::yield();
@@ -142,9 +143,10 @@ struct SIRSnapshotReader
 	std::atomic<bool> *pStop;
 	std::atomic<uint32_t> *pErrors;
 };
+
 static void snapshotReadEntry( void *pContext )
 {
-	SIRSnapshotReader *pReader = ( SIRSnapshotReader * )pContext;
+	SIRSnapshotReader *pReader = (SIRSnapshotReader *)pContext;
 	while ( !pReader->pStop->load( std::memory_order_acquire ) ) {
 		SIRStateReadLease<SIRTestSnapshot, 3> lease;
 		if ( !lease.acquire( *pReader->pState ) ) {
@@ -227,113 +229,32 @@ static void testSnapshots( void )
 	SIR_FRAME_CHECK( nErrors.load() == 0 && nPublished > 100 );
 }
 
-class SIRFrameTestSystem final : public SIREngineSystem
+static void testConfiguredPublicationCapacity( void )
 {
-public:
-	SIRFrameTestSystem( uint32_t nId, std::atomic<uint32_t> *pOrder, std::atomic<uint32_t> *pFailures ) noexcept
-	    : m_nId( nId ), m_pOrder( pOrder ), m_pFailures( pFailures ), m_nUpdates( 0 ), m_nFixed( 0 )
-	{
-	}
-	sirSystemResult_t initialize( void ) noexcept override
-	{
-		return SystemOk;
-	}
-	void update( float ) noexcept override
-	{
-		const uint32_t nObserved = m_pOrder->fetch_add( 1 );
-		if ( nObserved != m_nId ) {
-			m_pFailures->fetch_add( 1 );
-		}
-		++m_nUpdates;
-	}
-	void fixedUpdate( float ) noexcept override
-	{
-		++m_nFixed;
-	}
-	sirSystemResult_t shutdown( void ) noexcept override
-	{
-		return SystemOk;
-	}
-	uint32_t getUpdates( void ) const noexcept
-	{
-		return m_nUpdates;
-	}
-	uint32_t getFixed( void ) const noexcept
-	{
-		return m_nFixed;
-	}
+	SIRPublishedState<SIRTestSnapshot, 2> doubleState( 2 );
+	SIRTestSnapshot *pWritable = nullptr;
+	SIR_FRAME_CHECK( doubleState.beginWrite( &pWritable ) );
+	pWritable->nTick = 1;
+	pWritable->nMirror = 3;
+	SIR_FRAME_CHECK( doubleState.commitWrite() );
+	SIRStateReadLease<SIRTestSnapshot, 2> first;
+	SIR_FRAME_CHECK( first.acquire( doubleState ) );
+	SIR_FRAME_CHECK( doubleState.beginWrite( &pWritable ) );
+	pWritable->nTick = 2;
+	pWritable->nMirror = 6;
+	SIR_FRAME_CHECK( doubleState.commitWrite() );
+	SIRStateReadLease<SIRTestSnapshot, 2> second;
+	SIR_FRAME_CHECK( second.acquire( doubleState ) );
+	SIR_FRAME_CHECK( !doubleState.beginWrite( &pWritable ) );
+	first.release();
+	SIR_FRAME_CHECK( doubleState.beginWrite( &pWritable ) );
+	doubleState.cancelWrite();
+	second.release();
 
-private:
-	uint32_t m_nId;
-	std::atomic<uint32_t> *m_pOrder;
-	std::atomic<uint32_t> *m_pFailures;
-	uint32_t m_nUpdates;
-	uint32_t m_nFixed;
-};
-
-static void testTaskedApplication( void )
-{
-	SIRMemoryManager memory;
-	const SIRMemoryConfig config = { 64ULL * 1024 * 1024, 32ULL * 1024 * 1024, 8ULL * 1024 * 1024, 64 };
-	SIR_FRAME_CHECK( memory.init( config ) );
-	SIRTaskScheduler scheduler;
-	SIR_FRAME_CHECK( scheduler.init( &memory, { 64, 2, 256 } ) );
-	SIRSimulationSchedule schedule;
-	SIR_FRAME_CHECK( schedule.init( &memory, &scheduler, { 16, 128, 256 } ) );
-	SIRTimelineCoordinator timeline;
-	SIR_FRAME_CHECK( timeline.init( { 10000000, 4, 0 } ) );
-
-	std::atomic<uint32_t> nOrder( 0 );
-	std::atomic<uint32_t> nErrors( 0 );
-	SIRFrameTestSystem a( 0, &nOrder, &nErrors );
-	SIRFrameTestSystem b( 1, &nOrder, &nErrors );
-	SIRFrameTestSystem c( 2, &nOrder, &nErrors );
-	SIRFrameTestSystem d( 3, &nOrder, &nErrors );
-	SIRApplication application;
-	SIR_FRAME_CHECK( application.attachTaskSchedule( schedule ) && application.attachTimeline( timeline ) );
-	SIR_FRAME_CHECK( application.registerSystem( &a ) && application.registerSystem( &b ) );
-	SIR_FRAME_CHECK( application.registerSystem( &c ) && application.registerSystem( &d ) );
-	const SIRTaskGraphAccess write = { { 100, 5 }, 0, 64, TaskGraphWrite };
-	const SIRTaskGraphAccess read = { { 100, 5 }, 0, 64, TaskGraphRead };
-	SIR_FRAME_CHECK( application.configureScheduledSystem( 1, TaskExecCpu, &write, 1 ) );
-	SIR_FRAME_CHECK( application.configureScheduledSystem( 2, TaskExecCpu, &read, 1 ) );
-	SIR_FRAME_CHECK( application.configureScheduledPriority( 1, TaskPriorityCritical ) );
-	SIR_FRAME_CHECK( application.addScheduledDependency( 1, 2 ) );
-	SIR_FRAME_CHECK( !application.addScheduledDependency( 0, 0 ) );
-	SIR_FRAME_CHECK( !application.configureScheduledSystem( 0, TaskExecAudio, nullptr, 0 ) );
-	SIR_FRAME_CHECK( application.initialize() );
-	SIR_FRAME_CHECK( application.beginScheduledTick( 0.020f, false ) );
-	SIR_FRAME_CHECK( !application.beginScheduledTick( 0.020f, false ) );
-	SIR_FRAME_CHECK( application.shutdown() == SystemBusy );
-	bool bComplete = false;
-	for ( uint32_t iPoll = 0; iPoll < 100000; ++iPoll ) {
-		const sirAppScheduledState_t eState = application.pollScheduledTick();
-		if ( eState == AppScheduleSucceeded ) {
-			bComplete = true;
-			break;
-		}
-		SIR_FRAME_CHECK( eState == AppSchedulePending );
-		std::this_thread::yield();
-	}
-	SIR_FRAME_CHECK( bComplete && nOrder.load() == 4 && nErrors.load() == 0 );
-	SIR_FRAME_CHECK( application.getTickCount() == 1 && timeline.getFrame() == 1 );
-	SIR_FRAME_CHECK( application.beginScheduledTick( 0.01f, true ) );
-	bComplete = false;
-	for ( uint32_t iPoll = 0; iPoll < 100000; ++iPoll ) {
-		const sirAppScheduledState_t eState = application.pollScheduledTick();
-		if ( eState == AppScheduleSucceeded ) {
-			bComplete = true;
-			break;
-		}
-		SIR_FRAME_CHECK( eState == AppSchedulePending );
-		std::this_thread::yield();
-	}
-	SIR_FRAME_CHECK( bComplete && timeline.getSimulationTick() == 1 );
-	SIR_FRAME_CHECK( a.getFixed() == 1 && b.getFixed() == 1 && c.getFixed() == 1 && d.getFixed() == 1 );
-	SIR_FRAME_CHECK( a.getUpdates() == 1 && b.getUpdates() == 1 && c.getUpdates() == 1 && d.getUpdates() == 1 );
-	SIR_FRAME_CHECK( application.shutdown() == SystemOk );
-	SIR_FRAME_CHECK( scheduler.shutdown() );
-	memory.shutdown();
+	SIRPublishedState<SIRTestSnapshot, 3> invalidLow( 1 );
+	SIRPublishedState<SIRTestSnapshot, 3> invalidHigh( 4 );
+	SIR_FRAME_CHECK( !invalidLow.beginWrite( &pWritable ) );
+	SIR_FRAME_CHECK( !invalidHigh.beginWrite( &pWritable ) );
 }
 
 struct SIRDeferredProviderContext
@@ -341,17 +262,18 @@ struct SIRDeferredProviderContext
 	SIRTaskHandle handle;
 	uint32_t nCalls;
 };
-static sirTaskResult_t deferredPhysicsJob( void *pContext, SIRTaskHandle task ) noexcept
+
+static SIRTaskResult deferredPhysicsJob( void *pContext, SIRTaskHandle task ) noexcept
 {
-	SIRDeferredProviderContext *pProvider = ( SIRDeferredProviderContext * )pContext;
+	SIRDeferredProviderContext *pProvider = (SIRDeferredProviderContext *)pContext;
 	pProvider->handle = task;
 	++pProvider->nCalls;
-	return TaskResultPending;
+	return SIRTaskResult::TaskResultPending;
 }
 
-static sirTaskResult_t failingCpuJob( void *, SIRTaskHandle ) noexcept
+static SIRTaskResult failingCpuJob( void *, SIRTaskHandle ) noexcept
 {
-	return TaskResultFailure;
+	return SIRTaskResult::TaskResultFailure;
 }
 
 static void testProviderPhases( void )
@@ -361,27 +283,27 @@ static void testProviderPhases( void )
 	SIR_FRAME_CHECK( memory.init( config ) );
 	SIRTaskScheduler scheduler;
 	SIR_FRAME_CHECK( scheduler.init( &memory, { 8, 0, 8 } ) );
-	SIR_FRAME_CHECK( scheduler.bindProviderOwner( TaskExecPhysics ) );
+	SIR_FRAME_CHECK( scheduler.bindProviderOwner( SIRTaskExecutor::TaskExecPhysics ) );
 	SIRSimulationSchedule schedule;
 	SIR_FRAME_CHECK( schedule.init( &memory, &scheduler, { 4, 4, 8 } ) );
 
 	SIRDeferredProviderContext provider = {};
-	const SIRSimulationPassDesc job = { { deferredPhysicsJob, &provider, TaskPriorityNormal, TaskExecPhysics }, nullptr, 0 };
+	const SIRSimulationPassDesc job = { { deferredPhysicsJob, &provider, SIRTaskPriority::TaskPriorityNormal, SIRTaskExecutor::TaskExecPhysics }, nullptr, 0 };
 	SIR_FRAME_CHECK( schedule.begin( &job, 1, nullptr, 0 ) );
 	SIRTaskGraphExecutionSummary summary = {};
-	SIR_FRAME_CHECK( schedule.poll( &summary ) && summary.eState == TaskGraphExecPending );
+	SIR_FRAME_CHECK( schedule.poll( &summary ) && summary.eState == SIRTaskGraphExecutionState::TaskGraphExecPending );
 	SIR_FRAME_CHECK( !schedule.finish() );
-	SIR_FRAME_CHECK( scheduler.pumpProvider( TaskExecPhysics, 1 ) == 1 );
+	SIR_FRAME_CHECK( scheduler.pumpProvider( SIRTaskExecutor::TaskExecPhysics, 1 ) == 1 );
 	SIR_FRAME_CHECK( provider.nCalls == 1 && scheduler.getStats().nAwaitingProvider == 1 );
-	SIR_FRAME_CHECK( schedule.poll( &summary ) && summary.eState == TaskGraphExecPending );
-	SIR_FRAME_CHECK( scheduler.completeProvider( provider.handle, TaskResultSuccess ) );
-	SIR_FRAME_CHECK( schedule.poll( &summary ) && summary.eState == TaskGraphExecSucceeded );
+	SIR_FRAME_CHECK( schedule.poll( &summary ) && summary.eState == SIRTaskGraphExecutionState::TaskGraphExecPending );
+	SIR_FRAME_CHECK( scheduler.completeProvider( provider.handle, SIRTaskResult::TaskResultSuccess ) );
+	SIR_FRAME_CHECK( schedule.poll( &summary ) && summary.eState == SIRTaskGraphExecutionState::TaskGraphExecSucceeded );
 	SIR_FRAME_CHECK( schedule.finish() );
 
-	const SIRSimulationPassDesc failure = { { failingCpuJob, nullptr, TaskPriorityNormal, TaskExecCpu }, nullptr, 0 };
+	const SIRSimulationPassDesc failure = { { failingCpuJob, nullptr, SIRTaskPriority::TaskPriorityNormal, SIRTaskExecutor::TaskExecCpu }, nullptr, 0 };
 	SIR_FRAME_CHECK( schedule.begin( &failure, 1, nullptr, 0 ) );
 	SIR_FRAME_CHECK( schedule.pumpCPU( 1 ) == 1 );
-	SIR_FRAME_CHECK( schedule.poll( &summary ) && summary.eState == TaskGraphExecFailed );
+	SIR_FRAME_CHECK( schedule.poll( &summary ) && summary.eState == SIRTaskGraphExecutionState::TaskGraphExecFailed );
 	SIR_FRAME_CHECK( schedule.finish() );
 	SIR_FRAME_CHECK( scheduler.getActiveCount() == 0 && scheduler.shutdown() );
 	memory.shutdown();
@@ -391,17 +313,18 @@ struct SIRParallelPassState
 {
 	std::atomic<uint32_t> nEntered;
 };
-static sirTaskResult_t parallelCpuPass( void *pContext, SIRTaskHandle ) noexcept
+
+static SIRTaskResult parallelCpuPass( void *pContext, SIRTaskHandle ) noexcept
 {
-	SIRParallelPassState *pShared = ( SIRParallelPassState * )pContext;
+	SIRParallelPassState *pShared = (SIRParallelPassState *)pContext;
 	pShared->nEntered.fetch_add( 1, std::memory_order_acq_rel );
 	for ( uint32_t iAttempt = 0; iAttempt < 1000000; ++iAttempt ) {
 		if ( pShared->nEntered.load( std::memory_order_acquire ) >= 2 ) {
-			return TaskResultSuccess;
+			return SIRTaskResult::TaskResultSuccess;
 		}
 		std::this_thread::yield();
 	}
-	return TaskResultFailure;
+	return SIRTaskResult::TaskResultFailure;
 }
 
 static void testIndependentParallelJobs( void )
@@ -414,88 +337,28 @@ static void testIndependentParallelJobs( void )
 	SIRSimulationSchedule schedule;
 	SIR_FRAME_CHECK( schedule.init( &memory, &scheduler, { 4, 8, 8 } ) );
 	SIRParallelPassState shared = {};
-	const SIRTaskGraphAccess accesses[2] = { { { 222, 2 }, 0, 16, TaskGraphWrite }, { { 333, 3 }, 0, 16, TaskGraphWrite } };
+	const SIRTaskGraphAccess accesses[2] = {
+		{ { 222, 2 }, 0, 16, SIRTaskGraphAccessMode::TaskGraphWrite },
+		{ { 333, 3 }, 0, 16, SIRTaskGraphAccessMode::TaskGraphWrite }
+	};
 	const SIRSimulationPassDesc jobs[2] = {
-	    { { parallelCpuPass, &shared, TaskPriorityNormal, TaskExecCpu }, &accesses[0], 1 },
-	    { { parallelCpuPass, &shared, TaskPriorityNormal, TaskExecCpu }, &accesses[1], 1 } };
+		{ { parallelCpuPass, &shared, SIRTaskPriority::TaskPriorityNormal, SIRTaskExecutor::TaskExecCpu }, &accesses[0], 1 },
+		{ { parallelCpuPass, &shared, SIRTaskPriority::TaskPriorityNormal, SIRTaskExecutor::TaskExecCpu }, &accesses[1], 1 }
+	};
 	SIR_FRAME_CHECK( schedule.begin( jobs, 2, nullptr, 0 ) );
 	bool bComplete = false;
 	for ( uint32_t iPoll = 0; iPoll < 100000; ++iPoll ) {
 		SIRTaskGraphExecutionSummary summary = {};
 		SIR_FRAME_CHECK( schedule.poll( &summary ) );
-		if ( summary.eState == TaskGraphExecSucceeded ) {
+		if ( summary.eState == SIRTaskGraphExecutionState::TaskGraphExecSucceeded ) {
 			bComplete = true;
 			break;
 		}
-		SIR_FRAME_CHECK( summary.eState == TaskGraphExecPending );
+		SIR_FRAME_CHECK( summary.eState == SIRTaskGraphExecutionState::TaskGraphExecPending );
 		std::this_thread::yield();
 	}
 	SIR_FRAME_CHECK( bComplete && shared.nEntered.load() == 2 );
 	SIR_FRAME_CHECK( schedule.finish() && scheduler.shutdown() );
-	memory.shutdown();
-}
-
-static void testCancelledApplicationPhase( void )
-{
-	SIRMemoryManager memory;
-	const SIRMemoryConfig config = { 64ULL * 1024 * 1024, 32ULL * 1024 * 1024, 8ULL * 1024 * 1024, 64 };
-	SIR_FRAME_CHECK( memory.init( config ) );
-	SIRTaskScheduler scheduler;
-	SIR_FRAME_CHECK( scheduler.init( &memory, { 8, 0, 8 } ) );
-	SIRSimulationSchedule schedule;
-	SIR_FRAME_CHECK( schedule.init( &memory, &scheduler, { 4, 4, 8 } ) );
-	SIRTimelineCoordinator timeline;
-	SIR_FRAME_CHECK( timeline.init( { 10000000, 2, 0 } ) );
-	std::atomic<uint32_t> nOrder( 0 );
-	std::atomic<uint32_t> nErrors( 0 );
-	SIRFrameTestSystem physics( 0, &nOrder, &nErrors );
-	SIRApplication application;
-	SIR_FRAME_CHECK( application.attachTaskSchedule( schedule ) && application.attachTimeline( timeline ) );
-	SIR_FRAME_CHECK( application.registerSystem( &physics ) );
-	SIR_FRAME_CHECK( application.configureScheduledSystem( 0, TaskExecPhysics, nullptr, 0 ) );
-	SIR_FRAME_CHECK( application.initialize() );
-	SIR_FRAME_CHECK( application.beginScheduledTick( 0.02f, false ) );
-	SIR_FRAME_CHECK( application.cancelScheduledTick() );
-	SIR_FRAME_CHECK( application.pollScheduledTick() == AppScheduleFailed );
-	SIR_FRAME_CHECK( application.getTickCount() == 0 && timeline.getFrame() == 0 );
-	SIR_FRAME_CHECK( !timeline.isFrameOpen() && physics.getUpdates() == 0 );
-	SIR_FRAME_CHECK( application.shutdown() == SystemOk );
-	SIR_FRAME_CHECK( scheduler.shutdown() );
-	memory.shutdown();
-}
-
-static void testDependencyRegistrationOrder( void )
-{
-	SIRMemoryManager memory;
-	const SIRMemoryConfig config = { 64ULL * 1024 * 1024, 32ULL * 1024 * 1024, 8ULL * 1024 * 1024, 64 };
-	SIR_FRAME_CHECK( memory.init( config ) );
-	SIRTaskScheduler scheduler;
-	SIR_FRAME_CHECK( scheduler.init( &memory, { 8, 0, 8 } ) );
-	SIRSimulationSchedule schedule;
-	SIR_FRAME_CHECK( schedule.init( &memory, &scheduler, { 4, 8, 8 } ) );
-	std::atomic<uint32_t> nOrder( 0 );
-	std::atomic<uint32_t> nErrors( 0 );
-	SIRFrameTestSystem consumer( 1, &nOrder, &nErrors );
-	SIRFrameTestSystem provider( 0, &nOrder, &nErrors );
-	SIRApplication application;
-	SIR_FRAME_CHECK( application.attachTaskSchedule( schedule ) );
-	SIR_FRAME_CHECK( application.registerSystem( &consumer ) );
-	SIR_FRAME_CHECK( application.registerSystem( &provider ) );
-	SIR_FRAME_CHECK( application.addDependency( consumer, provider ) );
-	SIR_FRAME_CHECK( application.initialize() );
-	SIR_FRAME_CHECK( application.beginScheduledTick( 0.01f, false ) );
-	bool bComplete = false;
-	for ( uint32_t iPoll = 0; iPoll < 1000; ++iPoll ) {
-		const sirAppScheduledState_t state = application.pollScheduledTick();
-		if ( state == AppScheduleSucceeded ) {
-			bComplete = true;
-			break;
-		}
-		SIR_FRAME_CHECK( state == AppSchedulePending );
-	}
-	SIR_FRAME_CHECK( bComplete && nErrors.load() == 0 && nOrder.load() == 2 );
-	SIR_FRAME_CHECK( application.shutdown() == SystemOk );
-	SIR_FRAME_CHECK( scheduler.shutdown() );
 	memory.shutdown();
 }
 
@@ -505,11 +368,9 @@ int main( void )
 	testCommandQueues();
 	testConcurrentCommands();
 	testSnapshots();
-	testTaskedApplication();
+	testConfiguredPublicationCapacity();
 	testProviderPhases();
-	testCancelledApplicationPhase();
 	testIndependentParallelJobs();
-	testDependencyRegistrationOrder();
 	puts( "SIRFrameSchedulingTests PASS" );
 	return 0;
 }

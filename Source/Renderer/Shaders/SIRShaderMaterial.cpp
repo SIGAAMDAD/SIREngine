@@ -17,42 +17,43 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static uint16_t sirMaterialRead16( const uint8_t *pBytes ) noexcept
 {
-	return ( uint16_t )( static_cast<uint16_t>(pBytes[0]) | ( static_cast<uint16_t>(pBytes[1]) << 8 ) );
+	return (uint16_t)( static_cast<uint16_t>( pBytes[0] ) | ( static_cast<uint16_t>( pBytes[1] ) << 8 ) );
 }
 
 static uint32_t sirMaterialRead32( const uint8_t *pBytes ) noexcept
 {
-	return static_cast<uint32_t>(pBytes[0]) | ( static_cast<uint32_t>(pBytes[1]) << 8 ) | ( static_cast<uint32_t>(pBytes[2]) << 16 ) | ( static_cast<uint32_t>(pBytes[3]) << 24 );
+	return static_cast<uint32_t>( pBytes[0] ) | ( static_cast<uint32_t>( pBytes[1] ) << 8 ) | ( static_cast<uint32_t>( pBytes[2] ) << 16 ) |
+		( static_cast<uint32_t>( pBytes[3] ) << 24 );
 }
 
 static uint64_t sirMaterialRead64( const uint8_t *pBytes ) noexcept
 {
-	return static_cast<uint64_t>(sirMaterialRead32( pBytes )) | ( static_cast<uint64_t>(sirMaterialRead32( pBytes + 4 )) << 32 );
+	return static_cast<uint64_t>( sirMaterialRead32( pBytes ) ) | ( static_cast<uint64_t>( sirMaterialRead32( pBytes + 4 ) ) << 32 );
 }
 
 static void sirMaterialWrite16( uint8_t *pBytes, uint16_t nValue ) noexcept
 {
-	pBytes[0] = static_cast<uint8_t>(nValue);
+	pBytes[0] = static_cast<uint8_t>( nValue );
 	pBytes[1] = static_cast<uint8_t>( nValue >> 8 );
 }
 
 static void sirMaterialWrite32( uint8_t *pBytes, uint32_t nValue ) noexcept
 {
 	for ( uint32_t iByte = 0; iByte < 4; ++iByte ) {
-		pBytes[iByte] = static_cast<uint8_t>(  nValue >> ( iByte * 8 )  );
+		pBytes[iByte] = static_cast<uint8_t>( nValue >> ( iByte * 8 ) );
 	}
 }
 
 static void sirMaterialWrite64( uint8_t *pBytes, uint64_t nValue ) noexcept
 {
-	sirMaterialWrite32( pBytes, static_cast<uint32_t>(nValue) );
+	sirMaterialWrite32( pBytes, static_cast<uint32_t>( nValue ) );
 	sirMaterialWrite32( pBytes + 4, static_cast<uint32_t>( nValue >> 32 ) );
 }
 
 static uint64_t sirMaterialHashScalar( uint64_t nHash, uint64_t nValue ) noexcept
 {
 	for ( uint32_t iByte = 0; iByte < 8; ++iByte ) {
-		nHash ^= static_cast<uint8_t>(  nValue >> ( iByte * 8 )  );
+		nHash ^= static_cast<uint8_t>( nValue >> ( iByte * 8 ) );
 		nHash *= 1099511628211ULL;
 	}
 	return nHash;
@@ -61,12 +62,10 @@ static uint64_t sirMaterialHashScalar( uint64_t nHash, uint64_t nValue ) noexcep
 static bool sirMaterialHeaderValid( const SIRShaderMaterialHeader& header ) noexcept
 {
 	if ( header.nMagic != SIR_SHADER_MATERIAL_MAGIC || header.nSchema != SIR_SHADER_MATERIAL_SCHEMA ||
-	     header.nHeaderBytes != SIR_SHADER_MATERIAL_HEADER_BYTES || header.nReserved != 0 || header.nAssetId == 0 ||
-	     header.nSourceRevision == 0 ) {
+		 header.nHeaderBytes != SIR_SHADER_MATERIAL_HEADER_BYTES || header.nReserved != 0 || header.nAssetId == 0 || header.nSourceRevision == 0 ) {
 		return false;
 	}
-	if ( header.nPassCount == 0 || header.nPassCount > SIR_SHADER_MATERIAL_MAX_PASSES ||
-	     header.nDependencyCount > SIR_SHADER_MATERIAL_MAX_DEPENDENCIES ) {
+	if ( header.nPassCount == 0 || header.nPassCount > SIR_SHADER_MATERIAL_MAX_PASSES || header.nDependencyCount > SIR_SHADER_MATERIAL_MAX_DEPENDENCIES ) {
 		return false;
 	}
 	return header.nTotalBytes == SIR_SHADER_MATERIAL_HEADER_BYTES + header.nPassCount * SIR_SHADER_MATERIAL_PASS_BYTES;
@@ -74,17 +73,19 @@ static bool sirMaterialHeaderValid( const SIRShaderMaterialHeader& header ) noex
 
 static bool sirMaterialPassValid( const SIRShaderMaterialPassRecord& pass, uint32_t nDependencies ) noexcept
 {
-	if ( pass.nPass < static_cast<uint32_t>(SIRShaderPass::ShaderPassColor) || pass.nPass > static_cast<uint32_t>(SIRShaderPass::ShaderPassCompute) ) {
+	if ( pass.nPass < static_cast<uint32_t>( SIRShaderPass::ShaderPassColor ) || pass.nPass > static_cast<uint32_t>( SIRShaderPass::ShaderPassCompute ) ) {
 		return false;
 	}
-	constexpr uint64_t VALID_FEATURES = ( static_cast<uint64_t>(SIRGraphicsFeature::SIR_GRAPHICS_FEATURE_PRESENT) << 1 ) - 1ULL;
+	constexpr uint64_t VALID_FEATURES = ( static_cast<uint64_t>( SIRGraphicsFeature::SIR_GRAPHICS_FEATURE_PRESENT ) << 1 ) - 1ULL;
 	if ( ( pass.nRequiredFeatures & ~VALID_FEATURES ) != 0 ) {
 		return false;
 	}
 	if ( pass.iShaderDependency == SIR_SHADER_MATERIAL_NO_SHADER ) {
-		return pass.nPass != static_cast<uint32_t>(SIRShaderPass::ShaderPassCompute) && ( pass.nRequiredFeatures & static_cast<uint64_t>(SIRGraphicsFeature::SIR_GRAPHICS_FEATURE_FIXED_FUNCTION) ) != 0;
+		return pass.nPass != static_cast<uint32_t>( SIRShaderPass::ShaderPassCompute ) &&
+			( pass.nRequiredFeatures & static_cast<uint64_t>( SIRGraphicsFeature::SIR_GRAPHICS_FEATURE_FIXED_FUNCTION ) ) != 0;
 	}
-	return pass.iShaderDependency < nDependencies && ( pass.nRequiredFeatures & static_cast<uint64_t>(SIRGraphicsFeature::SIR_GRAPHICS_FEATURE_FIXED_FUNCTION) ) == 0;
+	return pass.iShaderDependency < nDependencies &&
+		( pass.nRequiredFeatures & static_cast<uint64_t>( SIRGraphicsFeature::SIR_GRAPHICS_FEATURE_FIXED_FUNCTION ) ) == 0;
 }
 
 SIRGraphicsResult sirShaderEncodeMaterialHeader( const SIRShaderMaterialHeader& header, void *pBytes, uint64_t nCapacity ) noexcept
@@ -92,7 +93,7 @@ SIRGraphicsResult sirShaderEncodeMaterialHeader( const SIRShaderMaterialHeader& 
 	if ( pBytes == nullptr || nCapacity < SIR_SHADER_MATERIAL_HEADER_BYTES || !sirMaterialHeaderValid( header ) ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	uint8_t *pData = static_cast<uint8_t *>(pBytes);
+	uint8_t *pData = static_cast<uint8_t *>( pBytes );
 	sirMaterialWrite32( pData, header.nMagic );
 	sirMaterialWrite16( pData + 4, header.nSchema );
 	sirMaterialWrite16( pData + 6, header.nHeaderBytes );
@@ -111,8 +112,8 @@ SIRGraphicsResult sirShaderDecodeMaterialHeader( const void *pBytes, uint64_t nL
 	if ( pBytes == nullptr || pHeader == nullptr || nLength < SIR_SHADER_MATERIAL_HEADER_BYTES ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	const uint8_t *pData = static_cast<const uint8_t *>(pBytes);
-	SIRShaderMaterialHeader header {};
+	const uint8_t *pData = static_cast<const uint8_t *>( pBytes );
+	SIRShaderMaterialHeader header{};
 	header.nMagic = sirMaterialRead32( pData );
 	header.nSchema = sirMaterialRead16( pData + 4 );
 	header.nHeaderBytes = sirMaterialRead16( pData + 6 );
@@ -132,11 +133,10 @@ SIRGraphicsResult sirShaderDecodeMaterialHeader( const void *pBytes, uint64_t nL
 
 SIRGraphicsResult sirShaderEncodeMaterialPass( const SIRShaderMaterialPassRecord& pass, void *pBytes, uint64_t nCapacity ) noexcept
 {
-	if ( pBytes == nullptr || nCapacity < SIR_SHADER_MATERIAL_PASS_BYTES ||
-	     !sirMaterialPassValid( pass, SIR_SHADER_MATERIAL_MAX_DEPENDENCIES ) ) {
+	if ( pBytes == nullptr || nCapacity < SIR_SHADER_MATERIAL_PASS_BYTES || !sirMaterialPassValid( pass, SIR_SHADER_MATERIAL_MAX_DEPENDENCIES ) ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	uint8_t *pData = static_cast<uint8_t *>(pBytes);
+	uint8_t *pData = static_cast<uint8_t *>( pBytes );
 	sirMaterialWrite32( pData, pass.nPass );
 	sirMaterialWrite32( pData + 4, pass.iShaderDependency );
 	sirMaterialWrite64( pData + 8, pass.nRequiredFeatures );
@@ -150,8 +150,8 @@ SIRGraphicsResult sirShaderDecodeMaterialPass( const void *pBytes, uint64_t nLen
 	if ( pBytes == nullptr || pPass == nullptr || nLength < SIR_SHADER_MATERIAL_PASS_BYTES ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	const uint8_t *pData = static_cast<const uint8_t *>(pBytes);
-	SIRShaderMaterialPassRecord pass {};
+	const uint8_t *pData = static_cast<const uint8_t *>( pBytes );
+	SIRShaderMaterialPassRecord pass{};
 	pass.nPass = sirMaterialRead32( pData );
 	pass.iShaderDependency = sirMaterialRead32( pData + 4 );
 	pass.nRequiredFeatures = sirMaterialRead64( pData + 8 );
@@ -164,11 +164,10 @@ SIRGraphicsResult sirShaderDecodeMaterialPass( const void *pBytes, uint64_t nLen
 	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 }
 
-SIRGraphicsResult sirShaderBuildMaterialHash( const SIRShaderMaterialHeader& header, const void *pPassBytes, uint64_t nLength,
-                                                uint64_t *pHash ) noexcept
+SIRGraphicsResult sirShaderBuildMaterialHash( const SIRShaderMaterialHeader& header, const void *pPassBytes, uint64_t nLength, uint64_t *pHash ) noexcept
 {
 	if ( pHash == nullptr || pPassBytes == nullptr || !sirMaterialHeaderValid( header ) ||
-	     nLength != static_cast<uint64_t>(header.nPassCount) * SIR_SHADER_MATERIAL_PASS_BYTES ) {
+		 nLength != static_cast<uint64_t>( header.nPassCount ) * SIR_SHADER_MATERIAL_PASS_BYTES ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 	uint64_t nHash = 14695981039346656037ULL;
@@ -177,7 +176,7 @@ SIRGraphicsResult sirShaderBuildMaterialHash( const SIRShaderMaterialHeader& hea
 	nHash = sirMaterialHashScalar( nHash, header.nSourceRevision );
 	nHash = sirMaterialHashScalar( nHash, header.nDependencyCount );
 	nHash = sirMaterialHashScalar( nHash, header.nPassCount );
-	const uint8_t *pData = static_cast<const uint8_t *>(pPassBytes);
+	const uint8_t *pData = static_cast<const uint8_t *>( pPassBytes );
 	for ( uint64_t iByte = 0; iByte < nLength; ++iByte ) {
 		nHash ^= pData[iByte];
 		nHash *= 1099511628211ULL;
@@ -188,23 +187,23 @@ SIRGraphicsResult sirShaderBuildMaterialHash( const SIRShaderMaterialHeader& hea
 
 SIRGraphicsResult sirShaderValidateMaterial( const void *pBytes, uint64_t nLength ) noexcept
 {
-	SIRShaderMaterialHeader header {};
+	SIRShaderMaterialHeader header{};
 	if ( sirShaderDecodeMaterialHeader( pBytes, nLength, &header ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS || nLength != header.nTotalBytes ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	const uint8_t *pData = static_cast<const uint8_t *>(pBytes);
+	const uint8_t *pData = static_cast<const uint8_t *>( pBytes );
 	uint64_t nHash = 0;
-	if ( sirShaderBuildMaterialHash( header, pData + SIR_SHADER_MATERIAL_HEADER_BYTES, nLength - SIR_SHADER_MATERIAL_HEADER_BYTES,
-	                                 &nHash ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ||
-	     nHash != header.nManifestHash ) {
+	if ( sirShaderBuildMaterialHash( header, pData + SIR_SHADER_MATERIAL_HEADER_BYTES, nLength - SIR_SHADER_MATERIAL_HEADER_BYTES, &nHash ) !=
+			 SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ||
+		 nHash != header.nManifestHash ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 	uint32_t nSeenPasses = 0;
 	for ( uint32_t iPass = 0; iPass < header.nPassCount; ++iPass ) {
-		SIRShaderMaterialPassRecord pass {};
+		SIRShaderMaterialPassRecord pass{};
 		const uint8_t *pRecord = pData + SIR_SHADER_MATERIAL_HEADER_BYTES + iPass * SIR_SHADER_MATERIAL_PASS_BYTES;
 		if ( sirShaderDecodeMaterialPass( pRecord, SIR_SHADER_MATERIAL_PASS_BYTES, &pass ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ||
-		     !sirMaterialPassValid( pass, header.nDependencyCount ) ) {
+			 !sirMaterialPassValid( pass, header.nDependencyCount ) ) {
 			return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 		}
 		const uint32_t nBit = 1U << pass.nPass;

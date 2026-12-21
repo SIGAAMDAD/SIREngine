@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FENCE_RETIRED_PTR_H__
-#define __SIR_FENCE_RETIRED_PTR_H__
+#ifndef __SIR_FENCERETIREDPTR_H__
+#define __SIR_FENCERETIREDPTR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,8 +24,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Resources/SIRProviderCompletion.h>
+#include <Core/Base/SIRProviderCompletion.h>
 #include <Core/Memory/Pointers/SIRDeferredPtr.h>
+#include <Core/Memory/Pointers/SIRPointerHeap.h>
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -47,45 +48,51 @@ struct SIRFenceRetirementPolicy
 // Completion-aware selection; only the provider reports observed fence values.
 class SIRFenceRetirementQueue : public SIRRetirementQueueStorage<SIRFenceRetiredEntry>
 {
-	struct Selection
-	{
-		const SIRProviderCompletionSet& rObserved;
-
-		uint32_t select( SIRFenceRetiredEntry *pEntries, uint32_t& nCount, SIRFenceRetiredEntry *pBatch, uint32_t nLimit ) const noexcept
-		{
-			uint32_t nSelected = 0;
-			uint32_t i = 0;
-			while ( i < nCount && nSelected < nLimit ) {
-				if ( sirProviderCompletionSatisfied( pEntries[i].required, rObserved ) ) {
-					pBatch[nSelected++] = pEntries[i];
-					pEntries[i] = pEntries[--nCount];
-				} else {
-					++i;
-				}
-			}
-			return nSelected;
-		}
-	};
-
 public:
 	using SIRRetirementQueueStorage::SIRRetirementQueueStorage;
 
 	bool enqueue( const SIRFenceRetiredEntry& rEntry ) noexcept
 	{
-		return sirProviderCompletionValid( rEntry.required ) && SIRRetirementQueueStorage::enqueue( rEntry );
+		return SIRRetirementQueueStorage::enqueue( rEntry );
+	}
+
+	bool try_enqueue( const SIRFenceRetiredEntry& rEntry ) noexcept
+	{
+		return enqueue( rEntry );
 	}
 
 	uint32_t collect( const SIRProviderCompletionSet& rObserved, uint32_t nMaximum ) noexcept
 	{
-		return sirProviderCompletionValid( rObserved ) ? collectSelected<16>( nMaximum, Selection{ rObserved } ) : 0;
+		return collectSelected<16>( nMaximum, Selection{ rObserved } );
 	}
+
+private:
+	struct Selection
+	{
+		const SIRProviderCompletionSet& rObserved;
+
+		uint32_t select( SIRFenceRetiredEntry *pEntries, uint32_t& nCount, SIRFenceRetiredEntry *pBatch, uint32_t nLimit ) const noexcept;
+	};
 };
+
+inline uint32_t SIRFenceRetirementQueue::Selection::select( SIRFenceRetiredEntry *pEntries, uint32_t& nCount, SIRFenceRetiredEntry *pBatch, uint32_t nLimit ) const noexcept
+{
+	uint32_t nSelected = 0;
+	uint32_t i = 0;
+	while ( i < nCount && nSelected < nLimit ) {
+		if ( rObserved.satisfies( pEntries[i].required ) ) {
+			pBatch[nSelected++] = pEntries[i];
+			pEntries[i] = pEntries[--nCount];
+		} else {
+			++i;
+		}
+	}
+	return nSelected;
+}
 
 template <typename T>
 class SIRFenceRetiredPtr : public SIRRetiredPointer<T, SIRFenceRetirementQueue, SIRFenceRetiredEntry>
 {
-	using Base = SIRRetiredPointer<T, SIRFenceRetirementQueue, SIRFenceRetiredEntry>;
-
 public:
 	SIRFenceRetiredPtr( void ) noexcept = default;
 
@@ -93,6 +100,36 @@ public:
 		: Base( rQueue, { pObject, rPolicy.pContext, rPolicy.pDestroy, rPolicy.required } )
 	{
 	}
+
+private:
+	using Base = SIRRetiredPointer<T, SIRFenceRetirementQueue, SIRFenceRetiredEntry>;
 };
 
-#endif // __SIR_FENCE_RETIRED_PTR_H__
+template <typename T, typename... TArgs>
+bool SIRTryMakeFenceRetiredInHeap( SIRGeneralHeap& rHeap, SIRFenceRetirementQueue& rQueue,
+	const SIRProviderCompletionSet& rRequired, SIRFenceRetiredPtr<T>& rOutput, TArgs&&...rArgs ) noexcept
+{
+	if ( rQueue.capacity() == 0 ) {
+		return false;
+	}
+	T *pObject = sirConstructHeapObject<T>( rHeap, std::forward<TArgs>( rArgs )... );
+	if ( pObject == nullptr ) {
+		return false;
+	}
+	if ( !rOutput.try_reset() ) {
+		sirDestroyHeapObject<T>( &rHeap, pObject );
+		return false;
+	}
+	SIRFenceRetiredPtr<T> result( pObject, rQueue, { &rHeap, sirDestroyHeapObject<T>, rRequired } );
+	rOutput.swap( result );
+	return true;
+}
+
+template <typename T, typename... TArgs>
+bool SIRTryMakeFenceRetired( SIRFenceRetirementQueue& rQueue, const SIRProviderCompletionSet& rRequired,
+	SIRFenceRetiredPtr<T>& rOutput, TArgs&&...rArgs ) noexcept
+{
+	return SIRTryMakeFenceRetiredInHeap( getDefaultHeap(), rQueue, rRequired, rOutput, std::forward<TArgs>( rArgs )... );
+}
+
+#endif // __SIR_FENCERETIREDPTR_H__

@@ -25,15 +25,13 @@ sir_configure_owned_target(SIREditorAuthoring)
 
 # Editor asset system integration
 sir_discover_cpp(_sir_editor_assets ROOT "${CMAKE_CURRENT_SOURCE_DIR}"
-    EXCLUDE_REGEX "/Main\\.cpp$"
-    EXCLUDE_REGEX "/Widgets/.*"
-    EXCLUDE_REGEX "/Project/.*"
-    EXCLUDE_REGEX "/OpenGL.*\\.cpp$")
+    RECURSE
+    EXCLUDE_REGEX "/(Main\\.cpp$|Widgets/.*|Project/.*|ImGui/.*|SIREditorSystem\\.cpp$|[^/]*OpenGL[^/]*\\.cpp$)")
 target_sources(SIREditorAuthoring PRIVATE ${_sir_editor_assets})
 
 # Native SIREditor process; the graphical UI subsystem will be linked here.
 sir_discover_cpp(_sir_editor_entry ROOT "${CMAKE_CURRENT_SOURCE_DIR}"
-    EXCLUDE_REGEX "/[^/]*OpenGL[^/]*\\.cpp$")
+    EXCLUDE_REGEX "/([^/]*OpenGL[^/]*\\.cpp$|ImGui/.*|SIREditorSystem\\.cpp$)")
 add_executable(SIREditor ${_sir_editor_entry})
 target_link_libraries(SIREditor PRIVATE SIR::EditorAuthoring SIR::UI SIR::Assets)
 
@@ -47,10 +45,30 @@ if(SIR_WITH_MSDFGEN)
     target_link_libraries(SIREditor PRIVATE SIR::MSDFGen)
 endif()
 if(SIR_WITH_IMGUI_OPENGL)
+    if(NOT TARGET SIR::ImGuiCore OR NOT TARGET SIR::ImGuiSDL3)
+        message(FATAL_ERROR "The temporary editor host requires Dear ImGui core and the SDL3 platform adapter")
+    endif()
+    if(NOT TARGET SDL3::SDL3-static)
+        message(FATAL_ERROR "The temporary editor host requires SDL3")
+    endif()
+    set(SIR_EDITOR_GLAD_ROOT "${PROJECT_SOURCE_DIR}/ThirdParty/Compressonator/external/glad")
+    if(NOT EXISTS "${SIR_EDITOR_GLAD_ROOT}/src/glad.c" OR NOT EXISTS "${SIR_EDITOR_GLAD_ROOT}/include/glad/glad.h")
+        message(FATAL_ERROR "The temporary editor host requires the existing GLAD 1 source")
+    endif()
+    add_library(SIREditorGLAD STATIC "${SIR_EDITOR_GLAD_ROOT}/src/glad.c")
+    target_include_directories(SIREditorGLAD PUBLIC "${SIR_EDITOR_GLAD_ROOT}/include")
+    target_compile_features(SIREditorGLAD PUBLIC c_std_99)
+    set_target_properties(SIREditorGLAD PROPERTIES FOLDER "SIREngine/Editor")
+    sir_discover_cpp(_sir_editor_imgui ROOT "${CMAKE_CURRENT_SOURCE_DIR}"
+        RECURSE
+        INCLUDE_REGEX "/ImGui/.*\\.cpp$")
+    target_sources(SIREditor PRIVATE ${_sir_editor_imgui})
+    target_sources(SIREditor PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/SIREditorSystem.cpp")
     sir_discover_cpp(_sir_editor_opengl ROOT "${CMAKE_CURRENT_SOURCE_DIR}"
+        RECURSE
         INCLUDE_REGEX "/[^/]*OpenGL[^/]*\\.cpp$")
     target_sources(SIREditor PRIVATE ${_sir_editor_opengl})
-    target_link_libraries(SIREditor PRIVATE SIR::ImGuiOpenGL)
+    target_link_libraries(SIREditor PRIVATE SIR::ImGuiCore SIR::ImGuiSDL3 SIREditorGLAD SDL3::SDL3-static)
     target_compile_definitions(SIREditor PRIVATE SIR_WITH_IMGUI_OPENGL=1)
 endif()
 target_compile_definitions(SIREditor PRIVATE SIR_VERSION="${PROJECT_VERSION}" SIR_EDITOR=1 SIR_BUILD_EDITOR=1)

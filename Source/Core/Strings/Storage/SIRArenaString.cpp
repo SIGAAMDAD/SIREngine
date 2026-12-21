@@ -14,7 +14,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Strings/Storage/SIRArenaString.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
 
 SIRStringArena::SIRStringArena( char *pStorage, uint32_t nCapacity ) noexcept
 	: m_pStorage( pStorage ),
@@ -22,43 +22,63 @@ SIRStringArena::SIRStringArena( char *pStorage, uint32_t nCapacity ) noexcept
 {
 }
 
-uint32_t SIRStringArena::getUsedBytes( void ) const noexcept
+SIRArenaString::SIRArenaString( void ) noexcept
+	: SIRString( max_size(), getDefaultAllocator(), SIRStringEncoding::Raw, 64, true )
 {
-	return m_nUsed;
 }
 
-bool SIRStringArena::trySave( SIRStringView view, SIRArenaString& output ) noexcept
+SIRArenaString::SIRArenaString( SIRStringPool& rPool ) noexcept
+	: SIRArenaString()
 {
-	if ( m_pStorage == nullptr || !SIRStringOps::isValid( view ) ) {
+	SIR_CHECK( tryBindPool( rPool ) );
+}
+
+SIRStringArena::SIRStringArena( SIRStringPool& rPool ) noexcept
+	: m_pPool( &rPool )
+{
+	SIR_CHECK( rPool.isInitialized() && rPool.getScope() == SIRStringPoolScope::ScopedBlob );
+}
+
+uint32_t SIRStringArena::getUsedBytes( void ) const noexcept
+{
+	return m_pPool ? m_pPool->getStats().nDynamicTextBytes : m_nUsed;
+}
+
+bool SIRStringArena::trySave( SIRStringView view, SIRArenaString& rOutput ) noexcept
+{
+	if ( !m_pPool || ( rOutput.getPool() && rOutput.getPool() != m_pPool ) ) {
 		return false;
 	}
-	if ( view.getSize() >= m_nCapacity - m_nUsed ) {
-		return false;
+	SIRArenaString candidate( *m_pPool );
+	return candidate.tryAssign( view ) && rOutput.tryAssign( candidate );
+}
+
+bool SIRStringArena::tryReset( void ) noexcept
+{
+	if ( m_pPool ) {
+		return m_pPool->retireScope();
 	}
-	char *pszDestination = m_pStorage + m_nUsed;
-	const bool eResult = SIRStringOps::copyTerminated( view, pszDestination, m_nCapacity - m_nUsed );
-	if ( !eResult ) {
-		return eResult;
-	}
-	output.m_View = { pszDestination, view.getSize() };
-	m_nUsed += view.getSize() + 1;
+	m_nUsed = 0;
 	return true;
 }
 
 void SIRStringArena::reset( void ) noexcept
 {
-	m_nUsed = 0;
+	SIR_CHECK( tryReset() );
 }
 
-bool SIRStringArena::trySaveRelative( SIRStringView view, SIROffsetString& output ) noexcept
+bool SIRStringArena::trySaveRelative( SIRStringView view, SIROffsetString& rOutput ) noexcept
 {
-	const uint32_t iOffset = m_nUsed;
-	SIRArenaString saved;
-	const bool eResult = trySave( view, saved );
-	if ( eResult ) {
-		output = SIROffsetString( iOffset, view.getSize() );
+	// Offset records are serialization descriptors, not runtime string owners.
+	if ( !m_pStorage || view.size() >= m_nCapacity - m_nUsed ) {
+		return false;
 	}
-	return eResult;
+	if ( !SIRStringOps::copyTerminated( view, m_pStorage + m_nUsed, m_nCapacity - m_nUsed ) ) {
+		return false;
+	}
+	rOutput = SIROffsetString( m_nUsed, view.size() );
+	m_nUsed += view.size() + 1;
+	return true;
 }
 
 SIRStringView SIRStringArena::getTable( void ) const noexcept
@@ -66,20 +86,25 @@ SIRStringView SIRStringArena::getTable( void ) const noexcept
 	return { m_pStorage, m_nUsed };
 }
 
-bool SIRStringArena::tryGenerate( uint32_t nBytes, void ( *pfnWrite )( char *, uint32_t ) noexcept, SIRArenaString& output ) noexcept
+bool SIRStringArena::tryGenerate( uint32_t nBytes, void ( *pfnWrite )( char *, uint32_t ) noexcept, SIRArenaString& rOutput ) noexcept
 {
-	if ( m_pStorage == nullptr || pfnWrite == nullptr ) {
+	if ( !m_pPool || !pfnWrite || nBytes == UINT32_MAX ) {
 		return false;
 	}
-	if ( nBytes >= m_nCapacity - m_nUsed ) {
+	char szScratch[256];
+	void *pScratch = szScratch;
+	const SIRContainerAllocator *pAllocator = m_pPool->getStorageAllocator();
+	if ( nBytes >= sizeof( szScratch ) && !SIRRawStorage::tryAllocate( pAllocator, static_cast<size_t>( nBytes ) + 1, alignof( char ), &pScratch ) ) {
 		return false;
 	}
-	char *pDestination = m_pStorage + m_nUsed;
-	pfnWrite( pDestination, nBytes );
-	pDestination[nBytes] = '\0';
-	output.m_View = { pDestination, nBytes };
-	m_nUsed += nBytes + 1;
-	return true;
+	char *pText = static_cast<char *>( pScratch );
+	pfnWrite( pText, nBytes );
+	pText[nBytes] = '\0';
+	const bool bResult = trySave( { pText, nBytes }, rOutput );
+	if ( pScratch != szScratch ) {
+		SIRRawStorage::deallocate( pAllocator, pScratch, static_cast<size_t>( nBytes ) + 1, alignof( char ) );
+	}
+	return bResult;
 }
 
 SIRStringArenaSlabSource::SIRStringArenaSlabSource( char *pStorage, uint32_t nCapacity ) noexcept

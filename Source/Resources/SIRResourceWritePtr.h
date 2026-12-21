@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v2. If a copy of the MPL was not distributed with this
+License, v. 2.0. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RESOURCE_WRITE_PTR_H__
-#define __SIR_RESOURCE_WRITE_PTR_H__
+#ifndef __SIR_RESOURCEWRITEPTR_H__
+#define __SIR_RESOURCEWRITEPTR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,110 +24,72 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include "SIRResourcePtr.h"
+#include <Resources/SIRResourceGraph.h>
+#include <Resources/SIRResourceLease.h>
 
-// Scoped exclusive access to a writable resource representation. Reserves a
-// pooled version entry for writing. On destruction without publish(), the
-// reservation is cancelled and the representation queued for retirement.
-template <class T>
-class SIRResourceWritePtr
+// Scope-local write access; never store this pointer across a frame fence.
+template <typename T>
+class SIRResourceWritePtr final
 {
 public:
-	SIRResourceWritePtr( void ) noexcept = default;
+	SIRResourceWritePtr() noexcept = default;
+
+	SIRResourceWritePtr( SIRResourceGraph& rGraph, SIRResourceHandle handle, SIRResourceGraph::Failure *pFailure = nullptr ) noexcept
+		: m_lease( rGraph, handle, SIRResourceGraph::typeTag<T>(), SIRResourceLease::Access::Write, pFailure )
+	{
+	}
+
+	explicit SIRResourceWritePtr( const SIRResourcePtr<T>& rOwner, SIRResourceGraph::Failure *pFailure = nullptr ) noexcept
+		: m_lease( rOwner, true, pFailure )
+	{
+	}
+
+	~SIRResourceWritePtr() noexcept = default;
 	SIRResourceWritePtr( const SIRResourceWritePtr& ) = delete;
 	SIRResourceWritePtr& operator=( const SIRResourceWritePtr& ) = delete;
+	SIRResourceWritePtr( SIRResourceWritePtr&& ) noexcept = default;
+	SIRResourceWritePtr& operator=( SIRResourceWritePtr&& ) noexcept = default;
 
-	SIRResourceWritePtr( SIRResourceWritePtr&& o ) noexcept
+	explicit operator bool() const noexcept
 	{
-		*this = std::move( o );
+		return bool( m_lease );
 	}
 
-	SIRResourceWritePtr& operator=( SIRResourceWritePtr&& o ) noexcept
+	T *get() const noexcept
 	{
-		if ( this != &o ) {
-			reset();
-			m_graph = o.m_graph;
-			m_handle = o.m_handle;
-			m_reservation = o.m_reservation;
-			m_group = o.m_group;
-			m_data = o.m_data;
-			o.m_graph = nullptr;
-			o.m_data = nullptr;
-		}
-		return *this;
+		return static_cast<T *>( m_lease.getWriteAddress() );
 	}
 
-	~SIRResourceWritePtr( void ) noexcept
+	SIRResourceHandle getHandle() const noexcept
 	{
-		reset();
+		return m_lease.getHandle();
 	}
 
-	T *get( void ) const noexcept
+	T *operator->() noexcept
 	{
-		return m_data;
+		SIR_ASSERT( get() );
+		return get();
 	}
 
-	T *operator->( void ) const noexcept
+	void swap( SIRResourceWritePtr& rOther ) noexcept
 	{
-		return m_data;
+		m_lease.swap( rOther.m_lease );
 	}
 
-	T& operator*( void ) const noexcept
+	T& operator*() const noexcept
 	{
-		return *m_data;
+		return *operator->();
 	}
 
-	explicit operator bool( void ) const noexcept
+	void reset() noexcept
 	{
-		return m_data != nullptr;
-	}
-
-	SIRResourceReservation reservation( void ) const noexcept
-	{
-		return m_reservation;
-	}
-
-	SIRResourceHandle handle( void ) const noexcept
-	{
-		return m_handle;
-	}
-
-	// Publishes the reserved representation, making it the current version.
-	bool publish( void ) noexcept
-	{
-		if ( !m_graph ) {
-			return false;
-		}
-		if ( m_graph->publish( m_handle, m_reservation, m_group ) != SIRResourceResult::Ok ) {
-			return false;
-		}
-		m_graph = nullptr;
-		m_data = nullptr;
-		return true;
-	}
-
-	// Cancels the reservation; factory-backed storage is retired by collect().
-	void reset( void ) noexcept
-	{
-		if ( m_graph ) {
-			m_graph->cancel( m_handle, m_reservation, m_group );
-			m_graph = nullptr;
-		}
-		m_handle = {};
-		m_reservation = {};
-		m_group = 0;
-		m_data = nullptr;
+		m_lease.reset();
 	}
 
 private:
-	template <class U>
-	friend class SIRResourcePtr;
-
-	SIRResourceGraph *m_graph = nullptr;
-	SIRResourceHandle m_handle{};
-	SIRResourceReservation m_reservation{};
-	SIRResourceGraph::Group m_group = 0;
-	T *m_data = nullptr;
+	static void *operator new( size_t ) = delete;
+	static void *operator new[]( size_t ) = delete;
+	SIRResourceLease m_lease;
 };
 
-#endif // __SIR_RESOURCE_WRITE_PTR_H__
+#endif // __SIR_RESOURCEWRITEPTR_H__

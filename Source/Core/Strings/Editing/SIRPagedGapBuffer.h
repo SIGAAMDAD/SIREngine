@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PAGED_GAP_BUFFER_H__
-#define __SIR_PAGED_GAP_BUFFER_H__
+#ifndef __SIR_PAGEDGAPBUFFER_H__
+#define __SIR_PAGEDGAPBUFFER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -61,10 +61,34 @@ public:
 	[[nodiscard]] bool tryErase( uint32_t iPosition, uint32_t nBytes ) noexcept;
 	[[nodiscard]] bool tryGetByte( uint32_t iPosition, char& nByte ) const noexcept;
 	[[nodiscard]] bool tryCopyTo( char *pOutput, uint32_t nCapacity ) const noexcept;
+	[[nodiscard]] bool tryPublish( SIRStringPool& rPool, SIRString& rOutput ) const noexcept;
 	void clear( void ) noexcept;
+
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_insert( uint32_t iPosition, SIRStringView input ) noexcept
+	{
+		return tryInsert( iPosition, input );
+	}
+
+	[[nodiscard]] bool try_erase( uint32_t iPosition, uint32_t nBytes ) noexcept
+	{
+		return tryErase( iPosition, nBytes );
+	}
+
+	[[nodiscard]] bool try_get_byte( uint32_t iPosition, char& nByte ) const noexcept
+	{
+		return tryGetByte( iPosition, nByte );
+	}
+
+	[[nodiscard]] bool try_copy_to( char *pOutput, uint32_t nCapacity ) const noexcept
+	{
+		return tryCopyTo( pOutput, nCapacity );
+	}
 
 private:
 	static constexpr uint32_t INVALID = UINT32_MAX;
+	[[nodiscard]] bool overlapsStorage( SIRStringView view ) const noexcept;
 	[[nodiscard]] uint32_t length( uint32_t iPage ) const noexcept;
 	[[nodiscard]] uint32_t locate( uint32_t& iPosition, uint32_t& iPrevious, uint32_t *pRank = nullptr ) const noexcept;
 	[[nodiscard]] uint32_t allocateAfter( uint32_t iPrevious ) noexcept;
@@ -78,8 +102,9 @@ private:
 	SIRPagedGapStorage m_Storage;
 	uint32_t m_iHead{ INVALID };
 	uint32_t m_iFree{ INVALID };
+	uint32_t m_nVirgin{};
 	uint32_t m_nFree{};
 	uint32_t m_nLength{};
 };
 
-#endif // __SIR_PAGED_GAP_BUFFER_H__
+#endif // __SIR_PAGEDGAPBUFFER_H__

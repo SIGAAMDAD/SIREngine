@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_MPSC_EVENT_QUEUE_H__
-#define __SIR_MPSC_EVENT_QUEUE_H__
+#ifndef __SIR_MPSCEVENTQUEUE_H__
+#define __SIR_MPSCEVENTQUEUE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -145,4 +145,4 @@ private:
 	SIRMPSCEventSlot<TPayload> m_Slots[Capacity];
 };
 
-#endif // __SIR_MPSC_EVENT_QUEUE_H__
+#endif // __SIR_MPSCEVENTQUEUE_H__

@@ -23,7 +23,7 @@ static bool sirHiZValidHandle( const sirGraphicsHandle_t& handle, SIRGraphicsHan
 static bool sirHiZSameHandle( const sirGraphicsHandle_t& first, const sirGraphicsHandle_t& second ) noexcept
 {
 	return first.nSlot == second.nSlot && first.nGeneration == second.nGeneration && first.nDeviceGeneration == second.nDeviceGeneration &&
-	       first.eType == second.eType;
+		first.eType == second.eType;
 }
 
 static bool sirHiZValidPass( const SIRHiZDispatch& pass, const SIRHiZLayout& layout, uint32_t iMip ) noexcept
@@ -48,13 +48,13 @@ static bool sirHiZValidPass( const SIRHiZDispatch& pass, const SIRHiZLayout& lay
 		return false;
 	}
 	if ( iMip == 0 ) {
-		const uint64_t nRight = static_cast<uint64_t>(pass.parameters.nSourceOriginX) + destination.nWidth;
-		const uint64_t nBottom = static_cast<uint64_t>(pass.parameters.nSourceOriginY) + destination.nHeight;
+		const uint64_t nRight = static_cast<uint64_t>( pass.parameters.nSourceOriginX ) + destination.nWidth;
+		const uint64_t nBottom = static_cast<uint64_t>( pass.parameters.nSourceOriginY ) + destination.nHeight;
 		return nRight <= pass.parameters.nSourceWidth && nBottom <= pass.parameters.nSourceHeight;
 	}
 	const SIRHiZMip& source = layout.szMips[iMip - 1];
-	return pass.parameters.nSourceWidth == source.nWidth && pass.parameters.nSourceHeight == source.nHeight &&
-	       pass.parameters.nSourceOriginX == 0 && pass.parameters.nSourceOriginY == 0;
+	return pass.parameters.nSourceWidth == source.nWidth && pass.parameters.nSourceHeight == source.nHeight && pass.parameters.nSourceOriginX == 0 &&
+		pass.parameters.nSourceOriginY == 0;
 }
 
 static SIRGraphicsResult sirHiZValidateRecording( const SIRHiZCommandResources& resources ) noexcept
@@ -67,15 +67,17 @@ static SIRGraphicsResult sirHiZValidateRecording( const SIRHiZCommandResources& 
 	if ( pyramid.nWidth == 0 || pyramid.nHeight == 0 || pyramid.nDepth != 1 || pyramid.nArrayLayers != 1 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	if ( pyramid.nSampleCount != 1 || pyramid.eFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_R32_FLOAT || pyramid.eDimension != SIRGraphicsTextureDimension::SIR_GRAPHICS_TEXTURE_2D ||
-	     pyramid.eMemory != SIRGraphicsMemoryClass::SIR_GRAPHICS_MEMORY_GPU_LOCAL ) {
+	if ( pyramid.nSampleCount != 1 || pyramid.eFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_R32_FLOAT ||
+		 pyramid.eDimension != SIRGraphicsTextureDimension::SIR_GRAPHICS_TEXTURE_2D ||
+		 pyramid.eMemory != SIRGraphicsMemoryClass::SIR_GRAPHICS_MEMORY_GPU_LOCAL ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	constexpr uint32_t REQUIRED_USAGE = static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED) | static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_STORAGE);
+	constexpr uint32_t REQUIRED_USAGE = static_cast<uint32_t>( SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED ) |
+		static_cast<uint32_t>( SIRGraphicsUsage::SIR_GRAPHICS_USAGE_STORAGE );
 	if ( ( pyramid.nUsage & REQUIRED_USAGE ) != REQUIRED_USAGE ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	SIRHiZLayout layout {};
+	SIRHiZLayout layout{};
 	if ( sirHiZCalculateLayout( pyramid.nWidth, pyramid.nHeight, &layout ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
@@ -87,19 +89,21 @@ static SIRGraphicsResult sirHiZValidateRecording( const SIRHiZCommandResources& 
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_HANDLE;
 	}
 	if ( !sirHiZValidHandle( resources.hPyramidTexture, SIRGraphicsHandleType::SIR_GRAPHICS_HANDLE_TEXTURE, nGeneration ) ||
-	     sirHiZSameHandle( resources.hDepthTexture, resources.hPyramidTexture ) ) {
+		 sirHiZSameHandle( resources.hDepthTexture, resources.hPyramidTexture ) ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_HANDLE;
 	}
 	if ( !sirHiZValidHandle( resources.hCopyPipeline, SIRGraphicsHandleType::SIR_GRAPHICS_HANDLE_PIPELINE, nGeneration ) ||
-	     !sirHiZValidHandle( resources.hReducePipeline, SIRGraphicsHandleType::SIR_GRAPHICS_HANDLE_PIPELINE, nGeneration ) ) {
+		 !sirHiZValidHandle( resources.hReducePipeline, SIRGraphicsHandleType::SIR_GRAPHICS_HANDLE_PIPELINE, nGeneration ) ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_HANDLE;
 	}
-	if ( resources.eDepthBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_DEPTH_WRITE && resources.eDepthBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_DEPTH_READ &&
-	     resources.eDepthBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_READ ) {
+	if ( resources.eDepthBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_DEPTH_WRITE &&
+		 resources.eDepthBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_DEPTH_READ &&
+		 resources.eDepthBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_READ ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	if ( resources.ePyramidBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_UNDEFINED && resources.ePyramidBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_COMMON &&
-	     resources.ePyramidBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_READ ) {
+	if ( resources.ePyramidBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_UNDEFINED &&
+		 resources.ePyramidBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_COMMON &&
+		 resources.ePyramidBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_READ ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 	for ( uint32_t iMip = 0; iMip < layout.nMipCount; ++iMip ) {
@@ -113,10 +117,9 @@ static SIRGraphicsResult sirHiZValidateRecording( const SIRHiZCommandResources& 
 	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 }
 
-static sirGraphicsBarrier_t sirHiZTransition( sirGraphicsHandle_t hResource, SIRGraphicsState eBefore, SIRGraphicsState eAfter,
-                                              uint32_t iMip ) noexcept
+static sirGraphicsBarrier_t sirHiZTransition( sirGraphicsHandle_t hResource, SIRGraphicsState eBefore, SIRGraphicsState eAfter, uint32_t iMip ) noexcept
 {
-	sirGraphicsBarrier_t barrier {};
+	sirGraphicsBarrier_t barrier{};
 	barrier.eType = SIRGraphicsBarrierType::SIR_GRAPHICS_BARRIER_TRANSITION;
 	barrier.hResource = hResource;
 	barrier.eBefore = eBefore;
@@ -145,15 +148,27 @@ SIRGraphicsResult sirHiZRecordPyramid( SIRGraphicsCommandList& commands, const S
 		uint32_t nBarrierCount = 0;
 		if ( iMip == 0 ) {
 			if ( resources.eDepthBefore != SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_READ ) {
-				szBarriers[nBarrierCount++] =
-				    sirHiZTransition( resources.hDepthTexture, resources.eDepthBefore, SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_READ, 0 );
+				szBarriers[nBarrierCount++] = sirHiZTransition(
+					resources.hDepthTexture,
+					resources.eDepthBefore,
+					SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_READ,
+					0
+				);
 			}
 		} else {
-			szBarriers[nBarrierCount++] =
-			    sirHiZTransition( resources.hPyramidTexture, SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_WRITE, SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_READ, iMip - 1 );
+			szBarriers[nBarrierCount++] = sirHiZTransition(
+				resources.hPyramidTexture,
+				SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_WRITE,
+				SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_READ,
+				iMip - 1
+			);
 		}
-		szBarriers[nBarrierCount++] =
-		    sirHiZTransition( resources.hPyramidTexture, resources.ePyramidBefore, SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_WRITE, iMip );
+		szBarriers[nBarrierCount++] = sirHiZTransition(
+			resources.hPyramidTexture,
+			resources.ePyramidBefore,
+			SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_WRITE,
+			iMip
+		);
 		SIRGraphicsResult eResult = commands.barrier( szBarriers, nBarrierCount );
 		if ( eResult != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 			return eResult;
@@ -173,7 +188,11 @@ SIRGraphicsResult sirHiZRecordPyramid( SIRGraphicsCommandList& commands, const S
 			return eResult;
 		}
 	}
-	const sirGraphicsBarrier_t finalBarrier =
-	    sirHiZTransition( resources.hPyramidTexture, SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_WRITE, SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_READ, plan.nPassCount - 1 );
+	const sirGraphicsBarrier_t finalBarrier = sirHiZTransition(
+		resources.hPyramidTexture,
+		SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_WRITE,
+		SIRGraphicsState::SIR_GRAPHICS_STATE_SHADER_READ,
+		plan.nPassCount - 1
+	);
 	return commands.barrier( &finalBarrier, 1 );
 }

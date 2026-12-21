@@ -25,11 +25,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include "SIRD3D11Shader.h"
+#include <slang.h>
 
 class SIRD3D11VertexShader final : public SIRD3D11Shader<ID3D11VertexShader>
 {
 public:
-	explicit SIRD3D11VertexShader( const SIRD3D11Device& dxDevice ) noexcept;
+	explicit SIRD3D11VertexShader( const SIRSharedPtr<SIRRenderDevice>& pDevice, slang::IBlob *pBlob ) noexcept;
 	SIRD3D11VertexShader( const SIRD3D11VertexShader& ) noexcept = delete;
 	SIRD3D11VertexShader( SIRD3D11VertexShader&& ) noexcept = delete;
 

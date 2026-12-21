@@ -117,7 +117,6 @@ struct SIRHLODResult
 };
 
 class SIRCookedMesh;
-using SIRHLODStoreProxyFn = bool ( * )( void *pContext, uint32_t iNode, const SIRCookedMesh& rProxy ) noexcept;
 
 // Owns the cooked buffers until SIRPack serialization or runtime registration.
 class SIRCookedMesh final
@@ -143,18 +142,23 @@ public:
 	SIRVector<uint16_t> m_jointPalette;
 };
 
-using SIRMeshImportFn = bool ( * )( void *pContext, const SIRString& path, SIRSpan<const SIRPreparedMeshlet>& rMeshlets ) noexcept;
-using SIRMeshIndexedImportFn = bool ( * )( void *pContext, const SIRString& path, SIRSpan<const SIRMeshIndexedSurface>& rSurfaces ) noexcept;
-using SIRMeshStoreFn = bool ( * )( void *pContext, const SIRString& path, const SIRCookedMesh& rMesh ) noexcept;
-
 class SIRMeshCooker final : public SIROfflineCooker
 {
 public:
 	explicit SIRMeshCooker( const SIRContainerAllocator *pAllocator ) noexcept;
 	~SIRMeshCooker( void ) noexcept override;
 
-	void configure( SIRMeshImportFn pImport, SIRMeshStoreFn pStore, void *pContext ) noexcept;
-	void configureIndexed( SIRMeshIndexedImportFn pImport, SIRMeshStoreFn pStore, void *pContext, const SIRMeshCookSettings& settings ) noexcept;
+	void configure(
+		bool ( *pImport )( void *, const SIRString&, SIRSpan<const SIRPreparedMeshlet>& ) noexcept,
+		bool ( *pStore )( void *, const SIRString&, const SIRCookedMesh& ) noexcept,
+		void *pContext
+	) noexcept;
+	void configureIndexed(
+		bool ( *pImport )( void *, const SIRString&, SIRSpan<const SIRMeshIndexedSurface>& ) noexcept,
+		bool ( *pStore )( void *, const SIRString&, const SIRCookedMesh& ) noexcept,
+		void *pContext,
+		const SIRMeshCookSettings& settings
+	) noexcept;
 	void cook( const SIRString& path ) noexcept override;
 	bool setQuantization( const float ( &gridOrigin )[3], float fGridStep ) noexcept;
 
@@ -173,7 +177,12 @@ public:
 	bool cookHLOD( SIRSpan<const SIRMeshHLODInstance> instances, const SIRMeshCookSettings& settings, SIRCookedMesh& output ) noexcept;
 
 	// Spatial binary hierarchy. Emits one cooked merged proxy for each internal node.
-	bool cookHLODHierarchy( const SIRHLODRecipe& recipe, SIRHLODResult& output, SIRHLODStoreProxyFn pStore, void *pContext ) noexcept;
+	bool cookHLODHierarchy(
+		const SIRHLODRecipe& recipe,
+		SIRHLODResult& output,
+		bool ( *pStore )( void *, uint32_t, const SIRCookedMesh& ) noexcept,
+		void *pContext
+	) noexcept;
 
 	bool succeeded( void ) const noexcept;
 
@@ -190,10 +199,10 @@ public:
 
 private:
 	const SIRContainerAllocator *m_pAllocator;
-	SIRMeshImportFn m_pImport = nullptr;
-	SIRMeshIndexedImportFn m_pIndexedImport = nullptr;
+	bool ( *m_pImport )( void *, const SIRString&, SIRSpan<const SIRPreparedMeshlet>& ) noexcept = nullptr;
+	bool ( *m_pIndexedImport )( void *, const SIRString&, SIRSpan<const SIRMeshIndexedSurface>& ) noexcept = nullptr;
 	SIRMeshCookSettings m_settings;
-	SIRMeshStoreFn m_pStore = nullptr;
+	bool ( *m_pStore )( void *, const SIRString&, const SIRCookedMesh& ) noexcept = nullptr;
 	void *m_pContext = nullptr;
 	bool m_bLastSuccess = false;
 	SIRVec3 m_gridOrigin{};

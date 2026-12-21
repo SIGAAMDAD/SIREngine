@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v2. If a copy of the MPL was not distributed with this
+License, v. 2.0. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -13,11 +13,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RESOURCE_PTR_H__
-#define __SIR_RESOURCE_PTR_H__
+#ifndef __SIR_RESOURCEPTR_H__
+#define __SIR_RESOURCEPTR_H__
 
 #include <Core/SIRPCH.h>
-#include <Resources/SIRResourceGraph.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -25,119 +24,140 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-template <class T>
-class SIRResourceReadPtr;
-template <class T>
-class SIRResourceWritePtr;
-// Graph-backed resource ownership. Holds a reference on the resource for the
-// lifetime of the pointer. Copyable (adds a reference), movable.
-template <class T>
-class SIRResourcePtr
+#include "SIRResourceGraph.h"
+#include "SIRResourceReadPtr.h"
+#include "SIRResourceWritePtr.h"
+
+// Persistent, typed ownership of a registered resource. Only a scoped access
+// pointer can dereference the underlying object.
+template<typename T>
+class SIRResourcePtr final
 {
 public:
 	SIRResourcePtr( void ) noexcept = default;
 
-	SIRResourcePtr( const SIRResourcePtr& o ) noexcept : m_graph( o.m_graph ), m_handle( o.m_handle )
+	SIRResourcePtr( const SIRResourcePtr& other ) noexcept
 	{
-		if ( m_graph && !m_graph->retain( m_handle ) ) {
-			m_graph = nullptr;
+		if ( other.m_pGraph ) {
+			SIR_CHECK( other.m_pGraph->retain( other.m_handle ) );
+			m_pGraph = other.m_pGraph;
+			m_handle = other.m_handle;
 		}
 	}
 
-	SIRResourcePtr& operator=( const SIRResourcePtr& o ) noexcept
+	SIRResourcePtr( SIRResourcePtr&& other ) noexcept
+		: m_pGraph( std::exchange( other.m_pGraph, nullptr ) ),
+		  m_handle( std::exchange( other.m_handle, {} ) )
 	{
-		if ( this != &o ) {
-			SIRResourcePtr tmp( o );
-			*this = std::move( tmp );
-		}
-		return *this;
 	}
 
-	SIRResourcePtr( SIRResourcePtr&& o ) noexcept : m_graph( o.m_graph ), m_handle( o.m_handle )
-	{
-		o.m_graph = nullptr;
-	}
-
-	SIRResourcePtr& operator=( SIRResourcePtr&& o ) noexcept
-	{
-		if ( this != &o ) {
-			reset();
-			m_graph = o.m_graph;
-			m_handle = o.m_handle;
-			o.m_graph = nullptr;
-		}
-		return *this;
-	}
-
-	~SIRResourcePtr( void ) noexcept
+	~SIRResourcePtr() noexcept
 	{
 		reset();
 	}
 
-	void reset( void ) noexcept
+	SIRResourcePtr& operator=( const SIRResourcePtr& other ) noexcept
 	{
-		if ( m_graph ) {
-			m_graph->release( m_handle );
-			m_graph = nullptr;
+		if ( this != &other ) {
+			SIRResourcePtr copy( other );
+			*this = std::move( copy );
 		}
-		m_handle = {};
+		return *this;
 	}
 
-	explicit operator bool( void ) const noexcept
+	SIRResourcePtr& operator=( SIRResourcePtr&& other ) noexcept
 	{
-		return m_graph != nullptr;
+		if ( this != &other ) {
+			reset();
+			m_pGraph = std::exchange( other.m_pGraph, nullptr );
+			m_handle = std::exchange( other.m_handle, {} );
+		}
+		return *this;
 	}
 
-	SIRResourceHandle handle( void ) const noexcept
+	operator bool( void ) const noexcept
+	{
+		return m_pGraph != nullptr;
+	}
+
+	SIR_NODISCARD constexpr bool isValid( void ) const noexcept
+	{
+		return m_pGraph != nullptr;
+	}
+
+	SIR_NODISCARD SIRResourceHandle getHandle( void ) const noexcept
 	{
 		return m_handle;
 	}
 
-	// Acquires a read lease on the current (or specified) published representation.
-	SIRResourceResult read( SIRResourceGraph::Group group, SIRResourceReadPtr<T>& out, uint64_t version = 0 ) const noexcept
+	// Non-owning graph association; valid for the lifetime of this owner.
+	SIR_NODISCARD SIRResourceGraph *getGraph( void ) const noexcept
 	{
-		if ( !m_graph || out ) {
-			return SIRResourceResult::Invalid;
-		}
-
-		const void *data = nullptr;
-		SIRResourceGraph::Result result = m_graph->lease( m_handle, group, version, out.m_lease, &data );
-		if ( result == SIRResourceResult::Ok ) {
-			out.m_data = static_cast<const T *>( data );
-		}
-
-		return result;
+		return m_pGraph;
 	}
 
-	SIRResourceResult writeFixed( SIRResourceGraph::Group group, bool bModify, SIRResourceWritePtr<T>& rOut ) const noexcept
+	bool operator==( const SIRResourcePtr& rOther ) const noexcept
 	{
-		return write( group, nullptr, nullptr, bModify, rOut );
+		return m_pGraph == rOther.m_pGraph && m_handle == rOther.m_handle;
 	}
 
-	// Reserves an exclusive writable representation.
-	SIRResourceResult write( SIRResourceGraph::Group group, SIRResourceGraph::Factory factory, void *context, bool fromCurrent, SIRResourceWritePtr<T>& out ) const noexcept
+	bool operator!=( const SIRResourcePtr& rOther ) const noexcept
 	{
-		if ( !m_graph || out ) {
-			return SIRResourceResult::Invalid;
-		}
+		return !( *this == rOther );
+	}
 
-		SIRResourceReservation reservation{};
-		void *data = nullptr;
-		SIRResourceGraph::Result result = m_graph->reserve( m_handle, group, SIRResourceGraph::typeTag<T>(), factory, context, fromCurrent, reservation, data );
-		if ( result == SIRResourceResult::Ok ) {
-			out.m_graph = m_graph;
-			out.m_handle = m_handle;
-			out.m_reservation = reservation;
-			out.m_group = group;
-			out.m_data = static_cast<T *>( data );
+	void swap( SIRResourcePtr& rOther ) noexcept
+	{
+		std::swap( m_pGraph, rOther.m_pGraph );
+		std::swap( m_handle, rOther.m_handle );
+	}
+
+	void reset() noexcept
+	{
+		if ( m_pGraph ) {
+			m_pGraph->release( m_handle );
+			m_pGraph = nullptr;
+			m_handle = {};
 		}
-		return result;
+	}
+
+	// Ownership transfers only on successful registration.
+	SIR_NODISCARD static SIRResourcePtr create(
+		SIRResourceGraph& rGraph,
+		T *pResource,
+		SIRResourceGraph::DestroyFunction pDestroy,
+		SIRResourceGraph::Failure *pFailure = nullptr
+	) noexcept
+	{
+		static_assert( !std::is_const<T>::value && !std::is_void<T>::value, "Register an exact mutable object type" );
+		const SIRResourceHandle handle = rGraph.registerObject( pResource, SIRResourceGraph::typeTag<T>(), pDestroy, pFailure );
+		return handle ? SIRResourcePtr( &rGraph, handle ) : SIRResourcePtr();
+	}
+
+	SIR_NODISCARD static SIRResourcePtr acquire( SIRResourceGraph& rGraph, SIRResourceHandle handle ) noexcept
+	{
+		return rGraph.retainTyped( handle, SIRResourceGraph::typeTag<T>() ) ? SIRResourcePtr( &rGraph, handle ) : SIRResourcePtr();
+	}
+
+	SIR_NODISCARD SIRResourceReadPtr<T> read( SIRResourceGraph::Failure *pFailure = nullptr ) const noexcept
+	{
+		return SIRResourceReadPtr<T>( *this, pFailure );
+	}
+
+	SIR_NODISCARD SIRResourceWritePtr<T> write( SIRResourceGraph::Failure *pFailure = nullptr ) const noexcept
+	{
+		return SIRResourceWritePtr<T>( *this, pFailure );
 	}
 
 private:
-	friend class SIRResourceGraph;
-	SIRResourceGraph *m_graph = nullptr;
-	SIRResourceHandle m_handle{};
+	SIRResourcePtr( SIRResourceGraph *pGraph, SIRResourceHandle handle ) noexcept
+		: m_pGraph( pGraph ),
+		  m_handle( handle )
+	{
+	}
+
+	SIRResourceGraph *m_pGraph = nullptr;
+	SIRResourceHandle m_handle;
 };
 
-#endif // __SIR_RESOURCE_PTR_H__
+#endif // __SIR_RESOURCEPTR_H__

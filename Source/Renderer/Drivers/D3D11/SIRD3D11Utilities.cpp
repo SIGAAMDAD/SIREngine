@@ -1,4 +1,91 @@
 #include "SIRD3D11Utilities.h"
+#include "Renderer/RHI/SIRRenderTypes.h"
+#include <d3d11.h>
+
+D3D11_BLEND_OP SIRD3D11Utilities::toBlendOp( SIRRenderBlendOp eBlendOp ) noexcept
+{
+	switch ( eBlendOp ) {
+	case SIRRenderBlendOp::Subtract:
+		return D3D11_BLEND_OP_SUBTRACT;
+	case SIRRenderBlendOp::ReverseSubtract:
+		return D3D11_BLEND_OP_REV_SUBTRACT;
+	case SIRRenderBlendOp::Add:
+		return D3D11_BLEND_OP_ADD;
+	case SIRRenderBlendOp::Maximum:
+		return D3D11_BLEND_OP_MAX;
+	case SIRRenderBlendOp::Minimum:
+		return D3D11_BLEND_OP_MIN;
+	}
+	return static_cast<D3D11_BLEND_OP>( -1 );
+}
+
+D3D11_BLEND SIRD3D11Utilities::toBlendFunction( SIRRenderBlendFactor eBlend ) noexcept
+{
+	switch ( eBlend ) {
+	case SIRRenderBlendFactor::One:
+		return D3D11_BLEND_ONE;
+	case SIRRenderBlendFactor::Zero:
+		return D3D11_BLEND_ZERO;
+	case SIRRenderBlendFactor::SourceColor:
+		return D3D11_BLEND_SRC_COLOR;
+	case SIRRenderBlendFactor::OneMinusSourceColor:
+		return D3D11_BLEND_INV_SRC_COLOR;
+	case SIRRenderBlendFactor::DestinationColor:
+		return D3D11_BLEND_DEST_COLOR;
+	case SIRRenderBlendFactor::OneMinusDestinationColor:
+		return D3D11_BLEND_INV_DEST_COLOR;
+	case SIRRenderBlendFactor::SourceAlpha:
+		return D3D11_BLEND_SRC_ALPHA;
+	case SIRRenderBlendFactor::OneMinusSourceAlpha:
+		return D3D11_BLEND_INV_SRC_ALPHA;
+	case SIRRenderBlendFactor::DestinationAlpha:
+		return D3D11_BLEND_DEST_ALPHA;
+	case SIRRenderBlendFactor::OneMinusDestinationAlpha:
+		return D3D11_BLEND_INV_DEST_ALPHA;
+	case SIRRenderBlendFactor::ConstantColor:
+		return D3D11_BLEND_BLEND_FACTOR;
+	case SIRRenderBlendFactor::OneMinusConstantColor:
+		return D3D11_BLEND_INV_BLEND_FACTOR;
+	case SIRRenderBlendFactor::ConstantAlpha:
+		return D3D11_BLEND_BLEND_FACTOR;
+	case SIRRenderBlendFactor::OneMinusConstantAlpha:
+		return D3D11_BLEND_INV_BLEND_FACTOR;
+	case SIRRenderBlendFactor::SourceAlphaSaturate:
+		return D3D11_BLEND_SRC_ALPHA_SAT;
+	case SIRRenderBlendFactor::Source1Color:
+		return D3D11_BLEND_SRC1_COLOR;
+	case SIRRenderBlendFactor::OneMinusSource1Color:
+		return D3D11_BLEND_INV_SRC1_COLOR;
+	case SIRRenderBlendFactor::Source1Alpha:
+		return D3D11_BLEND_SRC1_ALPHA;
+	case SIRRenderBlendFactor::OneMinusSource1Alpha:
+		return D3D11_BLEND_INV_SRC1_ALPHA;
+	}
+	return static_cast<D3D11_BLEND>( -1 );
+}
+
+D3D11_COMPARISON_FUNC SIRD3D11Utilities::toComparisonFunc( SIRRenderCompareOp eCompareOp ) noexcept
+{
+	switch ( eCompareOp ) {
+	case SIRRenderCompareOp::Always:
+		return D3D11_COMPARISON_ALWAYS;
+	case SIRRenderCompareOp::Equal:
+		return D3D11_COMPARISON_EQUAL;
+	case SIRRenderCompareOp::GreaterOrEqual:
+		return D3D11_COMPARISON_GREATER_EQUAL;
+	case SIRRenderCompareOp::Greater:
+		return D3D11_COMPARISON_GREATER;
+	case SIRRenderCompareOp::LessOrEqual:
+		return D3D11_COMPARISON_LESS_EQUAL;
+	case SIRRenderCompareOp::Less:
+		return D3D11_COMPARISON_LESS;
+	case SIRRenderCompareOp::NotEqual:
+		return D3D11_COMPARISON_NOT_EQUAL;
+	case SIRRenderCompareOp::Never:
+		return D3D11_COMPARISON_NEVER;
+	}
+	return static_cast<D3D11_COMPARISON_FUNC>( -1 );
+}
 
 DXGI_FORMAT SIRD3D11Utilities::toDXGIFormat( SIRRenderFormat eFormat ) noexcept
 {

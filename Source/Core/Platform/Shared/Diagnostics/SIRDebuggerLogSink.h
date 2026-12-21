@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_DEBUGGER_LOG_SINK_H__
-#define __SIR_DEBUGGER_LOG_SINK_H__
+#ifndef __SIR_DEBUGGERLOGSINK_H__
+#define __SIR_DEBUGGERLOGSINK_H__
 
 #include <Core/SIRPCH.h>
 
@@ -36,4 +36,4 @@ public:
 		return SIRLogSinkResult::LogSinkOk;
 	}
 };
-#endif // __SIR_DEBUGGER_LOG_SINK_H__
+#endif // __SIR_DEBUGGERLOGSINK_H__

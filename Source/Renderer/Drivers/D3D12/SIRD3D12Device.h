@@ -18,21 +18,43 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/SIRPCH.h>
 
-// clang-format off
-#ifndef SIR_PRAGMA_ONCE_SUPPORTED
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
-// clang-format on
 
 #include "SIRD3D12Shared.h"
+#include "../DXGI/SIRDXGIDevice.h"
 
-class SIRD3D12Device final
+class SIRD3D12Device final : public SIRDXGIDevice<D3D12Traits>
 {
 public:
+	SIRD3D12Device() noexcept;
+	SIRD3D12Device( const SIRD3D12Device& ) noexcept = delete;
+	SIRD3D12Device( SIRD3D12Device&& ) noexcept = delete;
 	~SIRD3D12Device() noexcept = default;
+
+	SIRD3D12Device& operator=( const SIRD3D12Device& ) noexcept = delete;
+	SIRD3D12Device& operator=( SIRD3D12Device&& ) noexcept = delete;
+
+	SIR_NODISCARD constexpr Microsoft::WRL::ComPtr<ID3D12Heap>& getHeap( void ) noexcept;
+	SIR_NODISCARD constexpr const Microsoft::WRL::ComPtr<ID3D12Heap>& getHeap( void ) const noexcept;
+
+#include "SIRD3D12DeviceProcMethods.inl"
 
 private:
 	Microsoft::WRL::ComPtr<IDXGISwapChain> m_pSwapChain;
+	Microsoft::WRL::ComPtr<ID3D12Device> m_pDevice;
+	Microsoft::WRL::ComPtr<ID3D12Heap> m_pHeap;
 };
+
+SIR_FORCEINLINE constexpr Microsoft::WRL::ComPtr<ID3D12Heap>& SIRD3D12Device::getHeap( void ) noexcept
+{
+	return m_pHeap;
+}
+
+SIR_FORCEINLINE constexpr const Microsoft::WRL::ComPtr<ID3D12Heap>& SIRD3D12Device::getHeap( void ) const noexcept
+{
+	return m_pHeap;
+}
 
 #endif // __SIR_D3D12_DEVICE_H__

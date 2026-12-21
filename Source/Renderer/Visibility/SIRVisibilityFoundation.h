@@ -28,7 +28,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 // The reference implementation is reverse-Z and conservative. GPU pipelines
 // consume these same contracts; FrameGraph owns scheduling in a later phase.
-enum class SIRVisibilityMode : uint8_t {
+enum class SIRVisibilityMode : uint8_t
+{
 	VisibilityDisabled = 0,
 	VisibilityHizTemporal = 1,
 	VisibilityHizTwoPhase = 2,
@@ -36,7 +37,8 @@ enum class SIRVisibilityMode : uint8_t {
 	VisibilityAuto = 4
 };
 
-enum class SIRVisibilityDepthConvention : uint8_t {
+enum class SIRVisibilityDepthConvention : uint8_t
+{
 	VisibilityReverseZ = 0,
 	VisibilityForwardZ = 1
 };
@@ -49,6 +51,7 @@ struct SIRVisibilityMethodDesc
 	uint32_t nMaximumCandidates;
 	uint32_t nMaximumDraws;
 };
+
 struct SIRVisibilityView
 {
 	uint64_t nViewId;
@@ -65,12 +68,14 @@ struct SIRVisibilityView
 	SIRVisibilityDepthConvention eDepthConvention;
 	bool bCameraCut;
 };
+
 struct SIRHiZMip
 {
 	uint64_t nOffset;
 	uint32_t nWidth;
 	uint32_t nHeight;
 };
+
 struct SIRHiZLayout
 {
 	uint32_t nWidth;
@@ -79,12 +84,14 @@ struct SIRHiZLayout
 	uint64_t nTexelCount;
 	SIRHiZMip szMips[32];
 };
+
 struct SIRHiZSource
 {
 	const float *pDepth;
 	uint64_t nTexelCapacity;
 	uint32_t nRowStride;
 };
+
 struct SIRHiZTest
 {
 	uint32_t nMinX;
@@ -96,12 +103,14 @@ struct SIRHiZTest
 	bool bOccluded;
 	uint32_t nSelectedMip;
 };
+
 struct SIRVisibilityCandidate
 {
 	uint32_t nInstanceId;
 	SIRHiZTest bounds;
 	bool bForceVisible;
 };
+
 struct SIRVisibilityCullDesc
 {
 	const SIRHiZLayout *pLayout;
@@ -111,6 +120,7 @@ struct SIRVisibilityCullDesc
 	uint32_t nCandidateCount;
 	bool bHistoryValid;
 };
+
 struct SIRVisibilityOutput
 {
 	uint32_t *pVisibleIds;
@@ -120,22 +130,20 @@ struct SIRVisibilityOutput
 	uint32_t nRejectedCapacity;
 	uint32_t nRejectedCount;
 };
+
 // Requires COMPUTE | SHADER_STORAGE | INDIRECT_DRAW for GPU modes.
 // AUTO is resolved to an explicit mode before validation and execution.
-SIRGraphicsResult sirVisibilityValidateMethod( const SIRVisibilityMethodDesc& method,
-                                                 const sirGraphicsCapabilities_t& capabilities ) noexcept;
+SIRGraphicsResult sirVisibilityValidateMethod( const SIRVisibilityMethodDesc& method, const sirGraphicsCapabilities_t& capabilities ) noexcept;
 bool sirVisibilityCanReuseHistory( const SIRVisibilityView& previous, const SIRVisibilityView& current ) noexcept;
 
 // Contiguous mip storage, including mip 0. The caller owns all memory.
 SIRGraphicsResult sirHiZCalculateLayout( uint32_t nWidth, uint32_t nHeight, SIRHiZLayout *pLayout ) noexcept;
-SIRGraphicsResult sirHiZBuildReference( const SIRHiZLayout& layout, const SIRHiZSource& source, float *pOutput,
-                                          uint64_t nOutputTexels ) noexcept;
+SIRGraphicsResult sirHiZBuildReference( const SIRHiZLayout& layout, const SIRHiZSource& source, float *pOutput, uint64_t nOutputTexels ) noexcept;
 
 // Rectangle uses half-open mip-0 pixel bounds. Any out-of-view rectangle
 // fails open. A result is occluded only when every covered pyramid texel
 // conclusively hides the candidate. This is a CPU correctness oracle.
-SIRGraphicsResult sirHiZTestRectangle( const SIRHiZLayout& layout, const float *pPyramid, uint64_t nPyramidTexels,
-                                         SIRHiZTest *pTest ) noexcept;
+SIRGraphicsResult sirHiZTestRectangle( const SIRHiZLayout& layout, const float *pPyramid, uint64_t nPyramidTexels, SIRHiZTest *pTest ) noexcept;
 
 // CPU reference for a complete culling/compaction cycle. Validates and counts
 // before publishing results; does not allocate or partially update the output.

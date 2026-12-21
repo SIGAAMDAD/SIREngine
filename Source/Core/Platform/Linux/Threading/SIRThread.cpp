@@ -14,9 +14,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Platform/Shared/Threading/SIRThread.h>
-#include <Core/Diagnostics/Crash/SIRCrashHandler.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 
 #include <pthread.h>
 #include <stdlib.h>
@@ -111,10 +110,11 @@ bool SIRThread::isCurrentThread( SIRThreadId hThread ) noexcept
 void *SIRThread::threadEntry( void *pUserData )
 {
 	SIRThread *pThread = static_cast<SIRThread *>( pUserData );
-	const bool bCrashRegistered = SIRCrashHandler::registerCurrentThread();
+	const LifecycleHooks *pHooks = s_pLifecycleHooks.load( std::memory_order_acquire );
+	const bool bRegistered = pHooks != nullptr && pHooks->pfnEnter();
 	pThread->m_pFunction( pThread->m_pUserData );
-	if ( bCrashRegistered ) {
-		SIRCrashHandler::unregisterCurrentThread();
+	if ( bRegistered ) {
+		pHooks->pfnExit();
 	}
 	pThread->m_bAlive.store( false, std::memory_order_release );
 	return nullptr;

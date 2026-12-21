@@ -13,16 +13,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WORK_STEALING_DEQUE_H__
-#define __SIR_WORK_STEALING_DEQUE_H__
+#ifndef __SIR_WORKSTEALINGDEQUE_H__
+#define __SIR_WORKSTEALINGDEQUE_H__
 
 #include <Core/SIRPCH.h>
-
-#ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
-#endif
-
+#include <Core/Containers/Detail/SIRConcurrentStorage.h>
 #include <Core/Containers/Detail/SIRConcurrentRingOps.h>
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 
 // Fixed-capacity Chase-Lev-style deque, one owner and many thieves. Atomic
 // task IDs avoid races when losing thieves overlap slot reuse. No resize.
@@ -32,13 +36,16 @@ class SIRWorkStealingDeque
 	static_assert( std::is_integral<TaskID>::value && std::is_unsigned<TaskID>::value && sizeof( TaskID ) <= 8, "Unsigned task ID required" );
 
 public:
-	explicit SIRWorkStealingDeque( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRWorkStealingDeque( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Slots( pAllocator )
 	{
 	}
 
 	SIRWorkStealingDeque( const SIRWorkStealingDeque& ) = delete;
 	SIRWorkStealingDeque& operator=( const SIRWorkStealingDeque& ) = delete;
+	SIRWorkStealingDeque( SIRWorkStealingDeque&& ) = delete;
+	SIRWorkStealingDeque& operator=( SIRWorkStealingDeque&& ) = delete;
+	~SIRWorkStealingDeque( void ) = default;
 
 	bool initialize( uint32_t nCapacity ) noexcept
 	{
@@ -51,15 +58,15 @@ public:
 	// Advisory only: a concurrent producer or thief may change the result.
 	bool may_have_work( void ) const noexcept
 	{
-		const uint64_t iTop = m_nTop.load(std::memory_order_acquire);
-		const uint64_t iBottom = m_nBottom.load(std::memory_order_acquire);
-		return SIRConcurrentRingOps::before(iTop, iBottom);
+		const uint64_t iTop = m_nTop.load( std::memory_order_acquire );
+		const uint64_t iBottom = m_nBottom.load( std::memory_order_acquire );
+		return SIRConcurrentRingOps::before( iTop, iBottom );
 	}
 
 	bool try_push_owner( TaskID iTask ) noexcept
 	{
 		const uint32_t nCapacity = m_Slots.size();
-		SIR_CONTAINER_REQUIRE( nCapacity != 0, false );
+		SIR_CONTAINER_TRY_REQUIRE( nCapacity != 0, false );
 		const uint64_t iBottom = m_nBottom.load( std::memory_order_relaxed );
 		if ( iBottom - m_nCachedTop >= nCapacity ) {
 			m_nCachedTop = m_nTop.load( std::memory_order_acquire );
@@ -75,7 +82,7 @@ public:
 	bool try_pop_owner( TaskID& iTask ) noexcept
 	{
 		const uint32_t nCapacity = m_Slots.size();
-		SIR_CONTAINER_REQUIRE( nCapacity != 0, false );
+		SIR_CONTAINER_TRY_REQUIRE( nCapacity != 0, false );
 		const uint64_t iBottom = m_nBottom.load( std::memory_order_relaxed ) - 1;
 		m_nBottom.store( iBottom, std::memory_order_relaxed );
 		std::atomic_thread_fence( std::memory_order_seq_cst );
@@ -96,10 +103,32 @@ public:
 		return true;
 	}
 
+	// Owner-only quiescent phase. All thieves must have exited and no thief
+	// may enter until this phase ends. Output order is identical to owner pops.
+	bool try_pop_owner_batch_quiescent( SIRSpan<TaskID> rOutput, uint32_t& nTransferred ) noexcept
+	{
+		nTransferred = 0;
+		const uint32_t nCapacity = m_Slots.size();
+		SIR_CONTAINER_TRY_REQUIRE( nCapacity != 0, false );
+		if ( rOutput.empty() ) {
+			return true;
+		}
+		SIR_CONTAINER_TRY_REQUIRE( rOutput.data() != nullptr, false );
+		const uint64_t iTop = m_nTop.load( std::memory_order_acquire );
+		const uint64_t iBottom = m_nBottom.load( std::memory_order_relaxed );
+		nTransferred = ( uint32_t )std::min( uint64_t( rOutput.size() ), iBottom - iTop );
+		for ( uint32_t i = 0; i < nTransferred; ++i ) {
+			rOutput[i] = m_Slots[( uint32_t )( iBottom - i - 1 ) & ( nCapacity - 1 )].nValue.load( std::memory_order_relaxed );
+		}
+		m_nBottom.store( iBottom - nTransferred, std::memory_order_release );
+		m_nCachedTop = iTop;
+		return nTransferred != 0;
+	}
+
 	bool try_steal( TaskID& iTask ) noexcept
 	{
 		const uint32_t nCapacity = m_Slots.size();
-		SIR_CONTAINER_REQUIRE( nCapacity != 0, false );
+		SIR_CONTAINER_TRY_REQUIRE( nCapacity != 0, false );
 		uint64_t iTop = m_nTop.load( std::memory_order_acquire );
 		std::atomic_thread_fence( std::memory_order_seq_cst );
 		const uint64_t iBottom = m_nBottom.load( std::memory_order_acquire );
@@ -121,11 +150,11 @@ public:
 	{
 		nTransferred = 0;
 		const uint32_t nCapacity = m_Slots.size();
-		SIR_CONTAINER_REQUIRE( nCapacity != 0, false );
+		SIR_CONTAINER_TRY_REQUIRE( nCapacity != 0, false );
 		if ( rInput.empty() ) {
 			return true;
 		}
-		SIR_CONTAINER_REQUIRE( rInput.data() != nullptr, false );
+		SIR_CONTAINER_TRY_REQUIRE( rInput.data() != nullptr, false );
 		const uint64_t iBottom = m_nBottom.load( std::memory_order_relaxed );
 		uint32_t nFree = nCapacity - ( uint32_t )( iBottom - m_nCachedTop );
 		if ( nFree < rInput.size() ) {
@@ -152,7 +181,7 @@ public:
 			return true;
 		}
 		const uint32_t nCapacity = m_Slots.size();
-		SIR_CONTAINER_REQUIRE( nCapacity != 0 && rOutput.data() != nullptr, false );
+		SIR_CONTAINER_TRY_REQUIRE( nCapacity != 0 && rOutput.data() != nullptr, false );
 		uint64_t iTop = m_nTop.load( std::memory_order_acquire );
 		const uint64_t iBottom = m_nBottom.load( std::memory_order_acquire );
 		if ( !SIRConcurrentRingOps::before( iTop, iBottom ) ) {
@@ -175,6 +204,13 @@ public:
 private:
 	struct Slot
 	{
+		Slot( void ) noexcept = default;
+		Slot( const Slot& ) = delete;
+		Slot& operator=( const Slot& ) = delete;
+		Slot( Slot&& ) = delete;
+		Slot& operator=( Slot&& ) = delete;
+		~Slot( void ) = default;
+
 		std::atomic<TaskID> nValue{ 0 };
 	};
 
@@ -184,4 +220,4 @@ private:
 	uint64_t m_nCachedTop = 0;
 };
 
-#endif // __SIR_WORK_STEALING_DEQUE_H__
+#endif // __SIR_WORKSTEALINGDEQUE_H__

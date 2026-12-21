@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SLAB_ALLOCATOR_H__
-#define __SIR_SLAB_ALLOCATOR_H__
+#ifndef __SIR_SLABALLOCATOR_H__
+#define __SIR_SLABALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -313,9 +313,10 @@ private:
 	uint64_t m_nColdActivations;
 	uint32_t m_nLiveSlots;
 	uint32_t m_nEmptyHead;
+	uint32_t m_nEmptyCount = 0;
 	uint32_t m_nPartialHead;
 	uint32_t m_nDormantHead;
 	uint64_t *m_pLiveBits;
 };
 
-#endif // __SIR_SLAB_ALLOCATOR_H__
+#endif // __SIR_SLABALLOCATOR_H__

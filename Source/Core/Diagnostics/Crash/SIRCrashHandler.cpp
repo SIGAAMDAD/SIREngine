@@ -15,12 +15,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Diagnostics/Crash/SIRCrashHandler.h>
 #include <Core/Diagnostics/SIREmergencyDiagnostics.h>
-#include <Core/Diagnostics/Logging/SIRLogTypes.h>
 #include <Core/Diagnostics/Debugging/SIRDiagnosticBreadcrumbs.h>
 #include <Core/Diagnostics/Backtrace/SIRBacktrace.h>
 #include <Core/Platform/Shared/Diagnostics/SIRPlatformCrash.h>
 #include <Core/Platform/Shared/SIRPlatformContext.h>
 #include <Core/Platform/Shared/Threading/SIRSync.h>
+#include <Core/Platform/Shared/Threading/SIRThread.h>
 #include <Core/Platform/Shared/Threading/SIRScopedLock.h>
 
 static SIRMutex g_CrashMutex;
@@ -43,17 +43,17 @@ static void sirCopyCrashText( char *pOutput, size_t nCapacity, SIRStringView tex
 	pOutput[nBytes] = '\0';
 }
 
-void SIRCrashHandler::recordLog( const SIRLogRecord& record ) noexcept
+void SIRCrashHandler::recordLogFields( uint64_t nTimestampNs, uint32_t nCategory, uint8_t nSeverity, SIRStringView message ) noexcept
 {
 	if ( !g_bCrashInstalled.load( std::memory_order_relaxed ) ) {
 		return;
 	}
 	SIRCrashLogRecord& r = g_RecentLogs[g_iRecentLog];
 	r = {};
-	r.nTimestampNs = record.nTimestampNs;
-	r.nCategory = record.nCategory;
-	r.nSeverity = static_cast<uint8_t>( record.eSeverity );
-	sirCopyCrashText( r.szMessage, sizeof( r.szMessage ), record.Message );
+	r.nTimestampNs = nTimestampNs;
+	r.nCategory = nCategory;
+	r.nSeverity = nSeverity;
+	sirCopyCrashText( r.szMessage, sizeof( r.szMessage ), message );
 	g_iRecentLog = ( g_iRecentLog + 1 ) & 7u;
 	if ( g_nRecentLogs < 8 ) {
 		++g_nRecentLogs;
@@ -101,6 +101,8 @@ bool SIRCrashHandler::initialize( const SIRCrashConfig& config ) noexcept
 		return false;
 	}
 	g_bCrashInstalled.store( true, std::memory_order_release );
+	static constexpr SIRThread::LifecycleHooks HOOKS{ &SIRCrashHandler::registerCurrentThread, &SIRCrashHandler::unregisterCurrentThread };
+	SIRThread::s_pLifecycleHooks.store( &HOOKS, std::memory_order_release );
 	return true;
 }
 
@@ -134,6 +136,7 @@ bool SIRCrashHandler::shutdown() noexcept
 	if ( !sirUnregisterCrashThreadLocked() ) {
 		return false;
 	}
+	SIRThread::s_pLifecycleHooks.store( nullptr, std::memory_order_release );
 	g_bCrashInstalled.store( false, std::memory_order_release );
 	SIRPlatformCrash::uninstall();
 	return true;

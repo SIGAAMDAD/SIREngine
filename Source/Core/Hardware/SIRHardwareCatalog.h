@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_HARDWARE_CATALOG_H__
-#define __SIR_HARDWARE_CATALOG_H__
+#ifndef __SIR_HARDWARECATALOG_H__
+#define __SIR_HARDWARECATALOG_H__
 
 #include <Core/SIRPCH.h>
 
@@ -65,4 +65,4 @@ private:
 	SIRHardwareResult m_eSnapshotResult{ SIRHardwareResult::HardwareInvalid };
 };
 
-#endif // __SIR_HARDWARE_CATALOG_H__
+#endif // __SIR_HARDWARECATALOG_H__

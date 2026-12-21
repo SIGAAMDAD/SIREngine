@@ -14,13 +14,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Platform/Shared/Files/SIRPlatformRootDirectory.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
 
 bool SIRPlatformRootDirectory::validRelative( SIRStringView path ) noexcept
 {
 	if ( !path.getData() || path.isEmpty() || path.getSize() >= SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES || !SIRStringOps::isValidUtf8( path ) ) {
 		return false;
 	}
+
 	uint32_t nStart = 0;
 	for ( uint32_t i = 0; i <= path.getSize(); ++i ) {
 		if ( i == path.getSize() || path.at( i ) == '/' ) {
@@ -30,6 +31,7 @@ bool SIRPlatformRootDirectory::validRelative( SIRStringView path ) noexcept
 			nStart = i + 1;
 			continue;
 		}
+
 		const uint8_t nByte = static_cast<uint8_t>( path.at( i ) );
 		if ( nByte < 0x20 || nByte == 0x7f || nByte == '\\' || nByte == ':' || nByte == '%' || nByte == '"' || nByte == '<' || nByte == '>' || nByte == '|' ||
 			 nByte == '?' || nByte == '*' ) {
@@ -41,9 +43,7 @@ bool SIRPlatformRootDirectory::validRelative( SIRStringView path ) noexcept
 
 SIRFileResult SIRPlatformRootDirectory::openRead( const char *pszRelativePath, SIRPlatformFile *pFile ) const noexcept
 {
-	return openFile(
-		SIRStringView::fromCString( pszRelativePath, SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES ), static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ), pFile
-	);
+	return openFile( SIRStringView::fromCString( pszRelativePath, SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES ), SIRFileOpenFlag::FileOpenRead, pFile );
 }
 
 static uint32_t sirRootParentBytes( SIRStringView path ) noexcept
@@ -88,4 +88,38 @@ SIRPlatformAtomicResult SIRPlatformRootDirectory::writeAtomically(
 		return SIRPlatformAtomicResult::AtomicSaveInvalidPath;
 	}
 	return SIRPlatformFileSystem::writeAtomicTransaction( { &parent, leaf, temporary.substr( nParentBytes ) }, bytes, expected );
+}
+
+SIRPlatformAtomicResult SIRPlatformRootDirectory::publishStaged( SIRStringView source, SIRStringView destination ) const noexcept
+{
+	if ( !validRelative( source ) || !validRelative( destination ) || source.equals( destination ) ) {
+		return SIRPlatformAtomicResult::AtomicSaveInvalidPath;
+	}
+
+	const uint32_t nParentBytes = sirRootParentBytes( destination );
+	if ( nParentBytes != sirRootParentBytes( source ) || !destination.substr( 0, nParentBytes ).equals( source.substr( 0, nParentBytes ) ) ) {
+		return SIRPlatformAtomicResult::AtomicSaveInvalidPath;
+	}
+
+	SIRPlatformRootDirectory parent;
+	SIRStringView leaf;
+	if ( openParent( destination, &parent, &leaf ) != SIRFileResult::FileOk ) {
+		return SIRPlatformAtomicResult::AtomicSaveInvalidPath;
+	}
+
+	const SIRStringView stagedLeaf = source.substr( nParentBytes );
+	SIRPlatformFile staged;
+
+	const SIRFileOpenFlag eFlags = SIRFileOpenFlag::FileOpenRead | SIRFileOpenFlag::FileOpenWrite;
+	if ( parent.openFile( stagedLeaf, eFlags, &staged ) != SIRFileResult::FileOk ) {
+		return SIRPlatformAtomicResult::AtomicSaveIoError;
+	}
+	if ( !parent.prepareReplacement( leaf, staged ) || staged.flush() != SIRFileResult::FileOk || staged.close() != SIRFileResult::FileOk ) {
+		return SIRPlatformAtomicResult::AtomicSaveIoError;
+	}
+	if ( parent.rename( stagedLeaf, leaf ) != SIRFileResult::FileOk ) {
+		return SIRPlatformAtomicResult::AtomicSaveIoError;
+	}
+
+	return parent.syncDirectory() ? SIRPlatformAtomicResult::AtomicSaveOk : SIRPlatformAtomicResult::AtomicSaveCommittedNotDurable;
 }

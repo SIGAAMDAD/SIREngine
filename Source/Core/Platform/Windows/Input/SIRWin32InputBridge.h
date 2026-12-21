@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WIN32_INPUT_BRIDGE_H__
-#define __SIR_WIN32_INPUT_BRIDGE_H__
+#ifndef __SIR_WIN32INPUTBRIDGE_H__
+#define __SIR_WIN32INPUTBRIDGE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Platform/Windows/Input/SIRWindowsRawBackend.h>
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 #include <Core/Input/SIRInputCursorMode.h>
 #include <Core/Platform/Windows/Window/SIRWindowDriverWin32.h>
 
@@ -64,4 +64,4 @@ private:
 	SIRInputCursorMode m_eCursorMode = SIRInputCursorMode::SIR_INPUT_CURSOR_FREE;
 };
 
-#endif // __SIR_WIN32_INPUT_BRIDGE_H__
+#endif // __SIR_WIN32INPUTBRIDGE_H__

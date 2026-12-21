@@ -86,21 +86,26 @@ static SIRGraphicsResult sirHiZBindingsValidate( const SIRHiZBindingsDesc& desc,
 	if ( desc.depth.texture.eFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D32_FLOAT ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
 	}
-	SIRHiZLayout layout {};
+	SIRHiZLayout layout{};
 	if ( sirHiZCalculateLayout( desc.pPlan->pyramid.nWidth, desc.pPlan->pyramid.nHeight, &layout ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	SIRHiZDispatchPlan expected {};
+	SIRHiZDispatchPlan expected{};
 	if ( sirHiZPlanDispatches( layout, desc.depth, &expected ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 	return sirHiZBindingsSamePlan( *desc.pPlan, expected ) ? SIRGraphicsResult::SIR_GRAPHICS_SUCCESS : SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 }
 
-static SIRGraphicsResult sirHiZBindingsCreateView( SIRRenderingDevice& device, sirGraphicsHandle_t hResource, uint32_t iMip,
-                                                     uint32_t nUsage, sirGraphicsHandle_t *pView ) noexcept
+static SIRGraphicsResult sirHiZBindingsCreateView(
+	SIRRenderingDevice& device,
+	sirGraphicsHandle_t hResource,
+	uint32_t iMip,
+	uint32_t nUsage,
+	sirGraphicsHandle_t *pView
+) noexcept
 {
-	sirGraphicsViewDesc_t view {};
+	sirGraphicsViewDesc_t view{};
 	view.hResource = hResource;
 	view.eFormat = SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_R32_FLOAT;
 	view.nBaseMip = iMip;
@@ -111,20 +116,19 @@ static SIRGraphicsResult sirHiZBindingsCreateView( SIRRenderingDevice& device, s
 	return device.createView( view, pView );
 }
 
-static SIRGraphicsResult sirHiZBindingsUpload( SIRRenderingDevice& device, const SIRHiZDispatchPlan& plan,
-                                                 SIRHiZBindings *pBindings ) noexcept
+static SIRGraphicsResult sirHiZBindingsUpload( SIRRenderingDevice& device, const SIRHiZDispatchPlan& plan, SIRHiZBindings *pBindings ) noexcept
 {
-	const uint64_t nTotalBytes = static_cast<uint64_t>(pBindings->nParameterStride) * plan.nPassCount;
-	sirGraphicsBufferDesc_t buffer {};
+	const uint64_t nTotalBytes = static_cast<uint64_t>( pBindings->nParameterStride ) * plan.nPassCount;
+	sirGraphicsBufferDesc_t buffer{};
 	buffer.nSizeBytes = nTotalBytes;
 	buffer.nAlignmentBytes = pBindings->nParameterStride;
-	buffer.nUsage = static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_CONSTANT);
+	buffer.nUsage = static_cast<uint32_t>( SIRGraphicsUsage::SIR_GRAPHICS_USAGE_CONSTANT );
 	buffer.eMemory = SIRGraphicsMemoryClass::SIR_GRAPHICS_MEMORY_CPU_UPLOAD;
 	SIRGraphicsResult eResult = device.createBuffer( buffer, &pBindings->hParameterBuffer );
 	if ( eResult != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return eResult;
 	}
-	sirGraphicsMappedBuffer_t mapped {};
+	sirGraphicsMappedBuffer_t mapped{};
 	eResult = device.mapBuffer( pBindings->hParameterBuffer, 0, nTotalBytes, &mapped );
 	if ( eResult != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return eResult;
@@ -133,9 +137,9 @@ static SIRGraphicsResult sirHiZBindingsUpload( SIRRenderingDevice& device, const
 	if ( mapped.pData == nullptr || mapped.nBytes < nTotalBytes ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_DRIVER_ERROR;
 	}
-	memset( mapped.pData, 0, static_cast<size_t>(nTotalBytes) );
+	memset( mapped.pData, 0, static_cast<size_t>( nTotalBytes ) );
 	for ( uint32_t iMip = 0; iMip < plan.nPassCount; ++iMip ) {
-		uint8_t *pDestination = static_cast<uint8_t *>(mapped.pData) + static_cast<uint64_t>(iMip) * pBindings->nParameterStride;
+		uint8_t *pDestination = static_cast<uint8_t *>( mapped.pData ) + static_cast<uint64_t>( iMip ) * pBindings->nParameterStride;
 		memcpy( pDestination, &plan.szPasses[iMip].parameters, sizeof( SIRHiZShaderParameters ) );
 	}
 	eResult = device.flushBuffer( pBindings->hParameterBuffer, 0, nTotalBytes );
@@ -149,8 +153,7 @@ static SIRGraphicsResult sirHiZBindingsUpload( SIRRenderingDevice& device, const
 	return eResult;
 }
 
-SIRGraphicsResult sirHiZBindingsCreate( SIRRenderingDevice& device, const SIRHiZBindingsDesc& desc,
-                                          SIRHiZBindings *pBindings ) noexcept
+SIRGraphicsResult sirHiZBindingsCreate( SIRRenderingDevice& device, const SIRHiZBindingsDesc& desc, SIRHiZBindings *pBindings ) noexcept
 {
 	if ( pBindings == nullptr ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -177,25 +180,35 @@ SIRGraphicsResult sirHiZBindingsCreate( SIRRenderingDevice& device, const SIRHiZ
 		return eResult;
 	}
 	// The shader reads depth through the native D32F depth-plane sampled view.
-	sirGraphicsViewDesc_t depthView {};
+	sirGraphicsViewDesc_t depthView{};
 	depthView.hResource = desc.hDepthTexture;
 	depthView.eFormat = SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D32_FLOAT;
 	depthView.nBaseMip = 0;
 	depthView.nMipLevels = 1;
 	depthView.nLayers = 1;
-	depthView.nUsage = static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED);
+	depthView.nUsage = static_cast<uint32_t>( SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED );
 	eResult = device.createView( depthView, &pBindings->hDepthView );
 	if ( eResult != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return eResult;
 	}
 	for ( uint32_t iMip = 0; iMip < pBindings->nPassCount; ++iMip ) {
-		eResult =
-		    sirHiZBindingsCreateView( device, desc.hPyramidTexture, iMip, static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED), &pBindings->szSampleViews[iMip] );
+		eResult = sirHiZBindingsCreateView(
+			device,
+			desc.hPyramidTexture,
+			iMip,
+			static_cast<uint32_t>( SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED ),
+			&pBindings->szSampleViews[iMip]
+		);
 		if ( eResult != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 			return eResult;
 		}
-		eResult =
-		    sirHiZBindingsCreateView( device, desc.hPyramidTexture, iMip, static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_STORAGE), &pBindings->szStorageViews[iMip] );
+		eResult = sirHiZBindingsCreateView(
+			device,
+			desc.hPyramidTexture,
+			iMip,
+			static_cast<uint32_t>( SIRGraphicsUsage::SIR_GRAPHICS_USAGE_STORAGE ),
+			&pBindings->szStorageViews[iMip]
+		);
 		if ( eResult != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 			return eResult;
 		}
@@ -208,8 +221,7 @@ SIRGraphicsResult sirHiZBindingsCreate( SIRRenderingDevice& device, const SIRHiZ
 		}
 		sirGraphicsDescriptorWrite_t szWrites[3];
 		memset( szWrites, 0, sizeof( szWrites ) );
-		szWrites[0] = { pBindings->hParameterBuffer, 0, 0, static_cast<uint64_t>(iMip) * pBindings->nParameterStride,
-		                sizeof( SIRHiZShaderParameters ) };
+		szWrites[0] = { pBindings->hParameterBuffer, 0, 0, static_cast<uint64_t>( iMip ) * pBindings->nParameterStride, sizeof( SIRHiZShaderParameters ) };
 		const sirGraphicsHandle_t hSource = iMip == 0 ? pBindings->hDepthView : pBindings->szSampleViews[iMip - 1];
 		szWrites[1] = { hSource, 1, 0, 0, 0 };
 		szWrites[2] = { pBindings->szStorageViews[iMip], 2, 0, 0, 0 };
@@ -239,8 +251,11 @@ SIRGraphicsResult sirHiZBindingsGetCommands( const SIRHiZBindings& bindings, SIR
 	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 }
 
-static SIRGraphicsResult sirHiZBindingsRetireHandle( SIRRenderingDevice& device, const sirGraphicsCompletionSet_t& completion,
-                                                       sirGraphicsHandle_t *pHandle ) noexcept
+static SIRGraphicsResult sirHiZBindingsRetireHandle(
+	SIRRenderingDevice& device,
+	const sirGraphicsCompletionSet_t& completion,
+	sirGraphicsHandle_t *pHandle
+) noexcept
 {
 	if ( pHandle->nGeneration == 0 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
@@ -252,8 +267,7 @@ static SIRGraphicsResult sirHiZBindingsRetireHandle( SIRRenderingDevice& device,
 	return eResult;
 }
 
-SIRGraphicsResult sirHiZBindingsRetire( SIRRenderingDevice& device, const sirGraphicsCompletionSet_t& completion,
-                                          SIRHiZBindings *pBindings ) noexcept
+SIRGraphicsResult sirHiZBindingsRetire( SIRRenderingDevice& device, const sirGraphicsCompletionSet_t& completion, SIRHiZBindings *pBindings ) noexcept
 {
 	if ( pBindings == nullptr || pBindings->nDeviceGeneration == 0 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -266,7 +280,7 @@ SIRGraphicsResult sirHiZBindingsRetire( SIRRenderingDevice& device, const sirGra
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 	pBindings->bReady = false;
-	const uint64_t nBytes = static_cast<uint64_t>(pBindings->nPassCount) * pBindings->nParameterStride;
+	const uint64_t nBytes = static_cast<uint64_t>( pBindings->nPassCount ) * pBindings->nParameterStride;
 	if ( pBindings->bMapped ) {
 		const SIRGraphicsResult eResult = device.unmapBuffer( pBindings->hParameterBuffer, 0, nBytes );
 		if ( eResult != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {

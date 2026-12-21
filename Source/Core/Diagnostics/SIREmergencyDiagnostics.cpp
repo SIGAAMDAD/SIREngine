@@ -13,13 +13,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Strings/SIRStringBuilder.h>
+#include <Core/Algorithms/SIRStringBuilder.h>
 #include <Core/Diagnostics/SIREmergencyDiagnostics.h>
 #include <Core/Diagnostics/Crash/SIRCrashHandler.h>
-#include <Core/Diagnostics/Logging/SIRLoggerSystem.h>
 #include <Core/Platform/Shared/Diagnostics/SIRPlatformDebug.h>
 
 std::atomic<uint32_t> SIREmergencyDiagnostics::s_nTerminating{ 0 };
+std::atomic<SIREmergencyDiagnostics::PanicSink> SIREmergencyDiagnostics::s_pfnPanicSink{ nullptr };
+
+void SIREmergencyDiagnostics::setPanicSink( PanicSink pfnSink ) noexcept
+{
+	if constexpr ( std::atomic<PanicSink>::is_always_lock_free ) {
+		s_pfnPanicSink.store( pfnSink, std::memory_order_release );
+	}
+}
 
 bool SIREmergencyDiagnostics::writeRecord( const SIREmergencyRecord& data ) noexcept
 {
@@ -55,8 +62,11 @@ bool SIREmergencyDiagnostics::writeRecord( const SIREmergencyRecord& data ) noex
 	for ( uint32_t i = 0; i < data.nFrameCount && i < 48; ++i ) {
 		char szFrame[96]{};
 		SIRStringBuilder frame{ szFrame, sizeof( szFrame ) };
-		frame.appendTruncated( "  #" ); frame.appendNumber( i ); frame.appendTruncated( " 0x" );
-		frame.appendNumber( data.szFrames[i], 16 ); frame.appendRepeated( '\n', 1 );
+		frame.appendTruncated( "  #" );
+		frame.appendNumber( i );
+		frame.appendTruncated( " 0x" );
+		frame.appendNumber( data.szFrames[i], 16 );
+		frame.appendRepeated( '\n', 1 );
 		static_cast<void>( SIRPlatformDebug::writeEmergency( { frame.getView().getData(), frame.getView().getSize() } ) );
 	}
 	return eResult == SIRDiagnosticResult::DiagnosticOk || eResult == SIRDiagnosticResult::DiagnosticPartial;
@@ -86,7 +96,12 @@ void SIREmergencyDiagnostics::finishTermination( const SIREmergencyRecord& data 
 {
 	static_cast<void>( writeRecord( data ) );
 	SIRCrashHandler::report( data );
-	SIRLoggerSystem::panic( data );
+	if constexpr ( std::atomic<PanicSink>::is_always_lock_free ) {
+		const PanicSink pfnSink = s_pfnPanicSink.load( std::memory_order_acquire );
+		if ( pfnSink != nullptr ) {
+			pfnSink( data );
+		}
+	}
 	SIRPlatformDebug::breakIfAttached();
 	SIRPlatformDebug::terminateImmediately();
 }

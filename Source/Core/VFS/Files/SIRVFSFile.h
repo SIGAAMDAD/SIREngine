@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VFS_FILE_H__
-#define __SIR_VFS_FILE_H__
+#ifndef __SIR_VFSFILE_H__
+#define __SIR_VFSFILE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,9 +26,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Platform/Shared/Files/SIRPlatformFile.h>
 #include <Core/Platform/Shared/Files/SIRPlatformFileMapping.h>
-#include <Core/Strings/SIRStringView.h>
+#include <Core/Base/SIRStringView.h>
 #include <Core/VFS/SIRVFSPath.h>
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 
 // File metadata exposed through SIRVirtualFileSystem::query and source
 // query. Mirrors the platform file info shape for logical VFS entries.
@@ -38,6 +38,25 @@ struct SIRVFSFileInfo
 	uint64_t nModifiedNanoseconds;
 	bool bRegularFile;
 	bool bDirectory;
+	// True when this entry is a symbolic link in the selected source.
+	bool bSymlink = false;
+};
+
+// Non-authorizing metadata for a logical link target. Resolved open and
+// enumeration remain Unsupported until receipts pin target identity and have
+// an explicit release lifecycle. The source lifetime field distinguishes
+// directory-source instances that share a mount slot and generation.
+struct SIRVFSLinkResolution final
+{
+	SIRVFSPath LogicalPath;
+	SIRVFSPath ResolvedPath;
+	uint32_t nSourceSlot = 0;
+	uint32_t nSourceGeneration = 0;
+	uint64_t nSourceLifetimeId = 0;
+	uint64_t nTargetDevice = 0;
+	uint64_t nTargetFileId = 0;
+	bool bDirectory = false;
+	bool bValid = false;
 };
 
 // Synchronous enumeration visitor. Name points at temporary storage valid
@@ -73,8 +92,15 @@ public:
 	}
 
 	// Get native platform file handle for async I/O (returns null for non-native files)
-	virtual void *getNativeHandle( void ) noexcept { return nullptr; }
-	virtual const void *getNativeHandle( void ) const noexcept { return nullptr; }
+	virtual void *getNativeHandle( void ) noexcept
+	{
+		return nullptr;
+	}
+
+	virtual const void *getNativeHandle( void ) const noexcept
+	{
+		return nullptr;
+	}
 
 	[[nodiscard]] virtual SIRFileResult read( void *pDestination, uint64_t nBytes, uint64_t *pTransferred ) noexcept = 0;
 	[[nodiscard]] virtual SIRFileResult readAt( uint64_t nOffset, void *pDestination, uint64_t nBytes, uint64_t *pTransferred ) const noexcept = 0;
@@ -94,4 +120,4 @@ protected:
 private:
 };
 
-#endif // __SIR_VFS_FILE_H__
+#endif // __SIR_VFSFILE_H__

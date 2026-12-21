@@ -345,8 +345,8 @@ static SIRAudioManifestResult validateAudioManifestBytes(
 	const uint64_t nAvailableCapabilities = rOptions.nAvailableCapabilities;
 	const SIRContainerAllocator *pAllocator = rOptions.pAllocator;
 	if ( pBytes == nullptr || ( pAllocator == nullptr || pAllocator->pfnAllocate == nullptr || pAllocator->pfnDeallocate == nullptr ) ||
-		 nBytes < sizeof( SIRAudioManifestHeader ) || nBytes > std::numeric_limits<uint32_t>::max() || eExpectedProvider <= SIRAudioProvider::AudioProviderNone ||
-		 eExpectedProvider > SIRAudioProvider::AudioProviderOpenal ) {
+		 nBytes < sizeof( SIRAudioManifestHeader ) || nBytes > std::numeric_limits<uint32_t>::max() ||
+		 eExpectedProvider <= SIRAudioProvider::AudioProviderNone || eExpectedProvider > SIRAudioProvider::AudioProviderOpenal ) {
 		return SIRAudioManifestResult::AudioManifestInvalidArgument;
 	}
 	const uint8_t *pSource = static_cast<const uint8_t *>( pBytes );

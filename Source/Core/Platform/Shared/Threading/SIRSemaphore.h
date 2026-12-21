@@ -65,6 +65,8 @@ public:
 	[[nodiscard]] SIRSemaphoreResult wait( void ) noexcept;
 	[[nodiscard]] SIRSemaphoreResult tryWait( void ) noexcept;
 	[[nodiscard]] SIRSemaphoreResult waitFor( uint32_t nMilliseconds ) noexcept;
+	// Interruptible relative deadline; zero is a nonblocking probe.
+	[[nodiscard]] SIRSemaphoreResult waitForNanoseconds( uint64_t nNanoseconds ) noexcept;
 	[[nodiscard]] SIRSemaphoreResult close( void ) noexcept;
 	bool isOpen( void ) const noexcept;
 

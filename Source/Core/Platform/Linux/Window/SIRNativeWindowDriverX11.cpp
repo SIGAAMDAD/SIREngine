@@ -74,8 +74,7 @@ static SIRWindowResult setX11Title( Display *pDisplay, Window hWindow, const cha
 	const Atom hUtf8 = XInternAtom( pDisplay, "UTF8_STRING", False );
 	if ( hName != None && hUtf8 != None ) {
 		XChangeProperty(
-			pDisplay, hWindow, hName, hUtf8, 8, PropModeReplace, reinterpret_cast<const unsigned char *>( pszTitle ), static_cast<int>( nLength )
-		);
+			pDisplay, hWindow, hName, hUtf8, 8, PropModeReplace, reinterpret_cast<const unsigned char *>( pszTitle ), static_cast<int>( nLength ) );
 	}
 	return SIRWindowResult::Ok;
 }
@@ -519,8 +518,7 @@ SIRWindowResult SIRNativeWindowDriverX11::createWindowNative( const SIRNativeWin
 	}
 
 	const int nScreen = DefaultScreen( m_pDisplay );
-	const Window hWindow = XCreateSimpleWindow(
-		m_pDisplay,
+	const Window hWindow = XCreateSimpleWindow( m_pDisplay,
 		RootWindow( m_pDisplay, nScreen ),
 		static_cast<int>( config.nPositionX ),
 		static_cast<int>( config.nPositionY ),
@@ -528,8 +526,7 @@ SIRWindowResult SIRNativeWindowDriverX11::createWindowNative( const SIRNativeWin
 		config.nHeight,
 		0,
 		0,
-		0
-	);
+		0 );
 	if ( hWindow == 0 ) {
 		return SIRWindowResult::NativeFailure;
 	}

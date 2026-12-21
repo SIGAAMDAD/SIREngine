@@ -15,10 +15,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Memory/Allocators/SIRVirtualStackAllocator.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
-#include <Core/Algorithms/SIRArithmeticOps.h>
+#include <Core/Base/SIRAssertCore.h>
 #include <Core/Memory/SIRMemorySegment.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 
 #include <cassert>
 #include <limits>
@@ -56,10 +55,16 @@ bool SIRVirtualStackAllocator::init( SIRMemorySegment *pSegment, SIRStackDecommi
 	}
 
 	const uint64_t nGuardOffset = pSegment->getReservedBytes() - nPageSize;
-	if ( !pSegment->decommit( nGuardOffset, nPageSize ) || !m_Linear.init( pSegment, nCommitIncrementBytes, nGuardOffset ) ) {
+	if ( !m_Linear.init( pSegment, nCommitIncrementBytes, nGuardOffset ) ) {
+		return false;
+	}
+	if ( !pSegment->decommit( nGuardOffset, nPageSize ) ) {
+		m_Linear.shutdown();
 		return false;
 	}
 
+	m_nQuietScopes = 0;
+	m_nQuietPeak = 0;
 	m_eMode = eMode;
 	return true;
 }
@@ -128,8 +133,20 @@ bool SIRVirtualStackAllocator::onStackEmpty( void )
 			return false;
 		}
 		const uint64_t nUnused = nCommitted > nKeep ? nCommitted - nKeep : 0;
-		if ( nUnused > nCommitted / 4 && !m_Linear.trimTo( nKeep ) ) {
-			return false;
+		if ( nUnused > nCommitted / 4 ) {
+			if ( nKeep > m_nQuietPeak ) {
+				m_nQuietPeak = nKeep;
+			}
+			if ( ++m_nQuietScopes >= 8 ) {
+				if ( !m_Linear.trimTo( m_nQuietPeak ) ) {
+					return false;
+				}
+				m_nQuietScopes = 0;
+				m_nQuietPeak = 0;
+			}
+		} else {
+			m_nQuietScopes = 0;
+			m_nQuietPeak = 0;
 		}
 	}
 

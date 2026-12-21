@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_X_INPUT_DECODER_H__
-#define __SIR_X_INPUT_DECODER_H__
+#ifndef __SIR_XINPUTDECODER_H__
+#define __SIR_XINPUTDECODER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -49,4 +49,4 @@ public:
 	static bool isButtonDown( const SIRXInputDecodedState& rState, uint32_t iButton ) noexcept;
 };
 
-#endif // __SIR_X_INPUT_DECODER_H__
+#endif // __SIR_XINPUTDECODER_H__

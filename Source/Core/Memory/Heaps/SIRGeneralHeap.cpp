@@ -22,7 +22,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Memory/Allocators/SIRTLSFAllocator.h>
 #include <Core/Memory/Allocators/SIRBuddyAllocator.h>
 #include <Core/Memory/Allocators/SIRPageRunAllocator.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 #include <Core/Memory/SIRMemorySegment.h>
 
 #include <cstring>
@@ -53,7 +53,7 @@ bool SIRGeneralHeap::init( const SIRGeneralHeapConfig& config )
 		 config.nLargeMinimumBytes <= config.nSmallMaximumBytes ) {
 		return false;
 	}
-	if ( !config.pSmall->owns( config.pSmallSegment->getBase() ) ) {
+	if ( config.pSmall->m_pSegment != config.pSmallSegment ) {
 		return false;
 	}
 	const bool bSharedOnly = config.pMediumSegment == nullptr && config.pLargeSegment == nullptr;
@@ -80,6 +80,15 @@ bool SIRGeneralHeap::init( const SIRGeneralHeapConfig& config )
 		}
 		if ( config.pSmallSegment->getManager() != config.pMediumSegment->getManager() ||
 			 config.pSmallSegment->getManager() != config.pLargeSegment->getManager() ) {
+			return false;
+		}
+		if ( config.pSmallSegment->getDomain() != config.pMediumSegment->getDomain() ||
+			 config.pSmallSegment->getDomain() != config.pLargeSegment->getDomain() ) {
+			return false;
+		}
+		const SIRMemorySegment *pMedium = config.bUseTLSF ? config.pTLSF->m_pSegment : config.pFreeList->m_pSegment;
+		const SIRMemorySegment *pLarge = config.bUsePageRuns ? config.pPageRuns->m_pSegment : config.pLarge->m_pSegment;
+		if ( pMedium != config.pMediumSegment || pLarge != config.pLargeSegment ) {
 			return false;
 		}
 	}
@@ -129,14 +138,7 @@ bool SIRGeneralHeap::init( const SIRGeneralHeapConfig& config )
 		}
 	}
 	m_Config = config;
-	m_Ranges[0] = { reinterpret_cast<uintptr_t>( config.pSmallSegment->getBase() ), config.pSmallSegment->getReservedBytes() };
-	m_Ranges[1] = bSharedOnly ? SIRRouteRange{}
-							  : SIRRouteRange{ reinterpret_cast<uintptr_t>( config.pMediumSegment->getBase() ), config.pMediumSegment->getReservedBytes() };
-	m_Ranges[2] = bSharedOnly ? SIRRouteRange{}
-							  : SIRRouteRange{ reinterpret_cast<uintptr_t>( config.pLargeSegment->getBase() ), config.pLargeSegment->getReservedBytes() };
-	m_Ranges[3] = config.pPersistentSegment == nullptr
-					  ? SIRRouteRange{}
-					  : SIRRouteRange{ reinterpret_cast<uintptr_t>( config.pPersistentSegment->getBase() ), config.pPersistentSegment->getReservedBytes() };
+	m_SmallRange = { reinterpret_cast<uintptr_t>( config.pSmallSegment->getBase() ), config.pSmallSegment->getReservedBytes() };
 	m_nSmallAlignment = config.pSmall->getMinimumAlignment();
 	buildRoutes();
 	m_bInitialized = true;
@@ -151,6 +153,11 @@ bool SIRGeneralHeap::isConfiguredForDomain( SIRMemoryDomain eDomain ) const noex
 		   ( m_Config.pPersistentSegment == nullptr || m_Config.pPersistentSegment->getDomain() == eDomain );
 }
 
+const SIRMemorySegment *SIRGeneralHeap::getBudgetSegment( void ) const noexcept
+{
+	return m_bInitialized ? m_Config.pSmallSegment : nullptr;
+}
+
 bool SIRGeneralHeap::attachThread( void )
 {
 	return m_bInitialized && m_Config.pSmall->attach();
@@ -161,18 +168,42 @@ bool SIRGeneralHeap::detachThread( void )
 	return m_bInitialized && m_Config.pSmall->detach();
 }
 
+const SIRMemorySegment *SIRGeneralHeap::segmentForRoute( uint32_t iRoute ) const noexcept
+{
+	switch ( iRoute ) {
+	case 0: return m_Config.pSmallSegment;
+	case 1: return m_Config.pMediumSegment;
+	case 2: return m_Config.pLargeSegment;
+	case 3: return m_Config.pPersistentSegment;
+	default: return nullptr;
+	}
+}
+
+bool SIRGeneralHeap::routeContains( uint32_t iRoute, uintptr_t nPointer ) const noexcept
+{
+	const SIRMemorySegment *pSegment = segmentForRoute( iRoute );
+	return pSegment != nullptr && nPointer - reinterpret_cast<uintptr_t>( pSegment->getBase() ) < pSegment->getReservedBytes();
+}
+
 void SIRGeneralHeap::buildRoutes( void )
 {
-	uintptr_t nFirst = m_Ranges[0].nBase;
-	uintptr_t nLast = nFirst + m_Ranges[0].nBytes;
+	SIRRouteRange szRanges[4]{};
+	for ( uint32_t i = 0; i < 4; ++i ) {
+		const SIRMemorySegment *pSegment = segmentForRoute( i );
+		if ( pSegment != nullptr ) {
+			szRanges[i] = { reinterpret_cast<uintptr_t>( pSegment->getBase() ), pSegment->getReservedBytes() };
+		}
+	}
+	uintptr_t nFirst = szRanges[0].nBase;
+	uintptr_t nLast = nFirst + szRanges[0].nBytes;
 	for ( uint32_t i = 1; i < 4; ++i ) {
-		if ( m_Ranges[i].nBytes == 0 ) {
+		if ( szRanges[i].nBytes == 0 ) {
 			continue;
 		}
-		if ( m_Ranges[i].nBase < nFirst ) {
-			nFirst = m_Ranges[i].nBase;
+		if ( szRanges[i].nBase < nFirst ) {
+			nFirst = szRanges[i].nBase;
 		}
-		const uintptr_t nEnd = m_Ranges[i].nBase + m_Ranges[i].nBytes;
+		const uintptr_t nEnd = szRanges[i].nBase + szRanges[i].nBytes;
 		if ( nEnd > nLast ) {
 			nLast = nEnd;
 		}
@@ -188,12 +219,12 @@ void SIRGeneralHeap::buildRoutes( void )
 		const uint64_t nStart = uint64_t( i ) * nBucketBytes;
 		uint8_t nRoute = 0;
 		for ( uint32_t j = 0; j < 4; ++j ) {
-			if ( m_Ranges[j].nBytes == 0 ) {
+			if ( szRanges[j].nBytes == 0 ) {
 				continue;
 			}
-			const uint64_t nBase = m_Ranges[j].nBase - nFirst;
-			if ( nStart < nBase + m_Ranges[j].nBytes && nBase < nStart + nBucketBytes ) {
-				const uint32_t nFull = nStart >= nBase && nStart + nBucketBytes <= nBase + m_Ranges[j].nBytes ? 0 : 128;
+			const uint64_t nBase = szRanges[j].nBase - nFirst;
+			if ( nStart < nBase + szRanges[j].nBytes && nBase < nStart + nBucketBytes ) {
+				const uint32_t nFull = nStart >= nBase && nStart + nBucketBytes <= nBase + szRanges[j].nBytes ? 0 : 128;
 				nRoute = nRoute == 0 ? static_cast<uint8_t>( nFull + j + 1 ) : 255;
 			}
 		}
@@ -207,7 +238,7 @@ SIRHeapRoute SIRGeneralHeap::routePointer( const void *pMemory ) const
 		return SIRHeapRoute::HeapNone;
 	}
 	const uintptr_t nPointer = reinterpret_cast<uintptr_t>( pMemory );
-	if ( nPointer - m_Ranges[0].nBase < m_Ranges[0].nBytes ) {
+	if ( nPointer - m_SmallRange.nBase < m_SmallRange.nBytes ) {
 		return SIRHeapRoute::HeapSmall;
 	}
 	const uint64_t nOffset = nPointer - m_nRouteBase;
@@ -222,15 +253,14 @@ SIRHeapRoute SIRGeneralHeap::routePointer( const void *pMemory ) const
 		return static_cast<SIRHeapRoute>( nRoute );
 	}
 	if ( nRoute >= 129 && nRoute <= 132 ) {
-		const SIRRouteRange& range = m_Ranges[nRoute - 129];
-		if ( nPointer - range.nBase < range.nBytes ) {
+		if ( routeContains( nRoute - 129, nPointer ) ) {
 			return static_cast<SIRHeapRoute>( nRoute - 128 );
 		}
 		return m_Config.pSharedRegions != nullptr && m_Config.pSharedRegions->owns( pMemory ) ? SIRHeapRoute::HeapShared : SIRHeapRoute::HeapNone;
 	}
 	// Only a bucket crossing a segment boundary needs exact comparisons.
 	for ( uint32_t i = 0; i < 4; ++i ) {
-		if ( nPointer - m_Ranges[i].nBase < m_Ranges[i].nBytes ) {
+		if ( routeContains( i, nPointer ) ) {
 			return static_cast<SIRHeapRoute>( i + 1 );
 		}
 	}
@@ -542,6 +572,34 @@ uint32_t SIRGeneralHeap::allocMany( void **ppMemory, uint32_t nCount, size_t nBy
 			nAllocated = m_Config.pSmall->allocMany( ppMemory, nCount, static_cast<uint32_t>( nBytes ), static_cast<uint32_t>( nAlignment ) );
 		}
 	}
+	// Amortize shared-region locking and affinity lookup for bulk requests.
+	if ( m_Config.pSharedRegions != nullptr && nAllocated < nCount ) {
+		nAllocated += m_Config.pSharedRegions->allocMany( ppMemory + nAllocated, nCount - nAllocated, nBytes, nAlignment );
+	}
+	// Fixed-route bulk work amortizes the facade lock.
+	if ( m_Config.pSharedRegions == nullptr && nBytes > m_Config.nSmallMaximumBytes ) {
+		const bool bMedium = nBytes < m_Config.nLargeMinimumBytes;
+		while ( nAllocated < nCount ) {
+			const uint32_t nEnd = nCount - nAllocated > 64 ? nAllocated + 64 : nCount;
+			SIRScopedLock<SIRMutex> lock( bMedium ? m_MediumMutex : m_LargeMutex );
+			for ( ; nAllocated < nEnd; ++nAllocated ) {
+				void *pMemory = nullptr;
+				if ( bMedium && nBytes <= UINT32_MAX && nAlignment <= UINT32_MAX ) {
+					pMemory = m_Config.bUseTLSF ? m_Config.pTLSF->alloc( static_cast<uint32_t>( nBytes ), static_cast<uint32_t>( nAlignment ) )
+												: m_Config.pFreeList->alloc( static_cast<uint32_t>( nBytes ), static_cast<uint32_t>( nAlignment ) );
+				} else if ( !bMedium ) {
+					pMemory = m_Config.bUsePageRuns ? m_Config.pPageRuns->alloc( nBytes, nAlignment ) : m_Config.pLarge->alloc( nBytes, nAlignment );
+				}
+				if ( pMemory == nullptr ) {
+					break;
+				}
+				ppMemory[nAllocated] = pMemory;
+			}
+			if ( nAllocated != nEnd ) {
+				break;
+			}
+		}
+	}
 	while ( nAllocated < nCount ) {
 		void *pMemory = allocRaw( nBytes, nAlignment );
 		if ( pMemory == nullptr ) {
@@ -560,7 +618,30 @@ uint32_t SIRGeneralHeap::freeMany( void *const *ppMemory, uint32_t nCount )
 	uint32_t nFreed = 0;
 	uint32_t i = 0;
 	while ( i < nCount ) {
-		if ( routePointer( ppMemory[i] ) != SIRHeapRoute::HeapSmall ) {
+		const SIRHeapRoute eRoute = routePointer( ppMemory[i] );
+		if ( eRoute == SIRHeapRoute::HeapMedium || eRoute == SIRHeapRoute::HeapLarge ) {
+			const bool bMedium = eRoute == SIRHeapRoute::HeapMedium;
+			const uint32_t nEnd = nCount - i > 64 ? i + 64 : nCount;
+			SIRScopedLock<SIRMutex> lock( bMedium ? m_MediumMutex : m_LargeMutex );
+			do {
+				void *pMemory = ppMemory[i++];
+				if ( bMedium ) {
+					nFreed += m_Config.bUseTLSF ? m_Config.pTLSF->free( pMemory ) : m_Config.pFreeList->free( pMemory );
+				} else {
+					nFreed += m_Config.bUsePageRuns ? m_Config.pPageRuns->free( pMemory ) : m_Config.pLarge->free( pMemory );
+				}
+			} while ( i < nEnd && routePointer( ppMemory[i] ) == eRoute );
+			continue;
+		}
+		if ( eRoute == SIRHeapRoute::HeapShared ) {
+			const uint32_t nStart = i++;
+			while ( i < nCount && routePointer( ppMemory[i] ) == SIRHeapRoute::HeapShared ) {
+				++i;
+			}
+			nFreed += m_Config.pSharedRegions->freeMany( ppMemory + nStart, i - nStart );
+			continue;
+		}
+		if ( eRoute != SIRHeapRoute::HeapSmall ) {
 			nFreed += tryFree( ppMemory[i++] );
 			continue;
 		}

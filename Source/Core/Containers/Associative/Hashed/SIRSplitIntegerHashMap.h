@@ -1,16 +1,34 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
-#ifndef __SIR_SPLIT_INTEGER_HASH_MAP_H__
-#define __SIR_SPLIT_INTEGER_HASH_MAP_H__
-#include <Core/Algorithms/SIRBitOps.h>
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_SPLITINTEGERHASHMAP_H__
+#define __SIR_SPLITINTEGERHASHMAP_H__
+
 #include <Core/SIRPCH.h>
+
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
-#include <Core/Containers/Detail/SIRHashTableOps.h>
+
+#include <Core/Base/SIRBitOps.h>
+
 #include <Core/Containers/Sequences/SIRVector.h>
+#include <Core/Containers/Detail/SIRIntegerHashCapacity.h>
+#include <Core/Hashing/SIRTypedHash.h>
 
 // Split SIMD key/value buckets with key-retaining tombstones. Present bits
 // are monotonic until rebuild, preserving probe termination after erasure.
@@ -18,21 +36,89 @@ template <typename Key, typename Value, uint32_t Width>
 class SIRSplitIntegerHashMap
 {
 public:
-	static_assert(
-		sizeof( Key ) <= 4 && sizeof( Value ) <= 2 && std::is_unsigned<Key>::value && std::is_unsigned<Value>::value,
-		"Narrow unsigned integers required"
-	);
+	constexpr const SIRContainerAllocator *get_allocator( void ) const noexcept
+	{
+		return m_pAllocator;
+	}
+
+	static_assert( sizeof( Key ) <= 4 && sizeof( Value ) <= 2 && std::is_unsigned<Key>::value && std::is_unsigned<Value>::value,
+		"Narrow unsigned integers required" );
 	static_assert( Width == 8 || Width == 16, "Unsupported group width" );
 	static constexpr Value INVALID = Value( -1 );
 
-	explicit SIRSplitIntegerHashMap( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRSplitIntegerHashMap( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_pAllocator( pAllocator ),
 		  m_groups( pAllocator )
 	{
 	}
 
-	SIRSplitIntegerHashMap( const SIRSplitIntegerHashMap& ) = delete;
-	SIRSplitIntegerHashMap& operator=( const SIRSplitIntegerHashMap& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRSplitIntegerHashMap, CAN_FALLIBLE_COPY>::Type;
+
+	SIRSplitIntegerHashMap( CopyArgument rOther )
+		: SIRSplitIntegerHashMap( rOther.m_pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRSplitIntegerHashMap( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRSplitIntegerHashMap( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRSplitIntegerHashMap& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRSplitIntegerHashMap *pDestination, const SIRSplitIntegerHashMap& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRSplitIntegerHashMap( rSource.m_pAllocator );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRSplitIntegerHashMap();
+		return false;
+	}
+
+	bool try_copy_from( const SIRSplitIntegerHashMap& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRSplitIntegerHashMap replacement( m_pAllocator );
+		if ( !replacement.m_groups.try_copy_from( rOther.m_groups ) ) {
+			return false;
+		}
+		replacement.m_nMask = rOther.m_nMask;
+		replacement.m_nSize = rOther.m_nSize;
+		replacement.m_nUsed = rOther.m_nUsed;
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRSplitIntegerHashMap( SIRSplitIntegerHashMap&& rOther ) noexcept
+		: SIRSplitIntegerHashMap( rOther.m_pAllocator )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRSplitIntegerHashMap& operator=( SIRSplitIntegerHashMap&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_groups = std::move( rOther.m_groups );
+			m_nMask = std::exchange( rOther.m_nMask, 0u );
+			m_nSize = std::exchange( rOther.m_nSize, 0u );
+			m_nUsed = std::exchange( rOther.m_nUsed, 0u );
+			m_pAllocator = rOther.m_pAllocator;
+		}
+		return *this;
+	}
+
+	~SIRSplitIntegerHashMap( void ) noexcept = default;
+
 
 	static size_t mixed_hash( Key iKey ) noexcept
 	{
@@ -51,6 +137,27 @@ public:
 	SIR_FORCEINLINE Value get_or_empty( Key iKey ) const noexcept
 	{
 		return get_or_empty_mixed( iKey, mixed_hash( iKey ) );
+	}
+
+	bool contains( Key iKey ) const noexcept
+	{
+		return get_or_empty( iKey ) != INVALID;
+	}
+
+	bool empty( void ) const noexcept
+	{
+		return size() == 0;
+	}
+
+	uint32_t count( Key iKey ) const noexcept
+	{
+		return contains( iKey ) ? 1u : 0u;
+	}
+
+	Value get_or( Key iKey, Value nFallback ) const noexcept
+	{
+		const Value nValue = get_or_empty( iKey );
+		return nValue == INVALID ? nFallback : nValue;
 	}
 
 	SIR_FORCEINLINE Value get_or_empty_mixed( Key iKey, size_t nMixed ) const noexcept
@@ -147,7 +254,7 @@ public:
 		return bLive;
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize;
 	}
@@ -267,4 +374,4 @@ private:
 	uint32_t m_nSize = 0;
 	uint32_t m_nUsed = 0;
 };
-#endif // __SIR_SPLIT_INTEGER_HASH_MAP_H__
+#endif // __SIR_SPLITINTEGERHASHMAP_H__

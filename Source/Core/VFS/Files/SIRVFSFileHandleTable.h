@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VFS_FILE_HANDLE_TABLE_H__
-#define __SIR_VFS_FILE_HANDLE_TABLE_H__
+#ifndef __SIR_VFSFILEHANDLETABLE_H__
+#define __SIR_VFSFILEHANDLETABLE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,7 +26,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/VFS/Mounts/SIRVFSMountTable.h>
 
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 
 struct SIRVFSFileHandle
 {
@@ -106,4 +106,4 @@ private:
 	bool m_bStopped;
 };
 
-#endif // __SIR_VFS_FILE_HANDLE_TABLE_H__
+#endif // __SIR_VFSFILEHANDLETABLE_H__

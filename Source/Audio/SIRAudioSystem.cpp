@@ -39,8 +39,8 @@ SIRAudioResult SIRAudioSystem::initialize(
 	if ( ( pResources != nullptr && !pResources->isLoaded() ) || m_bInitialized || m_pPlaying != nullptr || backend.nAbiVersion != 2 ||
 		 backend.submitSpatial == nullptr || backend.initialize == nullptr || backend.shutdown == nullptr || backend.submit == nullptr ||
 		 backend.drainCompletions == nullptr || backend.update == nullptr || backend.getCapabilities == nullptr || pBackendContext == nullptr ||
-		 config.nMaxPlaying == 0 || config.nMaxPlaying > std::numeric_limits<uint32_t>::max() / 2 || config.nCommandCapacity < 2 || config.nCriticalCapacity < 2 ||
-		 config.nCompletionCapacity < 2 ) {
+		 config.nMaxPlaying == 0 || config.nMaxPlaying > std::numeric_limits<uint32_t>::max() / 2 || config.nCommandCapacity < 2 ||
+		 config.nCriticalCapacity < 2 || config.nCompletionCapacity < 2 ) {
 		return SIRAudioResult::AudioInvalidArgument;
 	}
 	size_t nBytes = 0;

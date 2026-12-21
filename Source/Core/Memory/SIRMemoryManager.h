@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_MEMORY_MANAGER_H__
-#define __SIR_MEMORY_MANAGER_H__
+#ifndef __SIR_MEMORYMANAGER_H__
+#define __SIR_MEMORYMANAGER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -22,7 +22,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
-#include <Core/Strings/SIRStringView.h>
+// clang-format on
+
+#include <Core/Base/SIRStringView.h>
 // clang-format on
 
 #include <Core/Platform/Shared/Threading/SIRSync.h>
@@ -170,14 +172,14 @@ public:
 	bool isInitialized( void ) const;
 	void shutdown( void );
 
-	SIRMemorySegment *createSegment(
-		SIRStringView name,
+	SIRMemorySegment *createSegment( SIRStringView name,
 		uint64_t nBytes,
 		uint64_t nCommitLimitBytes = 0,
-		SIRMemoryDomain eDomain = SIRMemoryDomain::MemoryDomainGameplay
-	);
+		SIRMemoryDomain eDomain = SIRMemoryDomain::MemoryDomainGameplay );
 	SIRMemorySegment *createSegment( const SIRMemorySegmentConfig& config );
 	bool setDomainCommitLimit( SIRMemoryDomain eDomain, uint64_t nLimitBytes );
+	// Install all finite domain budgets atomically; failure preserves the previous limits.
+	bool setDomainCommitLimits( const uint64_t *pLimits, uint32_t nCount );
 	SIRMemoryDomainStats getDomainStats( SIRMemoryDomain eDomain ) const;
 
 	// Initialization-time allocator metadata, backed by the SAME reservation.
@@ -186,6 +188,9 @@ public:
 	// Manager-owned, page-granular recyclable metadata in the same reservation.
 	void *allocateRecyclableMetadataPage( SIRMemoryDomain eDomain = SIRMemoryDomain::MemoryDomainGameplay );
 	bool releaseRecyclableMetadataPage( void *pPage, SIRMemoryDomain eDomain = SIRMemoryDomain::MemoryDomainGameplay );
+	// Contiguous page-rounded ranges, exclusively owned by an allocator.
+	void *allocateRecyclableMetadata( uint64_t nBytes, SIRMemoryDomain eDomain );
+	bool releaseRecyclableMetadata( void *pMemory, uint64_t nBytes, SIRMemoryDomain eDomain );
 
 	SIRMemoryStats getStats( void ) const;
 	SIRPageBackingStats getPageBackingStats( void ) const;
@@ -258,9 +263,12 @@ private:
 	uint64_t m_nMetadataBytes;
 	uint64_t m_nMetadataCommittedBytes;
 	uint64_t m_nMetadataOffset;
+	uint64_t m_szMetadataCursor[static_cast<size_t>( SIRMemoryDomain::MemoryDomainCount )] = {};
+	uint64_t m_szMetadataEnd[static_cast<size_t>( SIRMemoryDomain::MemoryDomainCount )] = {};
 	uint64_t m_nRecyclableFloor;
 	uint64_t m_nRecyclableCommittedBytes;
 	uint64_t m_nRecyclableUsedBytes;
+	uint64_t m_nRecyclableFreePages = 0;
 	uint8_t *m_pRecyclableStates;
 	uint64_t m_nSegmentCursor;
 	uint32_t m_nMaxSegments;
@@ -270,4 +278,4 @@ private:
 	bool m_bShuttingDown = false;
 };
 
-#endif // __SIR_MEMORY_MANAGER_H__
+#endif // __SIR_MEMORYMANAGER_H__

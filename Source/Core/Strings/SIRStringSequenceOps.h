@@ -13,14 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STRING_SEQUENCE_OPS_H__
-#define __SIR_STRING_SEQUENCE_OPS_H__
+#ifndef __SIR_STRINGSEQUENCEOPS_H__
+#define __SIR_STRINGSEQUENCEOPS_H__
+
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
-#include <Core/Strings/SIRStringView.h>
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+// clang-format on
+
+#include <Core/Base/SIRStringView.h>
+#include <Core/Base/SIRAssertCore.h>
 #include <iterator>
 
 // Value-returning input iterator. Lookup cost is the sequence's byte lookup cost.
@@ -35,17 +40,48 @@ public:
 	using reference = char;
 	using pointer = void;
 	SIRStringByteIterator( void ) noexcept = default;
-	SIRStringByteIterator( const TSequence *pOwner, uint32_t iByte ) noexcept : m_pOwner( pOwner ), m_iByte( iByte ) {}
+	SIRStringByteIterator( const SIRStringByteIterator& rOther ) noexcept = default;
+	SIRStringByteIterator( SIRStringByteIterator&& rOther ) noexcept = default;
+	SIRStringByteIterator& operator=( const SIRStringByteIterator& rOther ) noexcept = default;
+	SIRStringByteIterator& operator=( SIRStringByteIterator&& rOther ) noexcept = default;
+	~SIRStringByteIterator( void ) noexcept = default;
+
+	SIRStringByteIterator( const TSequence *pOwner, uint32_t iByte ) noexcept
+		: m_pOwner( pOwner ),
+		  m_iByte( iByte )
+	{
+	}
+
 	char operator*( void ) const noexcept
 	{
 		char nByte = 0;
 		SIR_CHECK( m_pOwner != nullptr && m_pOwner->tryGetByte( m_iByte, nByte ) );
 		return nByte;
 	}
-	SIRStringByteIterator& operator++( void ) noexcept { ++m_iByte; return *this; }
-	SIRStringByteIterator operator++( int ) noexcept { SIRStringByteIterator old = *this; ++*this; return old; }
-	bool operator==( const SIRStringByteIterator& other ) const noexcept { return m_pOwner == other.m_pOwner && m_iByte == other.m_iByte; }
-	bool operator!=( const SIRStringByteIterator& other ) const noexcept { return !( *this == other ); }
+
+	SIRStringByteIterator& operator++( void ) noexcept
+	{
+		++m_iByte;
+		return *this;
+	}
+
+	SIRStringByteIterator operator++( int ) noexcept
+	{
+		SIRStringByteIterator old = *this;
+		++*this;
+		return old;
+	}
+
+	bool operator==( const SIRStringByteIterator& other ) const noexcept
+	{
+		return m_pOwner == other.m_pOwner && m_iByte == other.m_iByte;
+	}
+
+	bool operator!=( const SIRStringByteIterator& other ) const noexcept
+	{
+		return !( *this == other );
+	}
+
 private:
 	const TSequence *m_pOwner{};
 	uint32_t m_iByte{};
@@ -64,47 +100,69 @@ public:
 		for ( uint32_t i = 0; i < nShared; ++i, ++iter ) {
 			const uint8_t nLeft = static_cast<uint8_t>( *iter );
 			const uint8_t nRight = static_cast<uint8_t>( other[i] );
-			if ( nLeft != nRight ) { return nLeft < nRight ? -1 : 1; }
+			if ( nLeft != nRight ) {
+				return nLeft < nRight ? -1 : 1;
+			}
 		}
 		return text.size() == other.size() ? 0 : ( text.size() < other.size() ? -1 : 1 );
 	}
+
 	template <typename TIterator>
 	static bool matches( TIterator iter, SIRStringView needle ) noexcept
 	{
 		for ( uint32_t i = 0; i < needle.size(); ++i, ++iter ) {
-			if ( *iter != needle[i] ) { return false; }
+			if ( *iter != needle[i] ) {
+				return false;
+			}
 		}
 		return true;
 	}
+
 	template <typename TSequence>
 	static uint32_t find( const TSequence& text, SIRStringView needle, uint32_t iStart, bool bReverse = false ) noexcept
 	{
-		if ( needle.size() > text.size() ) { return UINT32_MAX; }
+		if ( needle.size() > text.size() ) {
+			return UINT32_MAX;
+		}
 		const uint32_t iLast = text.size() - needle.size();
-		if ( !bReverse && iStart > iLast ) { return UINT32_MAX; }
+		if ( !bReverse && iStart > iLast ) {
+			return UINT32_MAX;
+		}
 		const uint32_t iEnd = bReverse && iStart < iLast ? iStart : iLast;
-		if ( needle.empty() ) { return bReverse ? iEnd : iStart; }
+		if ( needle.empty() ) {
+			return bReverse ? iEnd : iStart;
+		}
 		typename TSequence::const_iterator iter = text.begin();
 		uint32_t i = 0;
-		if ( !bReverse ) { for ( ; i < iStart; ++i, ++iter ) {} }
+		if ( !bReverse ) {
+			for ( ; i < iStart; ++i, ++iter ) {
+			}
+		}
 		uint32_t iFound = UINT32_MAX;
 		for ( ; i <= iEnd; ++i, ++iter ) {
 			if ( matches( iter, needle ) ) {
-				if ( !bReverse ) { return i; }
+				if ( !bReverse ) {
+					return i;
+				}
 				iFound = i;
 			}
 		}
 		return iFound;
 	}
+
 	template <typename TSequence>
 	static uint32_t copy( const TSequence& text, char *pOutput, uint32_t nCount, uint32_t iStart ) noexcept
 	{
 		SIR_CHECK( iStart <= text.size() );
 		const uint32_t nBytes = nCount < text.size() - iStart ? nCount : text.size() - iStart;
 		typename TSequence::const_iterator iter = text.begin();
-		for ( uint32_t i = 0; i < iStart; ++i ) { ++iter; }
-		for ( uint32_t i = 0; i < nBytes; ++i, ++iter ) { pOutput[i] = *iter; }
+		for ( uint32_t i = 0; i < iStart; ++i ) {
+			++iter;
+		}
+		for ( uint32_t i = 0; i < nBytes; ++i, ++iter ) {
+			pOutput[i] = *iter;
+		}
 		return nBytes;
 	}
 };
-#endif // __SIR_STRING_SEQUENCE_OPS_H__
+#endif // __SIR_STRINGSEQUENCEOPS_H__

@@ -16,13 +16,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_RENDER_DEVICE_H__
 #define __SIR_RENDER_DEVICE_H__
 
+#include "Core/Platform/SIRCompiler.h"
 #include <Core/SIRPCH.h>
 
-// clang-format off
-#ifndef SIR_PRAGMA_ONCE_SUPPORTED
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
-// clang-format on
 
 #include "SIRRenderTypes.h"
 #include <Resources/SIRResourceGraph.h>
@@ -59,16 +58,21 @@ struct SIRRenderVersion
 	uint32_t nMajor;
 	uint32_t nMinor;
 	uint32_t nPatch;
+	uint32_t nRevision;
 };
 
+class SIRRenderSharedBuffer;
+class SIRRenderDeviceBuffer;
+class SIRRenderUploadBuffer;
+class SIRRenderReadbackBuffer;
 class SIRRenderCommandBuffer;
-class SIRRenderBuffer;
 class SIRRenderShader;
-class SIRRenderProgram;
 class SIRRenderRenderPass;
 class SIRRenderRenderPassAttachment;
 class SIRRenderTexture;
 class SIRRenderPipeline;
+class SIRRenderSampler;
+class SIRRenderSynchronization;
 
 class SIRRenderDevice
 {
@@ -80,27 +84,52 @@ public:
 	SIRRenderDevice& operator=( const SIRRenderDevice& ) noexcept = delete;
 	SIRRenderDevice& operator=( SIRRenderDevice&& ) noexcept = delete;
 
-	constexpr const SIRSharedPtr<SIRResourceGraph>& getGraph( void ) const noexcept;
+	SIR_NODISCARD constexpr const SIRSharedPtr<SIRResourceGraph>& getGraph( void ) const noexcept;
+	SIR_NODISCARD constexpr const SIRRenderVersion& getVersion( void ) const noexcept;
+	SIR_NODISCARD constexpr uint64_t getDeviceGeneration( void ) const noexcept;
 
-	virtual SIRResourcePtr<SIRRenderBuffer> createBuffer( const SIRRenderBufferDesc& rDesc );
+	SIR_NODISCARD virtual constexpr const SIRRenderBackend getBackend( void ) const noexcept = 0;
+
+	SIR_NODISCARD virtual SIRResourcePtr<SIRRenderSharedBuffer> createSharedBuffer( const SIRRenderBufferDesc& rDesc ) noexcept = 0;
+	SIR_NODISCARD virtual SIRResourcePtr<SIRRenderDeviceBuffer> createDeviceBuffer( const SIRRenderBufferDesc& rDesc ) noexcept = 0;
+	SIR_NODISCARD virtual SIRResourcePtr<SIRRenderUploadBuffer> createUploadBuffer( const SIRRenderBufferDesc& rDesc ) noexcept = 0;
+	SIR_NODISCARD virtual SIRResourcePtr<SIRRenderReadbackBuffer> createReadbackBuffer( const SIRRenderBufferDesc& rDesc ) noexcept = 0;
+	SIR_NODISCARD virtual SIRResourcePtr<SIRRenderShader> createShader( const SIRRenderShaderDesc& rDesc ) noexcept = 0;
+	SIR_NODISCARD virtual SIRResourcePtr<SIRRenderTexture> createTexture( const SIRRenderTextureDesc& rDesc ) noexcept = 0;
+	SIR_NODISCARD virtual SIRResourcePtr<SIRRenderRenderPass> createRenderPass( const SIRRenderRenderPassDesc& rDesc ) noexcept = 0;
+	SIR_NODISCARD virtual SIRResourcePtr<SIRRenderRenderPassAttachment> createRenderPassAttachment( const SIRRenderTexture& rDesc ) noexcept = 0;
+	SIR_NODISCARD virtual SIRResourcePtr<SIRRenderPipeline> createPipeline( const SIRRenderPipelineDesc& rDesc ) noexcept = 0;
+	SIR_NODISCARD virtual SIRResourcePtr<SIRRenderSampler> createSampler( const SIRRenderSamplerDesc& rDesc ) noexcept = 0;
+	SIR_NODISCARD virtual SIRResourcePtr<SIRRenderSynchronization> createSyncObject( void ) noexcept = 0;
+	SIR_NODISCARD virtual SIRResourcePtr<SIRRenderCommandBuffer> createCommandBuffer( void ) noexcept = 0;
 
 protected:
-	explicit SIRRenderDevice( const SIRSharedPtr<SIRResourceGraph>& pGraph, const SIRRenderVersion& iVersion ) noexcept
+	explicit SIRRenderDevice( const SIRSharedPtr<SIRResourceGraph>& pGraph ) noexcept
 		: m_pGraph( pGraph ),
-		  m_DriverVersion( iVersion )
+		  m_DriverVersion{},
+		  m_nDeviceGeneration( 0 )
 	{
 	}
 
 	SIRSharedPtr<SIRResourceGraph> m_pGraph;
-	SIRResourcePtr<SIRRenderCommandBuffer> m_pCommandBuffer;
 
-	const SIRRenderVersion m_DriverVersion;
+	SIRRenderVersion m_DriverVersion;
 	uint64_t m_nDeviceGeneration;
 };
 
 SIR_FORCEINLINE constexpr const SIRSharedPtr<SIRResourceGraph>& SIRRenderDevice::getGraph( void ) const noexcept
 {
 	return m_pGraph;
+}
+
+SIR_FORCEINLINE constexpr const SIRRenderVersion& SIRRenderDevice::getVersion( void ) const noexcept
+{
+	return m_DriverVersion;
+}
+
+SIR_FORCEINLINE constexpr uint64_t SIRRenderDevice::getDeviceGeneration( void ) const noexcept
+{
+	return m_nDeviceGeneration;
 }
 
 #endif // __SIR_RENDER_DEVICE_H__

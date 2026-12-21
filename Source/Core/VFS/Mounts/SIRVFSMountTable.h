@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VFS_MOUNT_TABLE_H__
-#define __SIR_VFS_MOUNT_TABLE_H__
+#ifndef __SIR_VFSMOUNTTABLE_H__
+#define __SIR_VFSMOUNTTABLE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -27,7 +27,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Platform/Shared/Threading/SIRSync.h>
 #include <Core/VFS/SIRVFSPath.h>
 #include <Core/Strings/SIRFixedString.h>
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 
 enum class SIRVFSResult : uint8_t
 {
@@ -40,7 +40,8 @@ enum class SIRVFSResult : uint8_t
 	VfsIoError,
 	VfsBusy,
 	VfsStopped,
-	VfsCommittedNotDurable
+	VfsCommittedNotDurable,
+	VfsUnsupported
 };
 
 enum class SIRVFSBackendKind : uint8_t
@@ -121,7 +122,7 @@ class SIRVFSMountTable final
 public:
 	SIRVFSMountTable( void ) noexcept;
 	// Caller-owned lease slots must remain alive for the table lifetime.
-	SIRVFSResult initialize( SIRSpan<SIRVFSMountSlot> mounts, SIRSpan<SIRVFSLeaseSlot> leases ) noexcept;
+	SIRVFSResult initialize( SIRSpan<SIRVFSMountSlot> mounts, SIRSpan<SIRVFSLeaseSlot> leases, bool bEditor = false ) noexcept;
 	~SIRVFSMountTable( void ) noexcept;
 
 	SIRVFSMountTable( const SIRVFSMountTable& ) = delete;
@@ -150,6 +151,7 @@ private:
 	uint64_t m_nRevision;
 	uint64_t m_nSequence;
 	uint64_t m_nNextToken;
+	bool m_bEditor = false;
 };
 
-#endif // __SIR_VFS_MOUNT_TABLE_H__
+#endif // __SIR_VFSMOUNTTABLE_H__

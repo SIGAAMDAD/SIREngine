@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FROZEN_HASH_MAP_H__
-#define __SIR_FROZEN_HASH_MAP_H__
+#ifndef __SIR_FROZENHASHMAP_H__
+#define __SIR_FROZENHASHMAP_H__
 
 #include <Core/SIRPCH.h>
 
@@ -23,6 +23,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 	#pragma once
 #endif
 // clang-format on
+
+#include <cstdlib>
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Containers/Detail/SIRFrozenHashTableOps.h>
 
@@ -48,6 +51,12 @@ template <typename Key, typename Value, size_t N, typename Policy = SIRPerfectHa
 class SIRFrozenHashMap final
 {
 public:
+	constexpr SIRFrozenHashMap( const SIRFrozenHashMap& rOther ) noexcept = default;
+	constexpr SIRFrozenHashMap( SIRFrozenHashMap&& rOther ) noexcept = default;
+	SIRFrozenHashMap& operator=( const SIRFrozenHashMap& rOther ) = delete;
+	SIRFrozenHashMap& operator=( SIRFrozenHashMap&& rOther ) = delete;
+	~SIRFrozenHashMap( void ) noexcept = default;
+
 	struct Entry
 	{
 		Key key;
@@ -89,6 +98,26 @@ public:
 		return m_Ops.index_of( rKey ) != INVALID_INDEX;
 	}
 
+	constexpr size_t count( const Key& rKey ) const noexcept
+	{
+		return contains( rKey ) ? 1u : 0u;
+	}
+
+	constexpr const Value& at( const Key& rKey ) const
+	{
+		const Value *pValue = find( rKey );
+		if ( pValue == nullptr ) {
+			SIR_ASSERT( pValue != nullptr && "SIRFrozenHashMap::at: key not found" );
+			std::abort();
+		}
+		return *pValue;
+	}
+
+	constexpr const Value& operator[]( const Key& rKey ) const
+	{
+		return at( rKey );
+	}
+
 	constexpr Value get_or( const Key& rKey, const Value& rDefault ) const noexcept( std::is_nothrow_copy_constructible<Value>::value )
 	{
 		const Value *pValue = find( rKey );
@@ -99,34 +128,52 @@ public:
 	{
 		return m_Ops.index_of( rKey );
 	}
+
 	constexpr size_t size( void ) const noexcept
 	{
 		return N;
 	}
+
 	constexpr bool empty( void ) const noexcept
 	{
 		return N == 0;
 	}
+
 	constexpr const Entry *data( void ) const noexcept
 	{
 		return m_Ops.data();
 	}
+
 	constexpr const_iterator begin( void ) const noexcept
 	{
 		return data();
 	}
+
 	constexpr const_iterator end( void ) const noexcept
 	{
 		return m_Ops.end();
 	}
+
+	constexpr const_iterator cbegin( void ) const noexcept
+	{
+		return begin();
+	}
+
+	constexpr const_iterator cend( void ) const noexcept
+	{
+		return end();
+	}
+
 	constexpr SIRPerfectHashStrategy strategy( void ) const noexcept
 	{
 		return m_Ops.strategy();
 	}
+
 	constexpr size_t metadata_bytes( void ) const noexcept
 	{
 		return m_Ops.metadata_bytes();
 	}
+
 	static constexpr size_t descriptor_bytes( void ) noexcept
 	{
 		return Ops::descriptor_bytes();
@@ -140,13 +187,15 @@ private:
 			return rEntry.key;
 		}
 	};
+
 	using Ops = SIRFrozenHashTableOps<Key, Entry, N, Policy, KeyAccess, COMPACT>;
 
 	constexpr explicit SIRFrozenHashMap( const Ops& rOps ) noexcept
 		: m_Ops( rOps )
 	{
 	}
+
 	Ops m_Ops;
 };
 
-#endif // __SIR_FROZEN_HASH_MAP_H__
+#endif // __SIR_FROZENHASHMAP_H__

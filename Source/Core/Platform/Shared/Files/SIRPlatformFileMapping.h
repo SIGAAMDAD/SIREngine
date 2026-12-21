@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORM_FILE_MAPPING_H__
-#define __SIR_PLATFORM_FILE_MAPPING_H__
+#ifndef __SIR_PLATFORMFILEMAPPING_H__
+#define __SIR_PLATFORMFILEMAPPING_H__
 
 #include <Core/SIRPCH.h>
 
@@ -79,4 +79,4 @@ private:
 	SIRFileMapMode m_eMode;
 };
 
-#endif // __SIR_PLATFORM_FILE_MAPPING_H__
+#endif // __SIR_PLATFORMFILEMAPPING_H__

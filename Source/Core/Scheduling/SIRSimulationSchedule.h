@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIMULATION_SCHEDULE_H__
-#define __SIR_SIMULATION_SCHEDULE_H__
+#ifndef __SIR_SIMULATIONSCHEDULE_H__
+#define __SIR_SIMULATIONSCHEDULE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -49,12 +49,16 @@ public:
 	bool init( SIRMemoryManager *pMemory, SIRTaskScheduler *pScheduler, const SIRTaskGraphConfig& config ) noexcept;
 	// Shared registration path for standalone and GRDG-owned schedules.
 	static bool appendPass( SIRTaskGraph& rGraph, const SIRSimulationPassDesc& rPass, uint32_t& rIndex ) noexcept;
+	bool compile( const SIRSimulationPassDesc *pPasses, uint32_t nPasses, const SIRTaskGraphEdge *pEdges, uint32_t nEdges ) noexcept;
+	bool begin( void ) noexcept;
 	bool begin( const SIRSimulationPassDesc *pPasses, uint32_t nPasses, const SIRTaskGraphEdge *pEdges, uint32_t nEdges ) noexcept;
 	bool poll( SIRTaskGraphExecutionSummary *pSummary ) noexcept;
 	bool finish( void ) noexcept;
 	bool cancel( void ) noexcept;
 	uint32_t pumpMain( uint32_t nMaximum ) noexcept;
 	uint32_t pumpCPU( uint32_t nMaximum ) noexcept;
+	// Services the existing Core executor without waiting on an owner-affine task.
+	uint64_t pumpOwner( uint32_t nMaximumPerExecutor, bool bAssistCPU = false ) noexcept;
 	bool isActive( void ) const noexcept;
 
 private:
@@ -62,6 +66,7 @@ private:
 	SIRTaskScheduler *m_pScheduler;
 	bool m_bInitialized;
 	bool m_bActive;
+	bool m_bCompiled = false;
 };
 
-#endif // __SIR_SIMULATION_SCHEDULE_H__
+#endif // __SIR_SIMULATIONSCHEDULE_H__

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_DISK_CACHE_H__
-#define __SIR_DISK_CACHE_H__
+#ifndef __SIR_DISKCACHE_H__
+#define __SIR_DISKCACHE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -123,4 +123,4 @@ private:
 	bool m_bScanFailed = false;
 };
 
-#endif // __SIR_DISK_CACHE_H__
+#endif // __SIR_DISKCACHE_H__

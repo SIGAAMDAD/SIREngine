@@ -284,8 +284,8 @@ enum class SIRScancode : uint32_t
 	Count = 512,
 };
 
-constexpr uint32_t SIRKeycodeScancodeMask = 1u << 30;
-constexpr uint32_t SIRKeycodeExtendedMask = 1u << 29;
+constexpr uint32_t SIRKeycodeScancodeMask = 1u << 30U;
+constexpr uint32_t SIRKeycodeExtendedMask = 1u << 29U;
 
 // Logical key (layout-dependent Unicode or nonprinting special code).
 enum class SIRKeycode : uint32_t

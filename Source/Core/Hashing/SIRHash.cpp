@@ -15,7 +15,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Hashing/SIRHash.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 
 uint64_t SIRHash::getDefaultSeed() const noexcept
 {

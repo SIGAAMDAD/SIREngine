@@ -9,12 +9,11 @@ static void glDebugMessageCallback( GLenum source, GLenum type, GLuint id, GLenu
 {
 }
 
-SIRGLDevice::SIRGLDevice( void ) noexcept
+SIRGLDevice::SIRGLDevice( const SIRSharedPtr<SIRResourceGraph>& pGraph ) noexcept
+	: SIRRenderDevice( pGraph ),
+	  m_State( this, nullptr ),
+	  m_eCapabilities( SIRGLExtension::None )
 {
+	SIR_LOG_INFO( LogGLDriver, "Initializing OpenGL Driver..." );
 	debugMessageCallback( glDebugMessageCallback, nullptr );
-	debugMessageControl( GL_DEBUG_SOURCE_API, GL_DEBUG_TYPE_, GLenum severity, GLsizei count, const GLuint *ids, GLboolean SIREnabled );
-}
-
-SIRGLDevice::~SIRGLDevice() noexcept
-{
 }

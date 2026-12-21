@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_BITMAP_ALLOCATOR_H__
-#define __SIR_BITMAP_ALLOCATOR_H__
+#ifndef __SIR_BITMAPALLOCATOR_H__
+#define __SIR_BITMAPALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -76,4 +76,4 @@ private:
 	uint32_t m_nHotWord;
 };
 
-#endif // __SIR_BITMAP_ALLOCATOR_H__
+#endif // __SIR_BITMAPALLOCATOR_H__

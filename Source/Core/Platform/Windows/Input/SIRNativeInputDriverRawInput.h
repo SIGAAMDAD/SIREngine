@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_INPUT_DRIVER_RAW_INPUT_H__
-#define __SIR_NATIVE_INPUT_DRIVER_RAW_INPUT_H__
+#ifndef __SIR_NATIVEINPUTDRIVERRAWINPUT_H__
+#define __SIR_NATIVEINPUTDRIVERRAWINPUT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -127,4 +127,4 @@ private:
 	bool m_bReleasePending = false;
 };
 
-#endif // __SIR_NATIVE_INPUT_DRIVER_RAW_INPUT_H__
+#endif // __SIR_NATIVEINPUTDRIVERRAWINPUT_H__

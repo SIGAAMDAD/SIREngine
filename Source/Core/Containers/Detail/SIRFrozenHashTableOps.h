@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FROZEN_HASH_TABLE_OPS_H__
-#define __SIR_FROZEN_HASH_TABLE_OPS_H__
+#ifndef __SIR_FROZENHASHTABLEOPS_H__
+#define __SIR_FROZENHASHTABLEOPS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Hashing/SIRPerfectHash.h>
+#include <Core/Containers/Detail/SIRPerfectHash.h>
 
 // Native aggregate input makes C++17 reference-NTTP construction possible
 // without an allocator or default construction of any nonempty entry.
@@ -55,7 +55,14 @@ template <typename Key, typename Entry, size_t N, typename Policy, typename Acce
 class SIRFrozenHashTableOps final
 {
 public:
-	static_assert( std::is_trivially_copyable<Entry>::value && std::is_nothrow_copy_constructible<Entry>::value, "Frozen entries must be nonthrowing, trivially copyable literal data" );
+	static_assert( std::is_trivially_copyable<Entry>::value && std::is_nothrow_copy_constructible<Entry>::value,
+		"Frozen entries must be nonthrowing, trivially copyable literal data" );
+	constexpr SIRFrozenHashTableOps( const SIRFrozenHashTableOps& ) noexcept = default;
+	constexpr SIRFrozenHashTableOps( SIRFrozenHashTableOps&& ) noexcept = default;
+	SIRFrozenHashTableOps& operator=( const SIRFrozenHashTableOps& ) = delete;
+	SIRFrozenHashTableOps& operator=( SIRFrozenHashTableOps&& ) = delete;
+	~SIRFrozenHashTableOps( void ) = default;
+
 	using input_type = SIRFrozenHashInput<Entry, N>;
 	using hash_type = SIRPerfectHash<Key, N, Policy, COMPACT>;
 	using index_type = typename hash_type::index_type;
@@ -80,7 +87,8 @@ public:
 	{
 		using Built = Build<rEntries>;
 		static_assert( Built::RESULT.eStatus != SIRPerfectHashStatus::DuplicateKey, "Frozen hash input contains duplicate keys" );
-		static_assert( Built::RESULT.eStatus != SIRPerfectHashStatus::SearchExhausted, "Compile-time perfect hash search exhausted; revise the key policy or layout" );
+		static_assert(
+			Built::RESULT.eStatus != SIRPerfectHashStatus::SearchExhausted, "Compile-time perfect hash search exhausted; revise the key policy or layout" );
 		static_assert( Built::verify(), "Frozen perfect hash layout failed verification" );
 		return SIRFrozenHashTableOps( Built::INPUT.data(), &Built::Storage::LAYOUT );
 	}
@@ -186,4 +194,4 @@ private:
 	const layout_type *const m_pLayout;
 };
 
-#endif // __SIR_FROZEN_HASH_TABLE_OPS_H__
+#endif // __SIR_FROZENHASHTABLEOPS_H__

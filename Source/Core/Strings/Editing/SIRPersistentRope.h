@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PERSISTENT_ROPE_H__
-#define __SIR_PERSISTENT_ROPE_H__
+#ifndef __SIR_PERSISTENTROPE_H__
+#define __SIR_PERSISTENTROPE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -95,7 +95,40 @@ public:
 	[[nodiscard]] bool tryGetLineStart( SIRWideRopeSnapshot snapshot, uint32_t iLine, uint32_t& iByte ) const noexcept;
 	// Copy only reachable nodes into a distinct pool; both snapshots remain valid.
 	[[nodiscard]] bool tryCompactTo( SIRWideRopeSnapshot snapshot, SIRPersistentRope& target, SIRWideRopeSnapshot& output ) const noexcept;
+	[[nodiscard]] bool tryPublish( SIRWideRopeSnapshot snapshot, SIRStringPool& rPool, SIRString& rOutput ) const noexcept;
 	void reset( void ) noexcept;
+
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_get_byte( SIRWideRopeSnapshot snapshot, uint32_t iByte, char& nByte ) const noexcept
+	{
+		return tryGetByte( snapshot, iByte, nByte );
+	}
+
+	[[nodiscard]] bool try_insert( SIRWideRopeSnapshot& snapshot, uint32_t iPosition, SIRStringView input ) noexcept
+	{
+		return tryInsert( snapshot, iPosition, input );
+	}
+
+	[[nodiscard]] bool try_erase( SIRWideRopeSnapshot& snapshot, uint32_t iPosition, uint32_t nBytes ) noexcept
+	{
+		return tryErase( snapshot, iPosition, nBytes );
+	}
+
+	[[nodiscard]] bool try_get_summary( SIRWideRopeSnapshot snapshot, SIRWideRopeSummary& output ) const noexcept
+	{
+		return tryGetSummary( snapshot, output );
+	}
+
+	[[nodiscard]] bool try_get_line_start( SIRWideRopeSnapshot snapshot, uint32_t iLine, uint32_t& iByte ) const noexcept
+	{
+		return tryGetLineStart( snapshot, iLine, iByte );
+	}
+
+	[[nodiscard]] bool try_compact_to( SIRWideRopeSnapshot snapshot, SIRPersistentRope& target, SIRWideRopeSnapshot& output ) const noexcept
+	{
+		return tryCompactTo( snapshot, target, output );
+	}
 
 private:
 	static constexpr uint32_t LEAF = 0x80000000u;
@@ -107,6 +140,7 @@ private:
 		uint32_t iSecond;
 	};
 
+	void copyNode( uint32_t iNode, char *pOutput, uint32_t& riOffset ) const noexcept;
 	[[nodiscard]] bool isValid( SIRWideRopeSnapshot snapshot ) const noexcept;
 	[[nodiscard]] uint32_t bytes( uint32_t iNode ) const noexcept;
 	[[nodiscard]] uint32_t height( uint32_t iNode ) const noexcept;
@@ -129,4 +163,4 @@ private:
 	uint32_t m_nGeneration{ 1 };
 };
 
-#endif // __SIR_PERSISTENT_ROPE_H__
+#endif // __SIR_PERSISTENTROPE_H__

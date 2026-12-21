@@ -16,8 +16,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_MD5_H__
 #define __SIR_MD5_H__
 
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -26,9 +24,13 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Base/SIRByteOps.h>
+
+
 #include <Core/Hashing/Cryptographic/SIRDigestOps.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Hashing/SIRConstHash.h>
 #include <Core/Hashing/SIRHash.h>
@@ -178,7 +180,7 @@ inline void compress( uint32_t *pState, const uint8_t *pBlock ) noexcept
 {
 	uint32_t nM[16];
 	for ( int iWord = 0; iWord < 16; ++iWord ) {
-		nM[iWord] = SIRMemoryOps::readLittle<uint32_t>( pBlock + iWord * 4 );
+		nM[iWord] = SIRByteOps::readLittle<uint32_t>( pBlock + iWord * 4 );
 	}
 
 	uint32_t nA = pState[0];
@@ -237,7 +239,7 @@ inline void md5( const uint8_t *pBytes, size_t nBytes, uint8_t *pDigest ) noexce
 	}
 
 	for ( int iWord = 0; iWord < 4; ++iWord ) {
-		SIRMemoryOps::writeLittle<uint32_t>( pDigest + iWord * 4, nState[iWord] );
+		SIRByteOps::writeLittle<uint32_t>( pDigest + iWord * 4, nState[iWord] );
 	}
 }
 
@@ -268,7 +270,7 @@ public:
 		( void )nSeed;
 		uint8_t nDigest[DIGEST_SIZE];
 		hashOneShotDigest( nDigest, pBytes, nBytes );
-		return SIRMemoryOps::readLittle<uint64_t>( nDigest );
+		return SIRByteOps::readLittle<uint64_t>( nDigest );
 	}
 
 	[[nodiscard]] uint64_t hashBytesImpl( const uint8_t *pBytes, size_t nBytes, uint64_t nSeed ) const noexcept

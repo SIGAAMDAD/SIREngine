@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIZE_CLASS_ALLOCATOR_H__
-#define __SIR_SIZE_CLASS_ALLOCATOR_H__
+#ifndef __SIR_SIZECLASSALLOCATOR_H__
+#define __SIR_SIZECLASSALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -35,7 +35,7 @@ class SIRMemorySegment;
 
 // Concrete pool composite. The legacy eight power-of-two classes remain the
 // default. initFine enables 32 denser classes using 32 exclusive segments.
-// SIRPool controllers are stored in the manager's permanent metadata reservation.
+// SIRPool controllers use recyclable manager metadata.
 // The caller supplies the requested byte size on free; no object headers.
 class SIRSizeClassAllocator
 {
@@ -107,12 +107,14 @@ public:
 	uint32_t getActiveClassCount( void ) const;
 
 private:
+	friend class SIRAllocationRouter;
 	bool initInternal( SIRMemorySegment *const *ppSegments, uint32_t nClassCount, bool bFineGrained );
 
 	SIRPoolAllocator *m_pPools;
+	SIRMemorySegment *m_pControllerSegment;
 	uint32_t m_nInitialized;
 	uint32_t m_nClassCount;
 	bool m_bFineGrained;
 };
 
-#endif // __SIR_SIZE_CLASS_ALLOCATOR_H__
+#endif // __SIR_SIZECLASSALLOCATOR_H__

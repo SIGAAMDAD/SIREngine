@@ -28,7 +28,8 @@ bool SIRMeshCache::stageAttribute( SIRMeshletID id, SIRMeshAttributeSelection se
 	}
 	const SIRMeshAttributeRange range =
 		SIRMeshGetAttributeRange( m_attributeSets[id.iIndex], pMeshlet->meshletSource.nVertexCount, selection.eSemantic, selection.eQuality );
-	if ( range.nSize == 0 || m_attributeSlots[iSlot].iVariantKey != std::numeric_limits<uint32_t>::max() || m_attributePageTable.getStagedEntry( iKey ) != std::numeric_limits<uint32_t>::max() ) {
+	if ( range.nSize == 0 || m_attributeSlots[iSlot].iVariantKey != std::numeric_limits<uint32_t>::max() ||
+		 m_attributePageTable.getStagedEntry( iKey ) != std::numeric_limits<uint32_t>::max() ) {
 		return false;
 	}
 	if ( nOffset > m_nBudgetBytes || range.nSize > m_nBudgetBytes - nOffset ) {

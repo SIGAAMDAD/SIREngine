@@ -14,6 +14,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include "Exporters/SIREditorSkeletonExporter.h"
+#include "Assets/SIREditorAssetHandlerRegistry.h"
 #include <Core/VFS/SIRVirtualFileSystem.h>
 #include <Core/VFS/SIRVFSPath.h>
 #include <Core/VFS/SIRVFSFile.h>
@@ -26,9 +27,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <cstring>
 #include <cctype>
 
-const SIRStringView SIREditorSkeletonExporter::s_SupportedExtensions[1] = {
-    ".gltf"
-};
+const SIRStringView SIREditorSkeletonExporter::s_SupportedExtensions[1] = { ".gltf" };
 
 SIREditorSkeletonExporter::SIREditorSkeletonExporter( void ) noexcept
 {
@@ -36,141 +35,142 @@ SIREditorSkeletonExporter::SIREditorSkeletonExporter( void ) noexcept
 
 SIRAssetType SIREditorSkeletonExporter::getAssetType( void ) const noexcept
 {
-    return SIRAssetType::Skeleton;
+	return SIRAssetType::Skeleton;
 }
 
 SIRSpan<const SIRStringView> SIREditorSkeletonExporter::getSupportedExtensions( void ) const noexcept
 {
-    return SIRSpan<const SIRStringView>(s_SupportedExtensions, 1);
+	return SIRSpan<const SIRStringView>( s_SupportedExtensions, 1 );
 }
 
-static void toLowerInPlace(SIRString& str)
+static void toLowerInPlace( SIRString& str )
 {
-    for (char& c : str)
-    {
-        if (c >= 'A' && c <= 'Z') c = c - 'A' + 'a';
-    }
+	for ( size_t nCharIndex = 0; nCharIndex < str.size(); nCharIndex++ ) {
+		char& c = str[nCharIndex];
+		if ( c >= 'A' && c <= 'Z' )
+			c = c - 'A' + 'a';
+	}
 }
 
 static SIRVFSPath makeVFSPath( const SIRStringView& path )
 {
-    SIRVFSPath vfsPath;
-    SIRVFSPathResult result = vfsPath.tryAssign( path );
-    SIR_UNUSED( result );
-    return vfsPath;
+	SIRVFSPath vfsPath;
+	SIRVFSPathResult result = vfsPath.tryAssign( path );
+	SIR_UNUSED( result );
+	return vfsPath;
 }
 
 static SIRAssetResult readSkeletonFile( SIRVirtualFileSystem *pVFS, const SIRStringView& importedPath, SIRVector<uint8_t>& outData )
 {
-    SIRVFSPath vfsPath = makeVFSPath( importedPath );
-    SIRVFSFile *pFile = nullptr;
-    SIRFileResult openResult = pVFS->open( vfsPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ), &pFile );
-    if ( openResult != SIRFileResult::FileOk )
-        return SIRAssetResult::ReadFailed;
+	SIRVFSPath vfsPath = makeVFSPath( importedPath );
+	SIRVFSFile *pFile = nullptr;
+	SIRFileResult openResult = pVFS->open( vfsPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ), &pFile );
+	if ( openResult != SIRFileResult::FileOk )
+		return SIRAssetResult::ReadFailed;
 
-    uint64_t fileSize = 0;
-    SIRFileResult sizeResult = pFile->getSize( &fileSize );
-    if ( sizeResult != SIRFileResult::FileOk ) {
-        pVFS->close( &pFile );
-        return SIRAssetResult::ReadFailed;
-    }
+	uint64_t fileSize = 0;
+	SIRFileResult sizeResult = pFile->getSize( &fileSize );
+	if ( sizeResult != SIRFileResult::FileOk ) {
+		pVFS->close( &pFile );
+		return SIRAssetResult::ReadFailed;
+	}
 
-    outData.resize( static_cast<uint32_t>( fileSize ) );
-    uint64_t bytesRead = 0;
-    SIRFileResult readResult = pFile->read( outData.data(), fileSize, &bytesRead );
-    pVFS->close( &pFile );
+	outData.resize( static_cast<uint32_t>( fileSize ) );
+	uint64_t bytesRead = 0;
+	SIRFileResult readResult = pFile->read( outData.data(), fileSize, &bytesRead );
+	pVFS->close( &pFile );
 
-    if ( readResult != SIRFileResult::FileOk && readResult != SIRFileResult::FileEndOfFile )
-        return SIRAssetResult::ReadFailed;
+	if ( readResult != SIRFileResult::FileOk && readResult != SIRFileResult::FileEndOfFile )
+		return SIRAssetResult::ReadFailed;
 
-    return SIRAssetResult::Success;
+	return SIRAssetResult::Success;
 }
 
 static SIRAssetResult copyMetaFile( SIRVirtualFileSystem *pVFS, const SIRStringView& srcImportedPath, const SIRStringView& destPath )
 {
-    SIRVFSPath srcMetaPath = makeVFSPath( SIRStringOps::format( "{}.meta", srcImportedPath ) );
-    SIRVFSFile *pSrcFile = nullptr;
-    SIRFileResult openResult = pVFS->open( srcMetaPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ), &pSrcFile );
-    if ( openResult != SIRFileResult::FileOk )
-        return SIRAssetResult::Success; // Metadata is optional
+	SIRVFSPath srcMetaPath = makeVFSPath( SIRStringOps::format( "{}.meta", srcImportedPath ) );
+	SIRVFSFile *pSrcFile = nullptr;
+	SIRFileResult openResult = pVFS->open( srcMetaPath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ), &pSrcFile );
+	if ( openResult != SIRFileResult::FileOk )
+		return SIRAssetResult::Success; // Metadata is optional
 
-    uint64_t fileSize = 0;
-    pSrcFile->getSize( &fileSize );
-    SIRVector<uint8_t> metaData;
-    metaData.resize( static_cast<uint32_t>( fileSize ) );
-    uint64_t bytesRead = 0;
-    SIRFileResult readResult = pSrcFile->read( metaData.data(), fileSize, &bytesRead );
-    pVFS->close( &pSrcFile );
+	uint64_t fileSize = 0;
+	pSrcFile->getSize( &fileSize );
+	SIRVector<uint8_t> metaData;
+	metaData.resize( static_cast<uint32_t>( fileSize ) );
+	uint64_t bytesRead = 0;
+	SIRFileResult readResult = pSrcFile->read( metaData.data(), fileSize, &bytesRead );
+	pVFS->close( &pSrcFile );
 
-    if ( readResult != SIRFileResult::FileOk && readResult != SIRFileResult::FileEndOfFile )
-        return SIRAssetResult::Success;
+	if ( readResult != SIRFileResult::FileOk && readResult != SIRFileResult::FileEndOfFile )
+		return SIRAssetResult::Success;
 
-    SIRVFSPath destMetaPath = makeVFSPath( SIRStringOps::format( "{}.meta", destPath ) );
-    SIRVFSPath tempMetaPath = makeVFSPath( SIRStringOps::format( "{}.meta.tmp", destPath ) );
-    
-    SIRVFSAtomicWriteRequest request{};
-    request.Destination = destMetaPath;
-    request.Temporary = tempMetaPath;
-    request.Bytes = SIRSpan<const uint8_t>( metaData.data(), metaData.size() );
-    
-    SIRVFSResult writeResult = pVFS->writeAtomically( request );
-    return ( writeResult == SIRVFSResult::VfsOk || writeResult == SIRVFSResult::VfsCommittedNotDurable ) ? SIRAssetResult::Success : SIRAssetResult::WriteFailed;
+	SIRVFSPath destMetaPath = makeVFSPath( SIRStringOps::format( "{}.meta", destPath ) );
+	SIRVFSPath tempMetaPath = makeVFSPath( SIRStringOps::format( "{}.meta.tmp", destPath ) );
+
+	SIRVFSAtomicWriteRequest request{};
+	request.Destination = destMetaPath;
+	request.Temporary = tempMetaPath;
+	request.Bytes = SIRSpan<const uint8_t>( metaData.data(), metaData.size() );
+
+	SIRVFSResult writeResult = pVFS->writeAtomically( request );
+	return ( writeResult == SIRVFSResult::VfsOk || writeResult == SIRVFSResult::VfsCommittedNotDurable ) ? SIRAssetResult::Success
+																										 : SIRAssetResult::WriteFailed;
 }
 
 SIRAssetResult SIREditorSkeletonExporter::exportAsset( const SIREditorAssetInfo& rAsset, const SIRStringView& rDestination )
 {
-    if ( rAsset.importedPath.empty() )
-        return SIRAssetResult::NotImported;
+	if ( rAsset.importedPath.empty() )
+		return SIRAssetResult::NotImported;
 
-    if ( rDestination.empty() )
-        return SIRAssetResult::InvalidPath;
+	if ( rDestination.empty() )
+		return SIRAssetResult::InvalidPath;
 
-    SIRVirtualFileSystem *pVFS = SIRVirtualFileSystem::getSingleton();
-    if ( pVFS == nullptr )
-        return SIRAssetResult::NotInitialized;
+	SIRVirtualFileSystem *pVFS = SIRVirtualFileSystem::getSingleton();
+	if ( pVFS == nullptr )
+		return SIRAssetResult::NotInitialized;
 
-    SIRString destPath( rDestination );
-    SIRString ext = SIRStringOps::getExtension( destPath );
-    toLowerInPlace( ext );
+	SIRString destPath( rDestination );
+	SIRString ext = SIRStringOps::getExtension( destPath );
+	toLowerInPlace( ext );
 
-    // For now, glTF skeleton export is complex and requires the full glTF structure
-    // This is a placeholder - full implementation would reconstruct glTF with skeleton data
-    SIR_LOG_ERROR( "Asset", "glTF skeleton export requires full glTF writer implementation (pending)" );
-    
-    // However, we can at least copy the skeleton data to the destination as our intermediate format
-    if ( ext == ".gltf" )
-    {
-        // Read skeleton file
-        SIRVector<uint8_t> skeletonData;
-        SIRAssetResult readResult = readSkeletonFile( pVFS, rAsset.importedPath, skeletonData );
-        if ( readResult != SIRAssetResult::Success )
-            return readResult;
+	// For now, glTF skeleton export is complex and requires the full glTF structure
+	// This is a placeholder - full implementation would reconstruct glTF with skeleton data
+	SIR_LOG_ERROR( "Asset", "glTF skeleton export requires full glTF writer implementation (pending)" );
 
-        // Ensure destination directory exists
-        SIRString dirPath = SIRStringOps::getDirectoryPath( destPath );
-        SIRVFSPath vfsDirPath = makeVFSPath( dirPath );
-        SIRVFSResult createDirResult = pVFS->createDirectory( vfsDirPath, true );
-        if ( createDirResult != SIRVFSResult::VfsOk && createDirResult != SIRVFSResult::VfsAlreadyExists )
-            return SIRAssetResult::WriteFailed;
+	// However, we can at least copy the skeleton data to the destination as our intermediate format
+	if ( ext == ".gltf" ) {
+		// Read skeleton file
+		SIRVector<uint8_t> skeletonData;
+		SIRAssetResult readResult = readSkeletonFile( pVFS, rAsset.importedPath, skeletonData );
+		if ( readResult != SIRAssetResult::Success )
+			return readResult;
 
-        // Write skeleton data to destination (as our intermediate .skel format with .gltf extension)
-        SIRVFSPath vfsDestPath = makeVFSPath( destPath );
-        SIRVFSPath vfsAtomicTempPath = makeVFSPath( SIRStringOps::format( "{}.sir-tmp", destPath ) );
-        
-        SIRVFSAtomicWriteRequest request{};
-        request.Destination = vfsDestPath;
-        request.Temporary = vfsAtomicTempPath;
-        request.Bytes = SIRSpan<const uint8_t>( skeletonData.data(), skeletonData.size() );
-        
-        SIRVFSResult writeResult = pVFS->writeAtomically( request );
-        if ( writeResult != SIRVFSResult::VfsOk && writeResult != SIRVFSResult::VfsCommittedNotDurable )
-            return SIRAssetResult::WriteFailed;
+		// Ensure destination directory exists
+		SIRString dirPath = SIRStringOps::getDirectoryPath( destPath );
+		SIRVFSPath vfsDirPath = makeVFSPath( dirPath );
+		SIRVFSResult createDirResult = pVFS->createDirectory( vfsDirPath, true );
+		if ( createDirResult != SIRVFSResult::VfsOk && createDirResult != SIRVFSResult::VfsAlreadyExists )
+			return SIRAssetResult::WriteFailed;
 
-        // Copy metadata
-        copyMetaFile( pVFS, rAsset.importedPath, destPath );
+		// Write skeleton data to destination (as our intermediate .skel format with .gltf extension)
+		SIRVFSPath vfsDestPath = makeVFSPath( destPath );
+		SIRVFSPath vfsAtomicTempPath = makeVFSPath( SIRStringOps::format( "{}.sir-tmp", destPath ) );
 
-        return SIRAssetResult::Success;
-    }
+		SIRVFSAtomicWriteRequest request{};
+		request.Destination = vfsDestPath;
+		request.Temporary = vfsAtomicTempPath;
+		request.Bytes = SIRSpan<const uint8_t>( skeletonData.data(), skeletonData.size() );
 
-    return SIRAssetResult::UnsupportedFormat;
+		SIRVFSResult writeResult = pVFS->writeAtomically( request );
+		if ( writeResult != SIRVFSResult::VfsOk && writeResult != SIRVFSResult::VfsCommittedNotDurable )
+			return SIRAssetResult::WriteFailed;
+
+		// Copy metadata
+		copyMetaFile( pVFS, rAsset.importedPath, destPath );
+
+		return SIRAssetResult::Success;
+	}
+
+	return SIRAssetResult::UnsupportedFormat;
 }

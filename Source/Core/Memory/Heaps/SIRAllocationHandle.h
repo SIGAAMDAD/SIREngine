@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ALLOCATION_HANDLE_H__
-#define __SIR_ALLOCATION_HANDLE_H__
+#ifndef __SIR_ALLOCATIONHANDLE_H__
+#define __SIR_ALLOCATIONHANDLE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Memory/Heaps/SIRHandleHeap.h>
 
@@ -188,4 +188,4 @@ private:
 	uint64_t m_nHeapGeneration = 0;
 };
 
-#endif // __SIR_ALLOCATION_HANDLE_H__
+#endif // __SIR_ALLOCATIONHANDLE_H__

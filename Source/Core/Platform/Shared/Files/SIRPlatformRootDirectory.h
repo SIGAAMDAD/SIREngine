@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORM_ROOT_DIRECTORY_H__
-#define __SIR_PLATFORM_ROOT_DIRECTORY_H__
+#ifndef __SIR_PLATFORMROOTDIRECTORY_H__
+#define __SIR_PLATFORMROOTDIRECTORY_H__
 
 #include <Core/SIRPCH.h>
 
@@ -56,24 +56,62 @@ public:
 	[[nodiscard]] SIRFileResult openRoot( SIRStringView path ) noexcept;
 	[[nodiscard]] SIRFileResult openRead( const char *pszRelativePath, SIRPlatformFile *pFile ) const noexcept;
 	[[nodiscard]] SIRFileResult openRead( SIRStringView path, SIRPlatformFile *pFile ) const noexcept;
-	[[nodiscard]] SIRFileResult openFile( SIRStringView path, uint32_t nFlags, SIRPlatformFile *pFile ) const noexcept;
+	[[nodiscard]] SIRFileResult openFile( SIRStringView path, SIRFileOpenFlag eFlags, SIRPlatformFile *pFile ) const noexcept;
 	[[nodiscard]] SIRFileResult query( SIRStringView path, SIRFileInfo *pInfo ) const noexcept;
+	// Linux follows relative links only, with a 32-link bound. Absolute targets
+	// and Windows reparse traversal return FileUnsupported.
+	[[nodiscard]] SIRFileResult resolveRead(
+		SIRStringView logicalPath,
+		bool bHideProjectPrivate,
+		char *pszResolvedPath,
+		uint32_t nResolvedCapacity,
+		uint32_t *pnResolvedBytes,
+		uint64_t *pnDevice,
+		uint64_t *pnFileId,
+		bool *pbDirectory,
+		bool *pbEncounteredLink,
+		bool bHideOwnerLock = false
+	) const noexcept;
+	[[nodiscard]] SIRFileResult openReadResolved(
+		SIRStringView logicalPath,
+		SIRStringView expectedTargetPath,
+		bool bHideProjectPrivate,
+		uint64_t nDevice,
+		uint64_t nFileId,
+		SIRPlatformFile *pFile,
+		bool bHideOwnerLock = false
+	) const noexcept;
+	[[nodiscard]] SIRFileResult enumerateResolved(
+		SIRStringView logicalPath,
+		SIRStringView expectedTargetPath,
+		bool bHideProjectPrivate,
+		uint64_t nDevice,
+		uint64_t nFileId,
+		sirRootVisitor_t pVisitor,
+		void *pContext,
+		bool bHideOwnerLock = false
+	) const noexcept;
 	[[nodiscard]] SIRFileResult enumerate( SIRStringView path, sirRootVisitor_t pVisitor, void *pContext ) const noexcept;
 	[[nodiscard]] SIRFileResult createDirectory( SIRStringView path, bool bRecursive ) const noexcept;
 	[[nodiscard]] SIRFileResult remove( SIRStringView path ) const noexcept;
+	[[nodiscard]] SIRFileResult removeLink( SIRStringView path ) const noexcept;
+	// Creates a relative link to an existing non-link entry on Linux. Windows
+	// returns FileUnsupported until reparse targets can be verified safely.
+	[[nodiscard]] SIRFileResult createLink( SIRStringView linkPath, SIRStringView targetPath ) const noexcept;
 	[[nodiscard]] SIRFileResult rename( SIRStringView source, SIRStringView destination ) const noexcept;
+	[[nodiscard]] SIRPlatformAtomicResult publishStaged( SIRStringView source, SIRStringView destination ) const noexcept;
 	[[nodiscard]] SIRPlatformAtomicResult writeAtomically(
 		SIRStringView destination,
 		SIRStringView temporary,
 		SIRSpan<const uint8_t> bytes,
 		SIRSpan<const uint8_t> expected
 	) const noexcept;
+	[[nodiscard]] SIRFileResult openDirectory( SIRStringView path, bool bCreate, SIRPlatformRootDirectory *pDirectory ) const noexcept;
 	[[nodiscard]] SIRFileResult close( void ) noexcept;
 
 private:
 	friend class SIRPlatformFileSystem;
 	static bool validRelative( SIRStringView path ) noexcept;
-	[[nodiscard]] SIRFileResult openDirectory( SIRStringView path, bool bCreate, SIRPlatformRootDirectory *pDirectory ) const noexcept;
 	[[nodiscard]] SIRFileResult openParent( SIRStringView path, SIRPlatformRootDirectory *pParent, SIRStringView *pLeaf ) const noexcept;
 	[[nodiscard]] bool prepareReplacement( SIRStringView leaf, SIRPlatformFile& staged ) const noexcept;
 	[[nodiscard]] bool syncDirectory() const noexcept;
@@ -85,4 +123,4 @@ private:
 #endif
 };
 
-#endif // __SIR_PLATFORM_ROOT_DIRECTORY_H__
+#endif // __SIR_PLATFORMROOTDIRECTORY_H__

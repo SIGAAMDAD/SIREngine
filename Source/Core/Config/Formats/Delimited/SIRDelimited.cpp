@@ -116,11 +116,9 @@ SIRConfigResult SIRDelimitedReader::openBuffer( const SIRConfigInput& input, con
 	return SIRConfigResult::ConfigOk;
 }
 
-SIRConfigResult SIRDelimitedReader::openStream(
-	const SIRConfigSource& source,
+SIRConfigResult SIRDelimitedReader::openStream( const SIRConfigSource& source,
 	const SIRConfigParseContext& context,
-	const SIRDelimitedOptions& options
-) noexcept
+	const SIRDelimitedOptions& options ) noexcept
 {
 	if ( source.pfnRead == nullptr ) {
 		return SIRConfigResult::ConfigInvalidArgument;
@@ -144,8 +142,7 @@ void SIRDelimitedReader::close( void ) noexcept
 		}
 		if ( m_pFields != nullptr ) {
 			m_pAllocator->pfnDeallocate(
-				m_pAllocator->pContext, m_pFields, static_cast<size_t>( m_nFieldCapacity * sizeof( SIRDelimitedField ) ), alignof( SIRDelimitedField )
-			);
+				m_pAllocator->pContext, m_pFields, static_cast<size_t>( m_nFieldCapacity * sizeof( SIRDelimitedField ) ), alignof( SIRDelimitedField ) );
 		}
 	}
 
@@ -291,8 +288,7 @@ SIRConfigResult SIRDelimitedReader::completeField( void ) noexcept
 		}
 		if ( m_pFields != nullptr ) {
 			m_pAllocator->pfnDeallocate(
-				m_pAllocator->pContext, m_pFields, static_cast<size_t>( m_nFieldCapacity * sizeof( SIRDelimitedField ) ), alignof( SIRDelimitedField )
-			);
+				m_pAllocator->pContext, m_pFields, static_cast<size_t>( m_nFieldCapacity * sizeof( SIRDelimitedField ) ), alignof( SIRDelimitedField ) );
 		}
 		m_pFields = pNext;
 		m_nFieldCapacity = nNext;

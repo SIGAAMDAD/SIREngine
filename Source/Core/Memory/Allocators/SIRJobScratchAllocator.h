@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_JOB_SCRATCH_ALLOCATOR_H__
-#define __SIR_JOB_SCRATCH_ALLOCATOR_H__
+#ifndef __SIR_JOBSCRATCHALLOCATOR_H__
+#define __SIR_JOBSCRATCHALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -54,6 +54,8 @@ public:
 	SIRJobScratchAllocator( void );
 	bool init( SIRMemorySegment *const *ppSegments, uint32_t nSlots );
 	SIRJobScratchToken beginJob( uint32_t nSlot );
+	// Select an idle slot large enough for a known job requirement.
+	SIRJobScratchToken beginJobAny( uint64_t nMinimumCapacity );
 
 	void *alloc( SIRJobScratchToken token, uint64_t nBytes, uint64_t nAlignment = 16 )
 	{
@@ -71,6 +73,8 @@ public:
 		}
 		return pMemory;
 	}
+
+	void *allocCommitted( SIRJobScratchToken token, size_t nBytes, size_t nAlignment ) noexcept;
 
 	template <size_t Bytes, size_t A = 16>
 	bool reserveJobRange( SIRJobScratchToken token, SIRLinearRange& rRange ) noexcept
@@ -104,16 +108,18 @@ public:
 	uint64_t getPeakUsageBytes( void ) const;
 
 private:
+	friend class SIRAllocationRouter;
 	bool isActive( SIRJobScratchToken token ) const
 	{
-		return m_pSlots != nullptr && token.nSlot < m_nSlotCount && m_pSlots[token.nSlot].nState.load( std::memory_order_acquire ) == 1 &&
-			   m_pSlots[token.nSlot].nGeneration == token.nGeneration;
+		return m_pSlots != nullptr && token.nSlot < m_nSlotCount && token.nGeneration != 0 &&
+			   m_pSlots[token.nSlot].nState.load( std::memory_order_acquire ) == 1 && m_pSlots[token.nSlot].nGeneration == token.nGeneration;
 	}
 
 	bool finishJob( SIRJobScratchToken token, uint64_t nWarmBytes );
 	SIRJobSlot *m_pSlots;
 	uint32_t m_nSlotCount;
+	uint32_t m_nGenerationSeed = 1;
 	std::atomic<uint64_t> m_nPeakUsage;
 };
 
-#endif // __SIR_JOB_SCRATCH_ALLOCATOR_H__
+#endif // __SIR_JOBSCRATCHALLOCATOR_H__

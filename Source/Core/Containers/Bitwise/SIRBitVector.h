@@ -1,11 +1,21 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_BITVECTOR_H__
 #define __SIR_BITVECTOR_H__
 
-#include <Core/Containers/Detail/SIRContainerValidation.h>
-#include <Core/Containers/Detail/SIRBitWords.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -14,6 +24,12 @@
 #endif
 // clang-format on
 
+#include <Core/Base/SIRAssertCore.h>
+
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+#include <Core/Algorithms/SIRBitWords.h>
+
+
 #include <Core/Containers/Sequences/SIRVector.h>
 
 class SIRBitVector
@@ -21,17 +37,73 @@ class SIRBitVector
 public:
 	using size_type = uint32_t;
 
-	bool empty( void ) const noexcept
+	constexpr bool empty( void ) const noexcept
 	{
 		return size() == 0;
 	}
 
-	explicit SIRBitVector( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRBitVector( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_words( pAllocator )
 	{
 	}
 
-	uint32_t size( void ) const noexcept
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRBitVector, CAN_FALLIBLE_COPY>::Type;
+
+	SIRBitVector( CopyArgument rOther )
+		: SIRBitVector( rOther.m_words.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRBitVector( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRBitVector( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRBitVector& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRBitVector *pDestination, const SIRBitVector& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRBitVector( rSource.m_words.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRBitVector();
+		return false;
+	}
+	~SIRBitVector( void ) noexcept = default;
+
+	bool try_copy_from( const SIRBitVector& rOther ) noexcept
+	{
+		if ( !m_words.try_copy_from( rOther.m_words ) ) {
+			return false;
+		}
+		m_nBits = rOther.m_nBits;
+		return true;
+	}
+	SIRBitVector( SIRBitVector&& rOther ) noexcept
+		: SIRBitVector( rOther.m_words.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRBitVector& operator=( SIRBitVector&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_words = std::move( rOther.m_words );
+			m_nBits = std::exchange( rOther.m_nBits, 0u );
+		}
+		return *this;
+	}
+
+
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nBits;
 	}
@@ -55,10 +127,33 @@ public:
 		return true;
 	}
 
-	bool test( uint32_t iBit ) const noexcept
+	bool operator[]( uint32_t iBit ) const
 	{
-		SIR_CONTAINER_REQUIRE( iBit < m_nBits, false );
+		return test( iBit );
+	}
+
+	bool set( uint32_t iBit )
+	{
+		return set( iBit, true );
+	}
+
+	bool test( uint32_t iBit ) const
+	{
+		if ( iBit >= m_nBits ) {
+			SIR_ASSERT( iBit < m_nBits && "SIRBitVector::test: bit index out of range" );
+			return false;
+		}
 		return test_unchecked( iBit );
+	}
+
+	bool try_test( uint32_t iBit, bool& rbValue ) const noexcept
+	{
+		if ( iBit >= m_nBits ) {
+			rbValue = false;
+			return false;
+		}
+		rbValue = test_unchecked( iBit );
+		return true;
 	}
 
 	// Unchecked access requires iBit < getSize(); checked operations retain their contract.
@@ -82,9 +177,18 @@ public:
 		SIRBitWords::flip_bit( m_words.data(), iBit );
 	}
 
-	bool set( uint32_t iBit, bool bValue ) noexcept
+	bool set( uint32_t iBit, bool bValue )
 	{
-		SIR_CONTAINER_REQUIRE( !( iBit >= m_nBits ), false );
+		const bool bResult = try_set( iBit, bValue );
+		SIR_ASSERT( bResult && "SIRBitVector::set: bit index out of range" );
+		return bResult;
+	}
+
+	bool try_set( uint32_t iBit, bool bValue = true ) noexcept
+	{
+		if ( iBit >= m_nBits ) {
+			return false;
+		}
 		SIRBitWords::set_bit( m_words.data(), iBit, bValue );
 		return true;
 	}
@@ -92,7 +196,7 @@ public:
 	// Use for unpredictable mixed Boolean values; ordinary trySet is unchanged.
 	bool try_set_unpredictable( uint32_t iBit, bool bValue ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( !( iBit >= m_nBits ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( iBit >= m_nBits ), false );
 		SIRBitWords::set_bit_unpredictable( m_words.data(), iBit, bValue );
 		return true;
 	}
@@ -130,17 +234,26 @@ public:
 
 	bool contains( uint32_t iBit ) const noexcept
 	{
-		return iBit < m_nBits && test( iBit );
+		return iBit < m_nBits && ( test_unchecked( iBit ) );
 	}
 
-	bool reset( uint32_t iBit ) noexcept
+	bool reset( uint32_t iBit )
 	{
 		return set( iBit, false );
 	}
 
-	bool flip( uint32_t iBit ) noexcept
+	bool flip( uint32_t iBit )
 	{
-		SIR_CONTAINER_REQUIRE( !( iBit >= m_nBits ), false );
+		const bool bResult = try_flip( iBit );
+		SIR_ASSERT( bResult && "SIRBitVector::flip: bit index out of range" );
+		return bResult;
+	}
+
+	bool try_flip( uint32_t iBit ) noexcept
+	{
+		if ( iBit >= m_nBits ) {
+			return false;
+		}
 		flip_unchecked( iBit );
 		return true;
 	}
@@ -148,7 +261,7 @@ public:
 	// Flip [iFirstBit, iFirstBit + nCount); no allocation or per-bit loop.
 	bool try_flip_range( uint32_t iFirstBit, uint32_t nCount ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( !( iFirstBit > m_nBits || nCount > m_nBits - iFirstBit ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( iFirstBit > m_nBits || nCount > m_nBits - iFirstBit ), false );
 
 		SIRBitWords::flip_range( m_words.data(), iFirstBit, nCount );
 		return true;
@@ -156,7 +269,7 @@ public:
 
 	bool try_set_range( uint32_t iFirstBit, uint32_t nCount, bool bValue = true ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( !( iFirstBit > m_nBits || nCount > m_nBits - iFirstBit ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( iFirstBit > m_nBits || nCount > m_nBits - iFirstBit ), false );
 		SIRBitWords::assign_range( m_words.data(), iFirstBit, nCount, bValue );
 		return true;
 	}
@@ -220,6 +333,12 @@ public:
 	uint32_t find_first_set( void ) const noexcept
 	{
 		return SIRBitWords::find_first_set( m_words.data(), m_nBits );
+	}
+
+	uint32_t find_next_set( uint32_t iFirst ) const noexcept
+	{
+		const uint32_t iBit = SIRBitWords::find_next( m_words.data(), iFirst, m_nBits, true );
+		return iBit == m_nBits ? UINT32_MAX : iBit;
 	}
 
 	// Enumerate only populated bit positions, in ascending order. The callback

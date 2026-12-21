@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WINDOWS_RAW_DECODE_H__
-#define __SIR_WINDOWS_RAW_DECODE_H__
+#ifndef __SIR_WINDOWSRAWDECODE_H__
+#define __SIR_WINDOWSRAWDECODE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -30,4 +30,4 @@ class SIRInputService;
 bool sirInputDecodeWindowsRawRecord( SIRInputService& service, const RAWINPUT& input ) noexcept;
 bool sirInputDecodeWindowsRawBatch( SIRInputService& service, const RAWINPUT *pRecords, uint32_t nCount, uint32_t nCapacityBytes ) noexcept;
 
-#endif // __SIR_WINDOWS_RAW_DECODE_H__
+#endif // __SIR_WINDOWSRAWDECODE_H__

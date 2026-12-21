@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FIXED_STRING_H__
-#define __SIR_FIXED_STRING_H__
+#ifndef __SIR_FIXEDSTRING_H__
+#define __SIR_FIXEDSTRING_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,151 +24,72 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
-
+#include <Core/Base/SIRIndexViewOps.h>
 #include <Core/Strings/SIRString.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Strings/SIRFixedTextBuffer.h>
 
-// Capacity counts payload bytes; one additional byte is reserved for the terminator.
+// Runtime fixed-capacity owner. The capacity constraint lives in the base so
+// mutation through a SIRString reference cannot exceed it. Text is pooled.
 template <auto nCapacityValue>
-class SIRFixedString final
+class SIRFixedString final : public SIRString
 {
-	static constexpr uint32_t nCapacity = SIRTemplateExtent<nCapacityValue>::template as<uint32_t>();
+	static constexpr uint32_t CAPACITY = SIRTemplateExtent<nCapacityValue>::template as<uint32_t>();
+	static_assert( CAPACITY < UINT32_MAX, "Terminator must fit" );
 
 public:
-	constexpr explicit SIRFixedString( void ) noexcept;
-	constexpr explicit SIRFixedString( const SIRFixedString& other ) noexcept;
-	constexpr explicit SIRFixedString( SIRFixedString&& other ) noexcept;
-	~SIRFixedString() noexcept = default;
+	SIRFixedString( const SIRFixedString& rOther ) = default;
+	SIRFixedString( SIRFixedString&& rOther ) noexcept = default;
+	SIRFixedString& operator=( const SIRFixedString& rOther ) = default;
+	SIRFixedString& operator=( SIRFixedString&& rOther ) noexcept = default;
+	~SIRFixedString( void ) noexcept = default;
 
-	SIRFixedString& operator=( const SIRFixedString& other ) noexcept;
-	SIRFixedString& operator=( SIRFixedString&& other ) noexcept;
-
-	[[nodiscard]] constexpr uint32_t getCapacity( void ) const noexcept
+	static bool try_clone_construct( SIRFixedString *pDestination, const SIRFixedString& rSource ) noexcept
 	{
-		return nCapacity;
+		return tryCloneOwner( pDestination, rSource );
 	}
 
-	[[nodiscard]] constexpr uint32_t getByteLength( void ) const noexcept
-	{
-		if constexpr ( nCapacity <= 255 ) {
-			return nCapacity - static_cast<uint8_t>( m_szData[nCapacity] );
-		}
-		uint32_t nLength = 0;
-		for ( uint32_t iByte = 0; iByte < LENGTH_BYTES; ++iByte ) {
-			nLength |= static_cast<uint32_t>( static_cast<uint8_t>( m_szData[static_cast<size_t>( nCapacity ) + 1 + iByte] ) ) << ( iByte * 8 );
-		}
-		return nLength;
-	}
-
-	[[nodiscard]] constexpr const char *cStr( void ) const noexcept
-	{
-		return m_szData;
-	}
-
-	[[nodiscard]] constexpr SIRStringView getView( void ) const noexcept
-	{
-		return { m_szData, getByteLength() };
-	}
-
-	[[nodiscard]] bool tryAssign( SIRStringView view ) noexcept;
-	[[nodiscard]] bool tryAppend( SIRStringView view ) noexcept;
-	void clear( void ) noexcept;
-
-	void formatPrintf( const char *pszFormat, ... ) noexcept
-	{
-		va_list args;
-		va_start( args, pszFormat );
-		const int nWritten = std::vsnprintf( m_szData, static_cast<size_t>( nCapacity ) + 1, pszFormat, args );
-		va_end( args );
-		const uint32_t nLength = nWritten < 0 ? 0 : ( static_cast<uint32_t>( nWritten ) > nCapacity ? nCapacity : static_cast<uint32_t>( nWritten ) );
-		m_szData[nLength] = '\0';
-		setLength( nLength );
-	}
-
-private:
-	static_assert( nCapacity < UINT32_MAX, "Terminator must fit" );
-	static constexpr uint32_t LENGTH_BYTES = nCapacity <= 255 ? 0 : ( nCapacity <= 65535 ? 2 : 4 );
-	static_assert( static_cast<uint64_t>( nCapacity ) + 1 + LENGTH_BYTES <= SIZE_MAX, "Storage must be addressable" );
-	void setLength( uint32_t nLength ) noexcept;
-	char m_szData[static_cast<size_t>( nCapacity ) + 1 + LENGTH_BYTES];
+	explicit SIRFixedString( void ) noexcept;
+	explicit SIRFixedString( SIRStringPool& rPool ) noexcept;
+	using SIRString::operator=;
+	static constexpr uint32_t capacity( void ) noexcept { return CAPACITY; }
+	template <size_t N>
+	[[nodiscard]] bool try_assign_literal( const char ( &szText )[N] ) noexcept;
+	void formatPrintf( const char *szFormat, ... ) noexcept;
 };
 
 template <auto nCapacityValue>
-SIR_FORCEINLINE constexpr SIRFixedString<nCapacityValue>::SIRFixedString( void ) noexcept
-{
-	clear();
-}
-
-template <auto nCapacityValue>
-SIR_FORCEINLINE constexpr SIRFixedString<nCapacityValue>::SIRFixedString( const SIRFixedString& other ) noexcept
-{
-	const uint32_t nLength = other.getByteLength();
-	memcpy( m_szData, other.m_szData, nLength + 1 );
-	setLength( nLength );
-}
-
-template <auto nCapacityValue>
-constexpr SIRFixedString<nCapacityValue>::SIRFixedString( SIRFixedString&& other ) noexcept
-	: SIRFixedString( static_cast<const SIRFixedString&>( other ) )
+SIRFixedString<nCapacityValue>::SIRFixedString( void ) noexcept
+	: SIRString( CAPACITY, getDefaultAllocator() )
 {
 }
 
 template <auto nCapacityValue>
-SIRFixedString<nCapacityValue>& SIRFixedString<nCapacityValue>::operator=( const SIRFixedString& other ) noexcept
+SIRFixedString<nCapacityValue>::SIRFixedString( SIRStringPool& rPool ) noexcept
+	: SIRFixedString()
 {
-	if ( this != &other ) {
-		const uint32_t nLength = other.getByteLength();
-		memcpy( m_szData, other.m_szData, nLength + 1 );
-		setLength( nLength );
+	SIR_CHECK( tryBindPool( rPool ) );
+}
+
+template <auto nCapacityValue>
+template <size_t N>
+bool SIRFixedString<nCapacityValue>::try_assign_literal( const char ( &szText )[N] ) noexcept
+{
+	if ( N - 1 > CAPACITY || szText[N - 1] != '\0' ) {
+		return false;
 	}
-	return *this;
+	return tryAssignBytes( szText, static_cast<uint32_t>( N - 1 ) );
 }
 
 template <auto nCapacityValue>
-SIRFixedString<nCapacityValue>& SIRFixedString<nCapacityValue>::operator=( SIRFixedString&& other ) noexcept
+void SIRFixedString<nCapacityValue>::formatPrintf( const char *szFormat, ... ) noexcept
 {
-	return operator=( static_cast<const SIRFixedString&>( other ) );
+	char szText[static_cast<size_t>( CAPACITY ) + 1];
+	va_list args;
+	va_start( args, szFormat );
+	const int nWritten = std::vsnprintf( szText, sizeof( szText ), szFormat, args );
+	va_end( args );
+	SIR_CHECK( nWritten >= 0 && static_cast<uint32_t>( nWritten ) <= CAPACITY );
+	SIR_CHECK( tryAssignBytes( szText, static_cast<uint32_t>( nWritten ) ) );
 }
 
-template <auto nCapacityValue>
-void SIRFixedString<nCapacityValue>::setLength( uint32_t nLength ) noexcept
-{
-	if constexpr ( nCapacity <= 255 ) {
-		m_szData[nCapacity] = static_cast<char>( nCapacity - nLength );
-	} else {
-		for ( uint32_t iByte = 0; iByte < LENGTH_BYTES; ++iByte ) {
-			m_szData[static_cast<size_t>( nCapacity ) + 1 + iByte] = static_cast<char>( ( nLength >> ( iByte * 8 ) ) & 255 );
-		}
-	}
-}
-
-template <auto nCapacityValue>
-bool SIRFixedString<nCapacityValue>::tryAssign( SIRStringView view ) noexcept
-{
-	const bool eResult = SIRStringOps::copyTerminated( view, m_szData, nCapacity + 1 );
-	if ( eResult ) {
-		setLength( view.getSize() );
-	}
-	return eResult;
-}
-
-template <auto nCapacityValue>
-bool SIRFixedString<nCapacityValue>::tryAppend( SIRStringView view ) noexcept
-{
-	const uint32_t nOld = getByteLength();
-	const bool eResult = SIRStringOps::copyTerminated( view, m_szData + nOld, nCapacity - nOld + 1 );
-	if ( eResult ) {
-		setLength( nOld + view.getSize() );
-	}
-	return eResult;
-}
-
-template <auto nCapacityValue>
-void SIRFixedString<nCapacityValue>::clear( void ) noexcept
-{
-	setLength( 0 );
-	m_szData[0] = '\0';
-}
-
-#endif // __SIR_FIXED_STRING_H__
+#endif // __SIR_FIXEDSTRING_H__

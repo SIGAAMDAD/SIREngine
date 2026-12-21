@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_DYNAMIC_LIBRARY_H__
-#define __SIR_DYNAMIC_LIBRARY_H__
+#ifndef __SIR_DYNAMICLIBRARY_H__
+#define __SIR_DYNAMICLIBRARY_H__
 
 #include <Core/SIRPCH.h>
 
@@ -64,4 +64,4 @@ private:
 #endif
 };
 
-#endif // __SIR_DYNAMIC_LIBRARY_H__
+#endif // __SIR_DYNAMICLIBRARY_H__

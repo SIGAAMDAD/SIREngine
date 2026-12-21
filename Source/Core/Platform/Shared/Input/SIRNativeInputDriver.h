@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_INPUT_DRIVER_H__
-#define __SIR_NATIVE_INPUT_DRIVER_H__
+#ifndef __SIR_NATIVEINPUTDRIVER_H__
+#define __SIR_NATIVEINPUTDRIVER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -70,4 +70,4 @@ SIR_FORCEINLINE SIRNativeInputDriver::SIRNativeInputDriver( SIRSPSCEventRing<SIR
 {
 }
 
-#endif // __SIR_NATIVE_INPUT_DRIVER_H__
+#endif // __SIR_NATIVEINPUTDRIVER_H__

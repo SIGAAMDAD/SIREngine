@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STRING_TWINE_H__
-#define __SIR_STRING_TWINE_H__
+#ifndef __SIR_STRINGTWINE_H__
+#define __SIR_STRINGTWINE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,11 +24,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Hashing/SIRHashOps.h>
+#include <Core/Base/SIRHashOps.h>
 
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
+#include <Core/Base/SIRIndexViewOps.h>
 #include <Core/Strings/SIRString.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
 #include <Core/Strings/Interning/SIRStringID.h>
 #include <Core/Platform/Shared/Files/SIRPlatformFile.h>
 
@@ -41,11 +41,11 @@ class SIRStringTwine final
 
 public:
 	explicit SIRStringTwine() noexcept = default;
-	explicit SIRStringTwine( const SIRStringTwine& ) = delete;
-	explicit SIRStringTwine( SIRStringTwine&& ) = delete;
+	SIRStringTwine( const SIRStringTwine& ) noexcept = default;
+	SIRStringTwine( SIRStringTwine&& ) noexcept = default;
 	~SIRStringTwine() noexcept = default;
-	SIRStringTwine& operator=( const SIRStringTwine& ) = delete;
-	SIRStringTwine& operator=( SIRStringTwine&& ) = delete;
+	SIRStringTwine& operator=( const SIRStringTwine& ) noexcept = default;
+	SIRStringTwine& operator=( SIRStringTwine&& ) noexcept = default;
 
 	[[nodiscard]] constexpr uint32_t getByteLength( void ) const noexcept
 	{
@@ -61,7 +61,28 @@ public:
 	// submit them as scatter/gather input without materializing the concatenation.
 	[[nodiscard]] bool visitBatch( bool ( *pfnVisit )( const SIRStringView *, uint32_t, void * ) noexcept, void *pContext ) const noexcept;
 	[[nodiscard]] SIRFileResult tryWriteTo( SIRPlatformFile& file, uint64_t& nTransferred ) const noexcept;
+	[[nodiscard]] bool try_write_to( SIRPlatformFile& rFile, uint64_t& nTransferred ) const noexcept
+	{
+		return tryWriteTo( rFile, nTransferred ) == SIRFileResult::FileOk;
+	}
 	void clear( void ) noexcept;
+
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_append( SIRStringView view ) noexcept
+	{
+		return tryAppend( view );
+	}
+
+	[[nodiscard]] bool try_copy_to( char *pszOutput, uint32_t nCapacity ) const noexcept
+	{
+		return tryCopyTo( pszOutput, nCapacity );
+	}
+
+	[[nodiscard]] bool try_append_contiguous( SIRStringView backing, uint32_t iOffset, uint32_t nBytes ) noexcept
+	{
+		return tryAppendContiguous( backing, iOffset, nBytes );
+	}
 
 private:
 	static_assert( nFragments > 0, "At least one fragment required" );
@@ -199,4 +220,4 @@ SIRFileResult SIRStringTwine<nFragmentsValue>::tryWriteTo( SIRPlatformFile& file
 	return SIRFileResult::FileOk;
 }
 
-#endif // __SIR_STRING_TWINE_H__
+#endif // __SIR_STRINGTWINE_H__

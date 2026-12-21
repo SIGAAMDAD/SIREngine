@@ -24,19 +24,24 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Platform/Shared/SIRWindowDriver.h>
+#include <Core/Platform/Shared/Window/SIRNativeWindowDriver.h>
 
-class SIRWindowDriverHeadless final : public SIRWindowDriver
+class SIRWindowDriverHeadless final : public SIRNativeWindowDriver
 {
 public:
-	explicit SIRWindowDriverHeadless( void ) noexcept = default;
+	explicit SIRWindowDriverHeadless( SIRSPSCEventRing<SIREventData, 0>& eventQueue ) noexcept
+		: SIRNativeWindowDriver( eventQueue )
+	{
+	}
+
 	~SIRWindowDriverHeadless() noexcept override = default;
 
-	[[nodiscard]] sirWindowResult initialize( void ) noexcept override;
-	[[nodiscard]] sirWindowResult createWindow( const sirWindowCreateDesc_t& desc, uint32_t nSlot, sirWindowNativeView_t *pView ) noexcept override;
-	[[nodiscard]] sirWindowResult destroyWindow( uint32_t nSlot ) noexcept override;
-	[[nodiscard]] sirWindowResult mutateWindow( uint32_t nSlot, const sirWindowMutation_t& mutation ) noexcept override;
-	[[nodiscard]] sirWindowResult pumpEvents( uint32_t nBudget, sirWindowDriverEventFn_t pCallback, void *pContext ) noexcept override;
+	[[nodiscard]] SIRWindowResult initialize( void ) noexcept override;
+	[[nodiscard]] SIRWindowResult createWindow( const SIRNativeWindowConfiguration& config ) noexcept override;
+	[[nodiscard]] SIRWindowResult setTitle( const char *pszTitle ) noexcept override;
+	[[nodiscard]] SIRWindowResult setPosition( uint32_t nX, uint32_t nY ) noexcept override;
+	[[nodiscard]] SIRWindowResult setSize( uint32_t nWidth, uint32_t nHeight ) noexcept override;
+	[[nodiscard]] SIRWindowResult pumpEvents( void ) noexcept override;
 	void shutdown( void ) noexcept override;
 
 private:

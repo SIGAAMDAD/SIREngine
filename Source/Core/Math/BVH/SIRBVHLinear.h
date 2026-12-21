@@ -36,7 +36,7 @@ struct SIRBVHLinearView
  SIRBVHPagedView source;
  SIRMathRange<const SIRBVHLinearRecord> records;
 };
-inline SIRBVHStatus getBVHLinearRequirements(const SIRBVHPagedView& rView,uint32_t& rCount) noexcept
+SIR_FORCEINLINE SIRBVHStatus getBVHLinearRequirements(const SIRBVHPagedView& rView,uint32_t& rCount) noexcept
 {
  rCount=0;
  if (!sirBVHRangeValid(rView.pages,rView.pages.nCount)) { return SIRBVHStatus::InvalidInput; }
@@ -60,7 +60,7 @@ struct SIRBVHLinearBuildState
 };
 // Construction recursion is bounded by the page ABI's 64-level tree limit.
 // Callers must validate the source topology before building this optional cache.
-inline SIRBVHStatus emitBVHLinearRecord(SIRBVHLinearBuildState& rState,SIRBVHPageStackEntry entry,const SIRAABB* pBounds,uint8_t nMask) noexcept
+SIR_FORCEINLINE SIRBVHStatus emitBVHLinearRecord(SIRBVHLinearBuildState& rState,SIRBVHPageStackEntry entry,const SIRAABB* pBounds,uint8_t nMask) noexcept
 {
  SIRBVHPageHeader h{}; SIRBVHPageView page{};
  const SIRBVHStatus eStatus=bvhCursorResolve(rState.source,entry,h,page);
@@ -83,7 +83,7 @@ inline SIRBVHStatus emitBVHLinearRecord(SIRBVHLinearBuildState& rState,SIRBVHPag
  } else if (type!=2) { return SIRBVHStatus::InvalidTree; }
  record.iEscape=rState.nWritten; return SIRBVHStatus::Success;
 }
-inline SIRBVHStatus buildBVHLinear(const SIRBVHPagedView& rView,SIRMathRange<SIRBVHLinearRecord> storage,SIRBVHLinearView& rOut) noexcept
+SIR_FORCEINLINE SIRBVHStatus buildBVHLinear(const SIRBVHPagedView& rView,SIRMathRange<SIRBVHLinearRecord> storage,SIRBVHLinearView& rOut) noexcept
 {
  rOut={}; uint32_t nCapacity=0;
  const SIRBVHStatus eStatus=getBVHLinearRequirements(rView,nCapacity);
@@ -97,7 +97,7 @@ inline SIRBVHStatus buildBVHLinear(const SIRBVHPagedView& rView,SIRMathRange<SIR
  if (eBuild!=SIRBVHStatus::Success) { return eBuild; }
  rOut={rView,{storage.pData,state.nWritten}}; return SIRBVHStatus::Success;
 }
-inline SIRBVHStatus getBVHLinearScratch(const SIRBVHLinearView& rView,SIRBVHPackRequirements& rOut) noexcept
+SIR_FORCEINLINE SIRBVHStatus getBVHLinearScratch(const SIRBVHLinearView& rView,SIRBVHPackRequirements& rOut) noexcept
 {
  rOut={}; rOut.nScratchBytes=size_t((uint64_t(rView.source.pages.nCount)+7)/8); rOut.nScratchAlignment=1; return SIRBVHStatus::Success;
 }

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STRING_CODEC12_H__
-#define __SIR_STRING_CODEC12_H__
+#ifndef __SIR_STRINGCODEC12_H__
+#define __SIR_STRINGCODEC12_H__
 
 #include <Core/SIRPCH.h>
 
@@ -74,13 +74,43 @@ public:
 	[[nodiscard]] bool tryDecodeAdaptive( const SIRStringCodec12Output& input, char *pOutput, uint32_t nCapacity ) const noexcept;
 	[[nodiscard]] bool tryDecode( SIRStringView encoded, uint32_t nCodes, char *pOutput, uint32_t nCapacity ) const noexcept;
 
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_initialize( const SIRStringSymbol12 *pSymbols, uint32_t nCount ) noexcept
+	{
+		return tryInitialize( pSymbols, nCount );
+	}
+
+	[[nodiscard]] bool try_train( const SIRStringView *pCorpus, uint32_t nCount, SIRStringSymbol12 *pCandidates, uint32_t nCapacity ) noexcept
+	{
+		return tryTrain( pCorpus, nCount, pCandidates, nCapacity );
+	}
+
+	[[nodiscard]] bool try_encode( SIRStringView input, const SIRStringCodec12Workspace& workspace, SIRStringCodec12Output& output ) const noexcept
+	{
+		return tryEncode( input, workspace, output );
+	}
+
+	[[nodiscard]] bool try_encode_adaptive( SIRStringView input, const SIRStringCodec12Workspace& workspace, SIRStringCodec12Output& output ) const noexcept
+	{
+		return tryEncodeAdaptive( input, workspace, output );
+	}
+
+	[[nodiscard]] bool try_decode_adaptive( const SIRStringCodec12Output& input, char *pOutput, uint32_t nCapacity ) const noexcept
+	{
+		return tryDecodeAdaptive( input, pOutput, nCapacity );
+	}
+
+	[[nodiscard]] bool try_decode( SIRStringView encoded, uint32_t nCodes, char *pOutput, uint32_t nCapacity ) const noexcept
+	{
+		return tryDecode( encoded, nCodes, pOutput, nCapacity );
+	}
+
 private:
-	[[nodiscard]] bool encodeImpl(
-		SIRStringView input,
+	[[nodiscard]] bool encodeImpl( SIRStringView input,
 		const SIRStringCodec12Workspace& workspace,
 		SIRStringCodec12Output& output,
-		bool bAdaptive
-	) const noexcept;
+		bool bAdaptive ) const noexcept;
 	static constexpr uint32_t MAX_SYMBOLS = 3840;
 	[[nodiscard]] static uint64_t score( const SIRStringSymbol12& symbol ) noexcept;
 	[[nodiscard]] static uint16_t readCode( const char *pBytes, uint32_t iCode ) noexcept;
@@ -95,4 +125,4 @@ private:
 
 #include <Core/Strings/SIRString.h>
 
-#endif // __SIR_STRING_CODEC12_H__
+#endif // __SIR_STRINGCODEC12_H__

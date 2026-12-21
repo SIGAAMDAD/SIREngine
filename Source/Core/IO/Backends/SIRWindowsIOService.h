@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WINDOWS_IO_SERVICE_H__
-#define __SIR_WINDOWS_IO_SERVICE_H__
+#ifndef __SIR_WINDOWSIOSERVICE_H__
+#define __SIR_WINDOWSIOSERVICE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -57,4 +57,4 @@ private:
 	bool m_bInitialized;
 };
 
-#endif // __SIR_WINDOWS_IO_SERVICE_H__
+#endif // __SIR_WINDOWSIOSERVICE_H__

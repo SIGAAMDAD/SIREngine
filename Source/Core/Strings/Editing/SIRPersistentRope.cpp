@@ -13,9 +13,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Hashing/SIRHashOps.h>
+#include <Core/Base/SIRHashOps.h>
 #include <Core/Strings/Editing/SIRPersistentRope.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
+#include <Core/SIMD/Backends/SIRSIMDTextOps.h>
 
 SIRPersistentRope::SIRPersistentRope( const SIRWideRopeStorage& storage ) noexcept
 	: m_Storage( storage )
@@ -89,18 +90,24 @@ uint32_t SIRPersistentRope::createLeaf( const SIRStringView *pFragments, uint32_
 	leaf.nNewlines = 0;
 	leaf.nUtf8Starts = 0;
 	SIRWideRopeSummary aggregate{};
+	const bool bSummaries = hasSummaries();
 	for ( uint32_t i = 0; i < nCount; ++i ) {
-		leaf.fragments[i] = pFragments[i];
-		leaf.nBytes += pFragments[i].getSize();
-		for ( uint32_t j = 0; j < pFragments[i].getSize(); ++j ) {
-			const uint8_t nByte = static_cast<uint8_t>( pFragments[i].getData()[j] );
+		const SIRStringView fragment = pFragments[i];
+		leaf.fragments[i] = fragment;
+		leaf.nBytes += fragment.getSize();
+		if ( !bSummaries ) {
+			const SIRSIMDTextCounts counts = sirTextCountScalar( reinterpret_cast<const uint8_t *>( fragment.getData() ), fragment.getSize() );
+			leaf.nNewlines += counts.nNewlines;
+			leaf.nUtf8Starts += counts.nUtf8Starts;
+			continue;
+		}
+		for ( uint32_t j = 0; j < fragment.getSize(); ++j ) {
+			const uint8_t nByte = static_cast<uint8_t>( fragment.getData()[j] );
 			leaf.nNewlines += nByte == 10 ? 1u : 0u;
 			const uint32_t nStart = ( nByte & 0xc0u ) != 0x80u ? 1u : 0u;
 			leaf.nUtf8Starts += nStart;
-			if ( hasSummaries() ) {
-				aggregate.nHash = SIRHashOps::rollingAppend( aggregate.nHash, nByte );
-				aggregate.nUtf16Units += nStart + ( nByte >= 0xf0 && nByte <= 0xf4 ? 1u : 0u );
-			}
+			aggregate.nHash = SIRHashOps::rollingAppend( aggregate.nHash, nByte );
+			aggregate.nUtf16Units += nStart + ( nByte >= 0xf0 && nByte <= 0xf4 ? 1u : 0u );
 		}
 	}
 	if ( hasSummaries() ) {
@@ -480,4 +487,50 @@ bool SIRPersistentRope::tryGetSummary( SIRWideRopeSnapshot snapshot, SIRWideRope
 	}
 	output = summary( snapshot.iRoot );
 	return true;
+}
+
+
+void SIRPersistentRope::copyNode( uint32_t iNode, char *pOutput, uint32_t& riOffset ) const noexcept
+{
+	if ( iNode == 0 ) {
+		return;
+	}
+	if ( iNode & LEAF ) {
+		const SIRWideRopeLeaf& rLeaf = m_Storage.pLeaves[iNode & ~LEAF];
+		for ( uint32_t i = 0; i < rLeaf.nCount; ++i ) {
+			memcpy( pOutput + riOffset, rLeaf.fragments[i].data(), rLeaf.fragments[i].size() );
+			riOffset += rLeaf.fragments[i].size();
+		}
+		return;
+	}
+	const SIRWideRopeBranch& rBranch = m_Storage.pBranches[iNode - 1];
+	for ( uint32_t i = 0; i < rBranch.nCount; ++i ) {
+		copyNode( rBranch.iChildren[i], pOutput, riOffset );
+	}
+}
+
+bool SIRPersistentRope::tryPublish( SIRWideRopeSnapshot snapshot, SIRStringPool& rPool, SIRString& rOutput ) const noexcept
+{
+	if ( !isValid( snapshot ) || !rPool.isInitialized() || rPool.getScope() != SIRStringPoolScope::ScopedBlob ) {
+		return false;
+	}
+	const uint32_t nBytes = bytes( snapshot.iRoot );
+	if ( nBytes == UINT32_MAX || ( rOutput.getPool() && rOutput.getPool() != &rPool ) ) {
+		return false;
+	}
+	char szScratch[256];
+	void *pScratch = szScratch;
+	const size_t nCapacity = static_cast<size_t>( nBytes ) + 1;
+	const SIRContainerAllocator *pAllocator = rPool.getStorageAllocator();
+	if ( nCapacity > sizeof( szScratch ) && !SIRRawStorage::tryAllocate( pAllocator, nCapacity, alignof( char ), &pScratch ) ) {
+		return false;
+	}
+	uint32_t iOffset = 0;
+	char *pText = static_cast<char *>( pScratch );
+	copyNode( snapshot.iRoot, pText, iOffset );
+	const bool bResult = iOffset == nBytes && rOutput.tryAssignInPool( rPool, { pText, nBytes } );
+	if ( pScratch != szScratch ) {
+		SIRRawStorage::deallocate( pAllocator, pScratch, nCapacity, alignof( char ) );
+	}
+	return bResult;
 }

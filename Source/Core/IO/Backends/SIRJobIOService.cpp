@@ -42,50 +42,63 @@ SIRTaskResult SIRJobIOService::run( void *pContext, SIRTaskHandle ) noexcept
 		pRecord->completion.eResult = SIRIOResult::InvalidArgument;
 		return SIRTaskResult::TaskResultFailure;
 	}
+
 	SIRIOBytes destination = pRecord->request.destination;
 	destination.nSize = pRecord->request.nBytes;
+
 	uint64_t nTransferred = 0;
 	const SIRIOResult result = pRecord->request.pReadAt( pRecord->request.pSource, pRecord->request.nOffset, destination, &nTransferred );
 	pRecord->completion.nTransferred = nTransferred;
 	pRecord->completion.eResult = result;
+
 	return result == SIRIOResult::Ok ? SIRTaskResult::TaskResultSuccess : SIRTaskResult::TaskResultFailure;
 }
 
 SIRIOResult SIRJobIOService::initialize( const SIRJobIOConfig& config ) noexcept
 {
-	if ( m_bInitialized || config.pScheduler == nullptr || config.pRecordStorage == nullptr || config.nRecordCapacity == 0 )
+	if ( m_bInitialized || config.pScheduler == nullptr || config.pRecordStorage == nullptr || config.nRecordCapacity == 0 ) {
 		return SIRIOResult::InvalidArgument;
+	}
+
 	m_pScheduler = config.pScheduler;
 	m_pRecords = static_cast<SIRRecord *>( config.pRecordStorage );
 	m_nCapacity = config.nRecordCapacity;
-	for ( uint32_t i = 0; i < m_nCapacity; ++i )
+	for ( uint32_t i = 0; i < m_nCapacity; ++i ) {
 		m_pRecords[i] = {};
+	}
+
 	m_bInitialized = true;
+
 	return SIRIOResult::Ok;
 }
 
 SIRIOResult SIRJobIOService::submit( const SIRIORequest& request, SIRIOHandle *pHandle ) noexcept
 {
-	if ( !m_bInitialized || pHandle == nullptr || request.pSource == nullptr || request.destination.pData == nullptr || request.nBytes == 0 )
+	if ( !m_bInitialized || pHandle == nullptr || request.pSource == nullptr || request.destination.pData == nullptr || request.nBytes == 0 ) {
 		return SIRIOResult::InvalidArgument;
+	}
 
 	const SIRScopedLock<SIRMutex> lock( m_Mutex );
 
 	for ( uint32_t i = 0; i < m_nCapacity; ++i ) {
 		SIRRecord& record = m_pRecords[i];
-		if ( record.active )
+		if ( record.active ) {
 			continue;
+		}
+
 		const uint32_t generation = record.generation + 1;
 		record = {};
 		record.generation = generation;
 		record.request = request;
 		record.active = true;
 		record.completion.handle = { i, record.generation };
+
 		SIRTaskBatchTask task{ &run, &record, SIRTaskPriority::TaskPriorityNormal, SIRTaskExecutor::TaskExecCpu };
 		if ( !m_pScheduler->submit( task, &record.task ) ) {
 			record.active = false;
 			return SIRIOResult::OutOfCapacity;
 		}
+
 		*pHandle = record.completion.handle;
 		return SIRIOResult::Ok;
 	}
@@ -94,8 +107,9 @@ SIRIOResult SIRJobIOService::submit( const SIRIORequest& request, SIRIOHandle *p
 
 SIRIOResult SIRJobIOService::submitBatch( const SIRIOBatch& batch, SIRIOHandle *pHandles ) noexcept
 {
-	if ( !m_bInitialized || batch.pRequests == nullptr || pHandles == nullptr || batch.nCount == 0 )
+	if ( !m_bInitialized || pHandles == nullptr || !batch.isValid() ) {
 		return SIRIOResult::InvalidArgument;
+	}
 
 	const SIRScopedLock<SIRMutex> lock( m_Mutex );
 
@@ -179,21 +193,27 @@ SIRIOResult SIRJobIOService::cancel( SIRIOHandle handle ) noexcept
 
 uint32_t SIRJobIOService::collect( SIRIOCompletion *pCompletions, uint32_t nCapacity ) noexcept
 {
-	if ( !m_bInitialized || pCompletions == nullptr )
+	if ( !m_bInitialized || pCompletions == nullptr ) {
 		return 0;
+	}
 
 	const SIRScopedLock<SIRMutex> lock( m_Mutex );
 
 	uint32_t nCollected = 0;
 	for ( uint32_t i = 0; i < m_nCapacity && nCollected < nCapacity; ++i ) {
 		SIRRecord& record = m_pRecords[i];
-		if ( !record.active || record.delivered )
+		if ( !record.active || record.delivered ) {
 			continue;
+		}
 		const SIRTaskState state = m_pScheduler->getState( record.task );
-		if ( state != SIRTaskState::TaskCompleted && state != SIRTaskState::TaskFailed && state != SIRTaskState::TaskCancelled )
+
+		if ( state != SIRTaskState::TaskCompleted && state != SIRTaskState::TaskFailed && state != SIRTaskState::TaskCancelled ) {
 			continue;
-		if ( state == SIRTaskState::TaskCancelled )
+		}
+		if ( state == SIRTaskState::TaskCancelled ) {
 			record.completion.eResult = SIRIOResult::Cancelled;
+		}
+
 		pCompletions[nCollected++] = record.completion;
 		record.delivered = true;
 		m_pScheduler->releaseTask( record.task );

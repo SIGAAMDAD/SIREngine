@@ -173,19 +173,15 @@ bool SIRLinuxStorageObservation::blocksToBytes( uint64_t nBlocks, uint64_t nUnit
 
 bool SIRLinuxStorageObservation::isComplete( const SIRPlatformStorageObservation& rObservation ) noexcept
 {
-	constexpr uint32_t nRequired = static_cast<uint32_t>( SIRStorageField::StorageFileSystemDevice ) |
-								   static_cast<uint32_t>( SIRStorageField::StorageMountId ) | static_cast<uint32_t>( SIRStorageField::StorageFileSystemType ) |
-								   static_cast<uint32_t>( SIRStorageField::StorageAllocationUnit ) |
-								   static_cast<uint32_t>( SIRStorageField::StorageTotalBytes ) | static_cast<uint32_t>( SIRStorageField::StorageFreeBytes ) |
-								   static_cast<uint32_t>( SIRStorageField::StorageAvailableBytes ) | static_cast<uint32_t>( SIRStorageField::StorageReadOnly ) |
-								   static_cast<uint32_t>( SIRStorageField::StorageObservationTime ) |
-								   static_cast<uint32_t>( SIRStorageField::StorageMedium ) |
-								   static_cast<uint32_t>( SIRStorageField::StorageBus ) |
-								   static_cast<uint32_t>( SIRStorageField::StorageSchedulingDomain ) |
-								   static_cast<uint32_t>( SIRStorageField::StorageLogicalSectorSize ) |
-								   static_cast<uint32_t>( SIRStorageField::StoragePhysicalSectorSize ) |
-								   static_cast<uint32_t>( SIRStorageField::StorageOptimalTransferSize ) |
-								   static_cast<uint32_t>( SIRStorageField::StorageMaximumTransferSize );
+	constexpr uint32_t nRequired =
+		static_cast<uint32_t>( SIRStorageField::StorageFileSystemDevice ) | static_cast<uint32_t>( SIRStorageField::StorageMountId ) |
+		static_cast<uint32_t>( SIRStorageField::StorageFileSystemType ) | static_cast<uint32_t>( SIRStorageField::StorageAllocationUnit ) |
+		static_cast<uint32_t>( SIRStorageField::StorageTotalBytes ) | static_cast<uint32_t>( SIRStorageField::StorageFreeBytes ) |
+		static_cast<uint32_t>( SIRStorageField::StorageAvailableBytes ) | static_cast<uint32_t>( SIRStorageField::StorageReadOnly ) |
+		static_cast<uint32_t>( SIRStorageField::StorageObservationTime ) | static_cast<uint32_t>( SIRStorageField::StorageMedium ) |
+		static_cast<uint32_t>( SIRStorageField::StorageBus ) | static_cast<uint32_t>( SIRStorageField::StorageSchedulingDomain ) |
+		static_cast<uint32_t>( SIRStorageField::StorageLogicalSectorSize ) | static_cast<uint32_t>( SIRStorageField::StoragePhysicalSectorSize ) |
+		static_cast<uint32_t>( SIRStorageField::StorageOptimalTransferSize ) | static_cast<uint32_t>( SIRStorageField::StorageMaximumTransferSize );
 	return ( rObservation.nValidFields & nRequired ) == nRequired;
 }
 

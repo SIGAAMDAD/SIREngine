@@ -13,16 +13,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ADJACENCY_GRAPH_H__
-#define __SIR_ADJACENCY_GRAPH_H__
+#ifndef __SIR_ADJACENCYGRAPH_H__
+#define __SIR_ADJACENCYGRAPH_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 #include <Core/SIMD/SIRSIMD.h>
 #include <Core/Algorithms/SIRAlgorithms.h>
 
-#ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
-#endif
 
 #include <Core/Containers/Detail/SIRCSROperations.h>
 
@@ -31,14 +35,82 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRAdjacencyGraph
 {
 public:
-	explicit SIRAdjacencyGraph( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRAdjacencyGraph( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Heads( pAllocator ),
 		  m_Blocks( pAllocator )
 	{
 	}
 
-	SIRAdjacencyGraph( const SIRAdjacencyGraph& ) = delete;
-	SIRAdjacencyGraph& operator=( const SIRAdjacencyGraph& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRAdjacencyGraph, CAN_FALLIBLE_COPY>::Type;
+
+	SIRAdjacencyGraph( CopyArgument rOther )
+		: SIRAdjacencyGraph( rOther.m_Heads.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRAdjacencyGraph( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRAdjacencyGraph( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRAdjacencyGraph& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRAdjacencyGraph *pDestination, const SIRAdjacencyGraph& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRAdjacencyGraph( rSource.m_Heads.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRAdjacencyGraph();
+		return false;
+	}
+
+	bool try_copy_from( const SIRAdjacencyGraph& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRAdjacencyGraph replacement( m_Heads.get_allocator() );
+		if ( !replacement.m_Heads.try_copy_from( rOther.m_Heads ) ) {
+			return false;
+		}
+		if ( !replacement.m_Blocks.try_copy_from( rOther.m_Blocks ) ) {
+			return false;
+		}
+		replacement.m_iFree = rOther.m_iFree;
+		replacement.m_nBudget = rOther.m_nBudget;
+		replacement.m_nEdges = rOther.m_nEdges;
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRAdjacencyGraph( SIRAdjacencyGraph&& rOther ) noexcept
+		: SIRAdjacencyGraph( rOther.m_Heads.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRAdjacencyGraph& operator=( SIRAdjacencyGraph&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_Heads = std::move( rOther.m_Heads );
+			m_Blocks = std::move( rOther.m_Blocks );
+			m_iFree = std::exchange( rOther.m_iFree, INVALID );
+			m_nBudget = std::exchange( rOther.m_nBudget, 0u );
+			m_nEdges = std::exchange( rOther.m_nEdges, 0u );
+		}
+		return *this;
+	}
+
+	~SIRAdjacencyGraph( void ) noexcept = default;
+
 
 	bool initialize( uint32_t nVertices, uint32_t nEdgeBudget ) noexcept
 	{
@@ -67,12 +139,17 @@ public:
 		return true;
 	}
 
+	bool empty( void ) const noexcept
+	{
+		return vertex_count() == 0;
+	}
+
 	uint32_t vertex_count( void ) const noexcept
 	{
 		return m_Heads.size();
 	}
 
-	uint32_t edge_count( void ) const noexcept
+	constexpr uint32_t edge_count( void ) const noexcept
 	{
 		return m_nEdges;
 	}
@@ -82,7 +159,7 @@ public:
 		SIR_CONTAINER_REQUIRE( iSource < vertex_count(), false );
 		for ( uint32_t iBlock = m_Heads[iSource]; iBlock != INVALID; iBlock = m_Blocks[iBlock].iNext ) {
 			const Block& rBlock = m_Blocks[iBlock];
-			if ( SIRSIMD::getKernels().containsU32( rBlock.szEdges, rBlock.nSize, iDestination ) ) {
+			if ( SIRCSROperations::contains( rBlock.szEdges, rBlock.nSize, iDestination, false ) ) {
 				return true;
 			}
 		}
@@ -91,7 +168,7 @@ public:
 
 	bool try_insert_edge( uint32_t iSource, uint32_t iDestination ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( iSource < vertex_count() && iDestination < vertex_count(), false );
+		SIR_CONTAINER_TRY_REQUIRE( iSource < vertex_count() && iDestination < vertex_count(), false );
 		if ( contains_edge( iSource, iDestination ) ) {
 			return false;
 		}
@@ -122,7 +199,7 @@ public:
 		const uint32_t iHead = m_Heads[iSource];
 		for ( uint32_t iBlock = iHead; iBlock != INVALID; iBlock = m_Blocks[iBlock].iNext ) {
 			Block& rBlock = m_Blocks[iBlock];
-			const uint32_t i = SIRAlgorithms::findU32( rBlock.szEdges, rBlock.nSize, iDestination );
+			const uint32_t i = SIRCSROperations::find_small( rBlock.szEdges, rBlock.nSize, iDestination );
 			if ( i != rBlock.nSize ) {
 				Block& rHead = m_Blocks[iHead];
 				rBlock.szEdges[i] = rHead.szEdges[rHead.nSize - 1];
@@ -187,4 +264,4 @@ private:
 	uint32_t m_nEdges = 0;
 };
 
-#endif // __SIR_ADJACENCY_GRAPH_H__
+#endif // __SIR_ADJACENCYGRAPH_H__

@@ -171,28 +171,6 @@ SIRPlatformStorageResult SIRPlatformFileMapping::advise( uint64_t nOffset, uint6
 		return SIRPlatformStorageResult::PlatformStorageInvalid;
 	}
 
-	int nAdvice = 0;
-	switch ( eAdvice ) {
-	case SIRStorageAdvice::StorageAdviceNormal:
-		nAdvice = POSIX_FADV_NORMAL;
-		break;
-	case SIRStorageAdvice::StorageAdviceSequential:
-		nAdvice = POSIX_FADV_SEQUENTIAL;
-		break;
-	case SIRStorageAdvice::StorageAdviceRandom:
-		nAdvice = POSIX_FADV_RANDOM;
-		break;
-	case SIRStorageAdvice::StorageAdviceWillNeed:
-		nAdvice = POSIX_FADV_WILLNEED;
-		break;
-	default:
-		return SIRPlatformStorageResult::PlatformStorageInvalid;
-	}
-
-	// posix_fadvise operates on the file descriptor, not the mapping directly
-	// We need to get the file descriptor from the platform file
-	// Since we don't have direct access to the fd here, we'll use madvise on the mapping
-	// madvise works on the virtual address range
 	int nMadvice = 0;
 	switch ( eAdvice ) {
 	case SIRStorageAdvice::StorageAdviceNormal:

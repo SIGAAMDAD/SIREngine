@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_DIRECT_INPUT_DECODER_H__
-#define __SIR_DIRECT_INPUT_DECODER_H__
+#ifndef __SIR_DIRECTINPUTDECODER_H__
+#define __SIR_DIRECTINPUTDECODER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -60,4 +60,4 @@ public:
 	static int32_t axisFromOffset( DWORD nOffset ) noexcept;
 };
 
-#endif // __SIR_DIRECT_INPUT_DECODER_H__
+#endif // __SIR_DIRECTINPUTDECODER_H__

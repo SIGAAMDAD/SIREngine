@@ -15,8 +15,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Strings/Interning/SIRStringEpoch.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Base/SIRAssertCore.h>
+#include <Core/Algorithms/SIRStringOps.h>
 
 SIRStringEpochLease::SIRStringEpochLease( SIRStringEpochLease&& other ) noexcept
 	: m_pEpoch( other.m_pEpoch )

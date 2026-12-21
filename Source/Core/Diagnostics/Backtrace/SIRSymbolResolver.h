@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SYMBOL_RESOLVER_H__
-#define __SIR_SYMBOL_RESOLVER_H__
+#ifndef __SIR_SYMBOLRESOLVER_H__
+#define __SIR_SYMBOLRESOLVER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -31,4 +31,4 @@ class SIRSymbolResolver final
 public:
 	static bool resolve( uintptr_t nAddress, SIRResolvedStackFrame& frame ) noexcept;
 };
-#endif // __SIR_SYMBOL_RESOLVER_H__
+#endif // __SIR_SYMBOLRESOLVER_H__

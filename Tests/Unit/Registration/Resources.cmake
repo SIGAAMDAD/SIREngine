@@ -156,6 +156,11 @@ target_link_libraries(SIRMeshCollisionBVHTests PRIVATE SIR::MeshCollisionBVH)
 add_test(NAME mesh.collision.bvh-ray-parity COMMAND SIRMeshCollisionBVHTests)
 sir_configure_owned_target(SIRMeshCollisionBVHTests)
 
+add_executable(SIRBVHTreeTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRBVHTreeTests.cpp)
+target_link_libraries(SIRBVHTreeTests PRIVATE SIR::Core)
+add_test(NAME math.bvh.tree-lifecycle COMMAND SIRBVHTreeTests)
+sir_configure_owned_target(SIRBVHTreeTests)
+
 add_executable(SIRWorldMeshQueryTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRWorldMeshQueryTests.cpp)
 target_link_libraries(SIRWorldMeshQueryTests PRIVATE SIR::WorldMeshQuery)
 add_test(NAME world.mesh.instances-and-queries COMMAND SIRWorldMeshQueryTests)

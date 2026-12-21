@@ -13,75 +13,33 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONCURRENT_DIRECT_SPARSE_SET_32_H__
-#define __SIR_CONCURRENT_DIRECT_SPARSE_SET_32_H__
+#ifndef __SIR_CONCURRENTDIRECTSPARSESET32_H__
+#define __SIR_CONCURRENTDIRECTSPARSESET32_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
-#include <Core/Containers/Detail/SIRConcurrentRingOps.h>
+#include <Core/Containers/Detail/SIRConcurrentDirectSparseStorage.h>
 
-// Direct-index specialization: reserves one atomic 64-bit slot per possible
-// key, with a 32-bit value and a presence bit. No dense iteration or smaller
-// live-entry quota. Initialization/destruction require quiescence.
-class SIRConcurrentDirectSparseSet32
+// Direct-index storage with an atomic 64-bit slot and 32-bit value.
+class SIRConcurrentDirectSparseSet32 : public SIRConcurrentDirectSparseStorage<uint32_t, uint64_t>
 {
 public:
-	explicit SIRConcurrentDirectSparseSet32( const SIRContainerAllocator *pAllocator ) noexcept
-		: m_Slots( pAllocator )
+	explicit SIRConcurrentDirectSparseSet32( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
+		: SIRConcurrentDirectSparseStorage<uint32_t, uint64_t>( pAllocator )
 	{
 	}
-
 	SIRConcurrentDirectSparseSet32( const SIRConcurrentDirectSparseSet32& ) = delete;
 	SIRConcurrentDirectSparseSet32& operator=( const SIRConcurrentDirectSparseSet32& ) = delete;
+	SIRConcurrentDirectSparseSet32( SIRConcurrentDirectSparseSet32&& ) = delete;
+	SIRConcurrentDirectSparseSet32& operator=( SIRConcurrentDirectSparseSet32&& ) = delete;
+	~SIRConcurrentDirectSparseSet32( void ) = default;
 
-	bool initialize( uint32_t nKeys ) noexcept
-	{
-		return m_Slots.initialize( nKeys );
-	}
-
-	bool insert( uint32_t iKey, uint32_t nValue ) noexcept
-	{
-		if ( iKey >= m_Slots.size() ) {
-			return false;
-		}
-		uint64_t nExpected = 0;
-		return m_Slots[iKey].nValue.compare_exchange_strong( nExpected, PRESENT | nValue, std::memory_order_acq_rel, std::memory_order_relaxed ) ? true : false;
-	}
-
-	bool try_find( uint32_t iKey, uint32_t& nOutput ) const noexcept
-	{
-		if ( iKey >= m_Slots.size() ) {
-			return false;
-		}
-		const uint64_t nEntry = m_Slots[iKey].nValue.load( std::memory_order_acquire );
-		if ( nEntry == 0 ) {
-			return false;
-		}
-		nOutput = ( uint32_t )nEntry;
-		return true;
-	}
-
-	bool erase( uint32_t iKey ) noexcept
-	{
-		if ( iKey >= m_Slots.size() ) {
-			return false;
-		}
-		return m_Slots[iKey].nValue.exchange( 0, std::memory_order_acq_rel ) != 0;
-	}
-
-private:
-	static constexpr uint64_t PRESENT = UINT64_C( 1 ) << 32;
-
-	struct Slot
-	{
-		std::atomic<uint64_t> nValue{ 0 };
-	};
-
-	SIRConcurrentStorage<Slot> m_Slots;
 };
 
-#endif // __SIR_CONCURRENT_DIRECT_SPARSE_SET_32_H__
+#endif // __SIR_CONCURRENTDIRECTSPARSESET32_H__

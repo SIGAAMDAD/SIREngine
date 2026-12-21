@@ -25,28 +25,48 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Diagnostics/Logging/SIRLogCategory.h>
-#include <Core/Containers/Detail/SIRConcurrentRingOps.h>
+#include <Core/Containers/Detail/SIRConcurrentStorage.h>
+
 // Static category definitions must outlive this registry. Mutations of the
 // registry are lifecycle-only; changing atomic thresholds is concurrent-safe.
 struct SIRIniEntry;
+
 class SIRLogCategoryRegistry final
 {
 public:
-	explicit SIRLogCategoryRegistry( const SIRContainerAllocator *pAllocator ) noexcept : m_Categories( pAllocator ) {}
+	explicit SIRLogCategoryRegistry( const SIRContainerAllocator *pAllocator ) noexcept
+		: m_Categories( pAllocator )
+	{
+	}
+
 	bool initialize( uint32_t nCapacity ) noexcept;
-	void clear() noexcept;
-	SIRLogCategoryBase *find( SIRStringView name ) const noexcept;
-	bool setSeverity( SIRStringView name, SIRLogSeverity eSeverity ) noexcept;
+	void clear( void ) noexcept;
+	SIR_NODISCARD SIRLogCategoryBase *find( SIRStringView name ) const noexcept;
+	SIR_NODISCARD bool setSeverity( SIRStringView name, SIRLogSeverity eSeverity ) const noexcept;
 	void setGlobal( SIRLogSeverity eSeverity ) noexcept;
-	void reset() noexcept;
-	bool applyIni( SIRSpan<const SIRIniEntry> entries ) noexcept;
-	bool applyCommands( SIRStringView commands, bool bBoot = false ) noexcept;
-	bool setSeverity( SIRStringView name, SIRStringView value ) noexcept;
-	uint32_t getCount() const noexcept { return m_nCount; }
-	const SIRLogCategoryBase *get( uint32_t i ) const noexcept { return i < m_nCount ? m_Categories[i] : nullptr; }
+	void reset( void ) noexcept;
+	SIR_NODISCARD bool applyIni( SIRSpan<const SIRIniEntry> entries ) noexcept;
+	SIR_NODISCARD bool applyCommands( SIRStringView commands, bool bBoot = false ) noexcept;
+	SIR_NODISCARD bool setSeverity( SIRStringView name, SIRStringView value ) noexcept;
+
+	SIR_NODISCARD constexpr uint32_t getCount( void ) const noexcept;
+	SIR_NODISCARD constexpr const SIRLogCategoryBase *get( uint32_t nIndex ) const noexcept;
+
 private:
 	bool applyToken( SIRStringView name, SIRStringView value, bool bBoot ) noexcept;
+
 	SIRConcurrentStorage<SIRLogCategoryBase *> m_Categories;
 	uint32_t m_nCount{};
 };
+
+SIR_FORCEINLINE constexpr uint32_t SIRLogCategoryRegistry::getCount( void ) const noexcept
+{
+	return m_nCount;
+}
+
+SIR_FORCEINLINE constexpr const SIRLogCategoryBase *SIRLogCategoryRegistry::get( uint32_t nIndex ) const noexcept
+{
+	return nIndex < m_nCount ? m_Categories[nIndex] : nullptr;
+}
+
 #endif // __SIR_LOG_CATEGORY_REGISTRY_H__

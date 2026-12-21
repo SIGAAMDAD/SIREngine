@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_OFFSET_PTR_H__
-#define __SIR_OFFSET_PTR_H__
+#ifndef __SIR_OFFSETPTR_H__
+#define __SIR_OFFSETPTR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,6 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <stdint.h>
+#include <Core/Base/SIRAssertCore.h>
 
 // Base-relative, bounded 32-bit offset suitable for immutable cooked blobs.
 // Offset 0xffffffff is null. Not a memory owner; base and blob lifetime are external.
@@ -32,48 +33,85 @@ template <typename T>
 class SIROffsetPtr
 {
 public:
-	SIROffsetPtr( void ) noexcept
+	using element_type = T;
+	using pointer = const T *;
+
+	constexpr SIROffsetPtr( void ) noexcept
 		: m_nOffset( std::numeric_limits<uint32_t>::max() )
 	{
 	}
 
-	explicit SIROffsetPtr( uint32_t nOffset ) noexcept
+	constexpr explicit SIROffsetPtr( uint32_t nOffset ) noexcept
 		: m_nOffset( nOffset )
 	{
 	}
 
-	uint32_t getOffset( void ) const noexcept
+	constexpr uint32_t getOffset( void ) const noexcept
 	{
 		return m_nOffset;
 	}
 
-	bool isValid( void ) const noexcept
+	constexpr bool isValid( void ) const noexcept
 	{
 		return m_nOffset != std::numeric_limits<uint32_t>::max();
 	}
 
-	const T *resolve( const void *pBase, uint64_t nBytes ) const noexcept
-	{
-		if ( pBase == nullptr || !isValid() ) {
-			return nullptr;
-		}
-		if ( static_cast<uint64_t>( m_nOffset ) > nBytes || sizeof( T ) > nBytes - m_nOffset ) {
-			return nullptr;
-		}
-		const uintptr_t nAddress = reinterpret_cast<uintptr_t>( pBase ) + m_nOffset;
-		if ( nAddress < reinterpret_cast<uintptr_t>( pBase ) || nAddress % alignof( T ) != 0 ) {
-			return nullptr;
-		}
-		return reinterpret_cast<const T *>( nAddress );
-	}
+	constexpr const T *resolve( const void *pBase, uint64_t nBytes ) const noexcept;
 
-	void reset( void ) noexcept
+	constexpr void reset( void ) noexcept
 	{
 		m_nOffset = std::numeric_limits<uint32_t>::max();
 	}
+
+	constexpr uint32_t get_offset( void ) const noexcept
+	{
+		return getOffset();
+	}
+
+	constexpr bool is_valid( void ) const noexcept
+	{
+		return isValid();
+	}
+
+	constexpr explicit operator bool( void ) const noexcept
+	{
+		return isValid();
+	}
+
+	constexpr bool try_resolve( const void *pBase, uint64_t nBytes, const T *& rpObject ) const noexcept
+	{
+		rpObject = resolve( pBase, nBytes );
+		return rpObject != nullptr;
+	}
+
+	const T& resolve_checked( const void *pBase, uint64_t nBytes ) const;
 
 private:
 	uint32_t m_nOffset;
 };
 
-#endif // __SIR_OFFSET_PTR_H__
+template <typename T>
+constexpr const T *SIROffsetPtr<T>::resolve( const void *pBase, uint64_t nBytes ) const noexcept
+{
+	if ( pBase == nullptr || !isValid() ) {
+		return nullptr;
+	}
+	if ( static_cast<uint64_t>( m_nOffset ) > nBytes || sizeof( T ) > nBytes - m_nOffset ) {
+		return nullptr;
+	}
+	const uintptr_t nAddress = reinterpret_cast<uintptr_t>( pBase ) + m_nOffset;
+	if ( nAddress < reinterpret_cast<uintptr_t>( pBase ) || nAddress % alignof( T ) != 0 ) {
+		return nullptr;
+	}
+	return reinterpret_cast<const T *>( nAddress );
+}
+
+template <typename T>
+inline const T& SIROffsetPtr<T>::resolve_checked( const void *pBase, uint64_t nBytes ) const
+{
+	const T *pObject = resolve( pBase, nBytes );
+	SIR_CHECK( pObject != nullptr && "SIROffsetPtr: invalid offset or blob" );
+	return *pObject;
+}
+
+#endif // __SIR_OFFSETPTR_H__

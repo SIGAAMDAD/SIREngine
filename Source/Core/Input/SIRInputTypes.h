@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_INPUT_TYPES_H__
-#define __SIR_INPUT_TYPES_H__
+#ifndef __SIR_INPUTTYPES_H__
+#define __SIR_INPUTTYPES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Platform/Shared/Input/SIRInputCodes.h>
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 #include <Core/Memory/Allocators/SIRFrameAllocator.h>
 
 // Engine input storage and device identity contracts.
@@ -204,4 +204,4 @@ static_assert( sizeof( SIRInputDeviceId ) == 8, "Input device handle ABI changed
 static_assert( sizeof( SIRInputHardwareKey ) == 24, "Hardware key ABI changed" );
 static_assert( sizeof( SIRInputTimestamp ) == 24, "Input timestamp ABI changed" );
 
-#endif // __SIR_INPUT_TYPES_H__
+#endif // __SIR_INPUTTYPES_H__

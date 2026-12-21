@@ -1,91 +1,254 @@
+# ==========================================================================
+# SIREngine C++17 Formatting Standard
+# clang-format 23.1.5
+# ==========================================================================
+
 BasedOnStyle: LLVM
 Language: Cpp
-Standard: Latest
-ColumnLimit: 160
+Standard: c++17
+
+# ==========================================================================
+# Indentation
+# ==========================================================================
+
+IndentPPDirectives: BeforeHash
+PPIndentWidth: 4
+
 UseTab: Always
-IndentWidth: 4
 TabWidth: 4
+IndentWidth: 4
 ContinuationIndentWidth: 4
+ConstructorInitializerIndentWidth: 4
+BracedInitializerIndentWidth: 4
+ColumnLimit: 160
+
 AccessModifierOffset: -4
 IndentAccessModifiers: false
-IndentCaseLabels: false
+IndentCaseLabels: true
 IndentCaseBlocks: false
 IndentGotoLabels: false
-IndentPPDirectives: None
-PPIndentWidth: 4
+IndentExternBlock: NoIndent
+IndentWrappedFunctionNames: false
+NamespaceIndentation: None
+
+# ==========================================================================
+# Alignment
+# ==========================================================================
+
+AlignAfterOpenBracket: true
+AlignArrayOfStructures: None
+AlignConsecutiveAssignments: None
+AlignConsecutiveDeclarations: None
+AlignConsecutiveBitFields: None
+AlignConsecutiveMacros: None
+AlignEscapedNewlines: Left
+AlignOperands: DontAlign
+
+AlignTrailingComments:
+  Kind: Never
+
+# ==========================================================================
+# Argument and parameter packing
+# ==========================================================================
+
+PackArguments:
+  BinPack: OnePerLine
+
+PackParameters:
+  BinPack: OnePerLine
+
+AllowAllArgumentsOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
+
+BreakAfterOpenBracketFunction: true
+BreakBeforeCloseBracketFunction: true
+
+BreakAfterReturnType: Automatic
+
+# ==========================================================================
+# Aggregate initialization
+# ==========================================================================
+
+Cpp11BracedListStyle: FunctionCall
+
+BinPackLongBracedList: false
+
+BreakAfterOpenBracketBracedList: true
+BreakBeforeCloseBracketBracedList: true
+
+SpaceBeforeCpp11BracedList: false
+
+# ==========================================================================
+# Constructor initialization
+# ==========================================================================
+
+PackConstructorInitializers: Never
+BreakConstructorInitializers: BeforeColon
+
+# ==========================================================================
+# Pointer, reference and qualifier placement
+# ==========================================================================
+
+DerivePointerAlignment: false
+PointerAlignment: Right
+ReferenceAlignment: Left
+
+QualifierAlignment: Custom
+
+QualifierOrder:
+  - static
+  - inline
+  - constexpr
+  - const
+  - volatile
+  - type
+
+SpaceAroundPointerQualifiers: Default
+
+# ==========================================================================
+# Brace placement
+# ==========================================================================
+
 BreakBeforeBraces: Custom
+
 BraceWrapping:
   AfterCaseLabel: false
   AfterClass: true
   AfterControlStatement: Never
   AfterEnum: true
+  AfterExternBlock: true
   AfterFunction: true
   AfterNamespace: true
   AfterStruct: true
   AfterUnion: true
-  AfterExternBlock: true
+
   BeforeCatch: false
   BeforeElse: false
   BeforeLambdaBody: false
   BeforeWhile: false
+
+  IndentBraces: false
+
+  SplitEmptyFunction: true
+  SplitEmptyNamespace: true
+  SplitEmptyRecord: true
+
+InsertBraces: true
+RemoveBracesLLVM: false
+
+# ==========================================================================
+# Single-line statement restrictions
+# ==========================================================================
+
 AllowShortBlocksOnASingleLine: Never
-AllowShortCaseLabelsOnASingleLine: false
 AllowShortFunctionsOnASingleLine: None
+AllowShortLambdasOnASingleLine: None
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
-AllowAllParametersOfDeclarationOnNextLine: false
-AlwaysBreakTemplateDeclarations: Yes
-AlwaysBreakBeforeMultilineStrings: false
-BinPackArguments: false
-BreakAfterReturnType: None
-PenaltyReturnTypeOnItsOwnLine: 1000000
-BreakAfterOpenBracketFunction: true
-BreakBeforeReturnType: None
-BreakFunctionDefinitionParameters: false
-BreakFunctionDeclarationParameters: false
-BreakBeforeCloseBracketFunction: true
-PackParameters:
-  BinPack: OnePerLine
-BinPackParameters: false
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortEnumsOnASingleLine: false
+AllowShortNamespacesOnASingleLine: false
+
+# ==========================================================================
+# Control-flow expression formatting
+# ==========================================================================
+
+BreakAfterOpenBracketIf: true
+BreakBeforeCloseBracketIf: true
+
+BreakAfterOpenBracketLoop: true
+BreakBeforeCloseBracketLoop: true
+
+BreakAfterOpenBracketSwitch: true
+BreakBeforeCloseBracketSwitch: true
+
 BreakBeforeBinaryOperators: None
 BreakBeforeTernaryOperators: true
-BreakConstructorInitializers: BeforeColon
-ConstructorInitializerIndentWidth: 4
-PackConstructorInitializers: Never
-AlignConsecutiveAssignments:
-  Enabled: false
-AlignConsecutiveDeclarations:
-  Enabled: false
-AlignConsecutiveBitFields:
-  Enabled: false
-AlignTrailingComments:
-  Kind: Never
-AlignOperands: Align
-AlignAfterOpenBracket: false
-AlignEscapedNewlines: DontAlign
-AlignArrayOfStructures: None
-AlignConsecutiveMacros:
-  Enabled: false
-PointerAlignment: Right
-ReferenceAlignment: Left
-DerivePointerAlignment: false
+
+# ==========================================================================
+# Templates and inheritance
+# ==========================================================================
+
+BreakTemplateDeclarations: Yes
+BreakInheritanceList: BeforeColon
+
+# ==========================================================================
+# Parentheses and whitespace
+# ==========================================================================
+
 SpaceBeforeParens: ControlStatements
+
 SpacesInParens: Custom
+
 SpacesInParensOptions:
   InConditionalStatements: true
-  InCStyleCasts: true
+  InCStyleCasts: false
+  InEmptyParentheses: false
   Other: true
-SpaceBeforeAssignmentOperators: true
-SpaceBeforeCpp11BracedList: false
-SpaceInEmptyBlock: false
-SpacesInContainerLiterals: false
+
+SpacesInAngles: Never
 SpacesInSquareBrackets: false
+SpaceBeforeSquareBrackets: false
+
+SpaceBeforeAssignmentOperators: true
+SpaceBeforeCaseColon: false
+SpaceBeforeCtorInitializerColon: true
+SpaceBeforeEnumUnderlyingTypeColon: true
+SpaceBeforeInheritanceColon: true
+SpaceBeforeRangeBasedForLoopColon: true
+
+SpaceAfterCStyleCast: false
+SpaceAfterLogicalNot: false
+SpaceAfterTemplateKeyword: false
+
 SpacesBeforeTrailingComments: 1
-Cpp11BracedListStyle: true
-SortIncludes: Never
-IncludeBlocks: Preserve
-ReflowComments: false
-FixNamespaceComments: false
-SeparateDefinitionBlocks: Always
-KeepEmptyLinesAtTheStartOfBlocks: false
+SpacesInContainerLiterals: false
+
+# ==========================================================================
+# Line-breaking penalties
+# ==========================================================================
+
+PenaltyBreakAssignment: 1000
+PenaltyBreakBeforeFirstCallParameter: 0
+PenaltyBreakOpenParenthesis: 0
+PenaltyBreakBeforeMemberAccess: 1000
+PenaltyBreakComment: 300
+PenaltyBreakString: 1000
+PenaltyExcessCharacter: 1000
+PenaltyReturnTypeOnItsOwnLine: 1000
+PenaltyIndentedWhitespace: 0
+
+# ==========================================================================
+# Empty lines
+# ==========================================================================
+
 MaxEmptyLinesToKeep: 1
+
+EmptyLineBeforeAccessModifier: LogicalBlock
+EmptyLineAfterAccessModifier: Never
+
+SeparateDefinitionBlocks: Always
+
+# ==========================================================================
+# Includes and comments
+# ==========================================================================
+
+SortIncludes:
+  Enabled: false
+
+IncludeBlocks: Preserve
+SortUsingDeclarations: Never
+
+FixNamespaceComments: false
+ReflowComments: Never
+
+# ==========================================================================
+# Source preservation
+# ==========================================================================
+
+InsertTrailingCommas: None
+RemoveParentheses: Leave
+RemoveSemicolon: false
+
+InsertNewlineAtEOF: true
+LineEnding: LF

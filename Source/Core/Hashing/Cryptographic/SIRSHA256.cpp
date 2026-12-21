@@ -14,9 +14,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Hashing/Cryptographic/SIRDigestOps.h>
-#include <Core/Algorithms/SIRMemoryOps.h>
+#include <Core/Base/SIRByteOps.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 #include <Core/Hashing/Cryptographic/SIRSHA256.h>
 #include <assert.h>
 #include <string.h>
@@ -48,7 +48,7 @@ void SIRSHA256Detail::hash( const uint8_t *pBytes, size_t nBytes, uint8_t *pDige
 		compress( nState, nTail + nOffset );
 	}
 	for ( uint32_t iWord = 0; iWord < 8; ++iWord ) {
-		SIRMemoryOps::writeBig<uint32_t>( pDigest + iWord * 4, nState[iWord] );
+		SIRByteOps::writeBig<uint32_t>( pDigest + iWord * 4, nState[iWord] );
 	}
 }
 
@@ -64,7 +64,7 @@ uint64_t SIRSHA256::hashOneShot( const uint8_t *pBytes, size_t nBytes, uint64_t 
 	( void )nSeed;
 	uint8_t nDigest[DIGEST_SIZE];
 	hashOneShotDigest( nDigest, pBytes, nBytes );
-	return SIRMemoryOps::readBig<uint64_t>( nDigest );
+	return SIRByteOps::readBig<uint64_t>( nDigest );
 }
 
 uint64_t SIRSHA256::hashBytesImpl( const uint8_t *pBytes, size_t nBytes, uint64_t nSeed ) const noexcept

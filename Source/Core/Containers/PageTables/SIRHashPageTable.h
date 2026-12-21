@@ -1,8 +1,20 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIR_HASH_PAGE_TABLE_H__
-#define __SIR_HASH_PAGE_TABLE_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_HASHPAGETABLE_H__
+#define __SIR_HASHPAGETABLE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,14 +37,80 @@ public:
 	static_assert( SIRPageTableOps::is_page_integer<KeyType>() && SIRPageTableOps::is_page_integer<PageType>(), "Unsigned IDs required" );
 	static constexpr PageType INVALID_PAGE = PageType( -1 );
 
-	explicit SIRHashPageTable( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRHashPageTable( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_map( pAllocator )
 	{
 	}
 
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRHashPageTable, CAN_FALLIBLE_COPY>::Type;
+
+	SIRHashPageTable( CopyArgument rOther )
+		: SIRHashPageTable( rOther.m_map.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRHashPageTable( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRHashPageTable( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRHashPageTable& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRHashPageTable *pDestination, const SIRHashPageTable& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRHashPageTable( rSource.m_map.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRHashPageTable();
+		return false;
+	}
+
+	bool try_copy_from( const SIRHashPageTable& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRHashPageTable replacement( m_map.get_allocator() );
+		if ( !replacement.m_map.try_copy_from( rOther.m_map ) ) {
+			return false;
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRHashPageTable( SIRHashPageTable&& rOther ) noexcept
+		: SIRHashPageTable( rOther.m_map.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRHashPageTable& operator=( SIRHashPageTable&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_map = std::move( rOther.m_map );
+		}
+		return *this;
+	}
+
+	~SIRHashPageTable( void ) noexcept = default;
+
+
 	bool initialize( uint32_t nMaxMappings ) noexcept
 	{
 		return nMaxMappings ? m_map.reserve( nMaxMappings ) : false;
+	}
+
+	SIR_FORCEINLINE PageType operator[]( KeyType iKey ) const noexcept
+	{
+		return resolve( iKey );
 	}
 
 	SIR_FORCEINLINE PageType resolve( KeyType iKey ) const noexcept
@@ -91,12 +169,12 @@ public:
 		return SIRPageTableOps::resolve_batch( *this, rKeys, rValues );
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_map.size();
 	}
 
-	uint32_t capacity( void ) const noexcept
+	constexpr uint32_t capacity( void ) const noexcept
 	{
 		return m_map.capacity();
 	}
@@ -123,4 +201,4 @@ private:
 	using Map = typename std::conditional<PACKED, PackedMap, SIRFlatHashMap<KeyType, PageType>>::type;
 	Map m_map;
 };
-#endif // __SIR_HASH_PAGE_TABLE_H__
+#endif // __SIR_HASHPAGETABLE_H__

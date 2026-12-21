@@ -24,6 +24,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
+#include <Core/Platform/Shared/Files/SIRPlatformFile.h>
+
 struct SIRIOHandle
 {
 	uint32_t nSlot;
@@ -88,6 +90,11 @@ struct SIRIOBatch
 {
 	const SIRIORequest *pRequests;
 	uint32_t nCount;
+
+	SIR_FORCEINLINE constexpr bool isValid( void ) const noexcept
+	{
+		return pRequests != nullptr && nCount > 0;
+	}
 };
 
 struct SIRIOBufferPoolConfig

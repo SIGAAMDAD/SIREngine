@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONSOLE_LOG_SINK_H__
-#define __SIR_CONSOLE_LOG_SINK_H__
+#ifndef __SIR_CONSOLELOGSINK_H__
+#define __SIR_CONSOLELOGSINK_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,7 +26,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Diagnostics/Logging/SIRLoggerSink.h>
 #include <Core/Strings/SIRFixedString.h>
-#include <Core/Containers/Sequences/SIRVector.h>
 
 struct SIRConsoleLogRecord
 {
@@ -45,8 +44,7 @@ public:
 	SIRConsoleLogSink( SIRConsoleLogSink&& ) = delete;
 	SIRConsoleLogSink& operator=( const SIRConsoleLogSink& ) = delete;
 	SIRConsoleLogSink& operator=( SIRConsoleLogSink&& ) = delete;
-	bool initialize( uint32_t nCapacity, const SIRContainerAllocator *pAllocator = getDefaultAllocator(), uint32_t nTextBytes = 0 ) noexcept;
-	void shutdown( void ) noexcept;
+	bool initialize( uint32_t nCapacity, SIRStringPool& rBlobPool ) noexcept;
 	SIRLogSinkResult write( const SIRLogRecord& record ) noexcept override;
 	SIRLogSinkResult flush( void ) noexcept override;
 	uint32_t drain( SIRConsoleLogRecord *pRecords, uint32_t nCapacity ) noexcept;
@@ -54,23 +52,11 @@ public:
 
 private:
 	static constexpr uint32_t s_nMaxRecords = 256;
-	struct PackedRecord
-	{
-		SIRLogRecord metadata{};
-		uint16_t nMessageBytes{};
-		uint16_t nSourceBytes{};
-		uint16_t nFunctionBytes{};
-	};
-
-	uint32_t writeText( uint32_t iPosition, SIRStringView text ) noexcept;
-	uint32_t readText( uint32_t iPosition, char *pOutput, uint32_t nBytes ) const noexcept;
-	SIRVector<PackedRecord> m_Records{ nullptr };
-	SIRVector<char> m_Text{ nullptr };
-	std::atomic<uint32_t> m_iTextRead{ 0 };
-	uint32_t m_iTextWrite{};
+	SIRConsoleLogRecord m_Records[s_nMaxRecords]{};
 	std::atomic<uint32_t> m_nWrite{ 0 };
 	std::atomic<uint32_t> m_nRead{ 0 };
 	uint32_t m_nCapacity{};
+	SIRStringPool *m_pBlobPool = nullptr;
 };
 
-#endif // __SIR_CONSOLE_LOG_SINK_H__
+#endif // __SIR_CONSOLELOGSINK_H__

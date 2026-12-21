@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_HIGH_LOW_ALLOCATOR_H__
-#define __SIR_HIGH_LOW_ALLOCATOR_H__
+#ifndef __SIR_HIGHLOWALLOCATOR_H__
+#define __SIR_HIGHLOWALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -66,4 +66,4 @@ private:
 	uintptr_t m_nHighCommittedBegin;
 };
 
-#endif // __SIR_HIGH_LOW_ALLOCATOR_H__
+#endif // __SIR_HIGHLOWALLOCATOR_H__

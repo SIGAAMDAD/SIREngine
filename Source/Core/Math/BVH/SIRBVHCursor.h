@@ -13,12 +13,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_BVH_CURSOR_H__
-#define __SIR_BVH_CURSOR_H__
+#ifndef __SIR_BVHCURSOR_H__
+#define __SIR_BVHCURSOR_H__
+
 #include <Core/SIRPCH.h>
+
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+
 #include <Core/Math/BVH/SIRBVHQuery.h>
 
 // A resumable traversal stores one pending child mask per level rather than
@@ -201,4 +204,30 @@ inline SIRBVHStatus acceptBVHChildren(SIRBVHCursor& rCursor,uint8_t nCandidateMa
 	state.bAwaiting=false;
 	return SIRBVHStatus::Success;
 }
-#endif
+
+// The page directory and its resident page bytes must remain alive and unchanged
+// during traversal. Scratch must remain alive and exclusive to this cursor.
+class SIRBVHCursorSession final
+{
+public:
+	explicit SIRBVHCursorSession( void ) noexcept = default;
+	explicit SIRBVHCursorSession( const SIRBVHCursorSession& ) = delete;
+	explicit SIRBVHCursorSession( SIRBVHCursorSession&& ) = delete;
+	~SIRBVHCursorSession() noexcept = default;
+
+	SIRBVHCursorSession& operator=( const SIRBVHCursorSession& ) = delete;
+	SIRBVHCursorSession& operator=( SIRBVHCursorSession&& ) = delete;
+
+	[[nodiscard]] static SIRBVHStatus getScratchRequirements( const SIRBVHPagedView& rView, SIRBVHPackRequirements& rOut ) noexcept;
+	// Every begin replaces the current traversal. On failure the cursor is unbound.
+	[[nodiscard]] SIRBVHStatus begin( const SIRBVHPagedView& rView, const SIRBVHQueryOptions& rOptions, SIRMathScratch scratch ) noexcept;
+	[[nodiscard]] SIRBVHStatus next( SIRBVHVisit& rOut ) noexcept;
+
+	// Acknowledge both Internal and Leaf visits before calling next again.
+	[[nodiscard]] SIRBVHStatus acceptChildren( uint8_t nCandidateMask, const uint8_t ( &szRemainingPlanes )[8] ) noexcept;
+
+private:
+	SIRBVHCursor m_Cursor{};
+};
+
+#endif // __SIR_BVHCURSOR_H__

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_COMPACT_BUCKET_ALLOCATOR_H__
-#define __SIR_COMPACT_BUCKET_ALLOCATOR_H__
+#ifndef __SIR_COMPACTBUCKETALLOCATOR_H__
+#define __SIR_COMPACTBUCKETALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -38,6 +38,9 @@ struct SIRCompactBucketConfig
 	uint32_t nWorkerSeats;
 	uint32_t nWarmSlabsPerSeat;
 	uint32_t nClassProfile = 0; // 0=40, 1=8, 2=24, 3=32 (experimental)
+	// Positive warm budget retains one active slab per class by default.
+	// Set false to enforce the legacy strict seat-wide slab limit.
+	bool bRetainActiveClasses = true;
 };
 
 // One segment shared by all size classes and worker seats. No CRT-backed
@@ -208,7 +211,7 @@ private:
 	SIRBucketSeat *m_pSeats;
 	SIRBucketInbox *m_pRemoteInboxes;
 	SIRBucketStatePool m_StatePools[32]{};
-	SIRBucketStatePage *m_pDormantStatePages = nullptr;
+	uint64_t m_nControllerBytes = 0;
 	uint8_t m_nClassStatePool[SIR_BUCKET_CLASSES]{};
 	uint32_t m_nDirtySlabWordsPerSeat;
 	uint32_t m_nDirtyGroupsPerSeat;
@@ -236,4 +239,4 @@ private:
 	std::atomic<uint32_t> m_nPressureEpoch{ 0 };
 };
 
-#endif // __SIR_COMPACT_BUCKET_ALLOCATOR_H__
+#endif // __SIR_COMPACTBUCKETALLOCATOR_H__

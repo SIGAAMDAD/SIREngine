@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_THREAD_LOCAL_ALLOCATOR_H__
-#define __SIR_THREAD_LOCAL_ALLOCATOR_H__
+#ifndef __SIR_THREADLOCALALLOCATOR_H__
+#define __SIR_THREADLOCALALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -71,9 +71,9 @@ static_assert( sizeof( SIRRemoteFree ) == 8, "Compact remote return record" );
 
 struct alignas( 64 ) SIRRemoteInbox
 {
-	SIRRemoteFree *pEntries = nullptr;
+	void *pHead = nullptr;
 	std::atomic<bool> Lock{ false };
-	std::atomic<uint32_t> nCount{ 0 };
+	std::atomic<uint64_t> nCount{ 0 };
 	uint64_t nAccepted = 0;
 	uint64_t nRejected = 0;
 	uint64_t nPendingBytes = 0;
@@ -86,7 +86,7 @@ struct SIRSeat
 	std::atomic<uint8_t> *pSlotClaims[SIRSizeClassAllocator::SIR_SIZE_CLASS_COUNT];
 	static constexpr uint32_t INBOX_LANES = 4;
 	SIRRemoteInbox Inboxes[INBOX_LANES];
-	alignas( 64 ) std::atomic<uint32_t> nOutstanding{ 0 };
+	alignas( 64 ) std::atomic<uint64_t> nOutstanding{ 0 };
 	uint32_t nDrainLane = 0;
 	uint64_t nRemoteDrained = 0;
 	std::atomic<uint32_t> nState;
@@ -105,24 +105,20 @@ public:
 	static constexpr uint32_t SIR_CLASSES = SIRSizeClassAllocator::SIR_SIZE_CLASS_COUNT;
 
 	SIRThreadLocalAllocator( void );
-	bool init(
-		SIRMemoryManager *pManager,
+	bool init( SIRMemoryManager *pManager,
 		SIRMemorySegment *const *ppSegments,
 		uint32_t nSeats,
 		uint32_t nInboxCapacity = 128,
 		uint64_t nSlabBytes = 16384,
-		uint32_t nAlignment = 16
-	);
+		uint32_t nAlignment = 16 );
 	// pClaimSegment is an exclusive, initially uncommitted manager segment.
 	// Its reserved size must fit the page-rounded claim ranges for all classes.
-	bool initLazyClaims(
-		SIRMemorySegment *pClaimSegment,
+	bool initLazyClaims( SIRMemorySegment *pClaimSegment,
 		SIRMemorySegment *const *ppSegments,
 		uint32_t nSeats,
 		uint32_t nInboxCapacity = 128,
 		uint64_t nSlabBytes = 16384,
-		uint32_t nAlignment = 16
-	);
+		uint32_t nAlignment = 16 );
 	bool attachThread( uint32_t nSeat );
 	bool detachThread( void );
 	SIRThreadSeatToken getSeatToken( void ) const;
@@ -130,6 +126,8 @@ public:
 	uint32_t allocMany( void **ppMemory, uint32_t nCount, uint32_t nBytes, uint32_t nAlignment = 16 );
 	bool free( void *pMemory, uint32_t nBytes, uint32_t nAlignment = 16 );
 	bool queueRemoteFree( SIRThreadSeatToken token, void *pMemory, uint32_t nBytes, uint32_t nAlignment = 16 );
+	// Remote returns use freed payload slots as intrusive records; the configured
+	// inbox capacity is a service batch budget, not a queue capacity.
 	// Returns the accepted prefix; the caller retains ownership of the remaining requests.
 	uint32_t queueRemoteFreeMany( SIRThreadSeatToken token, const SIRRemoteFreeRequest *pRequests, uint32_t nCount );
 	uint32_t drainRemote( uint32_t nMaximum = UINT32_MAX );
@@ -145,15 +143,14 @@ private:
 		std::atomic<uint32_t> nCommitted{ 0 };
 	};
 
-	bool initInternal(
-		SIRMemoryManager *pManager,
+	bool initInternal( SIRMemoryManager *pManager,
 		SIRMemorySegment *const *ppSegments,
 		uint32_t nSeats,
 		uint32_t nInboxCapacity,
 		uint64_t nSlabBytes,
 		uint32_t nAlignment,
-		SIRMemorySegment *pClaimSegment
-	);
+		SIRMemorySegment *pClaimSegment );
+	bool releaseStorage( void );
 	uint32_t selectClaimSlab( uint32_t nSeat, uint32_t nClass );
 	uint32_t allocLazyMany( void **ppMemory, uint32_t nCount, uint32_t nSeat, uint32_t nClass );
 
@@ -165,11 +162,15 @@ private:
 	bool ownsThread( const SIRSeat& seat ) const;
 	bool freeLocal( SIRSeat& seat, void *pMemory, uint32_t nBytes );
 	bool freeQueued( SIRSeat& seat, const SIRRemoteFree& entry );
+	void *queuedAddress( SIRSeat& seat, const SIRRemoteFree& entry );
 	static void lockInbox( SIRRemoteInbox& inbox );
 	static void unlockInbox( SIRRemoteInbox& inbox );
 
 	SIRMemoryManager *m_pManager;
 	SIRSeat *m_pSeats;
+	SIRMemorySegment *m_pControllerSegment = nullptr;
+	uint32_t m_nControllerSeats = 0;
+	uint32_t m_nGenerationSeed = 1;
 	uint32_t m_nSeatCount;
 	uint32_t m_nInboxCapacity;
 	uint32_t m_nAlignment;
@@ -181,4 +182,4 @@ private:
 	uint32_t m_nClaimPageBytes = 0;
 };
 
-#endif // __SIR_THREAD_LOCAL_ALLOCATOR_H__
+#endif // __SIR_THREADLOCALALLOCATOR_H__

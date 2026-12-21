@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_TIMELINE_COORDINATOR_H__
-#define __SIR_TIMELINE_COORDINATOR_H__
+#ifndef __SIR_TIMELINECOORDINATOR_H__
+#define __SIR_TIMELINECOORDINATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -30,8 +30,11 @@ struct SIRTimelineConfig
 {
 	uint64_t nFixedStepNs;
 	uint32_t nMaxFixedStepsPerFrame;
-	// Zero disables presentation backpressure for headless/server operation.
+	// Zero disables presentation backpressure; frame slots still bound admission.
 	uint32_t nMaxFramesAhead;
+	// Zero is uncapped. Simulation continues at nFixedStepNs.
+	uint32_t nRenderFrequency = 0;
+	uint64_t nSynchronizationIntervalNs = UINT64_C( 3000000000 );
 };
 
 struct SIRTimelineSnapshot
@@ -44,6 +47,15 @@ struct SIRTimelineSnapshot
 	double fInterpolationAlpha;
 };
 
+struct SIRRenderTimelineSnapshot
+{
+	uint64_t m_nAdmitted = 0;
+	uint64_t m_nSubmitted = 0;
+	uint64_t m_nCompleted = 0;
+	uint64_t m_nPresented = 0;
+	uint64_t m_nNextDeadlineNs = 0;
+};
+
 // One simulation owner; the presentation thread may only acknowledge frames.
 // Clock domains are explicit. No platform waits or global frame barriers.
 class SIRTimelineCoordinator
@@ -54,8 +66,26 @@ public:
 	SIRTimelineCoordinator& operator=( const SIRTimelineCoordinator& ) = delete;
 
 	bool init( const SIRTimelineConfig& config ) noexcept;
-	// Capacity for logical frames admitted but not yet published.
+	// Capacity for render tickets admitted but not yet acknowledged as presented.
 	bool canQueueFrames( uint32_t nPending ) const noexcept;
+	// Main owner: simulation updates and render admission have independent clocks.
+	bool isSimulationDue( uint64_t nNow ) const noexcept;
+	uint64_t nextSimulationDeadline( void ) const noexcept;
+	uint64_t nextSynchronizationDeadline( void ) const noexcept;
+	// Absolute monotonic deadline for the next owner service opportunity.
+	// The caller supplies current frame-ring slot availability. UINT64_MAX
+	// means no time-driven work; native completion polling still needs a bound.
+	uint64_t nextOwnerDeadline( bool bRenderSlotAvailable ) const noexcept;
+	bool beginSimulation( uint64_t nNow ) noexcept;
+	bool isRenderDue( uint64_t nNow ) const noexcept;
+	bool reserveRenderFrame( uint64_t nTicket, uint64_t nNow ) noexcept;
+	bool acknowledgeSceneSubmitted( uint64_t nTicket ) noexcept;
+	bool acknowledgeSceneCompleted( uint64_t nTicket ) noexcept;
+	SIRRenderTimelineSnapshot renderSnapshot( void ) const noexcept;
+	bool isSynchronizationDue( uint64_t nNow ) const noexcept;
+	bool beginSynchronization( void ) noexcept;
+	bool finishSynchronization( uint64_t nNow ) noexcept;
+	bool isSynchronizationPending( void ) const noexcept;
 	uint32_t availableFixedSteps( void ) const noexcept;
 	bool beginFrame( uint64_t nFrameTimeNs, uint64_t nDeltaNs ) noexcept;
 	bool canAdvanceFixed( void ) const noexcept;
@@ -71,6 +101,18 @@ public:
 private:
 	std::atomic<uint64_t> m_nPublishedFrame;
 	std::atomic<uint64_t> m_nPresentedFrame;
+	std::atomic<uint64_t> m_nSubmittedScene{ 0 };
+	uint64_t m_nAdmittedScene = 0;
+	uint64_t m_nCompletedScene = 0;
+	uint64_t m_nRenderEpoch = 0;
+	uint64_t m_nRenderDeadline = 0;
+	uint64_t m_nLastRenderTime = 0;
+	uint64_t m_nLastSynchronization = 0;
+	bool m_bRenderClockStarted = false;
+	bool m_bSimulationClockStarted = false;
+	bool m_bPreviousSimulationClockStarted = false;
+	bool m_bSynchronizationClockStarted = false;
+	bool m_bSynchronizationPending = false;
 	SIRTimelineConfig m_Config;
 	uint64_t m_nTick;
 	uint64_t m_nRevision;
@@ -86,4 +128,4 @@ private:
 	bool m_bFrameOpen;
 };
 
-#endif // __SIR_TIMELINE_COORDINATOR_H__
+#endif // __SIR_TIMELINECOORDINATOR_H__

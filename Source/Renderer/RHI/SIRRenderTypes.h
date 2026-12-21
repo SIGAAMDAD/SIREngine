@@ -19,7 +19,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/SIRPCH.h>
 
 // clang-format off
-#ifndef SIR_PRAGMA_ONCE_SUPPORTED
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
@@ -31,10 +31,13 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Math/Matrices/SIRMatrix2x2.h>
 #include <Core/Math/Matrices/SIRMatrix3x3.h>
 #include <Core/Math/Matrices/SIRMatrix4x4.h>
+#include <Core/Math/SIRFrustum.h>
 #include <Core/Strings/SIRString.h>
 #include <Core/Containers/Views/SIRSpan.h>
-#include <Resources/SIRResourceTypes.h>
 #include <Resources/SIRResourceReadPtr.h>
+
+static constexpr const uint32_t SIR_MAX_VERTEX_ATTRIBUTE_BINDINGS = 16;
+static constexpr const uint32_t SIR_MAX_RENDERPASS_COLOR_ATTACHMENTS = 8;
 
 /**
  * Shared vocabulary only. Each tier qualifies its actual supported values.
@@ -179,20 +182,29 @@ enum class SIRRenderPipelinePrimitiveType : uint8_t
 {
 	Boolean,
 	Float32,
-	Float64,
-	Int16,
 	Int32,
-	UInt16,
 	UInt32,
 	Vec2,
 	Vec3,
 	Vec4,
-	IVec2,
-	IVec3,
-	IVec4,
-	UVec2,
-	UVec3,
-	UVec4,
+	I8Vec3,
+	I8Vec2,
+	I8Vec4,
+	I16Vec2,
+	I16Vec3,
+	I16Vec4,
+	I32Vec2,
+	I32Vec4,
+	I32Vec3,
+	U8Vec2,
+	U8Vec3,
+	U8Vec4,
+	U16Vec2,
+	U16Vec3,
+	U16Vec4,
+	U32Vec3,
+	U32Vec2,
+	U32Vec4,
 	Matrix2x2,
 	Matrix3x3,
 	Matrix4x4
@@ -219,20 +231,14 @@ enum class SIRRenderPrimitiveTopology : uint8_t
 
 enum class SIRRenderVertexSemantic : uint8_t
 {
-	Generic,
 	Position,
-	PositionTransformed,
 	Normal,
+	Tangent,
 	Color,
 	TexCoord,
+	LightmapCoord,
 	BlendWeights,
-	BlendIndices,
-	Tangent,
-	Binormal,
-	PointSize,
-	Fog,
-	SecondaryColor,
-	Custom
+	BlendIndices
 };
 
 enum class SIRRenderVertexRate : uint8_t
@@ -336,8 +342,7 @@ enum class SIRRenderAddressMode : uint8_t
 	MirroredRepeat,
 	ClampToEdge,
 	ClampToBorder,
-	MirrorClampToEdge,
-	LegacyClamp
+	MirrorClampToEdge
 };
 
 enum class SIRRenderTextureDimension : uint8_t
@@ -351,33 +356,29 @@ enum class SIRRenderTextureDimension : uint8_t
 	CubeArray
 };
 
-enum class SIRRenderUpdateFrequency : uint8_t
+/**
+ * @brief
+ */
+enum class SIRRenderShaderStage : uint16_t
 {
-	Default,
-	Immutable,
-	Static,
-	Dynamic,
-	Streaming
-};
+	None = 0U,
 
-enum class SIRRenderShaderStage : uint8_t
-{
-	Vertex,
-	Fragment,
-	Geometry,
-	TessellationControl,
-	TessellationEvaluation,
-	Compute,
-	Task,
-	Mesh,
-	RayGeneration,
-	AnyHit,
-	ClosestHit,
-	Miss,
-	Intersection,
-	Callable,
+	Vertex = 1U << 0U,
+	Fragment = 1U << 1U, // Or "Pixel" (DirectX) shader
+	Geometry = 1U << 2U,
+	TessellationControl = 1U << 3U, // Or "Hull" (DirectX) shader
+	TessellationEvaluation = 1U << 4U, // Or "Domain" (DirectX) shader
+	Compute = 1U << 5U,
+	Task = 1U << 6U,
 
-	Count
+	// More modern shader stages.
+	Mesh = 1U << 7U,
+	RayGeneration = 1U << 8U,
+	AnyHit = 1U << 9U,
+	ClosestHit = 1U << 10U,
+	Miss = 1U << 11U,
+	Intersection = 1U << 12U,
+	Callable = 1U << 13U
 };
 
 enum class SIRRenderShaderFormat : uint8_t
@@ -392,11 +393,59 @@ enum class SIRRenderShaderFormat : uint8_t
 	ARBAssembly
 };
 
+enum class SIRRenderPipelineShaderSamplerType : uint8_t
+{
+	Material,
+	RenderTarget,
+	Shadows,
+	Environment,
+
+	Count
+};
+
+enum class SIRRenderMemoryType : uint8_t
+{
+	DeviceLocal,
+	Shared,
+	Upload,
+	Readback
+};
+
+struct SIRRenderBufferRange
+{
+	uint64_t nOffset;
+	uint64_t nSize;
+};
+
+enum class SIRRenderPipelineShaderConstantFlags : uint32_t
+{
+	None = 0U,
+
+	View = 1U << 0U,
+	ModelMatrix = 1U << 1U,
+	ViewMatrix = 1U << 2U,
+	ProjectionMatrix = 1U << 3U,
+	modelViewProjectionMatrix = 1U << 4U,
+
+	Frustum = 1U << 5U,
+
+	CameraPosition = 1U << 6U,
+	NearPlane = 1U << 7U,
+
+	CameraDirection = 1U << 8U,
+	FarPlane = 1U << 9U,
+
+	Resolution = 1U << 10U,
+	Jitter = 1U << 11U,
+
+	Scene = 1U << 1U,
+
+	Visibility = 1U << 2U,
+	Lighting = 1U << 3U
+};
+
 struct SIRRenderPipelineShaderConstant
 {
-	SIRString name;
-	SIRRenderPipelinePrimitiveType eType;
-
 	union
 	{
 		bool boolean;
@@ -426,6 +475,9 @@ struct SIRRenderPipelineShaderConstant
 		SIRMatrix3x3 mat3x3;
 		SIRMatrix4x4 mat4x4;
 	} Constant;
+
+	SIRRenderPipelineShaderConstantFlags eGroup{};
+	SIRRenderPipelinePrimitiveType eType{};
 };
 
 struct SIRRenderVertexAttributeBinding
@@ -437,31 +489,205 @@ struct SIRRenderVertexAttributeBinding
 	bool bNormalized;
 };
 
-/**
- * A description POD of how the vertex input assembly will be given to the pipeline.
- */
-struct SIRRenderVertexInputDesc
+struct SIRRenderShaderViewConstants
 {
-	const SIRSpan<SIRRenderVertexAttributeBinding> bindings;
-	const SIRSpan<SIRRenderPipelineShaderConstant> shaderConstants;
+	SIRMatrix4x4 modelMatrix;
+	SIRMatrix4x4 viewMatrix;
+	SIRMatrix4x4 projectMatrix;
+	SIRMatrix4x4 modelViewProjectionMatrix;
+	SIRMatrix4x4 inverseModelViewProjectionMatrix;
+	SIRMatrix4x4 previousModelViewProjectionMatrix;
+
+	SIRFrustum frustumPlanes;
+
+	SIRVec3 cameraPosition;
+	float fNearPlane;
+
+	SIRVec3 cameraDirection;
+	float fFarPlane;
+
+	SIRVec2 resolution;
+	SIRVec2 inverseResolution;
+
+	SIRVec2 jitter;
+	SIRVec2 previousJitter;
 };
 
-struct SIRRenderPipelineDesc
+struct SIRRenderShaderSceneConstants
 {
+	SIRVec3 ambientColor;
+	float fAmbientIntensity;
+
+	SIRVec3 gravity;
+	float fExposureCompensation;
+
+	SIRVec3 windDirection;
+	float fWindSpeed;
+
+	// NOTE: might want to remove this or make this much more configurable
+	SIRVec3 sunDirection;
+	float fSunIntensity;
+
+	SIRVec3 sunColor;
+	float fFogDensity;
+};
+
+struct SIRRenderShaderVisibilityConstants
+{
+	uint32_t nRootNodeIndex;
+	uint32_t nInstanceCount;
+	uint32_t nVisibleMeshCapacity;
+	uint32_t nHizMipCount;
+
+	float fLodErrorThreshold;
+	float fOcclusionBias;
+	float fMinimumScreenSize;
+	uint32_t eVisbilityFlags;
+};
+
+struct SIRRenderShaderLightingConstants
+{
+	uint32_t nLightCount;
+	uint32_t nClusterCountX;
+	uint32_t nClusterCountY;
+
+	uint32_t nClusterCountZ;
+	uint32_t nClusterTileSize;
+	float fClusterDepthScale;
+	float fClusterDepthBias;
+};
+
+/**
+ * @brief A description POD of how the vertex input assembly will be given to the pipeline.
+ */
+struct SIRRenderShaderInputDesc
+{
+	const SIRSpan<SIRRenderVertexAttributeBinding> bindings;
+
 	/**
-	 * @brief Describes the vertex input configuration for the pipeline.
+	 * @brief Which constant buffers to bind and upload to this pipeline shader configuration.
 	 */
-	SIRRenderVertexInputDesc vertexInput;
+	const SIRRenderPipelineShaderConstantFlags eConstants;
 
-	float fDepthBiasSlope;
-	int32_t iDepthBiasConstant;
-	bool bDepthBiasEnabled;
+	const SIRRenderShaderStage eStages;
+};
 
-	SIRRenderPrimitiveTopology ePrimitveType;
+struct SIRRenderViewport
+{
+	float fX;
+	float fY;
 
+	float fWidth;
+	float fHeight;
+
+	float fMinDepth;
+	float fMaxDepth;
+};
+
+struct SIRRenderRect
+{
+	float fX;
+	float fY;
+	float fWidth;
+	float fHeight;
+};
+
+struct SIRRenderRasterizerState
+{
 	SIRRenderFillMode eFillMode;
 	SIRRenderCullMode eCullMode;
 	SIRRenderFrontFace eFrontFace;
+
+	bool bDepthClipEnabled;
+	bool bScissorEnabled;
+
+	float fDepthBias;
+	float fSlopeScaledDepthBias;
+	float fDepthBiasClamp;
+};
+
+struct SIRRenderStencilFaceState
+{
+	SIRRenderCompareOp eCompareOp;
+	SIRRenderStencilOp eFailOp;
+	SIRRenderStencilOp eDepthFailOp;
+	SIRRenderStencilOp ePassOp;
+};
+
+struct SIRRenderDepthStencilState
+{
+	bool bDepthTestWriteEnable;
+	bool bDepthWriteEnable;
+	bool bStencilTestEnable;
+
+	SIRRenderCompareOp eDepthCompareOp;
+
+	uint8_t eStencilReadMask;
+	uint8_t eStencilWriteMask;
+
+	SIRRenderStencilFaceState eFrontFace;
+	SIRRenderStencilFaceState eBackFace;
+};
+
+struct SIRRenderBlendAttachmentState
+{
+	bool bBlendEnable;
+
+	SIRRenderBlendFactor eSrcColor;
+	SIRRenderBlendFactor eDstColor;
+	SIRRenderBlendOp eColorOp;
+
+	SIRRenderBlendFactor eSrcAlpha;
+	SIRRenderBlendFactor eDstAlpha;
+	SIRRenderBlendOp eAlphaOp;
+
+	uint8_t eColorWriteMask;
+};
+
+struct SIRRenderBlendState
+{
+	SIRRenderBlendAttachmentState szAttachments[SIR_MAX_RENDERPASS_COLOR_ATTACHMENTS];
+	uint8_t nAttachmentCount;
+};
+
+struct SIRRenderMultisampleState
+{
+	uint32_t eSampleMask;
+	uint8_t nSampleCount;
+	bool bAlphaToCoverageEnable;
+};
+
+struct SIRRenderInputAssemblyState
+{
+	SIRRenderPrimitiveTopology eTopology;
+	bool bPrimitiveRestart;
+	uint8_t ePatchControlPoints;
+};
+
+struct SIRRenderPipelineDynamicState
+{
+	SIRRenderViewport viewport;
+	SIRRenderRect scissor;
+
+	float szBlendConstant[4];
+	uint8_t eStencilReference;
+};
+
+/**
+ * @brief
+ */
+struct SIRRenderPipelineDesc
+{
+	/**
+	 * @brief Describes the shader input configuration for the pipeline.
+	 */
+	SIRRenderShaderInputDesc shaderInput;
+
+	SIRRenderBlendState blend;
+	SIRRenderRasterizerState rasterizer;
+	SIRRenderDepthStencilState depthStencil;
+	SIRRenderMultisampleState multisample;
+	SIRRenderInputAssemblyState inputAssembly;
 };
 
 // ---- Packed 8-bit struct --------------------------------------------------
@@ -474,19 +700,23 @@ struct SIRRenderPipelineDesc
 struct SIRRenderTextureFilter
 {
 	// --- field masks / shifts ---------------------------------------------
-	static constexpr uint8_t kRenderFilterMask = 0x03;
-	static constexpr uint8_t kRenderFilterShift = 0x00;
-	static constexpr uint8_t kMipFilterMask = 0x03;
-	static constexpr uint8_t kMipFilterShift = 0x02;
-	static constexpr uint8_t kReservedMask = 0xF0;
+	static constexpr unsigned kRenderFilterMask = 0x03u;
+	static constexpr unsigned kRenderFilterShift = 0x00u;
+	static constexpr unsigned kMipFilterMask = 0x03u;
+	static constexpr unsigned kMipFilterShift = 0x02u;
+	static constexpr unsigned kReservedMask = 0xF0u;
 
-	// --- single packed byte -----------------------------------------------
-	uint8_t eBits = 0x00;
+	// precomputed, in the correct position, unsigned
+	static constexpr unsigned kRenderFilterBits = kRenderFilterMask << kRenderFilterShift;
+	static constexpr unsigned kMipFilterBits = kMipFilterMask << kMipFilterShift;
+	static constexpr unsigned kUsedBits = kRenderFilterBits | kMipFilterBits;
+
+	uint8_t eBits = 0x0U;
 
 	// --- ctors ------------------------------------------------------------
-	constexpr SIRRenderTextureFilter( void ) noexcept = default;
+	SIR_FORCEINLINE constexpr SIRRenderTextureFilter( void ) noexcept = default;
 
-	constexpr SIRRenderTextureFilter( SIRRenderFilter eFilter, SIRRenderMipFilter eMipFilter ) noexcept
+	SIR_FORCEINLINE constexpr SIRRenderTextureFilter( SIRRenderFilter eFilter, SIRRenderMipFilter eMipFilter ) noexcept
 		: eBits(
 			  static_cast<uint8_t>(
 				  ( ( static_cast<uint8_t>( eFilter ) & kRenderFilterMask ) << kRenderFilterShift ) |
@@ -497,68 +727,81 @@ struct SIRRenderTextureFilter
 	}
 
 	// --- render filter ----------------------------------------------------
-	[[nodiscard]] SIR_FORCEINLINE constexpr SIRRenderFilter getRenderFilter( void ) const noexcept
+	SIR_NODISCARD SIR_FORCEINLINE constexpr SIRRenderFilter getRenderFilter( void ) const noexcept
 	{
-		return static_cast<SIRRenderFilter>( ( eBits >> kRenderFilterShift ) & kRenderFilterMask );
+		return static_cast<SIRRenderFilter>( ( static_cast<unsigned>( eBits ) >> kRenderFilterShift ) & kRenderFilterMask );
 	}
 
 	SIR_FORCEINLINE constexpr SIRRenderTextureFilter& setRenderFilter( SIRRenderFilter eFilter ) noexcept
 	{
-		eBits = static_cast<uint8_t>(
-			( eBits & ~( kRenderFilterMask << kRenderFilterShift ) ) | ( ( static_cast<uint8_t>( eFilter ) & kRenderFilterMask ) << kRenderFilterShift )
-		);
+		const unsigned cleared = static_cast<unsigned>( eBits ) & ~kRenderFilterBits;
+		const unsigned value = ( static_cast<unsigned>( eFilter ) & kRenderFilterMask ) << kRenderFilterShift;
+		eBits = static_cast<uint8_t>( cleared | value );
 		return *this;
 	}
 
 	// --- mip filter -------------------------------------------------------
-	[[nodiscard]] SIR_FORCEINLINE constexpr SIRRenderMipFilter getMipFilter( void ) const noexcept
+	SIR_NODISCARD SIR_FORCEINLINE constexpr SIRRenderMipFilter getMipFilter( void ) const noexcept
 	{
-		return static_cast<SIRRenderMipFilter>( ( eBits >> kMipFilterShift ) & kMipFilterMask );
+		return static_cast<SIRRenderMipFilter>( ( static_cast<unsigned>( eBits ) >> kMipFilterShift ) & kMipFilterMask );
 	}
 
 	SIR_FORCEINLINE constexpr SIRRenderTextureFilter& setMipFilter( SIRRenderMipFilter mf ) noexcept
 	{
-		eBits =
-			static_cast<uint8_t>( ( eBits & ~( kMipFilterMask << kMipFilterShift ) ) | ( ( static_cast<uint8_t>( mf ) & kMipFilterMask ) << kMipFilterShift ) );
+		const unsigned cleared = static_cast<unsigned>( eBits ) & ~kMipFilterBits;
+		const unsigned value = ( static_cast<unsigned>( mf ) & kMipFilterMask ) << kMipFilterShift;
+		eBits = static_cast<uint8_t>( cleared | value );
 		return *this;
 	}
 
 	// --- raw byte conversion ---------------------------------------------
-	[[nodiscard]] SIR_FORCEINLINE constexpr uint8_t toByte( void ) const noexcept
+	SIR_NODISCARD SIR_FORCEINLINE constexpr uint8_t toByte( void ) const noexcept
 	{
 		return eBits;
 	}
 
-	static constexpr SIR_FORCEINLINE SIRRenderTextureFilter fromByte( uint8_t byte ) noexcept
+	SIR_FORCEINLINE static constexpr SIRRenderTextureFilter fromByte( uint8_t byte ) noexcept
 	{
 		SIRRenderTextureFilter p{};
-		p.eBits = static_cast<uint8_t>( byte & ~kReservedMask );
+		p.eBits = static_cast<uint8_t>( static_cast<unsigned>( byte ) & kUsedBits );
 		return p;
 	}
 
 	// --- comparisons ------------------------------------------------------
-	[[nodiscard]] SIR_FORCEINLINE constexpr bool operator==( const SIRRenderTextureFilter& rOther ) const noexcept
+	SIR_NODISCARD SIR_FORCEINLINE constexpr bool operator==( const SIRRenderTextureFilter& rOther ) const noexcept
 	{
 		return eBits == rOther.eBits;
 	}
 
-	[[nodiscard]] SIR_FORCEINLINE constexpr bool operator!=( const SIRRenderTextureFilter& rOther ) const noexcept
+	SIR_NODISCARD SIR_FORCEINLINE constexpr bool operator!=( const SIRRenderTextureFilter& rOther ) const noexcept
 	{
 		return eBits != rOther.eBits;
 	}
 };
 
-struct SIRRenderRect
+struct SIRRenderSamplerDesc
 {
-	int32_t nX;
-	int32_t nY;
-	uint32_t nWidth;
-	uint32_t nHeight;
+	float fMinLOD{};
+	float fMaxLOD{};
+	float fLODBias{};
+
+	SIRRenderTextureFilter eMinFilter{};
+	SIRRenderFilter eMagFilter{};
+
+	SIRRenderAddressMode eAddressU{};
+	SIRRenderAddressMode eAddressV{};
+	SIRRenderAddressMode eAddressW{};
+
+	SIRRenderCompareOp eCompareOp{};
+
+	uint8_t nMaxAnisotropy{};
+	bool bCompareEnable{};
+	uint8_t nBorderColor{};
 };
 
 struct SIRRenderRenderPassDesc
 {
-	SIRRenderRect viewport;
+	SIRRenderViewport viewport;
 
 	const SIRSpan<SIRResourceHandle> colorAttachments;
 	const SIRResourceHandle hDepthStencilAttachment;
@@ -607,6 +850,29 @@ enum class SIRRenderBufferType : uint8_t
 	StreamOutputBuffer,
 };
 
+enum class SIRRenderBufferMemoryUsage : uint8_t
+{
+	/**
+	 * @brief A GPU only shader buffer
+	 */
+	Device,
+
+	/**
+	 * @brief A read and write CPU/GPU shared mapped buffer allocation.
+	 */
+	Shared,
+
+	/**
+	 * @brief A write-only CPU & read-only GPU buffer. Meant for constant buffer patterns.
+	 */
+	Upload,
+
+	/**
+	 * @brief A read-only CPU & write-only GPU buffer. Meant for transform feedback and GPU feedback algorithms.
+	 */
+	Readback
+};
+
 enum class SIRRenderBufferMapFlags : uint16_t
 {
 	None = 0U,
@@ -647,6 +913,10 @@ struct SIRRenderBufferDesc
 	 * The buffer's internal type.
 	 */
 	SIRRenderBufferType eType;
+
+	/**
+	 */
+	SIRRenderBufferMemoryUsage eMemoryUsage;
 };
 
 /**
@@ -696,31 +966,6 @@ struct SIRRenderCommandHeader
 	uint8_t nSizeBytes;
 };
 
-struct SIRRenderDrawCommand
-{
-	uint32_t nVertexCount;
-	uint32_t nInstanceCount;
-	uint32_t nFirstIndex;
-	uint32_t nFirstInstance;
-};
-
-struct SIRRenderDrawIndexedCommand
-{
-	uint32_t nIndexCount;
-	uint32_t nInstanceCount;
-	uint32_t nFirstIndex;
-	uint32_t nVertexOffset;
-	uint32_t nFirstInstance;
-};
-
-struct SIRRenderDrawIndirectCommand
-{
-	SIRResourceHandle hBuffer;
-	uint64_t nOffset;
-	uint32_t nDrawCount;
-	uint32_t nStride;
-};
-
 /**
  *
  */
@@ -745,6 +990,87 @@ enum class SIRRenderBufferMask : uint8_t
 	 * Marks the stencil buffer.
 	 */
 	Stencil = 1U << 2U
+};
+
+/**
+ * @brief Describes the properties of a render texture.
+ */
+struct SIRRenderTextureDesc
+{
+	SIRSpan<const uint8_t> data;
+
+	uint32_t nWidth;
+	uint32_t nHeight;
+
+	uint32_t nArrayLayers;
+	uint32_t nMipCount;
+
+	uint32_t nMultisampleSamples;
+
+	SIRRenderTextureDimension eDimension;
+	SIRRenderFormat eFormat;
+	SIRRenderTextureFilter eFilter;
+};
+
+/**
+ * @brief
+ */
+enum class SIRRenderRenderPassAttachmentSlot : uint8_t
+{
+	Color0,
+	Color1,
+	Color2,
+	Color3,
+	Color4,
+	Color5,
+	Color6,
+	Color7,
+
+	DepthStencil
+};
+
+struct SIRRenderRenderPassAttachmentDesc
+{
+	const SIRRenderTextureDesc texture;
+	const SIRRenderRenderPassAttachmentSlot eSlot;
+};
+
+struct SIRRenderVirtualTextureDesc
+{
+	uint32_t nWidth{};
+	uint32_t nHeight{};
+	uint32_t nMipCount{};
+
+	uint32_t nPageWidth{};
+	uint32_t nPageHeight{};
+
+	SIRRenderFormat eFormat{};
+	SIRRenderTextureFilter eFilter{};
+};
+
+struct SIRRenderTexturePage
+{
+	uint32_t nX;
+	uint32_t nY;
+	uint32_t nMips;
+};
+
+struct SIRRenderShaderDesc
+{
+	const SIRStringView name;
+	SIRSpan<const uint8_t> code;
+	SIRRenderShaderStage eStage;
+};
+
+/**
+ * @brief
+ */
+struct SIRRenderVertex
+{
+	SIRVec3 tangent;
+	SIRu16Vec3 xyz;
+	SIRu16Vec3 normal;
+	SIRu16Vec2 uv;
 };
 
 #endif // __SIR_RENDER_TYPES_H__

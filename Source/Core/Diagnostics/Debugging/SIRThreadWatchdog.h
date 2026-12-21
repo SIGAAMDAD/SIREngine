@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_THREAD_WATCHDOG_H__
-#define __SIR_THREAD_WATCHDOG_H__
+#ifndef __SIR_THREADWATCHDOG_H__
+#define __SIR_THREADWATCHDOG_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,9 +24,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/Detail/SIRConcurrentRingOps.h>
 #include <Core/Platform/Shared/Threading/SIRSync.h>
 #include <Core/Platform/Shared/Threading/SIRThread.h>
+#include <Core/Containers/Detail/SIRConcurrentStorage.h>
 
 struct SIRThreadWatchdogConfig
 {
@@ -45,9 +45,15 @@ class SIRThreadWatchdog final
 {
 public:
 	explicit SIRThreadWatchdog( const SIRThreadWatchdogConfig& config ) noexcept;
+	SIRThreadWatchdog( const SIRThreadWatchdog& ) noexcept = delete;
+	SIRThreadWatchdog( SIRThreadWatchdog&& ) noexcept = delete;
 	~SIRThreadWatchdog() noexcept;
-	bool initialize() noexcept;
-	bool shutdown() noexcept;
+
+	SIRThreadWatchdog& operator=( const SIRThreadWatchdog& ) noexcept = delete;
+	SIRThreadWatchdog& operator=( SIRThreadWatchdog&& ) noexcept = delete;
+
+	bool initialize( void ) noexcept;
+	bool shutdown( void ) noexcept;
 	SIRWatchdogHandle registerCurrentThread( uint32_t nTimeoutMilliseconds ) noexcept;
 	bool heartbeat( SIRWatchdogHandle handle ) noexcept;
 	bool unregisterCurrentThread( SIRWatchdogHandle handle ) noexcept;
@@ -62,13 +68,14 @@ private:
 		bool bReported{};
 	};
 
-	static uint64_t now() noexcept;
+	static uint64_t now( void ) noexcept;
 	static void worker( void *pContext ) noexcept;
-	void run() noexcept;
+	void run( void ) noexcept;
+
 	SIRThreadWatchdogConfig m_Config;
 	SIRConcurrentStorage<SIRSlot> m_Slots;
 	SIRMutex m_Mutex;
 	SIRThread m_Thread;
 	std::atomic<bool> m_bRunning{};
 };
-#endif // __SIR_THREAD_WATCHDOG_H__
+#endif // __SIR_THREADWATCHDOG_H__

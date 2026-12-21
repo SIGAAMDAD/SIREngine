@@ -1,13 +1,33 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_INDEXEDCONTAINERITERATOR_H__
 #define __SIR_INDEXEDCONTAINERITERATOR_H__
 
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
-
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 #include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+#include <Core/Base/SIRIndexViewOps.h>
+
+#include <Core/Base/SIRAssertCore.h>
+
 #include <assert.h>
 #include <iterator>
 #include <stddef.h>
@@ -30,16 +50,22 @@ public:
 	using pointer = typename std::conditional<IS_CONST, const value_type *, value_type *>::type;
 	using owner_type = typename std::conditional<IS_CONST, const Container, Container>::type;
 
-	SIRIndexedContainerIterator( void ) noexcept = default;
+	constexpr SIRIndexedContainerIterator( void ) noexcept = default;
 
-	SIRIndexedContainerIterator( owner_type *pOwner, uint32_t iIndex ) noexcept
+	constexpr SIRIndexedContainerIterator( const SIRIndexedContainerIterator& ) noexcept = default;
+	constexpr SIRIndexedContainerIterator( SIRIndexedContainerIterator&& ) noexcept = default;
+	constexpr SIRIndexedContainerIterator& operator=( const SIRIndexedContainerIterator& ) noexcept = default;
+	constexpr SIRIndexedContainerIterator& operator=( SIRIndexedContainerIterator&& ) noexcept = default;
+	~SIRIndexedContainerIterator( void ) = default;
+
+	constexpr SIRIndexedContainerIterator( owner_type *pOwner, uint32_t iIndex ) noexcept
 		: m_pOwner( pOwner ),
 		  m_iIndex( iIndex )
 	{
 	}
 
 	template <bool OTHER_CONST, typename std::enable_if<IS_CONST && !OTHER_CONST, int>::type = 0>
-	SIRIndexedContainerIterator( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) noexcept
+	constexpr SIRIndexedContainerIterator( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) noexcept
 		: m_pOwner( rOther.m_pOwner ),
 		  m_iIndex( rOther.m_iIndex )
 	{
@@ -55,108 +81,112 @@ public:
 		return &operator*();
 	}
 
-	SIRIndexedContainerIterator& operator++( void ) noexcept
+	constexpr SIRIndexedContainerIterator& operator++( void ) noexcept
 	{
 		++m_iIndex;
 		return *this;
 	}
 
-	SIRIndexedContainerIterator operator++( int ) noexcept
+	constexpr SIRIndexedContainerIterator operator++( int ) noexcept
 	{
-		return SIRViewOps::post_increment( *this );
+		SIRIndexedContainerIterator previous( *this );
+		++*this;
+		return previous;
 	}
 
-	SIRIndexedContainerIterator& operator--( void ) noexcept
+	constexpr SIRIndexedContainerIterator& operator--( void ) noexcept
 	{
 		--m_iIndex;
 		return *this;
 	}
 
-	SIRIndexedContainerIterator operator--( int ) noexcept
+	constexpr SIRIndexedContainerIterator operator--( int ) noexcept
 	{
 		SIRIndexedContainerIterator previous( *this );
 		--*this;
 		return previous;
 	}
 
-	SIRIndexedContainerIterator& operator+=( difference_type nOffset ) noexcept
+	constexpr SIRIndexedContainerIterator& operator+=( difference_type nOffset )
 	{
-		SIR_ASSERT( nOffset >= -static_cast<difference_type>( m_iIndex ) );
-		SIR_ASSERT( nOffset <= static_cast<difference_type>( UINT32_MAX - m_iIndex ) );
+		SIR_ASSERT( ( nOffset >= -static_cast<difference_type>( m_iIndex ) ) && "SIRIndexedContainerIterator::operator+=: nOffset >= -static_cast<difference_type>( m_iIndex )" );
+		SIR_ASSERT(
+			( nOffset <= static_cast<difference_type>( UINT32_MAX - m_iIndex ) ) &&
+			"SIRIndexedContainerIterator::operator+=: nOffset <= static_cast<difference_type>( UINT32_MAX - m_iIndex )" );
 		const difference_type nIndex = static_cast<difference_type>( m_iIndex ) + nOffset;
-		SIR_ASSERT( nIndex >= 0 && nIndex <= UINT32_MAX );
+		SIR_ASSERT( ( nIndex >= 0 && nIndex <= UINT32_MAX ) && "SIRIndexedContainerIterator::operator+=: nIndex >= 0 && nIndex <= UINT32_MAX" );
 		m_iIndex = static_cast<uint32_t>( nIndex );
 		return *this;
 	}
 
-	SIRIndexedContainerIterator& operator-=( difference_type nOffset ) noexcept
+	constexpr SIRIndexedContainerIterator& operator-=( difference_type nOffset )
 	{
-		SIR_ASSERT( nOffset != PTRDIFF_MIN );
+		SIR_ASSERT( ( nOffset != PTRDIFF_MIN ) && "SIRIndexedContainerIterator::operator-=: nOffset != PTRDIFF_MIN" );
 		return *this += -nOffset;
 	}
 
-	SIRIndexedContainerIterator operator+( difference_type nOffset ) const noexcept
+	constexpr SIRIndexedContainerIterator operator+( difference_type nOffset ) const
 	{
 		SIRIndexedContainerIterator result( *this );
 		return result += nOffset;
 	}
 
-	friend SIRIndexedContainerIterator operator+( difference_type nOffset, const SIRIndexedContainerIterator& rIterator ) noexcept
+	friend constexpr SIRIndexedContainerIterator operator+( difference_type nOffset, const SIRIndexedContainerIterator& rIterator )
 	{
 		return rIterator + nOffset;
 	}
 
-	SIRIndexedContainerIterator operator-( difference_type nOffset ) const noexcept
+	constexpr SIRIndexedContainerIterator operator-( difference_type nOffset ) const
 	{
 		SIRIndexedContainerIterator result( *this );
 		return result -= nOffset;
 	}
 
 	template <bool OTHER_CONST>
-	difference_type operator-( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const noexcept
+	constexpr difference_type operator-( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const
 	{
-		SIR_ASSERT( m_pOwner == rOther.m_pOwner );
+		SIR_ASSERT( ( m_pOwner == rOther.m_pOwner ) && "SIRIndexedContainerIterator::operator-: m_pOwner == rOther.m_pOwner" );
 		return static_cast<difference_type>( m_iIndex ) - static_cast<difference_type>( rOther.m_iIndex );
 	}
 
-	reference operator[]( difference_type nOffset ) const noexcept
+	reference operator[]( difference_type nOffset ) const
 	{
 		return *( *this + nOffset );
 	}
 
 	template <bool OTHER_CONST>
-	bool operator==( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const noexcept
+	constexpr bool operator==( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const noexcept
 	{
 		return m_pOwner == rOther.m_pOwner && m_iIndex == rOther.m_iIndex;
 	}
 
 	template <bool OTHER_CONST>
-	bool operator!=( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const noexcept
+	constexpr bool operator!=( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const noexcept
 	{
 		return !( *this == rOther );
 	}
 
 	template <bool OTHER_CONST>
-	bool operator<( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const noexcept
+	constexpr bool operator<( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const
 	{
-		SIR_ASSERT( m_pOwner == rOther.m_pOwner );
+		SIR_ASSERT( ( m_pOwner == rOther.m_pOwner ) && "SIRIndexedContainerIterator::operator<: m_pOwner == rOther.m_pOwner" );
 		return m_iIndex < rOther.m_iIndex;
 	}
 
 	template <bool OTHER_CONST>
-	bool operator>( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const noexcept
+	constexpr bool operator>( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const
 	{
 		return rOther < *this;
 	}
 
 	template <bool OTHER_CONST>
-	bool operator<=( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const noexcept
+	constexpr bool operator<=( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const
 	{
 		return !( rOther < *this );
 	}
 
 	template <bool OTHER_CONST>
-	bool operator>=( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const noexcept
+	constexpr bool operator>=( const SIRIndexedContainerIterator<Container, OTHER_CONST>& rOther ) const
 	{
 		return !( *this < rOther );
 	}

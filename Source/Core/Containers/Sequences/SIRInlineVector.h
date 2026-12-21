@@ -1,17 +1,23 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_INLINEVECTOR_H__
 #define __SIR_INLINEVECTOR_H__
 
-#include <Core/Containers/Detail/SIRContainerValidation.h>
-#include <Core/Containers/Detail/SIRSequenceOps.h>
-#include <Core/Containers/Detail/SIRSequenceAccess.h>
-
 #include <Core/SIRPCH.h>
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
-#include <iterator>
-#include <stddef.h>
+
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -19,47 +25,59 @@
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <cstdlib>
+
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+#include <Core/Containers/Views/SIRReadOnlyVectorView.h>
+#include <iterator>
+
+
+#include <Core/Base/SIRIndexViewOps.h>
+#include <stddef.h>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Memory/Storage/SIRRawStorage.h>
-#include <Core/Containers/Views/SIRReadOnlyVectorView.h>
 #include <Core/Containers/Views/SIRWriteOnlyVectorView.h>
 
 #include <assert.h>
 #include <string.h>
 #include <type_traits>
 #include <utility>
+#include <Core/Containers/Detail/SIRContiguousOps.h>
+#include <Core/Containers/Detail/SIRLifetimeOps.h>
+#include <Core/Containers/Detail/SIRAppendOps.h>
 
 template <typename T, auto nExtent>
 class SIRInlineVectorAppendWriter;
 
 template <typename T, auto nExtent>
-class SIRInlineVector : public SIRVectorAccess<SIRInlineVector<T, nExtent>, T>
+class SIRInlineVector
 {
 	static constexpr uint32_t N = SIRTemplateExtent<nExtent>::template as<uint32_t>();
 
 public:
-	using Access = SIRVectorAccess<SIRInlineVector<T, nExtent>, T>;
-	using Access::begin;
-	using Access::empty;
-
-	using Access::try_at;
-	using Access::try_back;
-	using Access::try_front;
-	using typename Access::size_type;
-
-	T *end( void ) noexcept
+	constexpr const SIRContainerAllocator *get_allocator( void ) const noexcept
 	{
-		return data() == nullptr ? nullptr : data() + size();
+		return m_pAllocator;
 	}
 
-	const T *end( void ) const noexcept
-	{
-		return data() == nullptr ? nullptr : data() + size();
-	}
+	using size_type = uint32_t;
+	using value_type = T;
+	using difference_type = ptrdiff_t;
+	using const_reference = const T&;
+	using const_pointer = const T *;
+	using const_iterator = const T *;
+	using reference = T&;
+	using pointer = T *;
+	using iterator = pointer;
+
+	using reverse_iterator = std::reverse_iterator<T *>;
+	using const_reverse_iterator = std::reverse_iterator<const T *>;
 
 	explicit SIRInlineVector( void ) noexcept
-		: SIRInlineVector( nullptr )
+		: SIRInlineVector( getDefaultAllocator() )
 	{
 	}
 
@@ -79,10 +97,241 @@ public:
 		}
 	}
 
-	SIRInlineVector( const SIRInlineVector& ) = delete;
-	SIRInlineVector& operator=( const SIRInlineVector& ) = delete;
-	SIRInlineVector( SIRInlineVector&& ) = delete;
-	SIRInlineVector& operator=( SIRInlineVector&& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = SIRLifetimeCopyTraits<T>::CAN_COPY && SIRLifetimeOps<T>::CAN_RELOCATE;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRInlineVector, CAN_FALLIBLE_COPY>::Type;
+
+	SIRInlineVector( CopyArgument rOther )
+		: SIRInlineVector( rOther.m_pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRInlineVector( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRInlineVector( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRInlineVector& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRInlineVector *pDestination, const SIRInlineVector& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRInlineVector( rSource.m_pAllocator );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRInlineVector();
+		return false;
+	}
+
+	SIRInlineVector( SIRInlineVector&& rOther ) noexcept
+		: SIRInlineVector( rOther.m_pAllocator )
+	{
+		move_from( rOther );
+	}
+
+	SIRInlineVector& operator=( SIRInlineVector&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			clear();
+			if ( !is_inline() ) {
+				SIRRawStorage::deallocate( m_pAllocator, m_pData, size_t( capacity() ) * sizeof( T ), alignof( T ) );
+			}
+			m_pData = inline_data();
+			set_size( 0 );
+			set_capacity( N );
+			m_pAllocator = rOther.m_pAllocator;
+			move_from( rOther );
+		}
+		return *this;
+	}
+
+	bool try_copy_from( const SIRInlineVector& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Element does not support recoverable copy" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRInlineVector replacement( m_pAllocator );
+		if ( !replacement.reserve( rOther.size() ) ) {
+			return false;
+		}
+		for ( uint32_t i = 0; i < rOther.size(); ++i ) {
+			if ( !SIRLifetimeCopyTraits<T>::try_construct( replacement.m_pEnd, rOther[i] ) ) {
+				return false;
+			}
+			++replacement.m_pEnd;
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+
+
+
+	bool empty() const noexcept
+	{
+		return begin() == end();
+	}
+
+	constexpr T *begin() noexcept
+	{
+		return data();
+	}
+
+	constexpr const T *begin() const noexcept
+	{
+		return data();
+	}
+
+	bool try_at( uint32_t iIndex, T *& rpValue ) noexcept
+	{
+		rpValue = iIndex < size() ? data() + iIndex : nullptr;
+		return rpValue != nullptr;
+	}
+
+	bool try_at( uint32_t iIndex, const T *& rpValue ) const noexcept
+	{
+		rpValue = iIndex < size() ? data() + iIndex : nullptr;
+		return rpValue != nullptr;
+	}
+
+	T& operator[]( uint32_t iIndex )
+	{
+		SIR_ASSERT( ( iIndex < size() ) && "SIRInlineVector::operator[]: iIndex < size()" );
+		return data()[iIndex];
+	}
+
+	T& at( uint32_t iIndex )
+	{
+		if ( !( iIndex < size() ) ) {
+			SIR_ASSERT( iIndex < size() && "SIRInlineVector::at: index out of range" );
+			std::abort();
+		}
+		return ( *this )[iIndex];
+	}
+
+	const T& operator[]( uint32_t iIndex ) const
+	{
+		SIR_ASSERT( ( iIndex < size() ) && "SIRInlineVector::operator[]: iIndex < size()" );
+		return data()[iIndex];
+	}
+
+	const T& at( uint32_t iIndex ) const
+	{
+		if ( !( iIndex < size() ) ) {
+			SIR_ASSERT( iIndex < size() && "SIRInlineVector::at: index out of range" );
+			std::abort();
+		}
+		return ( *this )[iIndex];
+	}
+
+	bool try_front( T *& rpValue ) noexcept
+	{
+		rpValue = empty() ? nullptr : begin();
+		return rpValue != nullptr;
+	}
+
+	bool try_front( const T *& rpValue ) const noexcept
+	{
+		rpValue = empty() ? nullptr : begin();
+		return rpValue != nullptr;
+	}
+
+	bool try_back( T *& rpValue ) noexcept
+	{
+		rpValue = empty() ? nullptr : end() - 1;
+		return rpValue != nullptr;
+	}
+
+	bool try_back( const T *& rpValue ) const noexcept
+	{
+		rpValue = empty() ? nullptr : end() - 1;
+		return rpValue != nullptr;
+	}
+
+	SIRReadOnlyVectorView<T> read_only_view() const noexcept
+	{
+		return { data(), size() };
+	}
+
+	T& front( void )
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRInlineVector::front: !empty()" );
+		return *data();
+	}
+
+	T& back( void )
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRInlineVector::back: !empty()" );
+		return data()[size() - 1];
+	}
+
+	const T& front( void ) const
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRInlineVector::front: !empty()" );
+		return *data();
+	}
+
+	const T& back( void ) const
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRInlineVector::back: !empty()" );
+		return data()[size() - 1];
+	}
+
+
+	reverse_iterator rbegin( void ) noexcept
+	{
+		return reverse_iterator( end() );
+	}
+
+	reverse_iterator rend( void ) noexcept
+	{
+		return reverse_iterator( begin() );
+	}
+
+	const_reverse_iterator rbegin( void ) const noexcept
+	{
+		return const_reverse_iterator( end() );
+	}
+
+	const_reverse_iterator rend( void ) const noexcept
+	{
+		return const_reverse_iterator( begin() );
+	}
+
+	const_reverse_iterator crbegin( void ) const noexcept
+	{
+		return rbegin();
+	}
+
+	const_reverse_iterator crend( void ) const noexcept
+	{
+		return rend();
+	}
+
+	constexpr const T *cbegin( void ) const noexcept
+	{
+		return begin();
+	}
+
+	const T *cend( void ) const noexcept
+	{
+		return end();
+	}
+
+	T *end( void ) noexcept
+	{
+		return data() == nullptr ? nullptr : data() + size();
+	}
+
+	const T *end( void ) const noexcept
+	{
+		return data() == nullptr ? nullptr : data() + size();
+	}
 
 	SIRWriteOnlyVectorView<T> write_only_view( void ) noexcept
 	{
@@ -104,12 +353,12 @@ public:
 		return is_inline();
 	}
 
-	T *data( void ) noexcept
+	constexpr T *data( void ) noexcept
 	{
 		return m_pData;
 	}
 
-	const T *data( void ) const noexcept
+	constexpr const T *data( void ) const noexcept
 	{
 		return m_pData;
 	}
@@ -153,8 +402,10 @@ public:
 
 	// Optional heap-backend expansion. Inline-to-heap growth follows the
 	// normal safe relocation path.
-	bool try_reserve_extended( uint32_t nCapacity, const SIRContainerAllocatorCapabilities *pCapabilities )
+	bool try_reserve_extended( uint32_t nCapacity, const SIRContainerAllocatorCapabilities *pCapabilities ) noexcept
 	{
+		static_assert( std::is_nothrow_destructible<T>::value,
+			"try_reserve_extended: requires nonthrowing element operations" );
 		if ( nCapacity <= capacity() ) {
 			return true;
 		}
@@ -187,7 +438,7 @@ public:
 	}
 
 	// Batch positions refer to the original sequence; input is disjoint.
-	bool try_insert_at_indices( const uint32_t *pIndices, const T *pValues, uint32_t nCount )
+	bool try_insert_at_indices( const uint32_t *pIndices, const T *pValues, uint32_t nCount ) noexcept
 	{
 		const uint32_t nSize = size();
 		const SIRSpan<const uint32_t> indices( pIndices, nCount );
@@ -201,8 +452,7 @@ public:
 				SIRAppendOps::grow_indexed<T, SIRContainerGrowthPolicy::SIR_CONTAINER_GROWTH_DOUBLE>( state, m_pAllocator, indices, pValues ),
 				m_pData,
 				m_pEnd,
-				m_pLimit
-			);
+				m_pLimit );
 		}
 		SIRContiguousOps::insert_indexed( m_pData, nSize, indices, pValues );
 		m_pEnd += nCount;
@@ -229,7 +479,7 @@ public:
 	SIR_FORCEINLINE T& emplace_back_reserved( Args&&...args )
 	{
 		const bool bReady = m_pEnd != m_pLimit;
-		SIR_ASSERT( bReady );
+		SIR_ASSERT( ( bReady ) && "SIRInlineVector::emplace_back_reserved: bReady" );
 		SIR_ASSUME( bReady );
 		return SIRAppendOps::append_cursor( m_pEnd, std::forward<Args>( args )... );
 	}
@@ -266,12 +516,10 @@ public:
 
 	// Extend storage for byte-wise overwrite without zero-initializing the new range.
 	// The caller must initialize all new elements before reading them.
-	bool try_resize_for_overwrite( uint32_t nSize )
+	bool try_resize_for_overwrite( uint32_t nSize ) noexcept
 	{
-		static_assert(
-			std::is_trivially_default_constructible<T>::value && std::is_trivially_destructible<T>::value,
-			"Uninitialized growth is restricted to trivial element types"
-		);
+		static_assert( std::is_trivially_default_constructible<T>::value && std::is_trivially_destructible<T>::value,
+			"Uninitialized growth is restricted to trivial element types" );
 		if ( nSize <= size() ) {
 			set_size( nSize );
 			return true;
@@ -290,6 +538,30 @@ public:
 	bool try_erase_swap( uint32_t iIndex ) noexcept
 	{
 		return SIRLifetimeOps<T>::try_erase_swap( m_pData, m_pEnd, iIndex );
+	}
+
+	bool insert_at_iterator( const_iterator position, const T& rValue )
+	{
+		const uintptr_t nFirst = reinterpret_cast<uintptr_t>( data() );
+		const uintptr_t nPosition = reinterpret_cast<uintptr_t>( position );
+		const uintptr_t nLast = reinterpret_cast<uintptr_t>( end() );
+		if ( nPosition < nFirst || nPosition > nLast || ( nPosition - nFirst ) % sizeof( T ) != 0 ) {
+			SIR_ASSERT( false && "SIRInlineVector::insert_at_iterator: invalid position" );
+			return false;
+		}
+		return insert( static_cast<uint32_t>( ( nPosition - nFirst ) / sizeof( T ) ), rValue );
+	}
+
+	bool erase_at_iterator( const_iterator position )
+	{
+		const uintptr_t nFirst = reinterpret_cast<uintptr_t>( data() );
+		const uintptr_t nPosition = reinterpret_cast<uintptr_t>( position );
+		const uintptr_t nLast = reinterpret_cast<uintptr_t>( end() );
+		if ( nPosition < nFirst || nPosition >= nLast || ( nPosition - nFirst ) % sizeof( T ) != 0 ) {
+			SIR_ASSERT( false && "SIRInlineVector::erase_at_iterator: invalid position" );
+			return false;
+		}
+		return try_erase_ordered( static_cast<uint32_t>( ( nPosition - nFirst ) / sizeof( T ) ) );
 	}
 
 	bool insert( uint32_t iIndex, const T& rValue )
@@ -405,6 +677,24 @@ private:
 	bool is_inline( void ) const noexcept
 	{
 		return m_pData == inline_data();
+	}
+
+	void move_from( SIRInlineVector& rOther ) noexcept
+	{
+		static_assert( SIRLifetimeOps<T>::CAN_RELOCATE, "Inline move requires non-failing relocation" );
+		if ( rOther.is_inline() ) {
+			const uint32_t nSize = rOther.size();
+			SIRLifetimeOps<T>::relocate( m_pData, rOther.m_pData, nSize );
+			SIRLifetimeOps<T>::destroy_source_after_relocate( rOther.m_pData, nSize );
+			set_size( nSize );
+		} else {
+			m_pData = rOther.m_pData;
+			m_pEnd = rOther.m_pEnd;
+			m_pLimit = rOther.m_pLimit;
+		}
+		rOther.m_pData = rOther.inline_data();
+		rOther.set_size( 0 );
+		rOther.set_capacity( N );
 	}
 
 	bool replace_storage( uint32_t nCapacity )

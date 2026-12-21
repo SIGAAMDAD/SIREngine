@@ -53,15 +53,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Math/SIRColor.h>
 #include <Core/Math/Geometry/SIRIntersection.h>
 #include <Core/Math/Geometry/SIRProjectedBounds.h>
-#include <Core/Math/BVH/SIRBVHTraversal.h>
-#include <Core/Math/BVH/SIRBVHPageBuilder.h>
-#include <Core/Math/BVH/SIRBVHQuery.h>
-#include <Core/Math/BVH/SIRBVHUpdate.h>
-#include <Core/Math/BVH/SIRBVHDirtyRefit.h>
-#include <Core/Math/BVH/SIRBVHCursor.h>
-#include <Core/Math/BVH/SIRBVHRestart.h>
-#include <Core/Math/BVH/SIRBVHLinear.h>
-#include <Core/Math/BVH/SIRBVHPairs.h>
+#include <Core/Math/BVH/SIRBVHCompat.h>
 #include <Core/Math/Geometry/SIRAABB2D.h>
 #include <Core/Math/Geometry/SIRRect2D.h>
 #include <Core/Math/Geometry/SIRCircle.h>

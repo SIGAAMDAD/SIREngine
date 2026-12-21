@@ -14,7 +14,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Config/Formats/INI/SIRIni.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
 #include <string.h>
 
 static bool sirIniSpace( uint8_t nByte ) noexcept
@@ -41,12 +41,10 @@ static SIRConfigResult sirIniFail( SIRConfigResult eError, SIRIniLocation locati
 	return eError;
 }
 
-SIRConfigResult SIRIniCodec::parse(
-	const SIRConfigInput& input,
+SIRConfigResult SIRIniCodec::parse( const SIRConfigInput& input,
 	const SIRConfigLimits& limits,
 	const SIRIniStorage& storage,
-	SIRIniParseResult *pResult
-) noexcept
+	SIRIniParseResult *pResult ) noexcept
 {
 	if ( pResult == nullptr ) {
 		return SIRConfigResult::ConfigInvalidArgument;

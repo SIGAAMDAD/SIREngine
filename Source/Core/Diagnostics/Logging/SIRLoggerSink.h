@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LOGGER_SINK_H__
-#define __SIR_LOGGER_SINK_H__
+#ifndef __SIR_LOGGERSINK_H__
+#define __SIR_LOGGERSINK_H__
 
 #include <Core/SIRPCH.h>
 
@@ -45,17 +45,26 @@ public:
 	SIRLoggerSink( const SIRLoggerSink& ) = delete;
 	SIRLoggerSink( SIRLoggerSink&& ) = delete;
 	virtual ~SIRLoggerSink( void ) noexcept = default;
-	
+
 	SIRLoggerSink& operator=( const SIRLoggerSink& ) = delete;
 	SIRLoggerSink& operator=( SIRLoggerSink&& ) = delete;
 
-	[[nodiscard]] virtual SIRLogSinkResult write( const SIRLogRecord& record ) noexcept = 0;
-	[[nodiscard]] virtual SIRLogSinkResult flush( void ) noexcept = 0;
+	SIR_NODISCARD virtual SIRLogSinkResult write( const SIRLogRecord& record ) noexcept = 0;
+	SIR_NODISCARD virtual SIRLogSinkResult flush( void ) noexcept = 0;
 
 	// Cached on attachment. Opt in only if panicWrite never waits, allocates,
 	// enters the logger, or calls a subsystem that can be held by a failed thread.
-	virtual bool canBeUsedOnPanicThread( void ) const noexcept { return false; }
-	virtual void panicWrite( const SIREmergencyRecord& ) noexcept {}
+	SIR_NODISCARD virtual bool canBeUsedOnPanicThread( void ) const noexcept;
+	virtual void panicWrite( const SIREmergencyRecord& ) noexcept;
 };
 
-#endif // __SIR_LOGGER_SINK_H__
+SIR_FORCEINLINE bool SIRLoggerSink::canBeUsedOnPanicThread( void ) const noexcept
+{
+	return false;
+}
+
+SIR_FORCEINLINE void SIRLoggerSink::panicWrite( const SIREmergencyRecord& ) noexcept
+{
+}
+
+#endif // __SIR_LOGGERSINK_H__

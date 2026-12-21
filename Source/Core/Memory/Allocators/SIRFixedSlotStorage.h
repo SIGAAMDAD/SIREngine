@@ -13,11 +13,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FIXED_SLOT_STORAGE_H__
-#define __SIR_FIXED_SLOT_STORAGE_H__
+#ifndef __SIR_FIXEDSLOTSTORAGE_H__
+#define __SIR_FIXEDSLOTSTORAGE_H__
 
-#include <Core/Algorithms/SIRArithmeticOps.h>
-#include <Core/Algorithms/SIRBitOps.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -25,6 +23,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 	#pragma once
 #endif
 // clang-format on
+
+#include <Core/Base/SIRArithmeticOps.h>
+#include <Core/Base/SIRBitOps.h>
+
 
 #include <cstdint>
 #include <cstring>
@@ -311,4 +313,4 @@ private:
 	uint64_t *m_pLiveBytes;
 };
 
-#endif // __SIR_FIXED_SLOT_STORAGE_H__
+#endif // __SIR_FIXEDSLOTSTORAGE_H__

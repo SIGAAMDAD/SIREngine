@@ -23,52 +23,80 @@ of merchantability, fitness for a particular purpose and noninfringement.
 	#pragma once
 #endif
 // clang-format on
-#include <Resources/SIRFrameResourceAccess.h>
 
-class SIRFrameExecutionResources;
-struct SIRFrameResourceGrant;
+#include <Core/Base/SIRSpan.h>
+#include <Resources/SIRResourceLease.h>
 
-// Non-owning callback-local slice of acquired grants and scratch. The context
-// cannot reach the graph or scheduler. Immutable reads and staging writes use
-// distinct pointer types; every access index is relative to this pass.
-class SIRExecutionContext
+enum class SIRExecutionAccessMode : uint8_t
 {
-public:
-	template <class T>
-	const T *read( uint32_t iIndex ) const noexcept;
-	template <class T>
-	T *write( uint32_t iIndex ) noexcept;
-	SIRSpan<const uint8_t> readRange( uint32_t iIndex ) const noexcept;
-	SIRSpan<uint8_t> writeRange( uint32_t iIndex ) noexcept;
-	uint32_t accessCount( void ) const noexcept;
-	// Check that this access owns a versioned lease or staging reservation.
-	bool canRetain( uint32_t iIndex, SIRFrameAccessMode eMode ) const noexcept;
-	bool isReplacementWrite( uint32_t iIndex ) const noexcept;
-	bool retainForGPU( uint32_t iIndex, uint64_t nCompletion ) noexcept;
-	bool retainUntil( uint32_t iIndex, SIRCompletionDomain eDomain, uint64_t nCompletion ) noexcept;
-	void *scratch( void ) noexcept;
-
-private:
-	friend class SIRFrameExecutionResources;
-	const void *lookupRead( uint32_t iIndex, const void *pTag ) const noexcept;
-	void *lookupWrite( uint32_t iIndex, const void *pTag ) noexcept;
-	const SIRCompiledFrameResourceAccess *m_pAccesses = nullptr;
-	SIRFrameResourceGrant *m_pGrants = nullptr;
-	const SIRFrameResourceAccess::Payload *m_pAuxiliary = nullptr;
-	uint32_t m_nAccesses = 0;
-	void *m_pScratch = nullptr;
+	Read,
+	Write
 };
 
-template <class T>
-SIR_FORCEINLINE const T *SIRExecutionContext::read( uint32_t iIndex ) const noexcept
+struct SIRExecutionAccess
 {
-	return static_cast<const T *>( lookupRead( iIndex, SIRResourceGraph::typeTag<T>() ) );
-}
+	SIRResourceHandle m_hResource{};
+	const void *m_pType = nullptr;
+	SIRExecutionAccessMode m_eMode = SIRExecutionAccessMode::Read;
+	bool m_bReplacementWrite = false;
+};
 
-template <class T>
-SIR_FORCEINLINE T *SIRExecutionContext::write( uint32_t iIndex ) noexcept
+// A callback-local view of the GRDG accesses admitted for one execution.
+// The caller owns the access array and must keep it alive until the callback ends.
+class SIRExecutionContext final
 {
-	return static_cast<T *>( lookupWrite( iIndex, SIRResourceGraph::typeTag<T>() ) );
-}
+public:
+	SIRExecutionContext( SIRResourceGraph& rGraph, SIRSpan<const SIRExecutionAccess> accesses ) noexcept
+		: m_pGraph( &rGraph ),
+		  m_accesses( accesses )
+	{
+	}
+
+	bool borrowAccess( uint32_t iAccess, const void *pType, SIRExecutionAccessMode eMode, SIRResourceLease& rLease ) const noexcept
+	{
+		if ( !m_pGraph || rLease || !hasAccess( iAccess, pType, eMode ) ) {
+			return false;
+		}
+
+		const SIRExecutionAccess& rAccess = m_accesses[iAccess];
+		const SIRResourceLease::Access eLeaseAccess = eMode == SIRExecutionAccessMode::Write ? SIRResourceLease::Access::Write : SIRResourceLease::Access::Read;
+		SIRResourceLease lease( *m_pGraph, rAccess.m_hResource, rAccess.m_pType, eLeaseAccess );
+		if ( !lease ) {
+			return false;
+		}
+		rLease = std::move( lease );
+		return true;
+	}
+
+	bool hasAccess( uint32_t iAccess, const void *pType, SIRExecutionAccessMode eMode ) const noexcept
+	{
+		if ( !pType || iAccess >= m_accesses.size() || ( eMode != SIRExecutionAccessMode::Read && eMode != SIRExecutionAccessMode::Write ) ) {
+			return false;
+		}
+		const SIRExecutionAccess& rAccess = m_accesses[iAccess];
+		return rAccess.m_hResource && rAccess.m_pType == pType && rAccess.m_eMode == eMode &&
+			( !rAccess.m_bReplacementWrite || eMode == SIRExecutionAccessMode::Write );
+	}
+
+	bool isReplacementWrite( uint32_t iAccess ) const noexcept
+	{
+		return iAccess < m_accesses.size() && m_accesses[iAccess].m_hResource && m_accesses[iAccess].m_pType &&
+			m_accesses[iAccess].m_eMode == SIRExecutionAccessMode::Write && m_accesses[iAccess].m_bReplacementWrite;
+	}
+
+	uint32_t accessCount( void ) const noexcept
+	{
+		return static_cast<uint32_t>( m_accesses.size() );
+	}
+
+	SIRResourceGraph *getGraph( void ) const noexcept
+	{
+		return m_pGraph;
+	}
+
+private:
+	SIRResourceGraph *m_pGraph = nullptr;
+	SIRSpan<const SIRExecutionAccess> m_accesses;
+};
 
 #endif // __SIR_EXECUTION_CONTEXT_H__

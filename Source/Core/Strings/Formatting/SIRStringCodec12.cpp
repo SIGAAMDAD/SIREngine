@@ -13,10 +13,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Hashing/SIRHashOps.h>
+#include <Core/Base/SIRHashOps.h>
 #include <Core/Strings/Formatting/SIRStringCodec12.h>
 #include <Core/Algorithms/SIRMemoryOps.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
 
 uint32_t SIRStringCodec12::getSymbolCount( void ) const noexcept
 {
@@ -130,12 +130,10 @@ bool SIRStringCodec12::tryEncodeAdaptive( SIRStringView input, const SIRStringCo
 	return encodeImpl( input, workspace, output, true );
 }
 
-bool SIRStringCodec12::encodeImpl(
-	SIRStringView input,
+bool SIRStringCodec12::encodeImpl( SIRStringView input,
 	const SIRStringCodec12Workspace& workspace,
 	SIRStringCodec12Output& output,
-	bool bAdaptive
-) const noexcept
+	bool bAdaptive ) const noexcept
 {
 	if ( !SIRStringOps::isValid( input ) || workspace.pCosts == nullptr || workspace.pCodes == nullptr ) {
 		return false;

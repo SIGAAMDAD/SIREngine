@@ -31,6 +31,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 struct SIRMatrix4x4 : public SIRMatrixBase<SIRMatrix4x4, 4>
 {
 	using SIRMatrixBase<SIRMatrix4x4, 4>::operator*;
+	using SIRMatrixBase<SIRMatrix4x4, 4>::operator+;
+	using SIRMatrixBase<SIRMatrix4x4, 4>::operator-;
+	using SIRMatrixBase<SIRMatrix4x4, 4>::operator==;
+	using SIRMatrixBase<SIRMatrix4x4, 4>::operator!=;
+	using SIRMatrixBase<SIRMatrix4x4, 4>::operator+=;
+	using SIRMatrixBase<SIRMatrix4x4, 4>::operator-=;
+	using SIRMatrixBase<SIRMatrix4x4, 4>::operator*=;
+	using SIRMatrixBase<SIRMatrix4x4, 4>::operator/=;
 	// Row-major storage; row vectors multiply from the left (v * M).
 	float m[4][4];
 
@@ -97,6 +105,88 @@ struct SIRMatrix4x4 : public SIRMatrixBase<SIRMatrix4x4, 4>
 	{
 		const float c = cosf( a ), s = sinf( a );
 		return SIRMatrix4x4( c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 );
+	}
+
+	constexpr SIRMatrix4x4 operator+( const SIRMatrix4x4& b ) const noexcept
+	{
+		SIRMatrix4x4 o( 0 );
+		for ( uint32_t i = 0; i < 4; ++i )
+			for ( uint32_t j = 0; j < 4; ++j )
+				o.m[i][j] = m[i][j] + b.m[i][j];
+		return o;
+	}
+
+	constexpr SIRMatrix4x4 operator-( const SIRMatrix4x4& b ) const noexcept
+	{
+		SIRMatrix4x4 o( 0 );
+		for ( uint32_t i = 0; i < 4; ++i )
+			for ( uint32_t j = 0; j < 4; ++j )
+				o.m[i][j] = m[i][j] - b.m[i][j];
+		return o;
+	}
+
+	constexpr SIRMatrix4x4 operator*( float s ) const noexcept
+	{
+		SIRMatrix4x4 o( 0 );
+		for ( uint32_t i = 0; i < 4; ++i )
+			for ( uint32_t j = 0; j < 4; ++j )
+				o.m[i][j] = m[i][j] * s;
+		return o;
+	}
+
+	constexpr SIRMatrix4x4 operator/( float s ) const noexcept
+	{
+		SIRMatrix4x4 o( 0 );
+		for ( uint32_t i = 0; i < 4; ++i )
+			for ( uint32_t j = 0; j < 4; ++j )
+				o.m[i][j] = m[i][j] / s;
+		return o;
+	}
+
+	constexpr SIRMatrix4x4& operator+=( const SIRMatrix4x4& b ) noexcept
+	{
+		for ( uint32_t i = 0; i < 4; ++i )
+			for ( uint32_t j = 0; j < 4; ++j )
+				m[i][j] += b.m[i][j];
+		return *this;
+	}
+
+	constexpr SIRMatrix4x4& operator-=( const SIRMatrix4x4& b ) noexcept
+	{
+		for ( uint32_t i = 0; i < 4; ++i )
+			for ( uint32_t j = 0; j < 4; ++j )
+				m[i][j] -= b.m[i][j];
+		return *this;
+	}
+
+	constexpr SIRMatrix4x4& operator*=( float s ) noexcept
+	{
+		for ( uint32_t i = 0; i < 4; ++i )
+			for ( uint32_t j = 0; j < 4; ++j )
+				m[i][j] *= s;
+		return *this;
+	}
+
+	constexpr SIRMatrix4x4& operator/=( float s ) noexcept
+	{
+		for ( uint32_t i = 0; i < 4; ++i )
+			for ( uint32_t j = 0; j < 4; ++j )
+				m[i][j] /= s;
+		return *this;
+	}
+
+	constexpr bool operator==( const SIRMatrix4x4& b ) const noexcept
+	{
+		for ( uint32_t i = 0; i < 4; ++i )
+			for ( uint32_t j = 0; j < 4; ++j )
+				if ( m[i][j] != b.m[i][j] )
+					return false;
+		return true;
+	}
+
+	constexpr bool operator!=( const SIRMatrix4x4& b ) const noexcept
+	{
+		return !( *this == b );
 	}
 
 	constexpr SIRMatrix4x4 operator*( const SIRMatrix4x4& b ) const noexcept

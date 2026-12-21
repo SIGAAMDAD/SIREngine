@@ -13,9 +13,10 @@
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../Build/CMake/SIRBuildTreeGuard.cmake")
 include("${PROJECT_SOURCE_DIR}/Build/CMake/SIRSourceDiscovery.cmake")
-sir_discover_cpp(_sir_terrain_data ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Data")
-sir_discover_cpp(_sir_terrain_integration ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Integration")
-add_library(SIRTerrain STATIC ${_sir_terrain_data} ${_sir_terrain_integration})
+#sir_discover_cpp(_sir_terrain_data ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Data")
+#sir_discover_cpp(_sir_terrain_integration ROOT "${CMAKE_CURRENT_SOURCE_DIR}/Integration")
+sir_discover_cpp(_sir_terrain_src ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
+add_library(SIRTerrain STATIC ${_sir_terrain_src})
 add_library(SIR::Terrain ALIAS SIRTerrain)
 target_link_libraries(SIRTerrain PUBLIC SIR::Resources)
 target_include_directories(SIRTerrain PUBLIC "${PROJECT_SOURCE_DIR}/Source" "${PROJECT_SOURCE_DIR}/Build/CMake")

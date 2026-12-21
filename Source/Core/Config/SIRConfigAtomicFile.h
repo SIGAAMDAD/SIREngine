@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONFIG_ATOMIC_FILE_H__
-#define __SIR_CONFIG_ATOMIC_FILE_H__
+#ifndef __SIR_CONFIGATOMICFILE_H__
+#define __SIR_CONFIGATOMICFILE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -59,4 +59,4 @@ private:
 	bool m_bFailed;
 };
 
-#endif // __SIR_CONFIG_ATOMIC_FILE_H__
+#endif // __SIR_CONFIGATOMICFILE_H__

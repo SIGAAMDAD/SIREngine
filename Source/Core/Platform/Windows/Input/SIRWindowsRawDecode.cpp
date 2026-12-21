@@ -67,14 +67,12 @@ bool sirInputDecodeWindowsRawRecord( SIRInputService& service, const RAWINPUT& i
 	}
 	if ( ( mouse.usButtonFlags & RI_MOUSE_WHEEL ) &&
 		 !service.emitPointer(
-			 SIRInputBackendId::SIR_INPUT_WIN_RAW, hDevice, SIRInputSignal::SIR_INPUT_WHEEL, 0, static_cast<SHORT>( mouse.usButtonData ), 0, nReceivedNs
-		 ) ) {
+			 SIRInputBackendId::SIR_INPUT_WIN_RAW, hDevice, SIRInputSignal::SIR_INPUT_WHEEL, 0, static_cast<SHORT>( mouse.usButtonData ), 0, nReceivedNs ) ) {
 		return false;
 	}
 	if ( ( mouse.usButtonFlags & RI_MOUSE_HWHEEL ) &&
 		 !service.emitPointer(
-			 SIRInputBackendId::SIR_INPUT_WIN_RAW, hDevice, SIRInputSignal::SIR_INPUT_WHEEL, 1, static_cast<SHORT>( mouse.usButtonData ), 0, nReceivedNs
-		 ) ) {
+			 SIRInputBackendId::SIR_INPUT_WIN_RAW, hDevice, SIRInputSignal::SIR_INPUT_WHEEL, 1, static_cast<SHORT>( mouse.usButtonData ), 0, nReceivedNs ) ) {
 		return false;
 	}
 	return true;

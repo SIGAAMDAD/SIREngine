@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_TASK_TYPES_H__
-#define __SIR_TASK_TYPES_H__
+#ifndef __SIR_TASKTYPES_H__
+#define __SIR_TASKTYPES_H__
 
 #include <Core/SIRPCH.h>
 #include <atomic>
@@ -56,7 +56,8 @@ enum class SIRTaskState : uint8_t
 	TaskFailed = 4,
 	TaskCancelled = 5,
 	TaskBlocked = 6,
-	TaskAwaitingProvider = 7
+	TaskAwaitingProvider = 7,
+	TaskSuspended = 8
 };
 
 // Stable execution records for precompiled, normal-priority CPU batches.
@@ -82,7 +83,8 @@ enum class SIRTaskResult : uint8_t
 {
 	TaskResultSuccess = 0,
 	TaskResultFailure = 1,
-	TaskResultPending = 2
+	TaskResultPending = 2,
+	TaskResultSuspended = 3
 };
 
 // Provider tasks (render/physics/audio) may return PENDING after scheduling
@@ -122,6 +124,8 @@ struct SIRTaskBatchTask
 	// Notification tasks own their dependency protocol externally. They are
 	// submitted individually and cannot participate in scheduler edge lists.
 	SIRTaskTerminalNotification *m_terminal = nullptr;
+	// The owner must settle suspended callbacks and consume their handles before shutdown.
+	bool m_bMaySuspend = false;
 };
 
 struct SIRTaskBatchEdge
@@ -138,4 +142,4 @@ struct SIRTaskBatchDesc
 	uint32_t nEdges;
 };
 
-#endif // __SIR_TASK_TYPES_H__
+#endif // __SIR_TASKTYPES_H__

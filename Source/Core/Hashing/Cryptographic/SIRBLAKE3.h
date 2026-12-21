@@ -16,8 +16,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_BLAKE3_H__
 #define __SIR_BLAKE3_H__
 
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -26,7 +24,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Base/SIRByteOps.h>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Hashing/SIRConstHash.h>
 #include <Core/Hashing/SIRHash.h>
@@ -98,14 +100,12 @@ public:
 		memcpy( pMessage, nPermuted, sizeof( nPermuted ) );
 	}
 
-	static void compress(
-		const uint32_t *pChainingValue,
+	static void compress( const uint32_t *pChainingValue,
 		const uint32_t *pBlockWords,
 		uint64_t nCounter,
 		uint32_t nBlockLength,
 		uint32_t nBlockFlags,
-		uint32_t *pOut
-	) noexcept
+		uint32_t *pOut ) noexcept
 	{
 		uint32_t nState[16] = {
 			pChainingValue[0],
@@ -153,14 +153,12 @@ public:
 		}
 	}
 
-	static void compressCV(
-		const uint32_t *pChainingValue,
+	static void compressCV( const uint32_t *pChainingValue,
 		const uint32_t *pBlockWords,
 		uint64_t nCounter,
 		uint32_t nBlockLength,
 		uint32_t nBlockFlags,
-		uint32_t *pOut
-	) noexcept
+		uint32_t *pOut ) noexcept
 	{
 		uint32_t nFull[16];
 		compress( pChainingValue, pBlockWords, nCounter, nBlockLength, nBlockFlags, nFull );
@@ -191,7 +189,7 @@ public:
 		while ( nBytes - nOffset > BLOCK_SIZE ) {
 			uint32_t nWords[16];
 			for ( int iWord = 0; iWord < 16; ++iWord ) {
-				nWords[iWord] = SIRMemoryOps::readLittle<uint32_t>( pBytes + nOffset + iWord * 4 );
+				nWords[iWord] = SIRByteOps::readLittle<uint32_t>( pBytes + nOffset + iWord * 4 );
 			}
 			uint32_t nNextCV[8];
 			compressCV( output.nInputCV, nWords, nChunkCounter, static_cast<uint32_t>( BLOCK_SIZE ), nFlags, nNextCV );
@@ -205,7 +203,7 @@ public:
 			memcpy( nBlock, pBytes + nOffset, nFinalLength );
 		}
 		for ( int iWord = 0; iWord < 16; ++iWord ) {
-			output.nBlockWords[iWord] = SIRMemoryOps::readLittle<uint32_t>( nBlock + iWord * 4 );
+			output.nBlockWords[iWord] = SIRByteOps::readLittle<uint32_t>( nBlock + iWord * 4 );
 		}
 		output.nBlockLength = static_cast<uint32_t>( nFinalLength );
 		output.nFlags = nFlags | CHUNK_END;
@@ -253,7 +251,7 @@ public:
 		compress( root.nInputCV, root.nBlockWords, 0, root.nBlockLength, root.nFlags | ROOT, nRootWords );
 		uint8_t nRootDigest[64];
 		for ( int iWord = 0; iWord < 16; ++iWord ) {
-			SIRMemoryOps::writeLittle<uint32_t>( nRootDigest + iWord * 4, nRootWords[iWord] );
+			SIRByteOps::writeLittle<uint32_t>( nRootDigest + iWord * 4, nRootWords[iWord] );
 		}
 		memcpy( pDigest, nRootDigest, nDigestLength );
 	}
@@ -285,7 +283,7 @@ public:
 		( void )nSeed;
 		uint8_t nDigest[DIGEST_SIZE];
 		hashOneShotDigest( nDigest, pBytes, nBytes );
-		return SIRMemoryOps::readLittle<uint64_t>( nDigest );
+		return SIRByteOps::readLittle<uint64_t>( nDigest );
 	}
 
 	[[nodiscard]] uint64_t hashBytesImpl( const uint8_t *pBytes, size_t nBytes, uint64_t nSeed ) const noexcept

@@ -33,11 +33,31 @@ struct SIRMatrix4x3
  constexpr const float* operator[](uint32_t i) const noexcept { return m[i]; }
  constexpr float& operator()(uint32_t i,uint32_t j) noexcept { return m[i][j]; }
  constexpr const float& operator()(uint32_t i,uint32_t j) const noexcept { return m[i][j]; }
+
+	// Unary plus.
+	constexpr SIRMatrix4x3 operator+( void ) const noexcept { return *this; }
+
+	// Unary minus (negation).
+	constexpr SIRMatrix4x3 operator-( void ) const noexcept { SIRMatrix4x3 o;for(uint32_t i=0;i<4;++i) { for(uint32_t j=0;j<3;++j) { o.m[i][j]=-m[i][j]; } } return o; }
+
  constexpr SIRMatrix4x3 operator+(const SIRMatrix4x3& b) const noexcept { SIRMatrix4x3 o;for(uint32_t i=0;i<4;++i) { for(uint32_t j=0;j<3;++j) { o.m[i][j]=m[i][j]+b.m[i][j]; } } return o; }
  constexpr SIRMatrix4x3 operator-(const SIRMatrix4x3& b) const noexcept { SIRMatrix4x3 o;for(uint32_t i=0;i<4;++i) { for(uint32_t j=0;j<3;++j) { o.m[i][j]=m[i][j]-b.m[i][j]; } } return o; }
  constexpr SIRMatrix4x3 operator*(float b) const noexcept { SIRMatrix4x3 o;for(uint32_t i=0;i<4;++i) { for(uint32_t j=0;j<3;++j) { o.m[i][j]=m[i][j]*b; } } return o; }
  constexpr SIRMatrix4x3 operator/(float b) const noexcept { SIRMatrix4x3 o;for(uint32_t i=0;i<4;++i) { for(uint32_t j=0;j<3;++j) { o.m[i][j]=m[i][j]/b; } } return o; }
+
+	constexpr SIRMatrix4x3& operator+=(const SIRMatrix4x3& b) noexcept { for(uint32_t i=0;i<4;++i) { for(uint32_t j=0;j<3;++j) { m[i][j]+=b.m[i][j]; } } return *this; }
+	constexpr SIRMatrix4x3& operator-=(const SIRMatrix4x3& b) noexcept { for(uint32_t i=0;i<4;++i) { for(uint32_t j=0;j<3;++j) { m[i][j]-=b.m[i][j]; } } return *this; }
+	constexpr SIRMatrix4x3& operator*=(float b) noexcept { for(uint32_t i=0;i<4;++i) { for(uint32_t j=0;j<3;++j) { m[i][j]*=b; } } return *this; }
+	constexpr SIRMatrix4x3& operator/=(float b) noexcept { for(uint32_t i=0;i<4;++i) { for(uint32_t j=0;j<3;++j) { m[i][j]/=b; } } return *this; }
+
+	constexpr bool operator==(const SIRMatrix4x3& b) const noexcept { for(uint32_t i=0;i<4;++i) { for(uint32_t j=0;j<3;++j) { if(m[i][j]!=b.m[i][j]) { return false; } } } return true; }
+	constexpr bool operator!=(const SIRMatrix4x3& b) const noexcept { return !(*this==b); }
 };
 static_assert(sizeof(SIRMatrix4x3)==48,"rectangular layout");
+
+constexpr SIRMatrix4x3 operator*( float s, const SIRMatrix4x3& m ) noexcept
+{
+	return m * s;
+}
 
 #endif

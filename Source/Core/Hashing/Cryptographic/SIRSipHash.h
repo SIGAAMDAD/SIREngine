@@ -13,11 +13,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIP_HASH_H__
-#define __SIR_SIP_HASH_H__
+#ifndef __SIR_SIPHASH_H__
+#define __SIR_SIPHASH_H__
 
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -26,7 +24,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Base/SIRByteOps.h>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Hashing/SIRConstHash.h>
 #include <Core/Hashing/SIRHash.h>
@@ -79,7 +81,7 @@ public:
 		uint64_t nB = static_cast<uint64_t>( nLength ) << 56;
 
 		for ( ; pBytes != pEnd; pBytes += 8 ) {
-			const uint64_t nM = SIRMemoryOps::readLittle<uint64_t>( pBytes );
+			const uint64_t nM = SIRByteOps::readLittle<uint64_t>( pBytes );
 			v3 ^= nM;
 			SIR_SIPROUND_64;
 			SIR_SIPROUND_64;
@@ -167,7 +169,7 @@ public:
 		uint32_t nB = static_cast<uint32_t>( nLength ) << 24;
 
 		for ( ; pBytes != pEnd; pBytes += 4 ) {
-			const uint32_t nM = SIRMemoryOps::readLittle<uint32_t>( pBytes );
+			const uint32_t nM = SIRByteOps::readLittle<uint32_t>( pBytes );
 			v3 ^= nM;
 			SIR_HSIPROUND_32;
 			SIR_HSIPROUND_32;
@@ -290,4 +292,4 @@ public:
 	explicit SIRSipHash32Runtime( void ) noexcept = default;
 };
 
-#endif // __SIR_SIP_HASH_H__
+#endif // __SIR_SIPHASH_H__

@@ -16,9 +16,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_T1HA_H__
 #define __SIR_T1HA_H__
 
-#include <Core/Algorithms/SIRArithmeticOps.h>
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -27,7 +24,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRArithmeticOps.h>
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Base/SIRByteOps.h>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Hashing/SIRConstHash.h>
 #include <Core/Hashing/SIRHash.h>
@@ -62,7 +64,7 @@ public:
 		// remaining length is a multiple of 8, otherwise the exact tail bytes.
 		const size_t nCount = nTail & 7;
 		if ( nCount == 0 ) {
-			return SIRMemoryOps::readLittle<uint64_t>( pBytes );
+			return SIRByteOps::readLittle<uint64_t>( pBytes );
 		}
 		uint64_t nResult = 0;
 		for ( size_t iByte = 0; iByte < nCount; ++iByte ) {
@@ -92,10 +94,10 @@ public:
 
 	static void update2( uint64_t *pnA, uint64_t *pnB, uint64_t *pnC, uint64_t *pnD, const uint8_t *pBytes ) noexcept
 	{
-		const uint64_t nW0 = SIRMemoryOps::readLittle<uint64_t>( pBytes );
-		const uint64_t nW1 = SIRMemoryOps::readLittle<uint64_t>( pBytes + 8 );
-		const uint64_t nW2 = SIRMemoryOps::readLittle<uint64_t>( pBytes + 16 );
-		const uint64_t nW3 = SIRMemoryOps::readLittle<uint64_t>( pBytes + 24 );
+		const uint64_t nW0 = SIRByteOps::readLittle<uint64_t>( pBytes );
+		const uint64_t nW1 = SIRByteOps::readLittle<uint64_t>( pBytes + 8 );
+		const uint64_t nW2 = SIRByteOps::readLittle<uint64_t>( pBytes + 16 );
+		const uint64_t nW3 = SIRByteOps::readLittle<uint64_t>( pBytes + 24 );
 
 		const uint64_t nD02 = nW0 + SIRBitOps::rotr64( nW2 + *pnD, 56 );
 		const uint64_t nC13 = nW1 + SIRBitOps::rotr64( nW3 + *pnC, 19 );
@@ -144,7 +146,7 @@ public:
 
 		switch ( nLength ) {
 		default:
-			mixup64( &nA, &nB, SIRMemoryOps::readLittle<uint64_t>( pBytes ), PRIME_4 );
+			mixup64( &nA, &nB, SIRByteOps::readLittle<uint64_t>( pBytes ), PRIME_4 );
 			pBytes += 8;
 			// fall through
 		case 24:
@@ -155,7 +157,7 @@ public:
 		case 19:
 		case 18:
 		case 17:
-			mixup64( &nB, &nA, SIRMemoryOps::readLittle<uint64_t>( pBytes ), PRIME_3 );
+			mixup64( &nB, &nA, SIRByteOps::readLittle<uint64_t>( pBytes ), PRIME_3 );
 			pBytes += 8;
 			// fall through
 		case 16:
@@ -166,7 +168,7 @@ public:
 		case 11:
 		case 10:
 		case 9:
-			mixup64( &nA, &nB, SIRMemoryOps::readLittle<uint64_t>( pBytes ), PRIME_2 );
+			mixup64( &nA, &nB, SIRByteOps::readLittle<uint64_t>( pBytes ), PRIME_2 );
 			pBytes += 8;
 			// fall through
 		case 8:
@@ -206,7 +208,7 @@ public:
 
 		switch ( nLength ) {
 		default:
-			mixup64( &nA, &nD, SIRMemoryOps::readLittle<uint64_t>( pBytes ), PRIME_4 );
+			mixup64( &nA, &nD, SIRByteOps::readLittle<uint64_t>( pBytes ), PRIME_4 );
 			pBytes += 8;
 			// fall through
 		case 24:
@@ -217,7 +219,7 @@ public:
 		case 19:
 		case 18:
 		case 17:
-			mixup64( &nB, &nA, SIRMemoryOps::readLittle<uint64_t>( pBytes ), PRIME_3 );
+			mixup64( &nB, &nA, SIRByteOps::readLittle<uint64_t>( pBytes ), PRIME_3 );
 			pBytes += 8;
 			// fall through
 		case 16:
@@ -228,7 +230,7 @@ public:
 		case 11:
 		case 10:
 		case 9:
-			mixup64( &nC, &nB, SIRMemoryOps::readLittle<uint64_t>( pBytes ), PRIME_2 );
+			mixup64( &nC, &nB, SIRByteOps::readLittle<uint64_t>( pBytes ), PRIME_2 );
 			pBytes += 8;
 			// fall through
 		case 8:
@@ -269,10 +271,10 @@ public:
 			uint64_t nD = nLength ^ SIRBitOps::rotr64( nSeed, 17 );
 			const uint8_t *pDetent = pBytes + nLength - 31;
 			do {
-				const uint64_t nW0 = SIRMemoryOps::readLittle<uint64_t>( pBytes );
-				const uint64_t nW1 = SIRMemoryOps::readLittle<uint64_t>( pBytes + 8 );
-				const uint64_t nW2 = SIRMemoryOps::readLittle<uint64_t>( pBytes + 16 );
-				const uint64_t nW3 = SIRMemoryOps::readLittle<uint64_t>( pBytes + 24 );
+				const uint64_t nW0 = SIRByteOps::readLittle<uint64_t>( pBytes );
+				const uint64_t nW1 = SIRByteOps::readLittle<uint64_t>( pBytes + 8 );
+				const uint64_t nW2 = SIRByteOps::readLittle<uint64_t>( pBytes + 16 );
+				const uint64_t nW3 = SIRByteOps::readLittle<uint64_t>( pBytes + 24 );
 				pBytes += 32;
 
 				const uint64_t nD02 = nW0 ^ SIRBitOps::rotr64( nW2 + nD, 17 );
@@ -290,7 +292,7 @@ public:
 
 		switch ( nLength ) {
 		default:
-			nB += SIRArithmeticOps::mul64x64Fold( SIRMemoryOps::readLittle<uint64_t>( pBytes ), PRIME_4 );
+			nB += SIRArithmeticOps::mul64x64Fold( SIRByteOps::readLittle<uint64_t>( pBytes ), PRIME_4 );
 			pBytes += 8;
 			// fall through
 		case 24:
@@ -301,7 +303,7 @@ public:
 		case 19:
 		case 18:
 		case 17:
-			nA += SIRArithmeticOps::mul64x64Fold( SIRMemoryOps::readLittle<uint64_t>( pBytes ), PRIME_3 );
+			nA += SIRArithmeticOps::mul64x64Fold( SIRByteOps::readLittle<uint64_t>( pBytes ), PRIME_3 );
 			pBytes += 8;
 			// fall through
 		case 16:
@@ -312,7 +314,7 @@ public:
 		case 11:
 		case 10:
 		case 9:
-			nB += SIRArithmeticOps::mul64x64Fold( SIRMemoryOps::readLittle<uint64_t>( pBytes ), PRIME_2 );
+			nB += SIRArithmeticOps::mul64x64Fold( SIRByteOps::readLittle<uint64_t>( pBytes ), PRIME_2 );
 			pBytes += 8;
 			// fall through
 		case 8:

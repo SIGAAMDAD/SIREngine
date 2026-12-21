@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_TASK_GRAPH_H__
-#define __SIR_TASK_GRAPH_H__
+#ifndef __SIR_TASKGRAPH_H__
+#define __SIR_TASKGRAPH_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,6 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Jobs/SIRTaskTypes.h>
+#include <Core/Base/SIRSpan.h>
 
 struct SIRContainerAllocator;
 class SIRMemoryManager;
@@ -62,6 +63,9 @@ struct SIRTaskGraphPass
 	void *pContext;
 	SIRTaskPriority ePriority;
 	SIRTaskExecutor eExecutor;
+	bool bMaySuspend = false;
+	// Optional owner binding for passes whose suspension is serviced externally.
+	const SIRTaskScheduler *pRequiredScheduler = nullptr;
 };
 
 struct SIRTaskGraphEdge
@@ -131,6 +135,9 @@ public:
 	uint32_t firstOutgoing( uint32_t pass ) const noexcept;
 	uint32_t nextOutgoing( uint32_t edge ) const noexcept;
 	bool getTopologicalPass( uint32_t nIndex, uint32_t *pnPass ) const noexcept;
+	SIRSpan<const uint32_t> topologicalPasses( void ) const noexcept;
+	SIRSpan<const SIRTaskBatchEdge> batchEdges( void ) const noexcept;
+	bool externalConflict( uint32_t iBefore, uint32_t iAfter ) const noexcept;
 
 	// Submit is an all-or-nothing scheduler transaction. All pass contexts
 	// must remain valid until releaseSubmitted() succeeds. After submission,
@@ -165,9 +172,8 @@ private:
 	uint32_t *m_pFirstOut;
 	uint32_t *m_pEdgeNext;
 	uint32_t *m_pIndegrees;
-	uint32_t *m_pQueue;
+	uint32_t *m_pQueue; // Kahn queue, then logical-to-batch index.
 	uint32_t *m_pTopological;
-	uint32_t *m_pReverse;
 	SIRTaskBatchTask *m_pBatchTasks;
 	SIRTaskBatchEdge *m_pBatchEdges;
 	SIRTaskHandle *m_pBatchHandles;
@@ -184,4 +190,4 @@ private:
 	bool m_bSubmitted;
 };
 
-#endif // __SIR_TASK_GRAPH_H__
+#endif // __SIR_TASKGRAPH_H__

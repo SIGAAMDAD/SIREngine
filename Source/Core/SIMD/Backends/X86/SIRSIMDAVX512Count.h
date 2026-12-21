@@ -13,13 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIMD_AVX512COUNT_H__
-#define __SIR_SIMD_AVX512COUNT_H__
+#ifndef __SIR_SIMDAVX512COUNT_H__
+#define __SIR_SIMDAVX512COUNT_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/SIMD/Backends/Scalar/SIRSIMDScalar.h>
 
@@ -38,4 +41,4 @@ public:
 };
 #endif
 
-#endif // __SIR_SIMD_AVX512COUNT_H__
+#endif // __SIR_SIMDAVX512COUNT_H__

@@ -14,13 +14,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Memory/Allocators/SIRAllocationRouter.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 #include <Core/Memory/Allocators/SIRSizeClassAllocator.h>
 #include <Core/Memory/Allocators/SIRReclaimableSizeClassAllocator.h>
 #include <Core/Memory/Allocators/SIRFreeListAllocator.h>
 #include <Core/Memory/Allocators/SIRTLSFAllocator.h>
 #include <Core/Memory/Allocators/SIRBuddyAllocator.h>
 #include <Core/Memory/Allocators/SIRFrameAllocator.h>
+#include <Core/Memory/SIRMemorySegment.h>
 
 // Every routed backend is owner-thread only. The routing counters are
 // snapshots of this owner thread; cross-thread use is rejected.
@@ -39,6 +40,54 @@ SIRAllocationRouter::SIRAllocationRouter( void )
 {
 }
 
+bool SIRAllocationRouter::validateBackends( const SIRAllocationRouterConfig& config )
+{
+	const SIRMemorySegment *pMedium = config.bUseTLSFMedium ? config.pTLSF->m_pSegment : config.pFreeList->m_pSegment;
+	const SIRMemorySegment *pLarge = config.pBuddy->m_pSegment;
+	if ( pMedium == nullptr || pLarge == nullptr || pMedium == pLarge ) {
+		return false;
+	}
+	if ( pMedium->getManager() != pLarge->getManager() || pMedium->getDomain() != pLarge->getDomain() ) {
+		return false;
+	}
+	const uint32_t nClasses = config.bUseReclaimableSmall ? config.pReclaimableClasses->m_nInitialized : config.pPoolClasses->m_nInitialized;
+	if ( nClasses == 0 ) {
+		return false;
+	}
+	for ( uint32_t i = 0; i < nClasses; ++i ) {
+		const SIRMemorySegment *pSmall = config.bUseReclaimableSmall ? config.pReclaimableClasses->m_ppSegments[i] : config.pPoolClasses->m_pPools[i].m_pSegment;
+		if ( pSmall == nullptr || pSmall == pMedium || pSmall == pLarge ) {
+			return false;
+		}
+		if ( pSmall->getManager() != pMedium->getManager() || pSmall->getDomain() != pMedium->getDomain() ) {
+			return false;
+		}
+	}
+	if ( config.pJobs != nullptr ) {
+		if ( config.pJobs->m_nSlotCount == 0 ) {
+			return false;
+		}
+		for ( uint32_t i = 0; i < config.pJobs->m_nSlotCount; ++i ) {
+			const SIRMemorySegment *pSegment = config.pJobs->m_pSlots[i].Linear.getSegment();
+			if ( pSegment == nullptr || pSegment->getManager() != pMedium->getManager() ) {
+				return false;
+			}
+		}
+	}
+	if ( config.pFrames != nullptr ) {
+		if ( config.pFrames->m_nSlotCount == 0 ) {
+			return false;
+		}
+		for ( uint32_t i = 0; i < config.pFrames->m_nSlotCount; ++i ) {
+			const SIRMemorySegment *pSegment = config.pFrames->m_pSlots[i].Linear.getSegment();
+			if ( pSegment == nullptr || pSegment->getManager() != pMedium->getManager() ) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 bool SIRAllocationRouter::init( const SIRAllocationRouterConfig& config )
 {
 	if ( m_bInitialized || config.nSmallMaximumBytes == 0 || config.nSmallMaximumBytes > 2048 || config.nLargeMinimumBytes <= config.nSmallMaximumBytes ||
@@ -46,9 +95,21 @@ bool SIRAllocationRouter::init( const SIRAllocationRouterConfig& config )
 		 ( config.bUseTLSFMedium ? config.pTLSF == nullptr : config.pFreeList == nullptr ) ) {
 		return false;
 	}
+	if ( !validateBackends( config ) ) {
+		return false;
+	}
 	m_Config = config;
 	m_nOwnerToken = routerThreadToken();
 	m_bInitialized = true;
+	return true;
+}
+
+bool SIRAllocationRouter::setFrameExecution( bool bEnabled ) noexcept
+{
+	if ( !m_bInitialized || m_nOwnerToken != routerThreadToken() ) {
+		return false;
+	}
+	m_bFrameExecution = bEnabled;
 	return true;
 }
 
@@ -58,14 +119,20 @@ bool SIRAllocationRouter::alloc( uint32_t nBytes, uint32_t nAlignment, SIRRouted
 		 nLifetime > SIRAllocationLifetime::LifetimeFrame ) {
 		return false;
 	}
+	if ( m_bFrameExecution && nLifetime == SIRAllocationLifetime::LifetimeArbitrary ) {
+		return false;
+	}
 	void *pMemory = nullptr;
 	SIRRoutingBacking backing = SIRRoutingBacking::RouteNone;
 	if ( nLifetime == SIRAllocationLifetime::LifetimeJob && m_Config.pJobs != nullptr ) {
 		backing = SIRRoutingBacking::RouteJob;
-		pMemory = m_Config.pJobs->alloc( job, nBytes, nAlignment );
+		pMemory = m_bFrameExecution ? m_Config.pJobs->allocCommitted( job, nBytes, nAlignment ) : m_Config.pJobs->alloc( job, nBytes, nAlignment );
 	} else if ( nLifetime == SIRAllocationLifetime::LifetimeFrame && m_Config.pFrames != nullptr ) {
 		backing = SIRRoutingBacking::RouteFrame;
-		pMemory = m_Config.pFrames->alloc( nBytes, nAlignment );
+		SIRLinearAllocator *pLinear = m_Config.pFrames->getActiveLinear();
+		if ( pLinear != nullptr ) {
+			pMemory = m_bFrameExecution ? pLinear->allocCommitted( nBytes, nAlignment ) : pLinear->alloc( nBytes, nAlignment );
+		}
 	} else if ( nLifetime != SIRAllocationLifetime::LifetimeArbitrary ) {
 		return false;
 	} else if ( nBytes <= m_Config.nSmallMaximumBytes && nAlignment <= 16 ) {
@@ -87,6 +154,25 @@ bool SIRAllocationRouter::alloc( uint32_t nBytes, uint32_t nAlignment, SIRRouted
 	} else {
 		backing = SIRRoutingBacking::RouteBuddy;
 		pMemory = m_Config.pBuddy->alloc( nBytes, nAlignment );
+	}
+	if ( pMemory == nullptr && m_Config.bAllowCapacityBorrowing && nLifetime == SIRAllocationLifetime::LifetimeArbitrary ) {
+		if ( backing != SIRRoutingBacking::RouteTlsf && backing != SIRRoutingBacking::RouteFreeList ) {
+			if ( m_Config.bUseTLSFMedium ) {
+				pMemory = m_Config.pTLSF->alloc( nBytes, nAlignment );
+				if ( pMemory != nullptr ) {
+					backing = SIRRoutingBacking::RouteTlsf;
+				}
+			} else {
+				pMemory = m_Config.pFreeList->alloc( nBytes, nAlignment );
+				if ( pMemory != nullptr ) {
+					backing = SIRRoutingBacking::RouteFreeList;
+				}
+			}
+		}
+		if ( pMemory == nullptr && backing != SIRRoutingBacking::RouteBuddy ) {
+			pMemory = m_Config.pBuddy->alloc( nBytes, nAlignment );
+			backing = SIRRoutingBacking::RouteBuddy;
+		}
 	}
 	if ( pMemory == nullptr ) {
 		return false;

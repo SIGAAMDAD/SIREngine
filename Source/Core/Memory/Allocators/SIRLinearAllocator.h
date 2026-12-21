@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LINEAR_ALLOCATOR_H__
-#define __SIR_LINEAR_ALLOCATOR_H__
+#ifndef __SIR_LINEARALLOCATOR_H__
+#define __SIR_LINEARALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -27,9 +27,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <cstdint>
 #include <new>
 #include <type_traits>
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 #include <Core/Memory/Storage/SIRStorageTypes.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 
 class SIRMemorySegment;
 struct SIRLifetimeLayout;
@@ -251,6 +251,7 @@ public:
 	}
 
 	void *allocPlanned( const SIRLifetimeLayout& layout );
+	void *allocPlannedCommitted( const SIRLifetimeLayout& layout ) noexcept;
 	bool precommit( uint64_t nBytes );
 	uint64_t getMark( void ) const;
 	bool rewind( uint64_t nMark );
@@ -289,4 +290,4 @@ private:
 	uint32_t m_nLiveRanges = 0;
 };
 
-#endif // __SIR_LINEAR_ALLOCATOR_H__
+#endif // __SIR_LINEARALLOCATOR_H__

@@ -13,11 +13,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SPOOKY_HASH_H__
-#define __SIR_SPOOKY_HASH_H__
+#ifndef __SIR_SPOOKYHASH_H__
+#define __SIR_SPOOKYHASH_H__
 
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -26,7 +24,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Base/SIRByteOps.h>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Hashing/SIRConstHash.h>
 #include <Core/Hashing/SIRHash.h>
@@ -283,10 +285,10 @@ public:
 			// SIRHandle all full 32-byte chunks.
 			while ( nLength > 32 ) {
 				uint64_t nChunk[4];
-				nChunk[0] = SIRMemoryOps::readLittle<uint64_t>( pBytes );
-				nChunk[1] = SIRMemoryOps::readLittle<uint64_t>( pBytes + 8 );
-				nChunk[2] = SIRMemoryOps::readLittle<uint64_t>( pBytes + 16 );
-				nChunk[3] = SIRMemoryOps::readLittle<uint64_t>( pBytes + 24 );
+				nChunk[0] = SIRByteOps::readLittle<uint64_t>( pBytes );
+				nChunk[1] = SIRByteOps::readLittle<uint64_t>( pBytes + 8 );
+				nChunk[2] = SIRByteOps::readLittle<uint64_t>( pBytes + 16 );
+				nChunk[3] = SIRByteOps::readLittle<uint64_t>( pBytes + 24 );
 				// ShortMix over {state[0..3]} after adding chunk words.
 				nState[0] += nChunk[0];
 				nState[1] += nChunk[1];
@@ -299,10 +301,10 @@ public:
 
 			// SIRHandle last 32 bytes with end semantics.
 			uint64_t nLast[4];
-			nLast[0] = nRemainder >= 8 ? SIRMemoryOps::readLittle<uint64_t>( pBytes ) : 0;
-			nLast[1] = nRemainder >= 16 ? SIRMemoryOps::readLittle<uint64_t>( pBytes + 8 ) : 0;
-			nLast[2] = nRemainder >= 24 ? SIRMemoryOps::readLittle<uint64_t>( pBytes + 16 ) : 0;
-			nLast[3] = nRemainder >= 32 ? SIRMemoryOps::readLittle<uint64_t>( pBytes + 24 ) : 0;
+			nLast[0] = nRemainder >= 8 ? SIRByteOps::readLittle<uint64_t>( pBytes ) : 0;
+			nLast[1] = nRemainder >= 16 ? SIRByteOps::readLittle<uint64_t>( pBytes + 8 ) : 0;
+			nLast[2] = nRemainder >= 24 ? SIRByteOps::readLittle<uint64_t>( pBytes + 16 ) : 0;
+			nLast[3] = nRemainder >= 32 ? SIRByteOps::readLittle<uint64_t>( pBytes + 24 ) : 0;
 			( void )nLast;
 
 			// SIRReference V2 short finalization: mix remaining bytes by length.
@@ -336,7 +338,7 @@ public:
 		while ( nRemaining > BUF_SIZE ) {
 			uint64_t nBlock[NUM_VARS];
 			for ( size_t i = 0; i < NUM_VARS; ++i ) {
-				nBlock[i] = SIRMemoryOps::readLittle<uint64_t>( pBytes + i * 8 );
+				nBlock[i] = SIRByteOps::readLittle<uint64_t>( pBytes + i * 8 );
 			}
 			mix64( nBlock, nState );
 			pBytes += BLOCK_SIZE;
@@ -346,7 +348,7 @@ public:
 		// Last full block then end.
 		uint64_t nBlock[NUM_VARS];
 		for ( size_t i = 0; i < NUM_VARS; ++i ) {
-			nBlock[i] = SIRMemoryOps::readLittle<uint64_t>( pBytes + i * 8 );
+			nBlock[i] = SIRByteOps::readLittle<uint64_t>( pBytes + i * 8 );
 		}
 		endMix( nBlock, nState );
 		pBytes += BLOCK_SIZE;
@@ -359,7 +361,7 @@ public:
 		}
 		const size_t nTailWords = nRemaining / 8;
 		for ( size_t i = 0; i < nTailWords; ++i ) {
-			nTail[i] = SIRMemoryOps::readLittle<uint64_t>( pBytes + i * 8 );
+			nTail[i] = SIRByteOps::readLittle<uint64_t>( pBytes + i * 8 );
 		}
 		if ( nRemaining & 7 ) {
 			const uint8_t *pTailBytes = pBytes + nTailWords * 8;
@@ -456,4 +458,4 @@ public:
 	explicit SIRSpookyHash32Runtime( void ) noexcept = default;
 };
 
-#endif // __SIR_SPOOKY_HASH_H__
+#endif // __SIR_SPOOKYHASH_H__

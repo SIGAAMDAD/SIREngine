@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STRING_ID_H__
-#define __SIR_STRING_ID_H__
+#ifndef __SIR_STRINGID_H__
+#define __SIR_STRINGID_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,9 +24,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Hashing/SIRHashOps.h>
+#include <Core/Base/SIRHashOps.h>
 
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
+#include <Core/Base/SIRIndexViewOps.h>
 #include <type_traits>
 #include <Core/Strings/SIRString.h>
 
@@ -76,10 +76,27 @@ public:
 	[[nodiscard]] bool tryAppend( SIRStringView view ) noexcept;
 	[[nodiscard]] bool tryAssign( SIRStringView view ) noexcept;
 
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] static bool try_hash_batch( const SIRStringView *pInputs, uint32_t nCount, uint64_t *pHashes ) noexcept
+	{
+		return tryHashBatch( pInputs, nCount, pHashes );
+	}
+
+	[[nodiscard]] bool try_append( SIRStringView view ) noexcept
+	{
+		return tryAppend( view );
+	}
+
+	[[nodiscard]] bool try_assign( SIRStringView view ) noexcept
+	{
+		return tryAssign( view );
+	}
+
 private:
 	uint64_t m_nHash{ SIRHashOps::FNV64_SEED };
 };
 
 static_assert( sizeof( SIRStringID ) == 8, "String ID must remain eight bytes" );
 
-#endif // __SIR_STRING_ID_H__
+#endif // __SIR_STRINGID_H__

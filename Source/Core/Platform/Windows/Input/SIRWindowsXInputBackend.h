@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WINDOWS_X_INPUT_BACKEND_H__
-#define __SIR_WINDOWS_X_INPUT_BACKEND_H__
+#ifndef __SIR_WINDOWSXINPUTBACKEND_H__
+#define __SIR_WINDOWSXINPUTBACKEND_H__
 
 #include <Core/SIRPCH.h>
 
@@ -56,4 +56,4 @@ private:
 	SIRXInputNativeSlot m_Slots[4];
 };
 
-#endif // __SIR_WINDOWS_X_INPUT_BACKEND_H__
+#endif // __SIR_WINDOWSXINPUTBACKEND_H__

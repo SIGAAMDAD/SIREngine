@@ -28,8 +28,8 @@ target_link_libraries(SIRPlatformRootDirectoryTests PRIVATE SIR::Core)
 add_test(NAME core.platform.rooted-directory COMMAND SIRPlatformRootDirectoryTests)
 sir_configure_owned_target(SIRPlatformRootDirectoryTests)
 
-# Generation-pinned VFS directory source to native platform read integration.
-add_executable(SIRVFSDirectorySourceTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRVFSDirectorySourceTests.cpp)
+# Rooted directory-source symlink metadata and fail-closed activation.
+add_executable(SIRVFSDirectorySourceTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRVFSDirectorySourceLinkTests.cpp)
 target_link_libraries(SIRVFSDirectorySourceTests PRIVATE SIR::Core)
 add_test(NAME core.vfs.directory-source COMMAND SIRVFSDirectorySourceTests)
 sir_configure_owned_target(SIRVFSDirectorySourceTests)

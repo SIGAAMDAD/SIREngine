@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PUBLISHED_STATE_H__
-#define __SIR_PUBLISHED_STATE_H__
+#ifndef __SIR_PUBLISHEDSTATE_H__
+#define __SIR_PUBLISHEDSTATE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -28,12 +28,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <type_traits>
 #include <stdint.h>
 
-template <typename T, uint32_t Capacity>
+template<typename T, uint32_t Capacity>
 class SIRPublishedState;
 
 // A reader owns a pin on one immutable revision. No OS mutex, heap allocation,
 // or publication-frame rendezvous is required in the reader path.
-template <typename T, uint32_t Capacity>
+template<typename T, uint32_t Capacity>
 class SIRStateReadLease
 {
 public:
@@ -94,15 +94,16 @@ private:
 // CAS before verifying its generation-tagged publication token. A closed slot
 // can never be pinned until the writer has finished rebuilding its contents.
 // beginWrite/commitWrite must run on the one designated owner thread.
-template <typename T, uint32_t Capacity = 3>
+template<typename T, uint32_t Capacity = 3>
 class SIRPublishedState
 {
 public:
-	SIRPublishedState( void ) noexcept
+	SIRPublishedState( uint32_t nActiveCapacity = Capacity ) noexcept
 		: m_nPublished( 0 ),
 		  m_nRevision( 0 ),
 		  m_nWriteSlot( UINT32_MAX ),
-		  m_nCursor( 0 )
+		  m_nCursor( 0 ),
+		  m_nActiveCapacity( nActiveCapacity >= 2 && nActiveCapacity <= Capacity ? nActiveCapacity : 0 )
 	{
 		static_assert( Capacity >= 2 && Capacity <= 15, "publication tokens support 2 through 15 state slots" );
 		static_assert( std::is_trivially_copyable<T>::value, "published state must be trivially copyable" );
@@ -117,12 +118,12 @@ public:
 	// ring backpressure; the writer must retry after a reader releases its lease.
 	bool beginWrite( T **ppState ) noexcept
 	{
-		if ( ppState == nullptr || m_nWriteSlot != UINT32_MAX || m_nRevision >= UINT64_MAX / 16 - 1 ) {
+		if ( ppState == nullptr || m_nActiveCapacity < 2 || m_nActiveCapacity > Capacity || m_nWriteSlot != UINT32_MAX || m_nRevision >= UINT64_MAX / 16 - 1 ) {
 			return false;
 		}
 		const uint64_t nPublished = m_nPublished.load( std::memory_order_seq_cst );
-		for ( uint32_t iOffset = 0; iOffset < Capacity; ++iOffset ) {
-			const uint32_t iSlot = ( m_nCursor + iOffset ) % Capacity;
+		for ( uint32_t iOffset = 0; iOffset < m_nActiveCapacity; ++iOffset ) {
+			const uint32_t iSlot = ( m_nCursor + iOffset ) % m_nActiveCapacity;
 			if ( nPublished != 0 && iSlot == ( ( nPublished & 15U ) - 1 ) ) {
 				continue;
 			}
@@ -131,7 +132,7 @@ public:
 			}
 
 			m_nWriteSlot = iSlot;
-			m_nCursor = ( iSlot + 1 ) % Capacity;
+			m_nCursor = ( iSlot + 1 ) % m_nActiveCapacity;
 			*ppState = &m_szSlots[iSlot].m_State;
 			return true;
 		}
@@ -231,6 +232,7 @@ private:
 	uint64_t m_nRevision;
 	uint32_t m_nWriteSlot;
 	uint32_t m_nCursor;
+	const uint32_t m_nActiveCapacity;
 };
 
-#endif // __SIR_PUBLISHED_STATE_H__
+#endif // __SIR_PUBLISHEDSTATE_H__

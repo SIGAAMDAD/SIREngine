@@ -13,13 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SINGLE_OWNER_EVENT_QUEUE_H__
-#define __SIR_SINGLE_OWNER_EVENT_QUEUE_H__
+#ifndef __SIR_SINGLEOWNEREVENTQUEUE_H__
+#define __SIR_SINGLEOWNEREVENTQUEUE_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <stdint.h>
 #include <string.h>
@@ -120,4 +123,4 @@ private:
 	}
 };
 
-#endif // __SIR_SINGLE_OWNER_EVENT_QUEUE_H__
+#endif // __SIR_SINGLEOWNEREVENTQUEUE_H__

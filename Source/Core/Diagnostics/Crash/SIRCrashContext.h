@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CRASH_CONTEXT_H__
-#define __SIR_CRASH_CONTEXT_H__
+#ifndef __SIR_CRASHCONTEXT_H__
+#define __SIR_CRASHCONTEXT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Strings/SIRStringView.h>
+#include <Core/Base/SIRStringView.h>
 enum class SIRCrashReason : uint8_t
 {
 	NativeCrash,
@@ -111,4 +111,4 @@ struct SIRCrashConfig
 	bool bGenerateCoreDump{};
 };
 
-#endif // __SIR_CRASH_CONTEXT_H__
+#endif // __SIR_CRASHCONTEXT_H__

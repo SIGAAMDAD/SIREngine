@@ -1,11 +1,29 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
-#ifndef __SIR_SIMD_AVX512BW_H__
-#define __SIR_SIMD_AVX512BW_H__
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_SIMDAVX512BW_H__
+#define __SIR_SIMDAVX512BW_H__
+
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
 #include <Core/SIMD/Backends/X86/SIRSIMDAVX2.h>
 #if SIR_SIMD_X86 && defined( SIR_ENABLE_AVX512_TEXT ) && SIR_ENABLE_AVX512_TEXT
 class SIRSIMDAVX512BW : public SIRSIMDAVX2
@@ -15,6 +33,7 @@ public:
 	{
 		return SIRSIMDBackend::AVX512BW;
 	}
+
 	uint32_t findFilteredNeedle( const char *pText, const char *pNeedle, uint32_t nNeedle, uint32_t nCandidates ) noexcept override;
 	uint32_t findLastFilteredNeedle( const char *pText, const char *pNeedle, uint32_t nNeedle, uint32_t nCandidates ) noexcept override;
 	bool isValidUtf8( const char *pText, size_t nBytes ) noexcept override;
@@ -40,4 +59,4 @@ public:
 	size_t matchingBytes( const uint8_t *pLeft, const uint8_t *pRight, size_t nCount ) noexcept override;
 };
 #endif
-#endif
+#endif // __SIR_SIMDAVX512BW_H__

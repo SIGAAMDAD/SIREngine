@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RING_ALLOCATOR_H__
-#define __SIR_RING_ALLOCATOR_H__
+#ifndef __SIR_RINGALLOCATOR_H__
+#define __SIR_RINGALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <cstdint>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 
 class SIRMemorySegment;
 
@@ -34,6 +34,14 @@ class SIRMemorySegment;
 struct SIRRingEntry
 {
 	uint64_t nEnd; // Sequence derives from the Fifo's head and count.
+};
+
+struct SIRRingAllocationSpans
+{
+	void *pFirst;
+	void *pSecond;
+	uint32_t nFirstBytes;
+	uint32_t nSecondBytes;
 };
 
 class SIRRingAllocator
@@ -47,6 +55,8 @@ public:
 	bool init( SIRMemorySegment *pSegment, uint32_t nMaxAllocations );
 	bool precommit( void );
 	void *alloc( uint32_t nBytes, uint32_t nAlignment, uint64_t *pSequence );
+	// The spans share one FIFO retirement sequence; the second may be empty.
+	bool allocSplit( uint32_t nBytes, uint32_t nAlignment, SIRRingAllocationSpans *pSpans, uint64_t *pSequence );
 
 	template <uint32_t Bytes, uint32_t A = 16>
 	void *allocCommittedGroup( uint64_t *pSequence ) noexcept
@@ -164,4 +174,4 @@ inline bool SIRRingAllocator::retireThrough( uint64_t nSequence )
 	return true;
 }
 
-#endif // __SIR_RING_ALLOCATOR_H__
+#endif // __SIR_RINGALLOCATOR_H__

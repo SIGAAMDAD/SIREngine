@@ -27,7 +27,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include "Core/Platform/SIRCompiler.h"
 #include "Core/Systems/SIREngineSystem.h"
 
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 
 class SIRBuffer
 {
@@ -37,7 +37,7 @@ public:
 	constexpr SIRBuffer( const SIRSpan<uint8_t>& rStorage ) noexcept;
 	constexpr SIRBuffer( const SIRBuffer& ) noexcept = default;
 	constexpr SIRBuffer( SIRBuffer&& ) noexcept = default;
-	constexpr ~SIRBuffer() noexcept = default;
+	~SIRBuffer() noexcept = default;
 
 	constexpr size_t getSize( void ) const noexcept;
 	constexpr void clear( void ) const noexcept;
@@ -48,16 +48,18 @@ public:
 
 private:
 	SIRSpan<uint8_t> m_Storage{};
-	size_t m_nSize;
+	size_t m_nSize{};
 };
 
 SIR_FORCEINLINE constexpr SIRBuffer::SIRBuffer( uint8_t *pBytes, size_t nSize ) noexcept
-	: m_Storage( pBytes, nSize )
+	: m_Storage( pBytes, nSize ),
+	  m_nSize( nSize )
 {
 }
 
 SIR_FORCEINLINE constexpr SIRBuffer::SIRBuffer( const SIRSpan<uint8_t>& rStorage ) noexcept
-	: m_Storage( rStorage )
+	: m_Storage( rStorage ),
+	  m_nSize( rStorage.size() )
 {
 }
 

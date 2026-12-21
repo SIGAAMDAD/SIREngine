@@ -13,14 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_GRAPH_ALGORITHMS_H__
-#define __SIR_GRAPH_ALGORITHMS_H__
+#ifndef __SIR_GRAPHALGORITHMS_H__
+#define __SIR_GRAPHALGORITHMS_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/Containers/Graphs/SIRGraphBuilder.h>
 
@@ -33,7 +35,7 @@ class SIRPackedCSRGraph;
 class SIRGraphAlgorithms
 {
 public:
-	explicit SIRGraphAlgorithms( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRGraphAlgorithms( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Frames( pAllocator ),
 		  m_Work( pAllocator ),
 		  m_Aux( pAllocator ),
@@ -41,8 +43,78 @@ public:
 	{
 	}
 
-	SIRGraphAlgorithms( const SIRGraphAlgorithms& ) = delete;
-	SIRGraphAlgorithms& operator=( const SIRGraphAlgorithms& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRGraphAlgorithms, CAN_FALLIBLE_COPY>::Type;
+
+	SIRGraphAlgorithms( CopyArgument rOther )
+		: SIRGraphAlgorithms( rOther.m_Frames.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRGraphAlgorithms( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRGraphAlgorithms( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRGraphAlgorithms& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRGraphAlgorithms *pDestination, const SIRGraphAlgorithms& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRGraphAlgorithms( rSource.m_Frames.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRGraphAlgorithms();
+		return false;
+	}
+
+	bool try_copy_from( const SIRGraphAlgorithms& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRGraphAlgorithms replacement( m_Frames.get_allocator() );
+		if ( !replacement.m_Frames.try_copy_from( rOther.m_Frames ) ) {
+			return false;
+		}
+		if ( !replacement.m_Work.try_copy_from( rOther.m_Work ) ) {
+			return false;
+		}
+		if ( !replacement.m_Aux.try_copy_from( rOther.m_Aux ) ) {
+			return false;
+		}
+		if ( !replacement.m_Marks.try_copy_from( rOther.m_Marks ) ) {
+			return false;
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRGraphAlgorithms( SIRGraphAlgorithms&& rOther ) noexcept
+		: SIRGraphAlgorithms( rOther.m_Frames.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRGraphAlgorithms& operator=( SIRGraphAlgorithms&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_Frames = std::move( rOther.m_Frames );
+			m_Work = std::move( rOther.m_Work );
+			m_Aux = std::move( rOther.m_Aux );
+			m_Marks = std::move( rOther.m_Marks );
+		}
+		return *this;
+	}
+
+	~SIRGraphAlgorithms( void ) noexcept = default;
+
 	enum class ScratchProfile : uint8_t
 	{
 		FULL,
@@ -97,16 +169,40 @@ public:
 		return true;
 	}
 
+	// Multi-source BFS. rStarts may alias the prefix of rOrder.
+	template <typename Graph>
+	bool try_breadth_first( const Graph& rGraph, SIRSpan<const uint32_t> rStarts,
+		SIRSpan<uint32_t> rOrder, uint32_t& nWritten ) noexcept
+	{
+		nWritten = 0;
+		const uint32_t nVertices = rGraph.vertex_count();
+		if ( !check_output( nVertices, rOrder ) || !SIRCSROperations::valid_span( rStarts.data(), rStarts.size() ) ) {
+			return false;
+		}
+		for ( uint32_t iStart : rStarts ) {
+			if ( iStart >= nVertices ) {
+				return false;
+			}
+		}
+		clear_marks( nVertices );
+		for ( uint32_t iStart : rStarts ) {
+			if ( !m_Marks[iStart] ) {
+				m_Marks[iStart] = 1;
+				rOrder[nWritten++] = iStart;
+			}
+		}
+		breadth_first_queue( rGraph, 0, rOrder.data(), nWritten );
+		return true;
+	}
+
 	// Reverse must be the transpose of the same immutable topology. The
 	// result preserves BFS levels but not the ordinary within-level order.
 	template <typename Offset, typename ReverseOffset>
-	bool try_breadth_first_direction_optimized(
-		const SIRCSRGraph<Offset>& rGraph,
+	bool try_breadth_first_direction_optimized( const SIRCSRGraph<Offset>& rGraph,
 		const SIRCSRGraph<ReverseOffset>& rReverse,
 		uint32_t iStart,
 		SIRSpan<uint32_t> rOrder,
-		uint32_t& nWritten
-	) noexcept
+		uint32_t& nWritten ) noexcept
 	{
 		nWritten = 0;
 		const uint32_t nVertices = rGraph.vertex_count();
@@ -872,9 +968,15 @@ private:
 	template <typename Graph>
 	void breadth_first( const Graph& rGraph, uint32_t iStart, uint32_t *pOrder, uint32_t& nWritten ) noexcept
 	{
-		uint32_t iRead = nWritten;
+		const uint32_t iRead = nWritten;
 		m_Marks[iStart] = 1;
 		pOrder[nWritten++] = iStart;
+		breadth_first_queue( rGraph, iRead, pOrder, nWritten );
+	}
+
+	template <typename Graph>
+	void breadth_first_queue( const Graph& rGraph, uint32_t iRead, uint32_t *pOrder, uint32_t& nWritten ) noexcept
+	{
 		if constexpr ( std::is_same<Graph, SIRPackedCSRGraph>::value ) {
 			struct Visitor
 			{
@@ -1037,4 +1139,4 @@ private:
 	SIRVector<uint8_t> m_Marks;
 };
 
-#endif // __SIR_GRAPH_ALGORITHMS_H__
+#endif // __SIR_GRAPHALGORITHMS_H__

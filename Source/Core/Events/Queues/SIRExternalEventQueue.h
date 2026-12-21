@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EXTERNAL_EVENT_QUEUE_H__
-#define __SIR_EXTERNAL_EVENT_QUEUE_H__
+#ifndef __SIR_EXTERNALEVENTQUEUE_H__
+#define __SIR_EXTERNALEVENTQUEUE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -103,4 +103,4 @@ private:
 	using Base::m_pContext;
 };
 
-#endif // __SIR_EXTERNAL_EVENT_QUEUE_H__
+#endif // __SIR_EXTERNALEVENTQUEUE_H__

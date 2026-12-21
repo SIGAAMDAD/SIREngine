@@ -18,24 +18,295 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/SIRPCH.h>
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
 #include <Core/Math/BVH/SIRBVHRefit.h>
-#include <Core/SIMD/SIRSIMD.h>
+#include <type_traits>
 
-SIR_FORCEINLINE bool sirBVHMatches(const SIRFrustum& q,const SIRAABB& b,float& t) noexcept { t=0;return sirCullCandidate(q,b); }
-SIR_FORCEINLINE bool sirBVHMatches(const SIRAABB& q,const SIRAABB& b,float& t) noexcept { t=0;return sirIntersects(q,b); }
-SIR_FORCEINLINE bool sirBVHMatches(const SIRSphere& q,const SIRAABB& b,float& t) noexcept { t=0;return sirIntersects(q,b); }
-SIR_FORCEINLINE bool sirBVHMatches(const SIRBVHRayQuery& q,const SIRAABB& b,float& t) noexcept { if(!q.pRay) { return false; }SIRRayInterval interval=q.interval;const bool hit=sirIntersectRay(*q.pRay,b,interval);t=interval.tMin;return hit; }
-SIR_FORCEINLINE bool sirBVHQueryValid(const SIRFrustum& q) noexcept { if(q.nPlaneMask&~63u) { return false; }for(uint32_t i=0;i<6;++i) { if(!(q.nPlaneMask&(1u<<i))) { continue; }for(uint32_t j=0;j<4;++j) { if(!std::isfinite(q.szPlanes[i][j])) { return false; } } }return true; }
-SIR_FORCEINLINE bool sirBVHQueryValid(const SIRAABB& q) noexcept { return sirIsValid(q); }
-SIR_FORCEINLINE bool sirBVHQueryValid(const SIRSphere& q) noexcept { return sirIsValid(q); }
-SIR_FORCEINLINE bool sirBVHQueryValid(const SIRBVHRayQuery& q) noexcept { return q.pRay&&sirIsValid(*q.pRay)&&q.interval.tMin>=0&&q.interval.tMax>=q.interval.tMin; }
-template<typename T> SIRSIMDBoundsPacket sirBVHPacket(const T& node) noexcept { return {node.bounds.szCenterX,node.bounds.szCenterY,node.bounds.szCenterZ,node.bounds.szExtentX,node.bounds.szExtentY,node.bounds.szExtentZ}; }
-SIR_FORCEINLINE uint32_t sirBVHQueryPacket(const SIRSIMDMathKernelTable& k,const SIRSIMDBoundsPacket& b,const SIRFrustum& q,uint32_t valid,uint32_t n,float* entries) noexcept { for(uint32_t i=0;i<n;++i) { entries[i]=0; }return k.frustum(b,q.szPlanes,q.nPlaneMask,valid,n).nCandidates; }
-SIR_FORCEINLINE uint32_t sirBVHQueryPacket(const SIRSIMDMathKernelTable& k,const SIRSIMDBoundsPacket& b,const SIRAABB& q,uint32_t valid,uint32_t n,float* entries) noexcept { for(uint32_t i=0;i<n;++i) { entries[i]=0; }return k.aabb(b,{{q.min.x,q.min.y,q.min.z},{q.max.x,q.max.y,q.max.z}},valid,n); }
-SIR_FORCEINLINE uint32_t sirBVHQueryPacket(const SIRSIMDMathKernelTable& k,const SIRSIMDBoundsPacket& b,const SIRSphere& q,uint32_t valid,uint32_t n,float* entries) noexcept { for(uint32_t i=0;i<n;++i) { entries[i]=0; }return k.sphere(b,{{q.center.x,q.center.y,q.center.z},q.radius},valid,n); }
-SIR_FORCEINLINE uint32_t sirBVHQueryPacket(const SIRSIMDMathKernelTable& k,const SIRSIMDBoundsPacket& b,const SIRBVHRayQuery& q,uint32_t valid,uint32_t n,float* entries) noexcept { const SIRRay& r=*q.pRay;const SIRBVHRayPacketResult result=k.ray(b,{{r.origin.x,r.origin.y,r.origin.z},{r.direction.x,r.direction.y,r.direction.z},q.interval.tMin,q.interval.tMax},valid,n);for(uint32_t i=0;i<n;++i) { entries[i]=result.szEntry[i]; }return result.nCandidates; }
-template<typename T,typename Q> SIRBVHQueryResult sirQueryBVH(const SIRBVHView<T>& tree,const Q& query,SIRBVHQueryBuffers b) noexcept { SIRBVHQueryResult result{SIRBVHStatus::Success,0,0};if(!sirBVHViewCounts(tree)) { result.eStatus=SIRBVHStatus::InvalidTree;return result; }if(!sirBVHQueryValid(query)||!sirBVHRangeValid(b.output,b.output.nCount)) { result.eStatus=SIRBVHStatus::InvalidInput;return result; }const SIRBVHMetadata& m=*tree.pMetadata;if(m.iRoot==SIR_BVH_INVALID_REF) { return result; }const uint32_t cap=1+(T::WIDTH-1)*m.nDepth;if(!sirBVHRangeValid(b.stack,cap)) { result.eStatus=SIRBVHStatus::InsufficientScratch;return result; }float t;if(!sirBVHMatches(query,sirBVHRootBounds(m),t)) { return result; }const SIRSIMDMathKernelTable& kernels=SIRSIMD::getMathKernels();uint32_t visited=0;uint32_t top=0;b.stack.pData[top++]=m.iRoot;while(top) { const uint32_t ref=b.stack.pData[--top];if(sirBVHIsLeaf(ref)) { const uint32_t i=ref&~SIR_BVH_LEAF_BIT;if(i>=m.nLeaves) { result.eStatus=SIRBVHStatus::InvalidTree;return result; }const SIRBVHLeaf& l=tree.leaves.pData[i];if(l.iFirstPrimitive>m.nPrimitiveIndices||l.nPrimitives>m.nPrimitiveIndices-l.iFirstPrimitive||l.nPrimitives>m.nPrimitiveIndices-result.nRequired) { result.eStatus=SIRBVHStatus::InvalidTree;return result; }for(uint32_t j=0;j<l.nPrimitives;++j) { if(result.nWritten<b.output.nCount) { b.output.pData[result.nWritten++]=tree.primitiveIndices.pData[l.iFirstPrimitive+j]; }++result.nRequired; }continue; }if(ref>=m.nNodes||visited++>=m.nNodes) { result.eStatus=SIRBVHStatus::InvalidTree;return result; }const T& node=tree.nodes.pData[ref];uint32_t refs[T::WIDTH],num=0;float entries[T::WIDTH],packetEntries[T::WIDTH];uint32_t valid=0;for(uint32_t i=0;i<T::WIDTH;++i) { if(node.szChildIndices[i]!=SIR_BVH_INVALID_REF) { valid|=1u<<i; } }const uint32_t mask=sirBVHQueryPacket(kernels,sirBVHPacket(node),query,valid,T::WIDTH,packetEntries);for(uint32_t i=0;i<T::WIDTH;++i) { if(!(mask&(1u<<i))) { continue; }const uint32_t child=node.szChildIndices[i];const float entry=packetEntries[i];uint32_t j=num;while(j&&entries[j-1]>entry) { entries[j]=entries[j-1];refs[j]=refs[j-1];--j; }entries[j]=entry;refs[j]=child;++num; }if(num>cap-top) { result.eStatus=SIRBVHStatus::InvalidTree;return result; }while(num) { b.stack.pData[top++]=refs[--num]; } }if(result.nRequired>result.nWritten) { result.eStatus=SIRBVHStatus::OutputTooSmall; }return result; }
+// Shared root and decoded bounds predicates retained for the legacy query API.
+[[nodiscard]] bool sirBVHMatches( const SIRFrustum& q, const SIRAABB& b, float& t ) noexcept;
+[[nodiscard]] bool sirBVHMatches( const SIRAABB& q, const SIRAABB& b, float& t ) noexcept;
+[[nodiscard]] bool sirBVHMatches( const SIRSphere& q, const SIRAABB& b, float& t ) noexcept;
+[[nodiscard]] bool sirBVHMatches( const SIRBVHRayQuery& q, const SIRAABB& b, float& t ) noexcept;
+[[nodiscard]] bool sirBVHQueryValid( const SIRFrustum& q ) noexcept;
+[[nodiscard]] bool sirBVHQueryValid( const SIRAABB& q ) noexcept;
+[[nodiscard]] bool sirBVHQueryValid( const SIRSphere& q ) noexcept;
+[[nodiscard]] bool sirBVHQueryValid( const SIRBVHRayQuery& q ) noexcept;
 
-#endif
+// Each packet borrows the node's SoA arrays. Fixed lane counts let the compiler
+// specialize 2/4/8-wide loops without requiring a particular SIMD backend.
+// The original packet predicates use double intermediates: rounding center +/-
+// extent to float can change boundary hits and the ordering of near-equal rays.
+template<typename TNode>
+class SIRBVHBoundsPacket final
+{
+public:
+	explicit SIRBVHBoundsPacket( const TNode& rNode ) noexcept;
+	explicit SIRBVHBoundsPacket( const TNode&& ) = delete;
+	explicit SIRBVHBoundsPacket( const SIRBVHBoundsPacket& ) = delete;
+	explicit SIRBVHBoundsPacket( SIRBVHBoundsPacket&& ) = delete;
+	~SIRBVHBoundsPacket() noexcept = default;
+
+	SIRBVHBoundsPacket& operator=( const SIRBVHBoundsPacket& ) = delete;
+	SIRBVHBoundsPacket& operator=( SIRBVHBoundsPacket&& ) = delete;
+
+	template<typename TQuery>
+	[[nodiscard]] uint32_t query( const TQuery& rQuery, uint32_t nValid, float ( &szEntries )[TNode::WIDTH] ) const noexcept;
+
+private:
+	[[nodiscard]] bool matches( const SIRAABB& rBox, uint32_t iLane, float& rEntry ) const noexcept;
+	[[nodiscard]] bool matches( const SIRSphere& rSphere, uint32_t iLane, float& rEntry ) const noexcept;
+	[[nodiscard]] bool matches( const SIRFrustum& rFrustum, uint32_t iLane, float& rEntry ) const noexcept;
+	[[nodiscard]] bool matches( const SIRBVHRayQuery& rQuery, uint32_t iLane, float& rEntry ) const noexcept;
+
+	const float *const m_pCenters[3];
+	const float *const m_pExtents[3];
+};
+
+template<typename TNode>
+SIRBVHBoundsPacket<TNode>::SIRBVHBoundsPacket( const TNode& rNode ) noexcept
+	: m_pCenters{ rNode.bounds.szCenterX, rNode.bounds.szCenterY, rNode.bounds.szCenterZ },
+	  m_pExtents{ rNode.bounds.szExtentX, rNode.bounds.szExtentY, rNode.bounds.szExtentZ }
+{
+}
+
+template<typename TNode>
+template<typename TQuery>
+uint32_t SIRBVHBoundsPacket<TNode>::query( const TQuery& rQuery, const uint32_t nValid, float ( &szEntries )[TNode::WIDTH] ) const noexcept
+{
+	uint32_t nMask = 0;
+	for ( uint32_t iLane = 0; iLane < TNode::WIDTH; ++iLane ) {
+		const uint32_t nBit = 1u << iLane;
+		if ( ( nValid & nBit ) && matches( rQuery, iLane, szEntries[iLane] ) ) {
+			nMask |= nBit;
+		}
+	}
+	return nMask;
+}
+
+template<typename TNode>
+bool SIRBVHBoundsPacket<TNode>::matches( const SIRAABB& rBox, const uint32_t iLane, float& rEntry ) const noexcept
+{
+	rEntry = 0;
+	for ( uint32_t iAxis = 0; iAxis < 3; ++iAxis ) {
+		const double fCenter = m_pCenters[iAxis][iLane];
+		const double fExtent = m_pExtents[iAxis][iLane];
+		if ( fCenter + fExtent < rBox.min[iAxis] || fCenter - fExtent > rBox.max[iAxis] ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+template<typename TNode>
+bool SIRBVHBoundsPacket<TNode>::matches( const SIRSphere& rSphere, const uint32_t iLane, float& rEntry ) const noexcept
+{
+	rEntry = 0;
+	double fDistanceSquared = 0;
+	for ( uint32_t iAxis = 0; iAxis < 3; ++iAxis ) {
+		const double fDelta = static_cast<double>( rSphere.center[iAxis] ) - m_pCenters[iAxis][iLane];
+		const double fDistance = std::fmax( 0.0, std::fabs( fDelta ) - m_pExtents[iAxis][iLane] );
+		fDistanceSquared += fDistance * fDistance;
+	}
+	return fDistanceSquared <= static_cast<double>( rSphere.radius ) * rSphere.radius;
+}
+
+template<typename TNode>
+bool SIRBVHBoundsPacket<TNode>::matches( const SIRFrustum& rFrustum, const uint32_t iLane, float& rEntry ) const noexcept
+{
+	rEntry = 0;
+	for ( uint32_t iPlane = 0; iPlane < 6; ++iPlane ) {
+		if ( !( rFrustum.nPlaneMask & ( 1u << iPlane ) ) ) {
+			continue;
+		}
+		const float *pPlane = rFrustum.szPlanes[iPlane];
+		double fProjection = 0;
+		double fMagnitude = 0;
+		double fRadius = 0;
+		for ( uint32_t iAxis = 0; iAxis < 3; ++iAxis ) {
+			const double fNormal = pPlane[iAxis];
+			const double fTerm = fNormal * m_pCenters[iAxis][iLane];
+			fProjection += fTerm;
+			fMagnitude += std::fabs( fTerm );
+			fRadius += std::fabs( fNormal ) * m_pExtents[iAxis][iLane];
+		}
+		// Preserve the conservative packet guard when plane terms cancel.
+		const double fMargin = 1e-14 * ( fMagnitude + std::fabs( pPlane[3] ) + fRadius );
+		if ( fProjection + pPlane[3] + fRadius < -fMargin ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+template<typename TNode>
+bool SIRBVHBoundsPacket<TNode>::matches( const SIRBVHRayQuery& rQuery, const uint32_t iLane, float& rEntry ) const noexcept
+{
+	double fEntry = rQuery.interval.tMin;
+	double fExit = rQuery.interval.tMax;
+	for ( uint32_t iAxis = 0; iAxis < 3; ++iAxis ) {
+		const double fCenter = m_pCenters[iAxis][iLane];
+		const double fExtent = m_pExtents[iAxis][iLane];
+		const double fOrigin = rQuery.pRay->origin[iAxis];
+		const double fDirection = rQuery.pRay->direction[iAxis];
+		if ( fDirection == 0 ) {
+			if ( fOrigin < fCenter - fExtent || fOrigin > fCenter + fExtent ) {
+				return false;
+			}
+			continue;
+		}
+		const double fFirst = ( fCenter - fExtent - fOrigin ) / fDirection;
+		const double fLast = ( fCenter + fExtent - fOrigin ) / fDirection;
+		fEntry = std::fmax( fEntry, std::fmin( fFirst, fLast ) );
+		fExit = std::fmin( fExit, std::fmax( fFirst, fLast ) );
+		if ( fEntry > fExit ) {
+			return false;
+		}
+	}
+	rEntry = static_cast<float>( fEntry );
+	return true;
+}
+
+// The query is copied. Its referenced ray, tree buffers and query buffers must
+// remain available until run() returns.
+template<typename TNode, typename TQuery>
+class SIRBVHLinearTraversal final
+{
+public:
+	explicit SIRBVHLinearTraversal( const SIRBVHView<TNode>& rTree, const TQuery& rQuery, SIRBVHQueryBuffers buffers ) noexcept;
+	explicit SIRBVHLinearTraversal( const SIRBVHLinearTraversal& ) = delete;
+	explicit SIRBVHLinearTraversal( SIRBVHLinearTraversal&& ) = delete;
+	~SIRBVHLinearTraversal() noexcept = default;
+
+	SIRBVHLinearTraversal& operator=( const SIRBVHLinearTraversal& ) = delete;
+	SIRBVHLinearTraversal& operator=( SIRBVHLinearTraversal&& ) = delete;
+
+	[[nodiscard]] SIRBVHQueryResult run( void ) noexcept;
+
+private:
+	[[nodiscard]] bool collectLeaf( uint32_t iLeaf ) noexcept;
+	[[nodiscard]] bool pushChildren( const TNode& rNode, uint32_t nCapacity ) noexcept;
+
+	const SIRBVHView<TNode> m_Tree;
+	const TQuery m_Query;
+	SIRBVHQueryBuffers m_Buffers;
+	SIRBVHQueryResult m_Result{};
+	uint32_t m_nPending{};
+};
+
+template<typename TNode, typename TQuery>
+SIRBVHLinearTraversal<TNode, TQuery>::SIRBVHLinearTraversal( const SIRBVHView<TNode>& rTree, const TQuery& rQuery, const SIRBVHQueryBuffers buffers ) noexcept
+	: m_Tree( rTree ),
+	  m_Query( rQuery ),
+	  m_Buffers( buffers )
+{
+}
+
+template<typename TNode, typename TQuery>
+bool SIRBVHLinearTraversal<TNode, TQuery>::collectLeaf( const uint32_t iLeaf ) noexcept
+{
+	const SIRBVHMetadata& rMetadata = *m_Tree.pMetadata;
+	if ( iLeaf >= rMetadata.nLeaves ) {
+		return false;
+	}
+	const SIRBVHLeaf& rLeaf = m_Tree.leaves.pData[iLeaf];
+	const uint32_t nIndices = rMetadata.nPrimitiveIndices;
+	if ( rLeaf.iFirstPrimitive > nIndices || rLeaf.nPrimitives > nIndices - rLeaf.iFirstPrimitive || rLeaf.nPrimitives > nIndices - m_Result.nRequired ) {
+		return false;
+	}
+	const uint32_t nWrite = sirMin( rLeaf.nPrimitives, m_Buffers.output.nCount - m_Result.nWritten );
+	for ( uint32_t i = 0; i < nWrite; ++i ) {
+		m_Buffers.output.pData[m_Result.nWritten++] = m_Tree.primitiveIndices.pData[rLeaf.iFirstPrimitive + i];
+	}
+	m_Result.nRequired += rLeaf.nPrimitives;
+	return true;
+}
+
+template<typename TNode, typename TQuery>
+bool SIRBVHLinearTraversal<TNode, TQuery>::pushChildren( const TNode& rNode, const uint32_t nCapacity ) noexcept
+{
+	uint32_t nValid = 0;
+	for ( uint32_t i = 0; i < TNode::WIDTH; ++i ) {
+		if ( rNode.szChildIndices[i] != SIR_BVH_INVALID_REF ) {
+			nValid |= 1u << i;
+		}
+	}
+	float szEntries[TNode::WIDTH]{};
+	const SIRBVHBoundsPacket<TNode> packet( rNode );
+	const uint32_t nMask = packet.query( m_Query, nValid, szEntries );
+	// Sort stably by entry, then push in reverse so ties pop in ascending lane order.
+	uint32_t szLanes[TNode::WIDTH]{};
+	uint32_t nHits = 0;
+	for ( uint32_t i = 0; i < TNode::WIDTH; ++i ) {
+		if ( !( nMask & ( 1u << i ) ) ) {
+			continue;
+		}
+		uint32_t j = nHits++;
+		if constexpr ( std::is_same<TQuery, SIRBVHRayQuery>::value ) {
+			while ( j && szEntries[szLanes[j - 1]] > szEntries[i] ) {
+				szLanes[j] = szLanes[j - 1];
+				--j;
+			}
+		}
+		szLanes[j] = i;
+	}
+	if ( nHits > nCapacity - m_nPending ) {
+		return false;
+	}
+	while ( nHits ) {
+		m_Buffers.stack.pData[m_nPending++] = rNode.szChildIndices[szLanes[--nHits]];
+	}
+	return true;
+}
+
+template<typename TNode, typename TQuery>
+SIRBVHQueryResult SIRBVHLinearTraversal<TNode, TQuery>::run( void ) noexcept
+{
+	m_Result = { SIRBVHStatus::Success, 0, 0 };
+	if ( !sirBVHViewCounts( m_Tree ) ) {
+		return { SIRBVHStatus::InvalidTree, 0, 0 };
+	}
+	if ( !sirBVHQueryValid( m_Query ) || !sirBVHRangeValid( m_Buffers.output, m_Buffers.output.nCount ) ) {
+		return { SIRBVHStatus::InvalidInput, 0, 0 };
+	}
+	const SIRBVHMetadata& rMetadata = *m_Tree.pMetadata;
+	if ( rMetadata.iRoot == SIR_BVH_INVALID_REF ) {
+		return m_Result;
+	}
+	const uint32_t nCapacity = 1 + ( TNode::WIDTH - 1 ) * rMetadata.nDepth;
+	if ( !sirBVHRangeValid( m_Buffers.stack, nCapacity ) ) {
+		return { SIRBVHStatus::InsufficientScratch, 0, 0 };
+	}
+	float fEntry{};
+	if ( !sirBVHMatches( m_Query, sirBVHRootBounds( rMetadata ), fEntry ) ) {
+		return m_Result;
+	}
+	uint32_t nVisited = 0;
+	m_nPending = 1;
+	m_Buffers.stack.pData[0] = rMetadata.iRoot;
+	while ( m_nPending ) {
+		const uint32_t iRef = m_Buffers.stack.pData[--m_nPending];
+		if ( sirBVHIsLeaf( iRef ) ) {
+			if ( !collectLeaf( iRef & ~SIR_BVH_LEAF_BIT ) ) {
+				m_Result.eStatus = SIRBVHStatus::InvalidTree;
+				return m_Result;
+			}
+		} else if ( iRef >= rMetadata.nNodes || nVisited++ >= rMetadata.nNodes || !pushChildren( m_Tree.nodes.pData[iRef], nCapacity ) ) {
+			m_Result.eStatus = SIRBVHStatus::InvalidTree;
+			return m_Result;
+		}
+	}
+	if ( m_Result.nRequired > m_Result.nWritten ) {
+		m_Result.eStatus = SIRBVHStatus::OutputTooSmall;
+	}
+	return m_Result;
+}
+
+// Source compatibility for clients querying an immutable linear view.
+template<typename TNode, typename TQuery>
+[[nodiscard]] SIRBVHQueryResult sirQueryBVH( const SIRBVHView<TNode>& rTree, const TQuery& rQuery, const SIRBVHQueryBuffers buffers ) noexcept
+{
+	return SIRBVHLinearTraversal<TNode, TQuery>( rTree, rQuery, buffers ).run();
+}
+
+#endif // __SIR_BVHTRAVERSAL_H__

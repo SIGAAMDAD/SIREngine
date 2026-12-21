@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_DIAGNOSTIC_FORMAT_H__
-#define __SIR_DIAGNOSTIC_FORMAT_H__
+#ifndef __SIR_DIAGNOSTICFORMAT_H__
+#define __SIR_DIAGNOSTICFORMAT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -30,4 +30,4 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define SIR_DIAGNOSTIC_FIRST_IMPL( first, ... ) first
 #define SIR_DIAGNOSTIC_FIRST( ... ) SIR_DIAGNOSTIC_FIRST_IMPL( __VA_ARGS__, 0 )
 
-#endif // __SIR_DIAGNOSTIC_FORMAT_H__
+#endif // __SIR_DIAGNOSTICFORMAT_H__

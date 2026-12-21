@@ -1,14 +1,34 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIR_BTREE_LEAF_STORAGE_H__
-#define __SIR_BTREE_LEAF_STORAGE_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_BTREELEAFSTORAGE_H__
+#define __SIR_BTREELEAFSTORAGE_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include <Core/Algorithms/SIRMemoryOps.h>
-#include <Core/Containers/Detail/SIRSequenceOps.h>
 
 #include <stdint.h>
 #include <string.h>
+#include <Core/Containers/Detail/SIRLifetimeOps.h>
 
 // EBO means small-payload containers have no per-node cache overhead.
 template <typename K, uint32_t nCapacity, bool bEnabled>
@@ -47,7 +67,7 @@ protected:
 		SIRMemoryOps::copyBytes( m_szKeys + iTarget, rOther.m_szKeys + iSource, static_cast<size_t>( nCount ) * sizeof( K ) );
 	}
 
-	const K *keys( void ) const noexcept
+	constexpr const K *keys( void ) const noexcept
 	{
 		return m_szKeys;
 	}
@@ -91,12 +111,12 @@ template <bool ENABLED>
 class SIRGapStoragePosition
 {
 protected:
-	uint32_t gap_position( uint32_t nCount ) const noexcept
+	constexpr uint32_t gap_position( uint32_t nCount ) const noexcept
 	{
 		return nCount;
 	}
 
-	void set_gap_position( uint32_t ) noexcept
+	constexpr void set_gap_position( uint32_t ) noexcept
 	{
 	}
 };
@@ -105,12 +125,12 @@ template <>
 class SIRGapStoragePosition<true>
 {
 protected:
-	uint32_t gap_position( uint32_t ) const noexcept
+	constexpr uint32_t gap_position( uint32_t ) const noexcept
 	{
 		return m_iGap;
 	}
 
-	void set_gap_position( uint32_t iGap ) noexcept
+	constexpr void set_gap_position( uint32_t iGap ) noexcept
 	{
 		m_iGap = iGap;
 	}
@@ -119,4 +139,4 @@ private:
 	uint32_t m_iGap = 0;
 };
 
-#endif // __SIR_BTREE_LEAF_STORAGE_H__
+#endif // __SIR_BTREELEAFSTORAGE_H__

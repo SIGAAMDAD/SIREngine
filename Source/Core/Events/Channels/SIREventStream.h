@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EVENT_STREAM_H__
-#define __SIR_EVENT_STREAM_H__
+#ifndef __SIR_EVENTSTREAM_H__
+#define __SIR_EVENTSTREAM_H__
 
 #include <Core/SIRPCH.h>
 
@@ -109,4 +109,4 @@ private:
 	bool m_bDraining;
 };
 
-#endif // __SIR_EVENT_STREAM_H__
+#endif // __SIR_EVENTSTREAM_H__

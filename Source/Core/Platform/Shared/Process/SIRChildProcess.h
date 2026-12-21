@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CHILD_PROCESS_H__
-#define __SIR_CHILD_PROCESS_H__
+#ifndef __SIR_CHILDPROCESS_H__
+#define __SIR_CHILDPROCESS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -91,4 +91,4 @@ private:
 	bool m_bExited;
 };
 
-#endif // __SIR_CHILD_PROCESS_H__
+#endif // __SIR_CHILDPROCESS_H__

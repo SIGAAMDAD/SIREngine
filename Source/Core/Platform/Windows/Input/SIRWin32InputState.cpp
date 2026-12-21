@@ -1,12 +1,10 @@
 #include <Core/Platform/Windows/Input/SIRWin32InputState.h>
 #include <Core/Platform/Windows/Window/SIRNativeEventPublisherWin32.h>
 
-bool SIRWin32InputStateReconciler::reconcileGamepad(
-	const SIRWin32GamepadState& rDesired,
+bool SIRWin32InputStateReconciler::reconcileGamepad( const SIRWin32GamepadState& rDesired,
 	SIRWin32GamepadState& rPublished,
 	const SIRWin32GamepadOrder& rOrder,
-	const SIRWin32ReconcileContext& rContext
-) noexcept
+	const SIRWin32ReconcileContext& rContext ) noexcept
 {
 	if ( rOrder.pButtons == nullptr || rOrder.nCount > static_cast<uint32_t>( SIRGamepadButton::Count ) || rContext.pPublisher == nullptr ) {
 		return false;
@@ -45,12 +43,10 @@ bool SIRWin32InputStateReconciler::reconcileGamepad(
 	return true;
 }
 
-bool SIRWin32InputStateReconciler::reconcileJoystick(
-	const SIRWin32JoystickState& rDesired,
+bool SIRWin32InputStateReconciler::reconcileJoystick( const SIRWin32JoystickState& rDesired,
 	SIRWin32JoystickState& rPublished,
 	const SIRWin32JoystickLimits& rLimits,
-	const SIRWin32ReconcileContext& rContext
-) noexcept
+	const SIRWin32ReconcileContext& rContext ) noexcept
 {
 	if ( rLimits.nButtons > 128 || rLimits.nHats > 4 || rContext.pPublisher == nullptr ) {
 		return false;

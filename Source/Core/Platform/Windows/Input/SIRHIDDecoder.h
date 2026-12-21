@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_HID_DECODER_H__
-#define __SIR_HID_DECODER_H__
+#ifndef __SIR_HIDDECODER_H__
+#define __SIR_HIDDECODER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -36,4 +36,4 @@ public:
 	static int32_t axisIndex( uint16_t nUsage ) noexcept;
 };
 
-#endif // __SIR_HID_DECODER_H__
+#endif // __SIR_HIDDECODER_H__

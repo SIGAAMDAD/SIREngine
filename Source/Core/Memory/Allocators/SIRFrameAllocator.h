@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FRAME_ALLOCATOR_H__
-#define __SIR_FRAME_ALLOCATOR_H__
+#ifndef __SIR_FRAMEALLOCATOR_H__
+#define __SIR_FRAMEALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -103,6 +103,7 @@ public:
 	uint64_t getActiveUsedBytes( void ) const;
 
 private:
+	friend class SIRAllocationRouter;
 	static constexpr uint32_t SIR_FRAME_INVALID_SLOT = std::numeric_limits<uint32_t>::max();
 
 	SIRFrameSlot *m_pSlots;
@@ -114,4 +115,4 @@ private:
 	uint32_t m_nActiveSlot;
 };
 
-#endif // __SIR_FRAME_ALLOCATOR_H__
+#endif // __SIR_FRAMEALLOCATOR_H__

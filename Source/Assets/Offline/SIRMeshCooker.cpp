@@ -57,7 +57,11 @@ SIRMeshCooker::SIRMeshCooker( const SIRContainerAllocator *pAllocator ) noexcept
 
 SIRMeshCooker::~SIRMeshCooker( void ) noexcept = default;
 
-void SIRMeshCooker::configure( SIRMeshImportFn pImport, SIRMeshStoreFn pStore, void *pContext ) noexcept
+void SIRMeshCooker::configure(
+	bool ( *pImport )( void *, const SIRString&, SIRSpan<const SIRPreparedMeshlet>& ) noexcept,
+	bool ( *pStore )( void *, const SIRString&, const SIRCookedMesh& ) noexcept,
+	void *pContext
+) noexcept
 {
 	m_pImport = pImport;
 	m_pIndexedImport = nullptr;
@@ -65,7 +69,12 @@ void SIRMeshCooker::configure( SIRMeshImportFn pImport, SIRMeshStoreFn pStore, v
 	m_pContext = pContext;
 }
 
-void SIRMeshCooker::configureIndexed( SIRMeshIndexedImportFn pImport, SIRMeshStoreFn pStore, void *pContext, const SIRMeshCookSettings& settings ) noexcept
+void SIRMeshCooker::configureIndexed(
+	bool ( *pImport )( void *, const SIRString&, SIRSpan<const SIRMeshIndexedSurface>& ) noexcept,
+	bool ( *pStore )( void *, const SIRString&, const SIRCookedMesh& ) noexcept,
+	void *pContext,
+	const SIRMeshCookSettings& settings
+) noexcept
 {
 	m_pImport = nullptr;
 	m_pIndexedImport = pImport;
@@ -279,12 +288,14 @@ bool SIRMeshCooker::packGenerated(
 	}
 	header.uvMin[0] = header.uvMin[1] = std::numeric_limits<float>::max();
 	header.uvMax[0] = header.uvMax[1] = -std::numeric_limits<float>::max();
-	for ( const SIRPreparedMeshlet& source : meshlets ) {
+	for ( size_t iSourceIndex = 0; iSourceIndex < meshlets.size(); iSourceIndex++ ) {
+		const SIRPreparedMeshlet& source = meshlets[iSourceIndex];
 		if ( source.spVertices.empty() || source.spVertices.size() > 64 || source.spTriangles.empty() || source.spTriangles.size() % 3 != 0 ||
 			 source.spTriangles.size() > 378 ) {
 			return false;
 		}
-		for ( const SIRMeshSourceVertex& vertex : source.spVertices ) {
+		for ( size_t iVertexIndex = 0; iVertexIndex < source.spVertices.size(); iVertexIndex++ ) {
+			const SIRMeshSourceVertex& vertex = source.spVertices[iVertexIndex];
 			for ( uint32_t i = 0; i < 2; ++i ) {
 				if ( !std::isfinite( vertex.szUV[i] ) ) {
 					return false;
@@ -298,7 +309,8 @@ bool SIRMeshCooker::packGenerated(
 			}
 		}
 	}
-	for ( const SIRPreparedMeshlet& source : meshlets ) {
+	for ( size_t iSourceIndex = 0; iSourceIndex < meshlets.size(); iSourceIndex++ ) {
+		const SIRPreparedMeshlet& source = meshlets[iSourceIndex];
 		SIRMeshlet meshlet{};
 		meshlet.iGroup = source.iGroup;
 		meshlet.iRefinedGroup = source.iRefinedGroup;
@@ -314,7 +326,8 @@ bool SIRMeshCooker::packGenerated(
 		meshlet.szEncodings[4] = SIRMeshEncoding::Index8;
 		uint8_t szRaw[5][512] = {};
 		uint32_t szCounts[5] = {};
-		for ( const SIRMeshSourceVertex& vertex : source.spVertices ) {
+		for ( size_t iVertexIndex = 0; iVertexIndex < source.spVertices.size(); iVertexIndex++ ) {
+			const SIRMeshSourceVertex& vertex = source.spVertices[iVertexIndex];
 			uint8_t szPosition[4] = {};
 			if ( !SIRPackMeshPosition( szPosition, vertex.szPosition, header, meshlet ) ) {
 				return false;
@@ -370,7 +383,8 @@ bool SIRMeshCooker::packGenerated(
 	group.nMeshletCount = staged.m_meshlets.size();
 	float szMin[3] = { INFINITY, INFINITY, INFINITY };
 	float szMax[3] = { -INFINITY, -INFINITY, -INFINITY };
-	for ( const SIRMeshlet& meshlet : staged.m_meshlets ) {
+	for ( size_t iMeshletIndex = 0; iMeshletIndex < staged.m_meshlets.size(); iMeshletIndex++ ) {
+		const SIRMeshlet& meshlet = staged.m_meshlets[iMeshletIndex];
 		for ( uint32_t a = 0; a < 3; ++a ) {
 			const float fMin = meshlet.center[a] - meshlet.fRadius;
 			const float fMax = meshlet.center[a] + meshlet.fRadius;
@@ -451,6 +465,6 @@ bool SIRMeshCooker::packGenerated(
 		return false;
 	}
 
-	output = std::move( staged );
+	output = static_cast<SIRCookedMesh&&>( staged );
 	return true;
 }

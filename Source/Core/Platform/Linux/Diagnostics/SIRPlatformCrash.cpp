@@ -112,7 +112,7 @@ static int sirCrashModule( dl_phdr_info *pInfo, size_t, void * ) noexcept
 	record.header.nBytes = sizeof( record );
 	record.nBase = UINT64_MAX;
 	for ( uint16_t i = 0; i < pInfo->dlpi_phnum; ++i ) {
-		const ElfW( Phdr ) & phdr = pInfo->dlpi_phdr[i];
+		const ElfW( Phdr )& phdr = pInfo->dlpi_phdr[i];
 		if ( phdr.p_type == PT_LOAD ) {
 			const uint64_t nStart = pInfo->dlpi_addr + phdr.p_vaddr;
 			record.nBase = std::min( record.nBase, nStart );
@@ -181,8 +181,7 @@ bool SIRPlatformCrash::install( const SIRCrashConfig& config ) noexcept
 	g_FaultContext.nArchitecture = 4;
 #endif
 	memcpy(
-		g_FaultContext.szBuild, config.BuildIdentity.getData(), std::min( size_t( config.BuildIdentity.getSize() ), sizeof( g_FaultContext.szBuild ) - 1 )
-	);
+		g_FaultContext.szBuild, config.BuildIdentity.getData(), std::min( size_t( config.BuildIdentity.getSize() ), sizeof( g_FaultContext.szBuild ) - 1 ) );
 	if ( dl_iterate_phdr( &sirCrashModule, nullptr ) != 0 ) {
 		close( g_nReportFd );
 		g_nReportFd = -1;

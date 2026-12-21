@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIMD_AVX2_H__
-#define __SIR_SIMD_AVX2_H__
+#ifndef __SIR_SIMDAVX2_H__
+#define __SIR_SIMDAVX2_H__
 
 #include <Core/SIRPCH.h>
 
@@ -84,6 +84,14 @@ public:
 	uint32_t unpackAligned( const uint8_t *pBytes, uint32_t *pValues, uint32_t nCount, uint32_t nBits ) noexcept override;
 	uint32_t packAligned( const uint32_t *pValues, uint8_t *pBytes, uint32_t nCount, uint32_t nBits ) noexcept override;
 	uint32_t packNarrow( const uint64_t *pValues, uint32_t nCount, uint32_t nBits, uint64_t *pWords ) noexcept override;
+
+	// Matrix/SIMD math kernels.
+	void mathBinaryFloat( float *pOutput, const float *pLeft, const float *pRight, uint32_t nCount, SIRSIMDBinaryOp eOp ) noexcept override;
+	void mathScalarFloat( float *pOutput, const float *pInput, float s, uint32_t nCount, SIRSIMDScalarOp eOp ) noexcept override;
+	void mathUnaryFloat( float *pOutput, const float *pInput, uint32_t nCount, SIRSIMDUnaryOp eOp ) noexcept override;
+	void mathMultiplyFloat( float *pC, const float *pA, const float *pB, uint32_t nRowsA, uint32_t nInner, uint32_t nColsB ) noexcept override;
+	bool mathEqualFloat( const float *pLeft, const float *pRight, uint32_t nCount ) noexcept override;
+	void mathTransposeFloat( float *pOutput, const float *pInput, uint32_t nRows, uint32_t nCols ) noexcept override;
 };
 
-#endif // __SIR_SIMD_AVX2_H__
+#endif // __SIR_SIMDAVX2_H__

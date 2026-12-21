@@ -13,17 +13,22 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SHARDED_QUEUE_H__
-#define __SIR_SHARDED_QUEUE_H__
+#ifndef __SIR_SHARDEDQUEUE_H__
+#define __SIR_SHARDEDQUEUE_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/Containers/Concurrent/SIRSPSCQueue.h>
 #include <Core/Containers/Concurrent/SIRMPMCQueue.h>
+#include <Core/Containers/Detail/SIRConcurrentStorage.h>
+#include <Core/Containers/Detail/SIRConcurrentRingOps.h>
+#include <Core/Containers/Detail/SIRContainerValidation.h>
 
 // Fixed lanes, FIFO within each lane only. With MultiConsumer=false exactly
 // one producer per lane and one consumer overall. Each consumer owns a cursor.
@@ -31,13 +36,16 @@ template <typename T, bool MultiConsumer = false, bool Sticky = false>
 class SIRShardedQueue
 {
 public:
-	explicit SIRShardedQueue( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRShardedQueue( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Lanes( pAllocator )
 	{
 	}
 
 	SIRShardedQueue( const SIRShardedQueue& ) = delete;
 	SIRShardedQueue& operator=( const SIRShardedQueue& ) = delete;
+	SIRShardedQueue( SIRShardedQueue&& ) = delete;
+	SIRShardedQueue& operator=( SIRShardedQueue&& ) = delete;
+	~SIRShardedQueue( void ) = default;
 
 	bool initialize( uint32_t nLanes, uint32_t nCapacityPerLane ) noexcept
 	{
@@ -58,6 +66,16 @@ public:
 		return true;
 	}
 
+	bool try_push( uint32_t iLane, const T& rValue ) noexcept
+	{
+		return iLane < m_Lanes.size() && push( iLane, rValue );
+	}
+
+	bool try_pop( uint32_t& iCursor, T& rOutput ) noexcept
+	{
+		return iCursor < m_Lanes.size() && pop( iCursor, rOutput );
+	}
+
 	bool push( uint32_t iLane, const T& rValue ) noexcept
 	{
 		SIR_CONTAINER_REQUIRE( iLane < m_Lanes.size(), false );
@@ -67,7 +85,7 @@ public:
 	bool try_push_batch( uint32_t iLane, SIRSpan<const T> rInput, uint32_t& nTransferred ) noexcept
 	{
 		nTransferred = 0;
-		SIR_CONTAINER_REQUIRE( iLane < m_Lanes.size(), false );
+		SIR_CONTAINER_TRY_REQUIRE( iLane < m_Lanes.size(), false );
 		return m_Lanes[iLane].try_push_batch( rInput, nTransferred );
 	}
 
@@ -94,7 +112,7 @@ public:
 		if ( rOutput.empty() ) {
 			return true;
 		}
-		SIR_CONTAINER_REQUIRE( iCursor < m_Lanes.size(), false );
+		SIR_CONTAINER_TRY_REQUIRE( iCursor < m_Lanes.size(), false );
 		for ( uint32_t i = 0; i < m_Lanes.size(); ++i ) {
 			const uint32_t iLane = iCursor;
 			advance( iCursor );
@@ -122,4 +140,4 @@ private:
 	SIRConcurrentStorage<Lane> m_Lanes;
 };
 
-#endif // __SIR_SHARDED_QUEUE_H__
+#endif // __SIR_SHARDEDQUEUE_H__

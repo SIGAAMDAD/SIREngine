@@ -17,6 +17,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define __SIR_D3D11_UTILITIES_H__
 
 #include <Core/SIRPCH.h>
+#include <d3d11.h>
 
 // clang-format off
 #ifndef SIR_PRAGMA_ONCE_SUPPORTED
@@ -42,6 +43,10 @@ public:
 	static DXGI_FORMAT getRTVFormat( DXGI_FORMAT format ) noexcept;
 	static DXGI_FORMAT getDSVFormat( DXGI_FORMAT format ) noexcept;
 	static DXGI_FORMAT getUAVFormat( DXGI_FORMAT format ) noexcept;
+
+	static D3D11_COMPARISON_FUNC toComparisonFunc( SIRRenderCompareOp eCompareOp ) noexcept;
+	static D3D11_BLEND_OP toBlendOp( SIRRenderBlendOp eBlendOp ) noexcept;
+	static D3D11_BLEND toBlendFunction( SIRRenderBlendFactor eBlend ) noexcept;
 };
 
 #endif // __SIR_D3D11_UTILITIES_H__

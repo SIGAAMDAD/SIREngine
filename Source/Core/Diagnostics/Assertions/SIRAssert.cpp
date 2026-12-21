@@ -13,11 +13,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 #include <Core/Diagnostics/SIREmergencyDiagnostics.h>
 #include <Core/Diagnostics/SIRDiagnosticSourceLocation.h>
 #include <Core/Diagnostics/Backtrace/SIRBacktrace.h>
-#include <Core/Strings/SIRStringBuilder.h>
+#include <Core/Algorithms/SIRStringBuilder.h>
 #include <Core/Platform/Shared/SIRPlatformContext.h>
 #include <Core/Platform/Shared/Diagnostics/SIRPlatformDebug.h>
 
@@ -32,8 +32,7 @@ static SIREmergencyRecord sirMakeAssertRecord( const SIRAssertContext& context, 
 		data.nThreadId = native.nThreadId;
 	}
 	SIRStringBuilder{ data.szFile, sizeof( data.szFile ) }.appendTruncated(
-		SIRDiagnosticFileIdentity::canonical( SIRStringView::fromCString( context.pszFile ) )
-	);
+		SIRDiagnosticFileIdentity::canonical( SIRStringView::fromCString( context.pszFile ) ) );
 	SIRStringBuilder{ data.szFunction, sizeof( data.szFunction ) }.appendTruncated( SIRStringView::fromCString( context.pszFunction ) );
 	SIRStringBuilder{ data.szExpression, sizeof( data.szExpression ) }.appendTruncated( SIRStringView::fromCString( context.pszExpression ) );
 	SIRStringBuilder{ data.szMessage, sizeof( data.szMessage ) }.appendTruncated( message );
@@ -58,8 +57,7 @@ void SIRAssert::fail( const SIRAssertContext& context ) noexcept
 void SIRAssert::finishFailure( const SIRAssertContext& context, const char *pMessage, uint32_t nBytes ) noexcept
 {
 	const SIREmergencyRecord data = sirMakeAssertRecord(
-		context, context.bFatalLog ? SIREmergencySeverity::EmergencyFatalLog : SIREmergencySeverity::EmergencyFatal, { pMessage, nBytes }
-	);
+		context, context.bFatalLog ? SIREmergencySeverity::EmergencyFatalLog : SIREmergencySeverity::EmergencyFatal, { pMessage, nBytes } );
 	SIREmergencyDiagnostics::finishTermination( data );
 }
 

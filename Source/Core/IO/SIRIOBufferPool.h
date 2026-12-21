@@ -30,6 +30,9 @@ class SIRIOBufferPool final
 {
 public:
 	SIRIOBufferPool( void ) noexcept;
+	SIRIOBufferPool( const SIRIOBufferPool& ) = delete;
+	SIRIOBufferPool( SIRIOBufferPool&& ) = delete;
+	~SIRIOBufferPool( void ) noexcept = default;
 
 	SIRIOResult initialize( const SIRIOBufferPoolConfig& config ) noexcept;
 	SIRIOResult acquire( uint64_t nBytes, uint32_t nAlignment, SIRIOBufferLease *pLease ) noexcept;
@@ -41,9 +44,13 @@ public:
 
 private:
 	uint8_t *m_pStorage;
-	uint64_t m_nCapacity, m_nUsed;
+	uint64_t m_nCapacity;
+	uint64_t m_nUsed;
 	SIRIOBufferLease *m_pSlots;
-	uint32_t m_nSlotCapacity, m_nMaxAlignment;
+
+	uint32_t m_nSlotCapacity;
+	uint32_t m_nMaxAlignment;
+
 	bool m_bInitialized;
 };
 

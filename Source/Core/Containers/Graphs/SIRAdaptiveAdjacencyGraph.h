@@ -13,19 +13,23 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ADAPTIVE_ADJACENCY_GRAPH_H__
-#define __SIR_ADAPTIVE_ADJACENCY_GRAPH_H__
+#ifndef __SIR_ADAPTIVEADJACENCYGRAPH_H__
+#define __SIR_ADAPTIVEADJACENCYGRAPH_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Base/SIRAssertCore.h>
+
 
 #include <Core/Containers/Graphs/SIRCSRGraph.h>
-#include <Core/Containers/Detail/SIRBitWords.h>
+#include <Core/Algorithms/SIRBitWords.h>
 
 // Immutable mixed topology. Dense bitmap rows are chosen only for sorted
 // unique adjacency, and only when the bitmap is no larger than the index row.
@@ -33,15 +37,87 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRAdaptiveAdjacencyGraph
 {
 public:
-	explicit SIRAdaptiveAdjacencyGraph( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRAdaptiveAdjacencyGraph( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Rows( pAllocator ),
 		  m_Sparse( pAllocator ),
 		  m_Dense( pAllocator )
 	{
 	}
 
-	SIRAdaptiveAdjacencyGraph( const SIRAdaptiveAdjacencyGraph& ) = delete;
-	SIRAdaptiveAdjacencyGraph& operator=( const SIRAdaptiveAdjacencyGraph& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRAdaptiveAdjacencyGraph, CAN_FALLIBLE_COPY>::Type;
+
+	SIRAdaptiveAdjacencyGraph( CopyArgument rOther )
+		: SIRAdaptiveAdjacencyGraph( rOther.m_Rows.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRAdaptiveAdjacencyGraph( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRAdaptiveAdjacencyGraph( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRAdaptiveAdjacencyGraph& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRAdaptiveAdjacencyGraph *pDestination, const SIRAdaptiveAdjacencyGraph& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRAdaptiveAdjacencyGraph( rSource.m_Rows.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRAdaptiveAdjacencyGraph();
+		return false;
+	}
+
+	bool try_copy_from( const SIRAdaptiveAdjacencyGraph& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRAdaptiveAdjacencyGraph replacement( m_Rows.get_allocator() );
+		if ( !replacement.m_Rows.try_copy_from( rOther.m_Rows ) ) {
+			return false;
+		}
+		if ( !replacement.m_Sparse.try_copy_from( rOther.m_Sparse ) ) {
+			return false;
+		}
+		if ( !replacement.m_Dense.try_copy_from( rOther.m_Dense ) ) {
+			return false;
+		}
+		replacement.m_nEdges = rOther.m_nEdges;
+		replacement.m_nStride = rOther.m_nStride;
+		replacement.m_bSorted = rOther.m_bSorted;
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRAdaptiveAdjacencyGraph( SIRAdaptiveAdjacencyGraph&& rOther ) noexcept
+		: SIRAdaptiveAdjacencyGraph( rOther.m_Rows.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRAdaptiveAdjacencyGraph& operator=( SIRAdaptiveAdjacencyGraph&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_Rows = std::move( rOther.m_Rows );
+			m_Sparse = std::move( rOther.m_Sparse );
+			m_Dense = std::move( rOther.m_Dense );
+			m_nEdges = std::exchange( rOther.m_nEdges, uint64_t( 0 ) );
+			m_nStride = std::exchange( rOther.m_nStride, 0u );
+			m_bSorted = std::exchange( rOther.m_bSorted, false );
+		}
+		return *this;
+	}
+
+	~SIRAdaptiveAdjacencyGraph( void ) noexcept = default;
+
 
 	template <typename Offset>
 	bool try_build( const SIRCSRGraph<Offset>& rSource ) noexcept
@@ -98,12 +174,17 @@ public:
 		return true;
 	}
 
+	bool empty( void ) const noexcept
+	{
+		return vertex_count() == 0;
+	}
+
 	uint32_t vertex_count( void ) const noexcept
 	{
 		return m_Rows.size();
 	}
 
-	uint64_t edge_count( void ) const noexcept
+	constexpr uint64_t edge_count( void ) const noexcept
 	{
 		return m_nEdges;
 	}
@@ -153,9 +234,9 @@ public:
 	}
 
 	template <typename Visitor>
-	void for_each_neighbor( uint32_t iVertex, Visitor& rVisitor ) const noexcept
+	void for_each_neighbor( uint32_t iVertex, Visitor& rVisitor ) const
 	{
-		SIR_ASSERT( iVertex < vertex_count() );
+		SIR_ASSERT( ( iVertex < vertex_count() ) && "SIRAdaptiveAdjacencyGraph::for_each_neighbor: iVertex < vertex_count()" );
 		const Row& rInfo = m_Rows[iVertex];
 		if ( !rInfo.bDense ) {
 			for ( uint32_t i = 0; i < rInfo.nCount; ++i ) {
@@ -198,4 +279,4 @@ private:
 	bool m_bSorted = false;
 };
 
-#endif // __SIR_ADAPTIVE_ADJACENCY_GRAPH_H__
+#endif // __SIR_ADAPTIVEADJACENCYGRAPH_H__

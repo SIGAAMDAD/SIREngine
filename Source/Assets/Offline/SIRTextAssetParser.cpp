@@ -2151,7 +2151,8 @@ Error VariantWriter::write(
 		List<PropertyInfo> props;
 		obj->get_property_list( &props );
 		bool first = true;
-		for ( const PropertyInfo& prop : props ) {
+		for ( decltype( props.begin() ) propertyIt = props.begin(); propertyIt != props.end(); ++propertyIt ) {
+			const PropertyInfo& prop = *propertyIt;
 			if ( prop.usage & PROPERTY_USAGE_STORAGE || prop.usage & PROPERTY_USAGE_SCRIPT_VARIABLE ) {
 				if ( !first ) {
 					p_store_string_func( p_store_string_ud, value_suffix );
@@ -2244,7 +2245,8 @@ Error VariantWriter::write(
 			p_store_string_func( p_store_string_ud, "[" );
 
 			bool first = true;
-			for ( const Variant& var : array ) {
+			for ( int32_t iVariant = 0; iVariant < array.size(); iVariant++ ) {
+				const Variant& var = array[iVariant];
 				if ( first ) {
 					first = false;
 				} else {

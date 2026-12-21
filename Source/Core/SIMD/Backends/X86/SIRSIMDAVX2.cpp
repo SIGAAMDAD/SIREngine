@@ -1,5 +1,17 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #include <Core/SIMD/Backends/X86/SIRSIMDAVX2.h>
 #include <Core/SIMD/Backends/X86/SIRSIMDContainerOps.h>
@@ -229,10 +241,8 @@ uint32_t SIRSIMDAVX2::eitherMask( const uint8_t *pData, uint32_t nValid, uint8_t
 		return sirSIMDX86EitherMask( pData, nValid, nFirst, nSecond );
 	}
 	const __m256i szData = _mm256_loadu_si256( reinterpret_cast<const __m256i *>( pData ) );
-	const __m256i szMatch = _mm256_or_si256(
-		_mm256_cmpeq_epi8( szData, _mm256_set1_epi8( static_cast<char>( nFirst ) ) ),
-		_mm256_cmpeq_epi8( szData, _mm256_set1_epi8( static_cast<char>( nSecond ) ) )
-	);
+	const __m256i szMatch = _mm256_or_si256( _mm256_cmpeq_epi8( szData, _mm256_set1_epi8( static_cast<char>( nFirst ) ) ),
+		_mm256_cmpeq_epi8( szData, _mm256_set1_epi8( static_cast<char>( nSecond ) ) ) );
 	return static_cast<uint32_t>( _mm256_movemask_epi8( szMatch ) );
 }
 
@@ -701,8 +711,7 @@ uint32_t SIRSIMDAVX2::findBestFit32( const SIRSIMDExtentRange& rRange, uint32_t 
 		const __m256i vPadding = _mm256_and_si256( _mm256_sub_epi32( _mm256_setzero_si256(), vOffsets ), vAlignMask );
 		const __m256i vRemaining = _mm256_sub_epi32( vSizes, vMinimum );
 		const __m256i vValid = _mm256_and_si256(
-			_mm256_cmpeq_epi32( _mm256_max_epu32( vSizes, vMinimum ), vSizes ), _mm256_cmpeq_epi32( _mm256_max_epu32( vRemaining, vPadding ), vRemaining )
-		);
+			_mm256_cmpeq_epi32( _mm256_max_epu32( vSizes, vMinimum ), vSizes ), _mm256_cmpeq_epi32( _mm256_max_epu32( vRemaining, vPadding ), vRemaining ) );
 		vExact = _mm256_and_si256( vExact, vValid );
 		const uint32_t nExact = static_cast<uint32_t>( _mm256_movemask_ps( _mm256_castsi256_ps( vExact ) ) );
 		if ( nExact != 0 ) {
@@ -756,6 +765,140 @@ bool SIRSIMDAVX2::anyMasked32( const SIRSIMDKeyRange& rRange, uint32_t nOffset, 
 uint64_t SIRSIMDAVX2::countIntersectionAndNot( const uint64_t *pLeft, const uint64_t *pRight, const uint64_t *pExcluded, uint32_t nWords ) noexcept
 {
 	return sirSIMDAVX2CountWordRange<true, true>( pLeft, pRight, pExcluded, nWords );
+}
+
+void SIRSIMDAVX2::mathBinaryFloat( float *pOutput, const float *pLeft, const float *pRight, uint32_t nCount, SIRSIMDBinaryOp eOp ) noexcept
+{
+	uint32_t i = 0;
+	for ( ; nCount - i >= 8; i += 8 ) {
+		const __m256 vL = _mm256_loadu_ps( pLeft + i );
+		const __m256 vR = _mm256_loadu_ps( pRight + i );
+		__m256 vRes;
+		switch ( eOp ) {
+		case SIRSIMDBinaryOp::Add:
+			vRes = _mm256_add_ps( vL, vR );
+			break;
+		case SIRSIMDBinaryOp::Subtract:
+			vRes = _mm256_sub_ps( vL, vR );
+			break;
+		case SIRSIMDBinaryOp::Multiply:
+			vRes = _mm256_mul_ps( vL, vR );
+			break;
+		case SIRSIMDBinaryOp::Divide:
+			vRes = _mm256_div_ps( vL, vR );
+			break;
+		default:
+			vRes = vL;
+			break;
+		}
+		_mm256_storeu_ps( pOutput + i, vRes );
+	}
+	// Fall back to SSE2 for the remaining 1-7 elements.
+	if ( i < nCount ) {
+		SIRSIMDSSE2::mathBinaryFloat( pOutput + i, pLeft + i, pRight + i, nCount - i, eOp );
+	}
+}
+
+void SIRSIMDAVX2::mathScalarFloat( float *pOutput, const float *pInput, float s, uint32_t nCount, SIRSIMDScalarOp eOp ) noexcept
+{
+	const __m256 vS = _mm256_set1_ps( s );
+	uint32_t i = 0;
+	for ( ; nCount - i >= 8; i += 8 ) {
+		const __m256 vIn = _mm256_loadu_ps( pInput + i );
+		__m256 vRes;
+		switch ( eOp ) {
+		case SIRSIMDScalarOp::Multiply:
+			vRes = _mm256_mul_ps( vIn, vS );
+			break;
+		case SIRSIMDScalarOp::Divide:
+			vRes = _mm256_div_ps( vIn, vS );
+			break;
+		default:
+			vRes = vIn;
+			break;
+		}
+		_mm256_storeu_ps( pOutput + i, vRes );
+	}
+	if ( i < nCount ) {
+		SIRSIMDSSE2::mathScalarFloat( pOutput + i, pInput + i, s, nCount - i, eOp );
+	}
+}
+
+void SIRSIMDAVX2::mathUnaryFloat( float *pOutput, const float *pInput, uint32_t nCount, SIRSIMDUnaryOp eOp ) noexcept
+{
+	const __m256 vZero = _mm256_setzero_ps();
+	uint32_t i = 0;
+	for ( ; nCount - i >= 8; i += 8 ) {
+		const __m256 vIn = _mm256_loadu_ps( pInput + i );
+		__m256 vRes;
+		switch ( eOp ) {
+		case SIRSIMDUnaryOp::Negate:
+			vRes = _mm256_sub_ps( vZero, vIn );
+			break;
+		default:
+			vRes = vIn;
+			break;
+		}
+		_mm256_storeu_ps( pOutput + i, vRes );
+	}
+	if ( i < nCount ) {
+		SIRSIMDSSE2::mathUnaryFloat( pOutput + i, pInput + i, nCount - i, eOp );
+	}
+}
+
+void SIRSIMDAVX2::mathMultiplyFloat( float *pC, const float *pA, const float *pB, uint32_t nRowsA, uint32_t nInner, uint32_t nColsB ) noexcept
+{
+	// AVX2 genuinely wider matrix multiply: process 8 elements of the inner
+	// dimension per iteration using 256-bit vectors.
+	for ( uint32_t r = 0; r < nRowsA; ++r ) {
+		for ( uint32_t c = 0; c < nColsB; ++c ) {
+			float acc = 0.0f;
+			uint32_t k = 0;
+			for ( ; nInner - k >= 8; k += 8 ) {
+				const __m256 vA = _mm256_loadu_ps( pA + r * nInner + k );
+				__m256 vAcc = _mm256_set1_ps( acc );
+				for ( uint32_t lane = 0; lane < 8; ++lane ) {
+					const __m256 vALane = _mm256_set1_ps( pA[r * nInner + k + lane] );
+					const __m256 vB = _mm256_set1_ps( pB[( k + lane ) * nColsB + c] );
+					vAcc = _mm256_add_ps( vAcc, _mm256_mul_ps( vALane, vB ) );
+				}
+				alignas( 32 ) float lanes[8];
+				_mm256_store_ps( lanes, vAcc );
+				acc = lanes[0] + lanes[1] + lanes[2] + lanes[3] + lanes[4] + lanes[5] + lanes[6] + lanes[7];
+			}
+			for ( ; k < nInner; ++k ) {
+				acc += pA[r * nInner + k] * pB[k * nColsB + c];
+			}
+			pC[r * nColsB + c] = acc;
+		}
+	}
+}
+
+bool SIRSIMDAVX2::mathEqualFloat( const float *pLeft, const float *pRight, uint32_t nCount ) noexcept
+{
+	uint32_t i = 0;
+	for ( ; nCount - i >= 8; i += 8 ) {
+		const __m256 vL = _mm256_loadu_ps( pLeft + i );
+		const __m256 vR = _mm256_loadu_ps( pRight + i );
+		const __m256 vEq = _mm256_cmp_ps( vL, vR, _CMP_EQ_OQ );
+		if ( _mm256_movemask_ps( _mm256_castps256_ps128( vEq ) ) != 0xF ||
+		     _mm256_movemask_ps( _mm256_castps256_ps128( _mm256_permute2f128_ps( vEq, vEq, 1 ) ) ) != 0xF ) {
+			return false;
+		}
+	}
+	if ( i < nCount ) {
+		return SIRSIMDSSE2::mathEqualFloat( pLeft + i, pRight + i, nCount - i );
+	}
+	return true;
+}
+
+void SIRSIMDAVX2::mathTransposeFloat( float *pOutput, const float *pInput, uint32_t nRows, uint32_t nCols ) noexcept
+{
+	for ( uint32_t r = 0; r < nRows; ++r ) {
+		for ( uint32_t c = 0; c < nCols; ++c ) {
+			pOutput[c * nRows + r] = pInput[r * nCols + c];
+		}
+	}
 }
 
 #endif

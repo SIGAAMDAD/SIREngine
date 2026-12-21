@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONFIG_TYPES_H__
-#define __SIR_CONFIG_TYPES_H__
+#ifndef __SIR_CONFIGTYPES_H__
+#define __SIR_CONFIGTYPES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -102,4 +102,4 @@ struct SIRConfigDiagnostic
 	uint32_t nFormatErrorCode;
 };
 
-#endif // __SIR_CONFIG_TYPES_H__
+#endif // __SIR_CONFIGTYPES_H__

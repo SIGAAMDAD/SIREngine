@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_TASK_SCHEDULER_H__
-#define __SIR_TASK_SCHEDULER_H__
+#ifndef __SIR_TASKSCHEDULER_H__
+#define __SIR_TASKSCHEDULER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -27,6 +27,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Jobs/SIRTaskTypes.h>
 #include <Core/Platform/Shared/Threading/SIRSync.h>
 #include <Core/Platform/Shared/Threading/SIRThread.h>
+#include <Core/Platform/Shared/Threading/SIRSemaphore.h>
 #include <atomic>
 #include <Core/Memory/Storage/SIRStorageTypes.h>
 
@@ -129,6 +130,9 @@ public:
 	bool submitCompiled( SIRCompiledCPUWork& rWork ) noexcept;
 	bool runCompiledInline( SIRCompiledCPUWork& rWork ) noexcept;
 	bool waitCompiled( const SIRCompiledCPUWork *pWork, uint32_t nCount ) noexcept;
+	// Suspended callbacks retain their dependencies and may be resumed or completed by their owner.
+	bool resumeTask( SIRTaskHandle task ) noexcept;
+	bool completeSuspended( SIRTaskHandle task, SIRTaskResult eResult ) noexcept;
 	bool cancel( SIRTaskHandle task ) noexcept;
 	bool isCancellationRequested( SIRTaskHandle task ) noexcept;
 	SIRTaskState getState( SIRTaskHandle task ) noexcept;
@@ -141,22 +145,39 @@ public:
 	bool releaseTask( SIRTaskHandle task ) noexcept;
 	// Observe a terminal state and recycle its handle with one lock acquisition.
 	bool consumeTerminal( SIRTaskHandle task, SIRTaskState *state ) noexcept;
-	// Nonterminal entries receive TaskInvalid; terminal handles are recycled.
-	uint32_t consumeTerminals( const SIRTaskHandle *tasks, uint32_t count, SIRTaskState *states ) noexcept;
+	// Nonterminal entries receive TaskInvalid (or TaskSuspended when requested);
+	// terminal handles are recycled under a single scheduler lock.
+	uint32_t consumeTerminals( const SIRTaskHandle *tasks, uint32_t count, SIRTaskState *states, bool bObserveSuspended = false ) noexcept;
 	// Executes owner-affine callbacks only on the initialization thread.
 	uint32_t pumpMain( uint32_t nMaximumTasks ) noexcept;
 	// Owner-thread CPU fallback for configurations with zero workers.
 	uint32_t pumpCPU( uint32_t nMaximumTasks ) noexcept;
 	// Optional owner assistance for CPU callbacks that cannot block on the owner.
 	uint32_t assistCPU( uint32_t nMaximumTasks ) noexcept;
+	// Bounded main-owner service: main, CPU fallback/assistance, and providers
+	// explicitly bound to the same owner (e.g. the SDL/OpenGL context thread).
+	// Does not poll native fences or complete a deferred callback.
+	uint64_t pumpOwner( uint32_t nMaximumPerExecutor, bool bAssistCPU = false ) noexcept;
 	// Each provider registers exactly one callback owner. The caller is the
 	// render/physics/audio safe-point thread, never the realtime audio callback.
 	bool bindProviderOwner( SIRTaskExecutor eExecutor ) noexcept;
 	uint32_t pumpProvider( SIRTaskExecutor eExecutor, uint32_t nMaximumTasks ) noexcept;
+	// Provider owner only; checks ready work before sleeping. A false return
+	// includes timeout or an explicit wake without ready work.
+	bool waitProviderReady( SIRTaskExecutor eExecutor, uint64_t nTimeoutNs ) noexcept;
+	bool wakeProvider( SIRTaskExecutor eExecutor ) noexcept;
+	// Main owner snapshots progress before pumping, then waits only if unchanged
+	// and no owner-affine work is already ready. True means service again.
+	uint64_t progressRevision( void ) const noexcept;
+	bool waitOwnerProgress( uint64_t nObserved, uint64_t nTimeoutNs ) noexcept;
+	void notifyOwner( void ) noexcept;
 	// Only the registered provider owner may signal a deferred task. Cancellation
 	// keeps provider-owned resources alive until this acknowledgement arrives.
 	bool completeProvider( SIRTaskHandle task, SIRTaskResult eResult ) noexcept;
 	uint32_t getActiveCount( void ) noexcept;
+	bool isQuiescent( void ) noexcept;
+	uint32_t taskCapacity( void ) const noexcept;
+	uint32_t dependencyCapacity( void ) const noexcept;
 	// Immutable after successful initialization and until shutdown.
 	uint32_t getWorkerCount( void ) const noexcept
 	{
@@ -183,6 +204,9 @@ private:
 	void endWorkerProfile( uint32_t nWorker, uint64_t nStart ) noexcept;
 	bool isCurrentHandleLocked( SIRTaskHandle task ) const noexcept;
 	void enqueueLocked( uint32_t nSlot ) noexcept;
+	void notifyOwnerLocked( void ) noexcept;
+	bool hasOwnerWorkLocked( void ) const noexcept;
+	void wakeProviderLocked( uint32_t iProvider ) noexcept;
 	uint32_t dequeueLocked( SIRTaskExecutor eExecutor, uint32_t nWorker = UINT32_MAX ) noexcept;
 	uint32_t dequeueQueueLocked( SIRTaskQueue& queue, bool bFromTail ) noexcept;
 	uint32_t selectPriorityLocked( SIRTaskQueue& queue ) noexcept;
@@ -238,6 +262,13 @@ private:
 	SIRThreadId m_OwnerThread;
 	SIRThreadId m_ProviderOwners[3];
 	bool m_bProviderBound[3];
+	SIRSemaphore m_providerEvents[3];
+	bool m_bProviderWaiting[3]{};
+	bool m_bProviderNotified[3]{};
+	SIRSemaphore m_ownerEvent;
+	bool m_bOwnerWaiting = false;
+	bool m_bOwnerNotified = false;
+	std::atomic<uint64_t> m_nProgress{ 0 };
 	SIRTaskQueue m_GlobalQueues[static_cast<uint32_t>( SIRTaskExecutor::TaskExecCount )];
 	uint32_t m_nFreeHead;
 	uint32_t m_nFreeEdgeHead;
@@ -248,6 +279,7 @@ private:
 	std::atomic<uint32_t> m_nReadyCpu;
 	uint32_t m_nActive;
 	uint32_t m_nPendingProviders;
+	uint32_t m_nManagedTasks = 0;
 	uint32_t m_nExecutingProviders;
 	uint64_t m_nSubmitted;
 	uint64_t m_nExecuted;
@@ -261,4 +293,4 @@ private:
 	bool m_bEverInitialized;
 };
 
-#endif // __SIR_TASK_SCHEDULER_H__
+#endif // __SIR_TASKSCHEDULER_H__

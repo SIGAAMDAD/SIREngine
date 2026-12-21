@@ -1,5 +1,17 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #include <Core/SIMD/SIRSIMD.h>
 #include <Core/SIMD/Backends/Scalar/SIRSIMDScalar.h>
@@ -25,7 +37,6 @@
 struct SIRSIMDDispatch
 {
 	SIRSIMDCapabilities capabilities{};
-	const SIRSIMDMathKernelTable *pMath{};
 	SIRSIMDKernelTable *pGeneral{};
 	SIRSIMDKernelTable *pPacking{};
 	SIRSIMDKernelTable *pBitManipulation{};
@@ -35,6 +46,7 @@ struct SIRSIMDDispatch
 	SIRSIMDKernelTable *pCRC32{};
 	SIRSIMDKernelTable *pPopcnt{};
 	SIRSIMDKernelTable *pAVX512{};
+	SIRSIMDKernelTable *pMath{};
 };
 
 static SIRSIMDScalar& getScalar( void ) noexcept
@@ -66,21 +78,21 @@ static SIRSIMDDispatch createDispatch( void ) noexcept
 	state.capabilities.bNEON = supports( nFlags, SIRCPUFeature::CpuFeatureNeon );
 
 	state.pGeneral = &getScalar();
-	state.pMath = &sirGetScalarMathKernels();
 	state.pFindU32 = state.pGeneral;
 	state.pPacking = state.pGeneral;
 	state.pBitManipulation = state.pGeneral;
 	state.pCountBits = state.pGeneral;
 	state.pSumFloat = state.pGeneral;
 	state.pCRC32 = state.pGeneral;
+	state.pMath = state.pGeneral;
 
 #if SIR_SIMD_X86
 	if ( state.capabilities.bSSE2 ) {
 		static SIRSIMDSSE2 backend;
-		state.pMath = &sirGetSSE2MathKernels();
 		state.pGeneral = &backend;
 		state.pFindU32 = &backend;
 		state.pCountBits = &backend;
+		state.pMath = &backend;
 	}
 	if ( state.capabilities.bSSE3 ) {
 		static SIRSIMDSSE3 backend;
@@ -93,7 +105,6 @@ static SIRSIMDDispatch createDispatch( void ) noexcept
 	}
 	if ( state.capabilities.bSSE41 ) {
 		static SIRSIMDSSE41 backend;
-		state.pMath = &sirGetSSE41MathKernels();
 		state.pFindU32 = &backend;
 	}
 	if ( state.capabilities.bSSE42 ) {
@@ -102,7 +113,6 @@ static SIRSIMDDispatch createDispatch( void ) noexcept
 	}
 	if ( state.capabilities.bAVX ) {
 		static SIRSIMDAVX backend;
-		state.pMath = &sirGetAVXMathKernels();
 		state.pSumFloat = &backend;
 	}
 	if ( state.capabilities.bAVX2 ) {
@@ -111,6 +121,7 @@ static SIRSIMDDispatch createDispatch( void ) noexcept
 		state.pPacking = &backend;
 		state.pFindU32 = &backend;
 		state.pCountBits = &backend;
+		state.pMath = &backend;
 	}
 #if defined( __x86_64__ ) || defined( _M_X64 )
 	if ( supports( nFlags, SIRCPUFeature::CpuFeatureBmi2 ) ) {
@@ -133,7 +144,6 @@ static SIRSIMDDispatch createDispatch( void ) noexcept
 #if SIR_SIMD_ARM64
 	if ( state.capabilities.bNEON ) {
 		static SIRSIMDNEON backend;
-		state.pMath = &sirGetNEONMathKernels();
 		state.pGeneral = &backend;
 		state.pCountBits = &backend;
 	}
@@ -233,7 +243,7 @@ SIRSIMDKernelTable& SIRSIMD::getCRCKernels( void ) noexcept
 	return *getDispatch().pCRC32;
 }
 
-const SIRSIMDMathKernelTable& SIRSIMD::getMathKernels( void ) noexcept
+SIRSIMDKernelTable& SIRSIMD::getMathKernels( void ) noexcept
 {
 	return *getDispatch().pMath;
 }

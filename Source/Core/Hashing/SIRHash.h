@@ -36,9 +36,11 @@ public:
 	explicit SIRHash( const SIRHash& ) noexcept = default;
 	explicit SIRHash( SIRHash&& ) noexcept = default;
 	virtual ~SIRHash() noexcept = default;
+
 	SIRHash& operator=( const SIRHash& ) noexcept = default;
 	SIRHash& operator=( SIRHash&& ) noexcept = default;
-	[[nodiscard]] virtual uint64_t getDefaultSeed() const noexcept;
+
+	[[nodiscard]] virtual uint64_t getDefaultSeed( void ) const noexcept;
 	[[nodiscard]] uint64_t hashBytes( const void *pBytes, size_t nBytes ) const noexcept;
 	[[nodiscard]] uint64_t hashBytes( const void *pBytes, size_t nBytes, uint64_t nSeed ) const noexcept;
 

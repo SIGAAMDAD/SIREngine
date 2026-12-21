@@ -15,7 +15,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/VFS/SIRDiskCache.h>
 
-#include <Core/Hashing/SIRHashOps.h>
+#include <Core/Base/SIRHashOps.h>
 #include <Core/Platform/Shared/Threading/SIRScopedLock.h>
 #include <Core/Platform/Shared/Files/SIRPlatformFile.h>
 #include <Core/Platform/Shared/Files/SIRPlatformFileMapping.h>
@@ -30,7 +30,7 @@ constexpr char CACHE_MAGIC[8] = { 'S', 'I', 'R', 'C', 'A', 'C', 'H', '1' };
 static void cacheWrite64( uint8_t *pBytes, uint64_t nValue ) noexcept
 {
 	for ( uint32_t i = 0; i < 8; ++i ) {
-		pBytes[i] = (uint8_t)( nValue >> ( i * 8 ) );
+		pBytes[i] = ( uint8_t )( nValue >> ( i * 8 ) );
 	}
 }
 
@@ -38,7 +38,7 @@ static uint64_t cacheRead64( const uint8_t *pBytes ) noexcept
 {
 	uint64_t nValue = 0;
 	for ( uint32_t i = 0; i < 8; ++i ) {
-		nValue |= (uint64_t)pBytes[i] << ( i * 8 );
+		nValue |= ( uint64_t )pBytes[i] << ( i * 8 );
 	}
 	return nValue;
 }
@@ -46,8 +46,8 @@ static uint64_t cacheRead64( const uint8_t *pBytes ) noexcept
 static bool cachePath( const SIRVFSPath& rRoot, uint64_t nHash, SIRVFSPath& rPath ) noexcept
 {
 	char szName[21];
-	const int nLength = snprintf( szName, sizeof( szName ), "%016llx.bin", (unsigned long long)nHash );
-	return nLength == 20 && rRoot.tryJoin( { szName, 20 }, rPath ) == SIRVFSPathResult::VfsPathOk;
+	const int nLength = snprintf( szName, sizeof( szName ), "%016llx.bin", ( unsigned long long )nHash );
+	return nLength == 20 && rRoot.tryJoin( { szName, 20 }, rPath ) == SIRVFSPathResult::Ok;
 }
 
 static bool cacheFileHash( SIRStringView name, uint64_t& nHash ) noexcept
@@ -59,9 +59,9 @@ static bool cacheFileHash( SIRStringView name, uint64_t& nHash ) noexcept
 	for ( uint32_t i = 0; i < 16; ++i ) {
 		const char ch = name[i];
 		if ( ch >= '0' && ch <= '9' ) {
-			nHash = ( nHash << 4 ) | (uint64_t)( ch - '0' );
+			nHash = ( nHash << 4 ) | ( uint64_t )( ch - '0' );
 		} else if ( ch >= 'a' && ch <= 'f' ) {
-			nHash = ( nHash << 4 ) | (uint64_t)( ch - 'a' + 10 );
+			nHash = ( nHash << 4 ) | ( uint64_t )( ch - 'a' + 10 );
 		} else {
 			return false;
 		}
@@ -105,7 +105,7 @@ SIRVFSResult SIRDiskCache::initialize( SIRVirtualFileSystem& rVFS, uint64_t nBud
 	if ( m_pVFS || nBudgetBytes < CACHE_HEADER_BYTES || !nMaximumEntries ) {
 		return SIRVFSResult::VfsInvalidArgument;
 	}
-	if ( m_Root.tryAssign( "cache://artifacts" ) != SIRVFSPathResult::VfsPathOk ) {
+	if ( m_Root.tryAssign( "cache://artifacts" ) != SIRVFSPathResult::Ok ) {
 		return SIRVFSResult::VfsInvalidArgument;
 	}
 	if ( !m_Entries.reserve( nMaximumEntries ) || !m_Scan.reserve( nMaximumEntries ) ) {
@@ -116,7 +116,7 @@ SIRVFSResult SIRDiskCache::initialize( SIRVirtualFileSystem& rVFS, uint64_t nBud
 		return eCreate;
 	}
 	SIRVFSPath lockPath;
-	if ( m_Root.tryJoin( ".cache.lock", lockPath ) != SIRVFSPathResult::VfsPathOk ) {
+	if ( m_Root.tryJoin( ".cache.lock", lockPath ) != SIRVFSPathResult::Ok ) {
 		return SIRVFSResult::VfsInvalidArgument;
 	}
 	const SIRVFSResult eLock = rVFS.lockDirectoryFile( lockPath, m_Lock );
@@ -231,7 +231,7 @@ SIRVFSResult SIRDiskCache::readEntry( SIRStringView key, SIRCacheLease& rLease, 
 		return SIRVFSResult::VfsBusy; // Hash collision: do not overwrite a different key.
 	}
 	const uint64_t nOffset = CACHE_HEADER_BYTES + nKeyBytes;
-	if ( bVerifyPayload && SIRHashOps::fnv64( pData + nOffset, (size_t)nPayloadBytes ) != nDigest ) {
+	if ( bVerifyPayload && SIRHashOps::fnv64( pData + nOffset, ( size_t )nPayloadBytes ) != nDigest ) {
 		static_cast<void>( rLease.release() );
 		return SIRVFSResult::VfsIoError;
 	}
@@ -258,8 +258,7 @@ SIRVFSResult SIRDiskCache::lookup( SIRStringView key, SIRCacheLease& rLease ) no
 			if ( observation.eMedium == SIRStorageMedium::StorageMediumRotational ) {
 				// HDD: use sequential for better throughput
 				eAdvice = SIRStorageAdvice::StorageAdviceSequential;
-			} else if ( observation.eMedium == SIRStorageMedium::StorageMediumSolidState &&
-					   ( observation.eBus == SIRStorageBus::StorageBusNVMe ) ) {
+			} else if ( observation.eMedium == SIRStorageMedium::StorageMediumSolidState && ( observation.eBus == SIRStorageBus::StorageBusNVMe ) ) {
 				// NVMe: random is fine, but sequential hint can help with prefetching
 				eAdvice = SIRStorageAdvice::StorageAdviceWillNeed;
 			}
@@ -440,9 +439,8 @@ SIRVFSResult SIRDiskCache::applyStorageHints( SIRCacheLease& rLease, SIRStorageA
 	}
 
 	SIRPlatformFileMapping& mapping = rLease.m_Mapping;
-	return mapping.advise( rLease.m_nOffset, rLease.m_nBytes, eAdvice ) == SIRPlatformStorageResult::PlatformStorageOk
-			   ? SIRVFSResult::VfsOk
-			   : SIRVFSResult::VfsIoError;
+	return mapping.advise( rLease.m_nOffset, rLease.m_nBytes, eAdvice ) == SIRPlatformStorageResult::PlatformStorageOk ? SIRVFSResult::VfsOk
+																													   : SIRVFSResult::VfsIoError;
 }
 
 SIRPlatformStorageResult SIRDiskCache::queryStorage( SIRPlatformStorageObservation& rObservation ) noexcept
@@ -451,27 +449,12 @@ SIRPlatformStorageResult SIRDiskCache::queryStorage( SIRPlatformStorageObservati
 		return SIRPlatformStorageResult::PlatformStorageInvalid;
 	}
 
-	// Open the cache directory to get a native file handle for storage discovery
-	SIRVFSFile *pDirFile = nullptr;
-	const SIRFileResult eOpen = m_pVFS->open( m_Root, static_cast<uint32_t>( SIRVFSAccess::VfsAccessRead ), &pDirFile );
-	if ( eOpen != SIRFileResult::FileOk ) {
+	if ( !m_pRootPin ) {
 		return SIRPlatformStorageResult::PlatformStorageInvalid;
 	}
-
-	// Get native handle from the file (SIRVFSNativeFile provides getNativeHandle)
-	void *pNativeHandle = pDirFile->getNativeHandle();
-	if ( pNativeHandle == nullptr ) {
-		m_pVFS->close( &pDirFile );
+	const SIRPlatformFile *pFile = static_cast<const SIRPlatformFile *>( m_pRootPin->getNativeHandle() );
+	if ( !pFile ) {
 		return SIRPlatformStorageResult::PlatformStorageUnsupported;
 	}
-
-	SIRPlatformStorageResult eStorageResult;
-#if SIR_PLATFORM_WIN32
-	eStorageResult = SIRPlatformStorageQuery::queryNativeFile( static_cast<HANDLE>( pNativeHandle ), &rObservation );
-#elif PlatformLinux
-	eStorageResult = SIRPlatformStorageQuery::queryNativeFile( static_cast<int>( reinterpret_cast<uintptr_t>( pNativeHandle ) ), &rObservation );
-#endif
-
-	m_pVFS->close( &pDirFile );
-	return eStorageResult;
+	return SIRPlatformStorageQuery::queryNativeFile( pFile->getNativeHandle(), &rObservation );
 }

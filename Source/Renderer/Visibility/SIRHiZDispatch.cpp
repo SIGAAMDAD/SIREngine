@@ -17,7 +17,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 static bool sirHiZIsCanonicalLayout( const SIRHiZLayout& layout ) noexcept
 {
-	SIRHiZLayout expected {};
+	SIRHiZLayout expected{};
 	if ( sirHiZCalculateLayout( layout.nWidth, layout.nHeight, &expected ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return false;
 	}
@@ -34,8 +34,7 @@ static bool sirHiZIsCanonicalLayout( const SIRHiZLayout& layout ) noexcept
 	return true;
 }
 
-SIRGraphicsResult sirHiZPlanDispatches( const SIRHiZLayout& layout, const SIRHiZDepthInput& depth,
-                                          SIRHiZDispatchPlan *pPlan ) noexcept
+SIRGraphicsResult sirHiZPlanDispatches( const SIRHiZLayout& layout, const SIRHiZDepthInput& depth, SIRHiZDispatchPlan *pPlan ) noexcept
 {
 	if ( pPlan == nullptr || !sirHiZIsCanonicalLayout( layout ) ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -48,10 +47,11 @@ SIRGraphicsResult sirHiZPlanDispatches( const SIRHiZLayout& layout, const SIRHiZ
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 	if ( source.eFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D16_UNORM && source.eFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D24_UNORM_S8_UINT &&
-	     source.eFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D32_FLOAT ) {
+		 source.eFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D32_FLOAT ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	if ( ( source.nUsage & static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED) ) == 0 || ( source.nUsage & static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_DEPTH_STENCIL) ) == 0 ) {
+	if ( ( source.nUsage & static_cast<uint32_t>( SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED ) ) == 0 ||
+		 ( source.nUsage & static_cast<uint32_t>( SIRGraphicsUsage::SIR_GRAPHICS_USAGE_DEPTH_STENCIL ) ) == 0 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 	if ( depth.eConvention != SIRVisibilityDepthConvention::VisibilityReverseZ ) {
@@ -67,26 +67,28 @@ SIRGraphicsResult sirHiZPlanDispatches( const SIRHiZLayout& layout, const SIRHiZ
 	if ( rect.nLeft >= rect.nRight || rect.nTop >= rect.nBottom ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	const uint64_t nRectWidth = ( uint64_t )( static_cast<int64_t>(rect.nRight) - rect.nLeft );
-	const uint64_t nRectHeight = ( uint64_t )( static_cast<int64_t>(rect.nBottom) - rect.nTop );
-	if ( static_cast<uint64_t>(rect.nRight) > source.nWidth || static_cast<uint64_t>(rect.nBottom) > source.nHeight ) {
+	const uint64_t nRectWidth = (uint64_t)( static_cast<int64_t>( rect.nRight ) - rect.nLeft );
+	const uint64_t nRectHeight = (uint64_t)( static_cast<int64_t>( rect.nBottom ) - rect.nTop );
+	if ( static_cast<uint64_t>( rect.nRight ) > source.nWidth || static_cast<uint64_t>( rect.nBottom ) > source.nHeight ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 	if ( nRectWidth != layout.nWidth || nRectHeight != layout.nHeight ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 
-	SIRHiZDispatchPlan plan {};
-	plan.pyramid = { layout.nWidth,
-	                 layout.nHeight,
-	                 1,
-	                 1,
-	                 layout.nMipCount,
-	                 1,
-	                 static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED) | static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_STORAGE),
-	                 SIRGraphicsTextureDimension::SIR_GRAPHICS_TEXTURE_2D,
-	                 SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_R32_FLOAT,
-	                 SIRGraphicsMemoryClass::SIR_GRAPHICS_MEMORY_GPU_LOCAL };
+	SIRHiZDispatchPlan plan{};
+	plan.pyramid = {
+		layout.nWidth,
+		layout.nHeight,
+		1,
+		1,
+		layout.nMipCount,
+		1,
+		static_cast<uint32_t>( SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED ) | static_cast<uint32_t>( SIRGraphicsUsage::SIR_GRAPHICS_USAGE_STORAGE ),
+		SIRGraphicsTextureDimension::SIR_GRAPHICS_TEXTURE_2D,
+		SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_R32_FLOAT,
+		SIRGraphicsMemoryClass::SIR_GRAPHICS_MEMORY_GPU_LOCAL
+	};
 	plan.nPassCount = layout.nMipCount;
 	constexpr uint32_t WORKGROUP_SIZE = 8;
 	for ( uint32_t iMip = 0; iMip < layout.nMipCount; ++iMip ) {
@@ -99,8 +101,8 @@ SIRGraphicsResult sirHiZPlanDispatches( const SIRHiZLayout& layout, const SIRHiZ
 		pass.parameters.nSourceHeight = pass.bCopyDepth ? source.nHeight : layout.szMips[iMip - 1].nHeight;
 		pass.parameters.nDestinationWidth = destination.nWidth;
 		pass.parameters.nDestinationHeight = destination.nHeight;
-		pass.parameters.nSourceOriginX = pass.bCopyDepth ? static_cast<uint32_t>(rect.nLeft) : 0;
-		pass.parameters.nSourceOriginY = pass.bCopyDepth ? static_cast<uint32_t>(rect.nTop) : 0;
+		pass.parameters.nSourceOriginX = pass.bCopyDepth ? static_cast<uint32_t>( rect.nLeft ) : 0;
+		pass.parameters.nSourceOriginY = pass.bCopyDepth ? static_cast<uint32_t>( rect.nTop ) : 0;
 		pass.nWorkgroupsX = destination.nWidth / WORKGROUP_SIZE + ( destination.nWidth % WORKGROUP_SIZE != 0 );
 		pass.nWorkgroupsY = destination.nHeight / WORKGROUP_SIZE + ( destination.nHeight % WORKGROUP_SIZE != 0 );
 	}

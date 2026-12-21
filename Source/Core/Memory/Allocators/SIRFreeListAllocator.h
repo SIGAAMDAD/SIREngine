@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FREE_LIST_ALLOCATOR_H__
-#define __SIR_FREE_LIST_ALLOCATOR_H__
+#ifndef __SIR_FREELISTALLOCATOR_H__
+#define __SIR_FREELISTALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -41,15 +41,19 @@ public:
 	SIRFreeListAllocator( const SIRFreeListAllocator& ) = delete;
 	SIRFreeListAllocator& operator=( const SIRFreeListAllocator& ) = delete;
 
-	bool init(
-		SIRMemorySegment *pSegment,
+	bool init( SIRMemorySegment *pSegment,
 		uint32_t nCommitIncrementBytes = 65536,
-		uint32_t nSmallReserveBytes = 0,
-		const SIRSmallBlockHeapConfig& config = {}
-	);
+		uint32_t nSmallReserveBytes = SIRSmallBlockHeap::AUTO_RESERVE,
+		const SIRSmallBlockHeapConfig& config = {} );
 	// Cold configuration only; never invalidates committed or live storage.
 	bool releaseUnusedSmallReservation( void );
 	void *alloc( uint32_t nBytes, uint32_t nAlignment = 16 );
+	// Candidate limit, not an OS commitment/time guarantee. Retry alloc() for exhaustive recovery.
+	void *allocBounded( uint32_t nBytes, uint32_t nAlignment, uint32_t nMaximumCandidates );
+	// Unlike allocBounded(), also limits deferred maintenance steps. OS calls remain cold operations.
+	void *allocBudgeted( uint32_t nBytes, uint32_t nAlignment, uint32_t nMaximumCandidates, uint32_t nMaximumMaintenanceSteps );
+	uint32_t serviceDeferred( uint32_t nMaximumSteps );
+	void drainDeferred( void );
 	bool free( void *pMemory );
 	// Preserve the address and existing payload; failure leaves the allocation live.
 	bool resizeInPlace( void *pMemory, uint32_t nBytes );
@@ -64,8 +68,12 @@ public:
 	uint32_t getAllocatedBlockBytes( void ) const;
 
 private:
+	friend class SIRAllocationRouter;
+	void *allocInternal( uint32_t nBytes, uint32_t nAlignment, uint32_t& rRemaining, uint32_t *pMaintenance = nullptr );
 	friend class SIRGeneralHeap;
 	friend class SIRBoundaryHeapOps;
+	friend class SIRSharedHeapRegions;
+	bool initForOwner( SIRMemorySegment *pSegment, const void *pParent );
 
 	void removeSelectedFree( uint32_t nOffset, uint32_t nClass )
 	{
@@ -82,7 +90,7 @@ private:
 	void removeFreeAtClass( uint32_t nOffset, uint32_t nClass );
 	void updateNextPrev( uint32_t nOffset );
 	void flushPending( void );
-	bool grow( uint32_t nMinimumBytes );
+	bool grow( uint32_t nMinimumBytes, bool bAllowTransfer );
 	bool requiredBytes( uint32_t nBytes, uint32_t nAlignment, uint32_t *pBytes ) const;
 	uint32_t usedBytes( uint32_t nOffset, uint32_t nBytes, uint32_t nAlignment, uint32_t *pUserOffset ) const;
 	void *allocateBlock( uint32_t nOffset, uint32_t nUsed, uint32_t nUserOffset, uint32_t nClass );
@@ -94,14 +102,21 @@ private:
 	uint32_t m_nCommittedBytes;
 	uint32_t m_nCapacityBytes;
 	uint64_t m_nPageSize = 0;
+	uint32_t m_nPageShift = 0;
+	bool m_bAutoSmallReserve = false;
+	bool m_bOwnsSegment = true;
 	uint32_t m_nIncrementBytes;
 	uint64_t m_nNonemptyClasses;
 	uint32_t m_nFreeHeads[SIR_FREE_CLASSES];
 	uint32_t m_nLastBlock;
-	uint32_t m_nPendingOffset = SIRHeapBlock::NONE;
+	static constexpr uint32_t SIR_DEFERRED_COUNT = 256;
+	uint32_t m_szDeferredOffsets[SIR_DEFERRED_COUNT]{};
+	uint32_t m_nDeferredBytes = 0;
+	uint32_t m_nDeferredServiceCursor = 0;
+	uint32_t m_nDeferredCount = 0;
 	uint32_t m_nAllocatedBlockBytes;
 	uint32_t m_nAllocationCount;
-	bool m_bSparse = false;
+	uint32_t m_nMissingPages = 0;
 };
 
-#endif // __SIR_FREE_LIST_ALLOCATOR_H__
+#endif // __SIR_FREELISTALLOCATOR_H__

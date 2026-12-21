@@ -29,16 +29,25 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <slang.h>
 #include <slang-com-ptr.h>
 
+/**
+ * @brief The runtime representation of a compiled shader.
+ */
 class SIRCachedShader final
 {
 public:
-	explicit SIRCachedShader( slang::IModule *pModule ) noexcept;
+	explicit SIRCachedShader( const Slang::ComPtr<slang::IModule>& pModule ) noexcept;
+	SIRCachedShader( const SIRCachedShader& ) noexcept = default;
+	SIRCachedShader( SIRCachedShader&& ) noexcept = default;
 	~SIRCachedShader() noexcept = default;
 
 	const SIRResourcePtr<SIRRenderShader>& getHardware( void ) const noexcept;
 	const Slang::ComPtr<slang::IModule> getModule( void ) const noexcept;
 
+	constexpr const uint64_t getVariantKey( void ) const noexcept;
+
 private:
+	uint64_t m_nShaderVariantKey;
+
 	SIRResourcePtr<SIRRenderShader> m_pShader;
 	Slang::ComPtr<slang::IModule> m_pModule;
 };

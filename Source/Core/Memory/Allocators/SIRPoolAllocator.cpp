@@ -14,9 +14,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Memory/Allocators/SIRPoolAllocator.h>
-#include <Core/Algorithms/SIRArithmeticOps.h>
 #include <Core/Memory/SIRMemoryManager.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 #include <Core/Memory/SIRMemorySegment.h>
 
 #include <cstring>
@@ -43,6 +42,10 @@ SIRPoolAllocator::SIRPoolAllocator( void )
 bool SIRPoolAllocator::init( SIRMemorySegment *pSegment, uint32_t nObjectBytes, uint32_t nAlignment, uint64_t nCommitIncrementBytes )
 {
 	if ( m_pSegment != nullptr || pSegment == nullptr || pSegment->getBase() == nullptr || nObjectBytes == 0 || !SIR_IS_POWER_OF_TWO( nAlignment ) ) {
+		return false;
+	}
+	SIRSegmentOwnershipClaim claim( pSegment, this );
+	if ( !claim ) {
 		return false;
 	}
 
@@ -96,7 +99,7 @@ bool SIRPoolAllocator::init( SIRMemorySegment *pSegment, uint32_t nObjectBytes, 
 		return false;
 	}
 
-	uint64_t *pLiveBits = static_cast<uint64_t *>( pManager->allocateMetadata( nWords * sizeof( uint64_t ), alignof( uint64_t ), pSegment->getDomain() ) );
+	uint64_t *pLiveBits = static_cast<uint64_t *>( pManager->allocateRecyclableMetadata( nWords * sizeof( uint64_t ), pSegment->getDomain() ) );
 	if ( pLiveBits == nullptr ) {
 		return false;
 	}
@@ -121,6 +124,7 @@ bool SIRPoolAllocator::init( SIRMemorySegment *pSegment, uint32_t nObjectBytes, 
 	m_nFreshIndex = 0;
 	m_nFreeHead = SIR_POOL_INVALID_SLOT;
 	m_nLiveCount = 0;
+	claim.retain();
 	return true;
 }
 
@@ -141,8 +145,7 @@ bool SIRPoolAllocator::commitToSlotCount( uint32_t nSlots )
 
 	uint64_t nTarget = 0;
 	if ( !SIRFixedSlotStorage::commitmentTarget(
-			 nRequestedEnd, m_nCommitIncrementBytes, m_pSegment->getReservedBytes(), m_pSegment->getPageSize(), nTarget
-		 ) ) {
+			 nRequestedEnd, m_nCommitIncrementBytes, m_pSegment->getReservedBytes(), m_pSegment->getPageSize(), nTarget ) ) {
 		return false;
 	}
 
@@ -178,7 +181,7 @@ bool SIRPoolAllocator::reset( bool bDecommit )
 	m_nMagazineCount = 0;
 	m_nFreshIndex = 0;
 	m_nFreeHead = SIR_POOL_INVALID_SLOT;
-	std::memset( m_pLiveBits, 0, ( static_cast<size_t>( m_nLiveBitmapWords * sizeof( uint64_t ) ) ) );
+	// Every live bit is already clear: reset requires zero outstanding slots.
 	return true;
 }
 
@@ -187,7 +190,13 @@ bool SIRPoolAllocator::shutdown( void )
 	if ( !reset( true ) ) {
 		return false;
 	}
+	if ( !m_pSegment->getManager()->releaseRecyclableMetadata( m_pLiveBits, m_nLiveBitmapWords * sizeof( uint64_t ), m_pSegment->getDomain() ) ) {
+		return false;
+	}
 
+	if ( !m_pSegment->releaseAllocator( this ) ) {
+		return false;
+	}
 	m_pSegment = nullptr;
 	m_pBase = nullptr;
 	m_nStrideReciprocal = 0;

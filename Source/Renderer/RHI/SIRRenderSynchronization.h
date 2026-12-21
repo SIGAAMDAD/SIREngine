@@ -16,10 +16,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_RENDER_SYNCHRONIZATION_H__
 #define __SIR_RENDER_SYNCHRONIZATION_H__
 
+#include "Core/Platform/SIRCompiler.h"
 #include <Core/SIRPCH.h>
 
 // clang-format off
-#ifndef SIR_PRAGMA_ONCE_SUPPORTED
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
@@ -35,7 +36,7 @@ class SIRRenderSynchronization : public SIRRenderResource
 public:
 	SIRRenderSynchronization( const SIRRenderSynchronization& ) noexcept = delete;
 	SIRRenderSynchronization( SIRRenderSynchronization&& ) noexcept = delete;
-	virtual ~SIRRenderSynchronization() noexcept;
+	~SIRRenderSynchronization() noexcept override = default;
 
 	SIRRenderSynchronization& operator=( const SIRRenderSynchronization& ) noexcept = delete;
 	SIRRenderSynchronization& operator=( SIRRenderSynchronization&& ) noexcept = delete;
@@ -44,13 +45,13 @@ public:
 	 * @brief Waits for the synchronization object to be signaled, or until the timeout expires.
 	 * @param nTimeoutNS The timeout in nanoseconds. Defaults to infinite.
 	 */
-	virtual void wait( uint64_t nTimeoutNS = std::numeric_limits<uint64_t>::max() ) noexcept = 0;
+	virtual void wait( uint64_t nTimeoutNS = UINT64_MAX ) noexcept = 0;
 
 	/**
 	 * @brief Polls the synchronization object to check if it is signaled.
 	 * @return True if the object is signaled, false otherwise.
 	 */
-	virtual bool poll( void ) noexcept = 0;
+	SIR_NODISCARD virtual bool poll( void ) noexcept = 0;
 
 	/**
 	 * @brief Signals the synchronization object.
@@ -58,9 +59,10 @@ public:
 	virtual void signal( void ) noexcept = 0;
 
 protected:
-	explicit SIRRenderSynchronization( const SIRSharedPtr<SIRRenderDevice>& pDevice ) noexcept;
-
-	using SIRRenderResource::SIRRenderResource;
+	explicit SIRRenderSynchronization( const SIRSharedPtr<SIRRenderDevice>& pDevice ) noexcept
+		: SIRRenderResource( pDevice )
+	{
+	}
 };
 
 #endif // __SIR_RENDER_SYNCHRONIZATION_H__

@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 #include <Core/Diagnostics/SIRDiagnosticFormat.h>
 
 class SIRAssertFormat final
@@ -55,10 +55,10 @@ public:
 		fail( context, format, std::get<I + 1>( std::forward<Tuple>( args ) )... );
 	}
 
-	template <typename Format, typename... Args>
-	[[noreturn]] static void failTuple( const SIRAssertContext& context, const Format& format, std::tuple<Args...>&& args ) noexcept
+	template <typename TFormat, typename... TArgs>
+	[[noreturn]] static void failTuple( const SIRAssertContext& context, fmt::format_string<std::conditional_t<std::is_rvalue_reference<TArgs>::value, std::remove_reference_t<TArgs>, TArgs>...> format, std::tuple<TFormat, TArgs...>&& args ) noexcept
 	{
-		failTuple( context, format, std::move( args ), std::make_index_sequence<sizeof...( Args ) - 1>{} );
+		failTuple( context, format, std::forward<std::tuple<TFormat, TArgs...>>( args ), std::index_sequence_for<TArgs...>{} );
 	}
 
 	template <typename Format, typename Tuple, size_t... I>
@@ -67,10 +67,10 @@ public:
 		return ensure( context, format, std::get<I + 1>( std::forward<Tuple>( args ) )... );
 	}
 
-	template <typename Format, typename... Args>
-	static bool ensureTuple( const SIRAssertContext& context, const Format& format, std::tuple<Args...>&& args ) noexcept
+	template <typename TFormat, typename... TArgs>
+	static bool ensureTuple( const SIRAssertContext& context, fmt::format_string<std::conditional_t<std::is_rvalue_reference<TArgs>::value, std::remove_reference_t<TArgs>, TArgs>...> format, std::tuple<TFormat, TArgs...>&& args ) noexcept
 	{
-		return ensureTuple( context, format, std::move( args ), std::make_index_sequence<sizeof...( Args ) - 1>{} );
+		return ensureTuple( context, format, std::forward<std::tuple<TFormat, TArgs...>>( args ), std::index_sequence_for<TArgs...>{} );
 	}
 };
 

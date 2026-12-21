@@ -16,18 +16,21 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_SHA1_H__
 #define __SIR_SHA1_H__
 
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/SIRPCH.h>
+
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
 
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Base/SIRByteOps.h>
+
+
 #include <Core/Hashing/Cryptographic/SIRDigestOps.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Hashing/SIRConstHash.h>
 #include <Core/Hashing/SIRHash.h>
@@ -44,7 +47,7 @@ public:
 	{
 		uint32_t nW[80];
 		for ( int iWord = 0; iWord < 16; ++iWord ) {
-			nW[iWord] = SIRMemoryOps::readBig<uint32_t>( pBlockData + iWord * 4 );
+			nW[iWord] = SIRByteOps::readBig<uint32_t>( pBlockData + iWord * 4 );
 		}
 		for ( int iWord = 16; iWord < 80; ++iWord ) {
 			nW[iWord] = SIRBitOps::rotl32( nW[iWord - 3] ^ nW[iWord - 8] ^ nW[iWord - 14] ^ nW[iWord - 16], 1 );
@@ -109,7 +112,7 @@ public:
 		}
 
 		for ( int iWord = 0; iWord < 5; ++iWord ) {
-			SIRMemoryOps::writeBig<uint32_t>( pDigest + iWord * 4, nState[iWord] );
+			SIRByteOps::writeBig<uint32_t>( pDigest + iWord * 4, nState[iWord] );
 		}
 	}
 };
@@ -139,7 +142,7 @@ public:
 		( void )nSeed;
 		uint8_t nDigest[DIGEST_SIZE];
 		hashOneShotDigest( nDigest, pBytes, nBytes );
-		return SIRMemoryOps::readBig<uint64_t>( nDigest );
+		return SIRByteOps::readBig<uint64_t>( nDigest );
 	}
 
 	[[nodiscard]] uint64_t hashBytesImpl( const uint8_t *pBytes, size_t nBytes, uint64_t nSeed ) const noexcept

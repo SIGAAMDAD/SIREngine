@@ -27,7 +27,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Containers/Sequences/SIRInlineVector.h>
 #include <Core/Containers/Associative/Hashed/SIRFlatHashMap.h>
 #include <Core/Memory/Pointers/SIRSharedPtr.h>
-#include <Core/Strings/SIRStringPool.h>
+#include <Core/Strings/Interning/SIRStringPool.h>
 
 class SIRNode
 {

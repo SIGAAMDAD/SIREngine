@@ -28,6 +28,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/VFS/SIRVFSPath.h>
 #include <Core/Containers/Associative/Hashed/SIRHashMap.h>
 
+struct SIREditorProjectSettings
+{
+	SIRString name;
+	SIRString companyName;
+	SIRString description;
+
+	// TODO: add editor theme,
+};
+
 class SIREditorProject final
 {
 public:
@@ -37,14 +46,12 @@ public:
 	bool load( const SIRVFSPath& path ) noexcept;
 	bool save( void ) const noexcept;
 
-	const SIRString& getName( void ) const noexcept;
-	const SIRString& getDescription( void ) const noexcept;
+	constexpr const SIREditorProjectSettings& getSettings( void ) const noexcept;
 
 private:
 	SIRVFSPath m_FilePath;
 
-	SIRString m_Name;
-	SIRString m_Description;
+	SIREditorProjectSettings m_Settings;
 };
 
 #endif // __SIR_EDITOR_PROJECT_H__

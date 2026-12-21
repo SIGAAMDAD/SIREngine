@@ -1,16 +1,32 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIR_NUMERIC_ALGORITHMS_H__
-#define __SIR_NUMERIC_ALGORITHMS_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_NUMERICALGORITHMS_H__
+#define __SIR_NUMERICALGORITHMS_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/SIMD/SIRSIMD.h>
-#include <Core/Iterators/SIRIterators.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
+// clang-format on
+
+#include <Core/SIMD/SIRSIMD.h>
+#include <Core/Iterators/SIRIterators.h>
+
 
 class SIRNumericAlgorithms final
 {
@@ -52,17 +68,12 @@ public:
 		if ( pFirst == pLast ) {
 			return nInitial;
 		}
-		while ( pLast - pFirst >= 32 ) {
-			const size_t nRemaining = static_cast<size_t>( pLast - pFirst );
-			const uint32_t nCount = nRemaining > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>( nRemaining );
-			nInitial += SIRSIMD::getKernels().sumU32( pFirst, nCount );
-			pFirst += nCount;
-		}
 		return accumulate( pFirst, pLast, nInitial );
 	}
+
 	static uint32_t reduce( uint32_t *pFirst, uint32_t *pLast, uint32_t nInitial = 0 ) noexcept
 	{
-		return reduce( static_cast<const uint32_t*>( pFirst ), static_cast<const uint32_t*>( pLast ), nInitial );
+		return reduce( static_cast<const uint32_t *>( pFirst ), static_cast<const uint32_t *>( pLast ), nInitial );
 	}
 
 	static uint64_t reduce( const uint64_t *pFirst, const uint64_t *pLast, uint64_t nInitial = 0 ) noexcept
@@ -70,17 +81,12 @@ public:
 		if ( pFirst == pLast ) {
 			return nInitial;
 		}
-		while ( pLast - pFirst >= 32 ) {
-			const size_t nRemaining = static_cast<size_t>( pLast - pFirst );
-			const uint32_t nCount = nRemaining > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>( nRemaining );
-			nInitial += SIRSIMD::getKernels().sumU64( pFirst, nCount );
-			pFirst += nCount;
-		}
 		return accumulate( pFirst, pLast, nInitial );
 	}
+
 	static uint64_t reduce( uint64_t *pFirst, uint64_t *pLast, uint64_t nInitial = 0 ) noexcept
 	{
-		return reduce( static_cast<const uint64_t*>( pFirst ), static_cast<const uint64_t*>( pLast ), nInitial );
+		return reduce( static_cast<const uint64_t *>( pFirst ), static_cast<const uint64_t *>( pLast ), nInitial );
 	}
 
 	static float reduce( const float *pFirst, const float *pLast, float nInitial = 0 ) noexcept
@@ -96,9 +102,10 @@ public:
 		}
 		return accumulate( pFirst, pLast, nInitial );
 	}
+
 	static float reduce( float *pFirst, float *pLast, float nInitial = 0 ) noexcept
 	{
-		return reduce( static_cast<const float*>( pFirst ), static_cast<const float*>( pLast ), nInitial );
+		return reduce( static_cast<const float *>( pFirst ), static_cast<const float *>( pLast ), nInitial );
 	}
 
 	static double reduce( const double *pFirst, const double *pLast, double nInitial = 0 ) noexcept
@@ -106,17 +113,12 @@ public:
 		if ( pFirst == pLast ) {
 			return nInitial;
 		}
-		while ( pLast - pFirst >= 32 ) {
-			const size_t nRemaining = static_cast<size_t>( pLast - pFirst );
-			const uint32_t nCount = nRemaining > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>( nRemaining );
-			nInitial += SIRSIMD::getKernels().sumDouble( pFirst, nCount );
-			pFirst += nCount;
-		}
 		return accumulate( pFirst, pLast, nInitial );
 	}
+
 	static double reduce( double *pFirst, double *pLast, double nInitial = 0 ) noexcept
 	{
-		return reduce( static_cast<const double*>( pFirst ), static_cast<const double*>( pLast ), nInitial );
+		return reduce( static_cast<const double *>( pFirst ), static_cast<const double *>( pLast ), nInitial );
 	}
 
 	template <typename I, typename J, typename T, typename A = std::plus<>, typename B = std::multiplies<>>
@@ -295,13 +297,6 @@ public:
 		if ( pFirst == pLast ) {
 			return pOutput;
 		}
-		while ( pLast - pFirst >= 32 ) {
-			const size_t nRemaining = static_cast<size_t>( pLast - pFirst );
-			const uint32_t nCount = nRemaining > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>( nRemaining );
-			nInitial = SIRSIMD::getKernels().scanU32( pFirst, pOutput, nCount, nInitial, bExclusive );
-			pFirst += nCount;
-			pOutput += nCount;
-		}
 		for ( ; pFirst != pLast; ++pFirst, ++pOutput ) {
 			const uint32_t nNext = nInitial + *pFirst;
 			*pOutput = bExclusive ? nInitial : nNext;
@@ -309,18 +304,22 @@ public:
 		}
 		return pOutput;
 	}
+
 	static uint32_t *inclusive_scan( const uint32_t *pFirst, const uint32_t *pLast, uint32_t *pOutput ) noexcept
 	{
 		return scan_add( pFirst, pLast, pOutput, 0, false );
 	}
+
 	static uint32_t *inclusive_scan( uint32_t *pFirst, uint32_t *pLast, uint32_t *pOutput ) noexcept
 	{
 		return scan_add( pFirst, pLast, pOutput, 0, false );
 	}
+
 	static uint32_t *exclusive_scan( const uint32_t *pFirst, const uint32_t *pLast, uint32_t *pOutput, uint32_t nInitial ) noexcept
 	{
 		return scan_add( pFirst, pLast, pOutput, nInitial, true );
 	}
+
 	static uint32_t *exclusive_scan( uint32_t *pFirst, uint32_t *pLast, uint32_t *pOutput, uint32_t nInitial ) noexcept
 	{
 		return scan_add( pFirst, pLast, pOutput, nInitial, true );
@@ -331,13 +330,6 @@ public:
 		if ( pFirst == pLast ) {
 			return pOutput;
 		}
-		while ( pLast - pFirst >= 32 ) {
-			const size_t nRemaining = static_cast<size_t>( pLast - pFirst );
-			const uint32_t nCount = nRemaining > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>( nRemaining );
-			nInitial = SIRSIMD::getKernels().scanU64( pFirst, pOutput, nCount, nInitial, bExclusive );
-			pFirst += nCount;
-			pOutput += nCount;
-		}
 		for ( ; pFirst != pLast; ++pFirst, ++pOutput ) {
 			const uint64_t nNext = nInitial + *pFirst;
 			*pOutput = bExclusive ? nInitial : nNext;
@@ -345,18 +337,22 @@ public:
 		}
 		return pOutput;
 	}
+
 	static uint64_t *inclusive_scan( const uint64_t *pFirst, const uint64_t *pLast, uint64_t *pOutput ) noexcept
 	{
 		return scan_add( pFirst, pLast, pOutput, 0, false );
 	}
+
 	static uint64_t *inclusive_scan( uint64_t *pFirst, uint64_t *pLast, uint64_t *pOutput ) noexcept
 	{
 		return scan_add( pFirst, pLast, pOutput, 0, false );
 	}
+
 	static uint64_t *exclusive_scan( const uint64_t *pFirst, const uint64_t *pLast, uint64_t *pOutput, uint64_t nInitial ) noexcept
 	{
 		return scan_add( pFirst, pLast, pOutput, nInitial, true );
 	}
+
 	static uint64_t *exclusive_scan( uint64_t *pFirst, uint64_t *pLast, uint64_t *pOutput, uint64_t nInitial ) noexcept
 	{
 		return scan_add( pFirst, pLast, pOutput, nInitial, true );
@@ -375,4 +371,4 @@ public:
 	}
 };
 
-#endif // __SIR_NUMERIC_ALGORITHMS_H__
+#endif // __SIR_NUMERICALGORITHMS_H__

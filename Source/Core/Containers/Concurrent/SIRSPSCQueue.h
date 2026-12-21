@@ -13,16 +13,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SPSC_QUEUE_H__
-#define __SIR_SPSC_QUEUE_H__
+#ifndef __SIR_SPSCQUEUE_H__
+#define __SIR_SPSCQUEUE_H__
 
 #include <Core/SIRPCH.h>
-
-#ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
-#endif
-
+#include <Core/Containers/Detail/SIRConcurrentStorage.h>
 #include <Core/Containers/Detail/SIRConcurrentRingOps.h>
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 
 // Exactly one producer and one consumer. Single-release publication of a batch.
 // Capacity is a power of two. Batch calls return OK for any nonzero transfer;
@@ -30,19 +34,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 template <typename T>
 class SIRSPSCQueue
 {
-	static_assert(
-		std::is_trivially_copyable<T>::value && std::is_nothrow_default_constructible<T>::value && std::is_nothrow_copy_assignable<T>::value,
-		"Initial SPSC payload must be trivial and nonthrowing"
-	);
+	static_assert( std::is_trivially_copyable<T>::value && std::is_nothrow_default_constructible<T>::value && std::is_nothrow_copy_assignable<T>::value,
+		"Initial SPSC payload must be trivial and nonthrowing" );
 
 public:
-	explicit SIRSPSCQueue( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRSPSCQueue( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Storage( pAllocator )
 	{
 	}
 
 	SIRSPSCQueue( const SIRSPSCQueue& ) = delete;
 	SIRSPSCQueue& operator=( const SIRSPSCQueue& ) = delete;
+	SIRSPSCQueue( SIRSPSCQueue&& ) = delete;
+	SIRSPSCQueue& operator=( SIRSPSCQueue&& ) = delete;
+	~SIRSPSCQueue( void ) = default;
 
 	bool initialize( uint32_t nCapacity ) noexcept
 	{
@@ -52,9 +57,19 @@ public:
 		return m_Storage.initialize( nCapacity );
 	}
 
-	uint32_t capacity( void ) const noexcept
+	constexpr uint32_t capacity( void ) const noexcept
 	{
 		return m_Storage.size();
+	}
+
+	bool try_push( const T& rValue ) noexcept
+	{
+		return push( rValue );
+	}
+
+	bool try_pop( T& rValue ) noexcept
+	{
+		return pop( rValue );
 	}
 
 	bool push( const T& rValue ) noexcept
@@ -93,11 +108,18 @@ public:
 	{
 		nTransferred = 0;
 		const uint32_t nCapacity = m_Storage.size();
-		SIR_CONTAINER_REQUIRE( nCapacity != 0 && m_Producer.nOffered == 0, false );
+		SIR_CONTAINER_TRY_REQUIRE( nCapacity != 0 && m_Producer.nOffered == 0, false );
 		if ( rInput.empty() ) {
 			return true;
 		}
-		SIR_CONTAINER_REQUIRE( rInput.data() != nullptr, false );
+		SIR_CONTAINER_TRY_REQUIRE( rInput.data() != nullptr, false );
+		if ( rInput.size() == 1 ) {
+			if ( !push( rInput[0] ) ) {
+				return false;
+			}
+			nTransferred = 1;
+			return true;
+		}
 		const uint64_t iWrite = m_Producer.nPosition.load( std::memory_order_relaxed );
 		uint32_t nAvailable = nCapacity - ( uint32_t )( iWrite - m_Producer.nCachedRemote );
 		if ( nAvailable < rInput.size() ) {
@@ -109,8 +131,7 @@ public:
 			return false;
 		}
 		SIRConcurrentRingOps::write_batch(
-			m_Storage.data(), nCapacity, ( uint32_t )iWrite & ( nCapacity - 1 ), SIRSpan<const T>( rInput.data(), nTransferred )
-		);
+			m_Storage.data(), nCapacity, ( uint32_t )iWrite & ( nCapacity - 1 ), SIRSpan<const T>( rInput.data(), nTransferred ) );
 		m_Producer.nPosition.store( iWrite + nTransferred, std::memory_order_release );
 		return true;
 	}
@@ -119,11 +140,18 @@ public:
 	{
 		nTransferred = 0;
 		const uint32_t nCapacity = m_Storage.size();
-		SIR_CONTAINER_REQUIRE( nCapacity != 0 && m_Consumer.nOffered == 0, false );
+		SIR_CONTAINER_TRY_REQUIRE( nCapacity != 0 && m_Consumer.nOffered == 0, false );
 		if ( rOutput.empty() ) {
 			return true;
 		}
-		SIR_CONTAINER_REQUIRE( rOutput.data() != nullptr, false );
+		SIR_CONTAINER_TRY_REQUIRE( rOutput.data() != nullptr, false );
+		if ( rOutput.size() == 1 ) {
+			if ( !pop( rOutput[0] ) ) {
+				return false;
+			}
+			nTransferred = 1;
+			return true;
+		}
 		const uint64_t iRead = m_Consumer.nPosition.load( std::memory_order_relaxed );
 		uint32_t nAvailable = ( uint32_t )( m_Consumer.nCachedRemote - iRead );
 		if ( nAvailable < rOutput.size() ) {
@@ -145,7 +173,7 @@ public:
 	{
 		rOutput = SIRSpan<T>();
 		const uint32_t nCapacity = m_Storage.size();
-		SIR_CONTAINER_REQUIRE( nCapacity != 0 && m_Producer.nOffered == 0 && nRequested != 0, false );
+		SIR_CONTAINER_TRY_REQUIRE( nCapacity != 0 && m_Producer.nOffered == 0 && nRequested != 0, false );
 		const uint64_t iWrite = m_Producer.nPosition.load( std::memory_order_relaxed );
 		uint32_t nFree = nCapacity - ( uint32_t )( iWrite - m_Producer.nCachedRemote );
 		if ( nFree < nRequested || nFree - nRequested < nReserve ) {
@@ -174,7 +202,7 @@ public:
 	{
 		rOutput = SIRSpan<const T>();
 		const uint32_t nCapacity = m_Storage.size();
-		SIR_CONTAINER_REQUIRE( nCapacity != 0 && m_Consumer.nOffered == 0 && nRequested != 0, false );
+		SIR_CONTAINER_TRY_REQUIRE( nCapacity != 0 && m_Consumer.nOffered == 0 && nRequested != 0, false );
 		const uint64_t iRead = m_Consumer.nPosition.load( std::memory_order_relaxed );
 		uint32_t nReady = ( uint32_t )( m_Consumer.nCachedRemote - iRead );
 		if ( nReady < nRequested ) {
@@ -202,6 +230,13 @@ public:
 private:
 	struct alignas( SIRConcurrentRingOps::CACHE_LINE ) Cursor
 	{
+		Cursor( void ) noexcept = default;
+		Cursor( const Cursor& ) = delete;
+		Cursor& operator=( const Cursor& ) = delete;
+		Cursor( Cursor&& ) = delete;
+		Cursor& operator=( Cursor&& ) = delete;
+		~Cursor( void ) = default;
+
 		std::atomic<uint64_t> nPosition{ 0 };
 		uint64_t nCachedRemote = 0;
 		uint32_t nOffered = 0;
@@ -212,4 +247,4 @@ private:
 	Cursor m_Consumer;
 };
 
-#endif // __SIR_SPSC_QUEUE_H__
+#endif // __SIR_SPSCQUEUE_H__

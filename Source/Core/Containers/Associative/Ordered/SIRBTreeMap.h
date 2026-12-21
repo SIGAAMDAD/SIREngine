@@ -1,19 +1,39 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIRBTREEMAP_H__
-#define __SIRBTREEMAP_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-#include <Core/Algorithms/SIRBitOps.h>
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#ifndef __SIR_BTREEMAP_H__
+#define __SIR_BTREEMAP_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+#include <cstdlib>
+
+#include <Core/Base/SIRBitOps.h>
+
+#include <Core/Base/SIRAssertCore.h>
 #include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/Containers/Detail/SIRContainerValidation.h>
-#include <Core/Containers/Detail/SIRSequenceOps.h>
 
-#include <Core/Containers/Detail/SIROrderedIndexOps.h>
 #include <Core/SIMD/SIRSIMD.h>
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
+#include <Core/Base/SIRIndexViewOps.h>
 #include <Core/Memory/Storage/SIRRawStorage.h>
 #include <Core/Containers/Associative/Ordered/SIRBTreeLeafStorage.h>
 #include <Core/Containers/Sequences/SIRVector.h>
@@ -24,6 +44,8 @@
 #include <new>
 #include <type_traits>
 #include <utility>
+#include <Core/Containers/Detail/SIRLifetimeOps.h>
+#include <Core/Containers/Detail/SIROrderedMergeOps.h>
 
 // Cache-oriented B+ leaf map. Leaves hold exactly their constructed entries,
 // without optional-per-slot state. The directory has one fence per leaf for
@@ -63,6 +85,8 @@ public:
 		Leaf( void ) noexcept = default;
 		Leaf( const Leaf& ) = delete;
 		Leaf& operator=( const Leaf& ) = delete;
+		Leaf( Leaf&& ) = delete;
+		Leaf& operator=( Leaf&& ) = delete;
 
 		~Leaf( void ) noexcept
 		{
@@ -108,9 +132,9 @@ public:
 			return *std::launder( reinterpret_cast<const Entry *>( m_szEntries + static_cast<size_t>( physical_index( iEntry ) ) * sizeof( Entry ) ) );
 		}
 
-		void append_moved( Entry&& rEntry ) noexcept
+		void append_moved( Entry&& rEntry )
 		{
-			SIR_ASSERT( nCount < LEAF_SIZE );
+			SIR_ASSERT( ( nCount < LEAF_SIZE ) && "SIRBTreeMap::append_moved: nCount < LEAF_SIZE" );
 			move_gap( nCount );
 			const uint32_t iNew = nCount;
 			new ( &m_szEntries[static_cast<size_t>( iNew ) * sizeof( Entry )] ) Entry( std::move( rEntry ) );
@@ -121,9 +145,9 @@ public:
 			}
 		}
 
-		void truncate( uint32_t nSize ) noexcept
+		void truncate( uint32_t nSize )
 		{
-			SIR_ASSERT( nSize <= nCount );
+			SIR_ASSERT( ( nSize <= nCount ) && "SIRBTreeMap::truncate: nSize <= nCount" );
 			if ( nSize != nCount ) {
 				move_gap( nCount );
 				SIRLifetimeOps<Entry>::destroy( &at( nSize ), nCount - nSize );
@@ -134,7 +158,7 @@ public:
 
 		void append_copied_range( const Entry *pEntries, uint32_t nEntries )
 		{
-			SIR_ASSERT( nEntries <= LEAF_SIZE - nCount );
+			SIR_ASSERT( ( nEntries <= LEAF_SIZE - nCount ) && "SIRBTreeMap::append_copied_range: nEntries <= LEAF_SIZE - nCount" );
 			move_gap( nCount );
 			if constexpr ( std::is_nothrow_copy_constructible<Entry>::value ) {
 				SIRLifetimeOps<Entry>::copy_construct_range( reinterpret_cast<Entry *>( m_szEntries ) + nCount, pEntries, nEntries );
@@ -158,11 +182,11 @@ public:
 			}
 		}
 
-		void transfer_suffix( Leaf& rSource, uint32_t iStart ) noexcept
+		void transfer_suffix( Leaf& rSource, uint32_t iStart )
 		{
-			SIR_ASSERT( iStart <= rSource.nCount );
+			SIR_ASSERT( ( iStart <= rSource.nCount ) && "SIRBTreeMap::transfer_suffix: iStart <= rSource.nCount" );
 			const uint32_t nTransfer = rSource.nCount - iStart;
-			SIR_ASSERT( nTransfer <= LEAF_SIZE - nCount );
+			SIR_ASSERT( ( nTransfer <= LEAF_SIZE - nCount ) && "SIRBTreeMap::transfer_suffix: nTransfer <= LEAF_SIZE - nCount" );
 			if ( nTransfer == 0 ) {
 				return;
 			}
@@ -179,9 +203,11 @@ public:
 			rSource.set_gap_position( iStart );
 		}
 
-		void transfer_suffix_inserted( Leaf& rSource, uint32_t iStart, uint32_t iPosition, Entry&& rEntry ) noexcept
+		void transfer_suffix_inserted( Leaf& rSource, uint32_t iStart, uint32_t iPosition, Entry&& rEntry )
 		{
-			SIR_ASSERT( nCount == 0 && iStart <= iPosition && iPosition <= rSource.nCount );
+			SIR_ASSERT(
+				( nCount == 0 && iStart <= iPosition && iPosition <= rSource.nCount ) &&
+				"SIRBTreeMap::transfer_suffix_inserted: nCount == 0 && iStart <= iPosition && iPosition <= rSource.nCount" );
 			rSource.move_gap( rSource.nCount );
 			Entry *pEntries = reinterpret_cast<Entry *>( m_szEntries );
 			const uint32_t nPrefix = iPosition - iStart;
@@ -217,9 +243,9 @@ public:
 			}
 		}
 
-		void insert_moved( uint32_t iPosition, Entry&& rEntry ) noexcept
+		void insert_moved( uint32_t iPosition, Entry&& rEntry )
 		{
-			SIR_ASSERT( iPosition <= nCount && nCount < LEAF_SIZE );
+			SIR_ASSERT( ( iPosition <= nCount && nCount < LEAF_SIZE ) && "SIRBTreeMap::insert_moved: iPosition <= nCount && nCount < LEAF_SIZE" );
 			if constexpr ( bGapLeaves ) {
 				move_gap( iPosition );
 				new ( m_szEntries + size_t( iPosition ) * sizeof( Entry ) ) Entry( std::move( rEntry ) );
@@ -255,9 +281,9 @@ public:
 
 		// The boundary entry has been moved to a neighboring leaf, but its
 		// lifetime has not ended. Shift only the prefix that precedes insertion.
-		void replace_moved_first( uint32_t iPosition, Entry&& rEntry ) noexcept
+		void replace_moved_first( uint32_t iPosition, Entry&& rEntry )
 		{
-			SIR_ASSERT( iPosition != 0 && iPosition <= nCount );
+			SIR_ASSERT( ( iPosition != 0 && iPosition <= nCount ) && "SIRBTreeMap::replace_moved_first: iPosition != 0 && iPosition <= nCount" );
 			const uint32_t nMove = iPosition - 1;
 			if constexpr ( std::is_trivially_copyable<Entry>::value ) {
 				if ( nMove != 0 ) {
@@ -275,9 +301,9 @@ public:
 			}
 		}
 
-		void replace_moved_last( uint32_t iPosition, Entry&& rEntry ) noexcept
+		void replace_moved_last( uint32_t iPosition, Entry&& rEntry )
 		{
-			SIR_ASSERT( iPosition < nCount );
+			SIR_ASSERT( ( iPosition < nCount ) && "SIRBTreeMap::replace_moved_last: iPosition < nCount" );
 			const uint32_t nMove = nCount - 1 - iPosition;
 			if constexpr ( std::is_trivially_copyable<Entry>::value ) {
 				if ( nMove != 0 ) {
@@ -295,9 +321,9 @@ public:
 			}
 		}
 
-		void erase_at( uint32_t iPosition ) noexcept
+		void erase_at( uint32_t iPosition )
 		{
-			SIR_ASSERT( iPosition < nCount );
+			SIR_ASSERT( ( iPosition < nCount ) && "SIRBTreeMap::erase_at: iPosition < nCount" );
 			if constexpr ( bGapLeaves ) {
 				move_gap( iPosition );
 				at( iPosition ).~Entry();
@@ -322,9 +348,9 @@ public:
 			pop_back();
 		}
 
-		void pop_back( void ) noexcept
+		void pop_back( void )
 		{
-			SIR_ASSERT( nCount != 0 );
+			SIR_ASSERT( ( nCount != 0 ) && "SIRBTreeMap::pop_back: nCount != 0" );
 			if constexpr ( bGapLeaves ) {
 				erase_at( nCount - 1 );
 			} else {
@@ -344,9 +370,16 @@ public:
 	{
 	public:
 		using iterator_category = std::forward_iterator_tag;
+		using difference_type = ptrdiff_t;
 		using value_type = Entry;
 		using reference = const Entry&;
 		using pointer = const Entry *;
+
+		const_iterator( const const_iterator& ) noexcept = default;
+		const_iterator( const_iterator&& ) noexcept = default;
+		const_iterator& operator=( const const_iterator& ) noexcept = default;
+		const_iterator& operator=( const_iterator&& ) noexcept = default;
+		~const_iterator( void ) = default;
 
 		const_iterator( const SIRBTreeMap *pOwner, uint32_t iLeaf, uint32_t iItem ) noexcept
 			: m_pOwner( pOwner ),
@@ -380,12 +413,12 @@ public:
 			return old;
 		}
 
-		bool operator==( const const_iterator& rOther ) const noexcept
+		constexpr bool operator==( const const_iterator& rOther ) const noexcept
 		{
 			return m_pOwner == rOther.m_pOwner && m_iLeaf == rOther.m_iLeaf && m_iItem == rOther.m_iItem;
 		}
 
-		bool operator!=( const const_iterator& rOther ) const noexcept
+		constexpr bool operator!=( const const_iterator& rOther ) const noexcept
 		{
 			return !( *this == rOther );
 		}
@@ -415,20 +448,17 @@ public:
 
 	using iterator = const_iterator;
 
-	explicit SIRBTreeMap( const SIRContainerAllocator *pAllocator, Less less = Less() )
+	explicit SIRBTreeMap( const SIRContainerAllocator *pAllocator = getDefaultAllocator(), Less less = Less() )
 		: m_pAllocator( pAllocator ),
 		  m_leaves( pAllocator ),
 		  m_fences( pAllocator ),
 		  m_poolGroups( pAllocator ),
 		  m_numericBuckets( pAllocator ),
-		  m_prefixFences( pAllocator ),
 		  m_less( std::move( less ) )
 	{
 		static_assert( LEAF_SIZE >= 4 && ( LEAF_SIZE % 2 ) == 0, "Even B+ leaf size required" );
-		static_assert(
-			std::is_nothrow_move_constructible<Entry>::value && std::is_nothrow_move_assignable<Entry>::value,
-			"B+ leaf shifts require noexcept key/value relocation"
-		);
+		static_assert( std::is_nothrow_move_constructible<Entry>::value && std::is_nothrow_move_assignable<Entry>::value,
+			"B+ leaf shifts require noexcept key/value relocation" );
 	}
 
 	~SIRBTreeMap( void ) noexcept
@@ -436,15 +466,121 @@ public:
 		clear();
 	}
 
-	SIRBTreeMap( const SIRBTreeMap& ) = delete;
-	SIRBTreeMap& operator=( const SIRBTreeMap& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = SIRLifetimeCopyTraits<Entry>::CAN_COPY && std::is_nothrow_copy_constructible<Less>::value && std::is_nothrow_move_constructible<Less>::value && std::is_nothrow_move_assignable<Less>::value;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRBTreeMap, CAN_FALLIBLE_COPY>::Type;
 
-	uint32_t size( void ) const noexcept
+	SIRBTreeMap( CopyArgument rOther )
+		: SIRBTreeMap( rOther, rOther.m_pAllocator )
+	{
+	}
+
+	SIRBTreeMap( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRBTreeMap( pAllocator, rOther.m_less )
+	{
+		SIR_CHECK( try_clone_entries( rOther ) );
+	}
+
+	SIRBTreeMap& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRBTreeMap *pDestination, const SIRBTreeMap& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRBTreeMap( rSource.m_pAllocator, rSource.m_less );
+		if ( pDestination->try_clone_entries( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRBTreeMap();
+		return false;
+	}
+
+	constexpr const SIRContainerAllocator *get_allocator( void ) const noexcept
+	{
+		return m_pAllocator;
+	}
+
+	const Less& get_comparator( void ) const noexcept
+	{
+		return m_less;
+	}
+
+	bool try_copy_from( const SIRBTreeMap& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Tree cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRBTreeMap replacement( m_pAllocator, rOther.m_less );
+		if ( !replacement.try_clone_entries( rOther ) ) {
+			return false;
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+
+	SIRBTreeMap( SIRBTreeMap&& rOther ) noexcept( std::is_nothrow_move_constructible<Less>::value )
+		: SIRBTreeMap( rOther.m_pAllocator, std::move( rOther.m_less ) )
+	{
+		move_storage_from( rOther );
+	}
+
+	SIRBTreeMap& operator=( SIRBTreeMap&& rOther ) noexcept( std::is_nothrow_move_assignable<Less>::value )
+	{
+		if ( this != &rOther ) {
+			clear();
+			m_less = std::move( rOther.m_less );
+			move_storage_from( rOther );
+		}
+		return *this;
+	}
+
+private:
+	bool try_clone_entries( const SIRBTreeMap& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Tree cannot be cloned" );
+		for ( const Entry& rEntry : rOther ) {
+			alignas( Entry ) unsigned char szEntry[sizeof( Entry )];
+			Entry *pEntry = reinterpret_cast<Entry *>( szEntry );
+			if ( !SIRLifetimeCopyTraits<Entry>::try_construct( pEntry, rEntry ) ) {
+				return false;
+			}
+			const uint32_t iLeaf = m_leaves.empty() ? 0u : m_leaves.size() - 1u;
+			const uint32_t iPosition = m_leaves.empty() ? 0u : m_leaves[iLeaf]->nCount;
+			const bool bInserted = insert_at( iLeaf, iPosition, std::move( *pEntry ) );
+			pEntry->~Entry();
+			if ( !bInserted ) {
+				return false;
+			}
+		}
+		return !rOther.m_bNumericPrepared || try_prepare_numeric_lookup();
+	}
+
+	void move_storage_from( SIRBTreeMap& rOther ) noexcept
+	{
+		m_pAllocator = rOther.m_pAllocator;
+		m_leaves = std::move( rOther.m_leaves );
+		m_fences = std::move( rOther.m_fences );
+		m_poolGroups = std::move( rOther.m_poolGroups );
+		m_numericBuckets = std::move( rOther.m_numericBuckets );
+		m_nNumericMinimum = std::exchange( rOther.m_nNumericMinimum, 0u );
+		m_nNumericMaximum = std::exchange( rOther.m_nNumericMaximum, 0u );
+		m_nNumericShift = std::exchange( rOther.m_nNumericShift, 0u );
+		m_bNumericPrepared = std::exchange( rOther.m_bNumericPrepared, false );
+		m_iPoolHint = std::exchange( rOther.m_iPoolHint, 0u );
+		m_nSize = std::exchange( rOther.m_nSize, 0u );
+	}
+
+public:
+
+
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize;
 	}
 
-	bool empty( void ) const noexcept
+	constexpr bool empty( void ) const noexcept
 	{
 		return m_nSize == 0;
 	}
@@ -473,18 +609,163 @@ public:
 
 	const V *find( const K& rKey ) const noexcept
 	{
-		return const_cast<SIRBTreeMap *>( this )->find( rKey );
+		static_assert( !bKeyOnly, "Key-only storage exposes membership, not a mapped value" );
+		const Entry *pEntry = find_entry( rKey );
+		return pEntry != nullptr ? &pEntry->second : nullptr;
 	}
 
 	bool contains( const K& rKey ) const noexcept
 	{
-		return const_cast<SIRBTreeMap *>( this )->find_entry( rKey ) != nullptr;
+		return find_entry( rKey ) != nullptr;
+	}
+
+	using key_type = K;
+	using mapped_type = V;
+	using value_type = Entry;
+	using size_type = uint32_t;
+
+	const_iterator cbegin( void ) const noexcept
+	{
+		return begin();
+	}
+
+	const_iterator cend( void ) const noexcept
+	{
+		return end();
+	}
+
+	uint32_t count( const K& rKey ) const noexcept
+	{
+		return contains( rKey ) ? 1u : 0u;
+	}
+
+	const_iterator lower_bound( const K& rKey ) const
+	{
+		const uint32_t iLeaf = find_leaf( rKey );
+		return iLeaf < m_leaves.size() ? const_iterator( this, iLeaf, find_item<false>( *m_leaves.data()[iLeaf], rKey ) ) : end();
+	}
+
+	const_iterator upper_bound( const K& rKey ) const
+	{
+		const_iterator result = lower_bound( rKey );
+		if ( result != end() && !m_less( rKey, key_of( *result ) ) ) {
+			++result;
+		}
+		return result;
+	}
+
+	std::pair<const_iterator, const_iterator> equal_range( const K& rKey ) const
+	{
+		const_iterator first = lower_bound( rKey );
+		const_iterator last = first;
+		if ( last != end() && !m_less( rKey, key_of( *last ) ) ) {
+			++last;
+		}
+		return { first, last };
+	}
+
+	V& at( const K& rKey )
+	{
+		V *pValue = find( rKey );
+		if ( pValue == nullptr ) {
+			SIR_ASSERT( pValue != nullptr && "SIRBTreeMap::at: key not found" );
+			std::abort();
+		}
+		return *pValue;
+	}
+
+	const V& at( const K& rKey ) const
+	{
+		const V *pValue = find( rKey );
+		if ( pValue == nullptr ) {
+			SIR_ASSERT( pValue != nullptr && "SIRBTreeMap::at: key not found" );
+			std::abort();
+		}
+		return *pValue;
+	}
+
+	V get_or( const K& rKey, const V& rFallback ) const
+	{
+		const V *pValue = find( rKey );
+		return pValue != nullptr ? *pValue : rFallback;
+	}
+
+	V& operator[]( const K& rKey )
+	{
+		V *pValue = nullptr;
+		const bool bResult = try_get_or_insert( rKey, &pValue );
+		if ( !bResult ) {
+			SIR_ASSERT( bResult && "SIRBTreeMap::operator[]: insertion failed" );
+			std::abort();
+		}
+		return *pValue;
+	}
+
+	bool insert_or_assign( const K& rKey, const V& rValue )
+	{
+		V *pValue = find( rKey );
+		if ( pValue != nullptr ) {
+			*pValue = rValue;
+			return true;
+		}
+		return try_emplace( rKey, rValue );
+	}
+
+	template <typename... Args>
+	bool try_emplace( const K& rKey, Args&&...rArgs ) noexcept
+	{
+		static_assert( !bKeyOnly, "Mapped emplacement requires a map" );
+		static_assert( std::is_nothrow_copy_constructible<K>::value && std::is_nothrow_constructible<V, Args&&...>::value,
+			"Mapped emplacement requires nonthrowing construction" );
+		static_assert( std::is_nothrow_destructible<Entry>::value, "Mapped emplacement requires nonthrowing destruction" );
+		if constexpr ( std::is_same<Less, std::less<K>>::value ) {
+			static_assert( noexcept( bool( std::declval<const K&>() < std::declval<const K&>() ) ), "Comparison must be nonthrowing" );
+		} else {
+			static_assert( std::is_nothrow_invocable_r<bool, const Less&, const K&, const K&>::value, "Comparison must be nonthrowing" );
+		}
+		if ( m_nSize == UINT32_MAX ) {
+			return false;
+		}
+		uint32_t iLeaf = 0;
+		uint32_t iPosition = 0;
+		if ( !m_leaves.empty() ) {
+			iLeaf = find_leaf( rKey );
+			const bool bAppend = iLeaf == m_leaves.size();
+			if ( bAppend ) {
+				--iLeaf;
+			}
+			iPosition = bAppend ? m_leaves[iLeaf]->nCount : find_item( *m_leaves[iLeaf], rKey );
+			if ( iPosition < m_leaves[iLeaf]->nCount && equal( key_of( m_leaves[iLeaf]->at( iPosition ) ), rKey ) ) {
+				return false;
+			}
+		}
+		Entry staged( rKey, V( std::forward<Args>( rArgs )... ) );
+		return insert_at( iLeaf, iPosition, std::move( staged ) );
+	}
+
+	bool try_get_or_insert( const K& rKey, V **ppValue ) noexcept
+	{
+		static_assert( !bKeyOnly, "Mapped access requires a map" );
+		static_assert( std::is_nothrow_copy_constructible<K>::value && std::is_nothrow_destructible<K>::value, "Key staging must be nonthrowing" );
+		if ( ppValue == nullptr ) {
+			return false;
+		}
+		*ppValue = find( rKey );
+		if ( *ppValue != nullptr ) {
+			return true;
+		}
+		const K key( rKey );
+		if ( !try_emplace( key ) ) {
+			return false;
+		}
+		*ppValue = find( key );
+		return *ppValue != nullptr;
 	}
 
 	// Prepared numeric index: a 256-way root, with smaller radix nodes only
 	// for buckets that would otherwise require a long fence search. Mutation
 	// that changes routing or extends its key domain invalidates the index.
-	bool try_prepare_numeric_lookup( void )
+	bool try_prepare_numeric_lookup( void ) noexcept
 	{
 		if constexpr ( !NUMERIC_INDEX_SUPPORTED ) {
 			return false;
@@ -545,10 +826,342 @@ public:
 	// Produce a scalar payload only after uniqueness is established.
 	// The factory owns rollback until this operation succeeds.
 	template <typename Factory>
-	bool try_insert_generated( const K& rKey, Factory& rFactory )
+	bool try_insert_generated( const K& rKey, Factory& rFactory ) noexcept
 	{
+		if constexpr ( std::is_same<Less, std::less<K>>::value ) {
+			static_assert( noexcept( bool( std::declval<const K&>() < std::declval<const K&>() ) ), "Comparison must be nonthrowing" );
+		} else {
+			static_assert( std::is_nothrow_invocable_r<bool, const Less&, const K&, const K&>::value, "Comparison must be nonthrowing" );
+		}
+		static_assert( std::is_nothrow_destructible<Entry>::value,
+			"Leaf destruction must be nonthrowing" );
+		static_assert( std::is_nothrow_copy_constructible<K>::value && ( bKeyOnly || std::is_nothrow_copy_constructible<V>::value ),
+			"Leaf insertion requires nonthrowing key and value copies" );
+		static_assert( std::is_nothrow_invocable_r<bool, Factory&, V *>::value,
+			"Generated insertion requires a nonthrowing factory" );
 		static_assert( !bKeyOnly && std::is_scalar<V>::value, "Generated insertion requires a scalar-valued index" );
 		return insert_impl<true>( rKey, rFactory );
+	}
+
+	// Streaming append for strictly increasing keys. Avoids directory search and
+	// pays for directory growth only when the rightmost leaf is full.
+	bool try_append_increasing( const K& rKey, const V& rValue ) noexcept
+	{
+		if constexpr ( std::is_same<Less, std::less<K>>::value ) {
+			static_assert( noexcept( bool( std::declval<const K&>() < std::declval<const K&>() ) ), "Comparison must be nonthrowing" );
+		} else {
+			static_assert( std::is_nothrow_invocable_r<bool, const Less&, const K&, const K&>::value, "Comparison must be nonthrowing" );
+		}
+		static_assert( std::is_nothrow_destructible<Entry>::value,
+			"Leaf destruction must be nonthrowing" );
+		static_assert( std::is_nothrow_copy_constructible<K>::value && ( bKeyOnly || std::is_nothrow_copy_constructible<V>::value ),
+			"Leaf insertion requires nonthrowing key and value copies" );
+		if ( m_leaves.empty() ) {
+			return insert_initial( make_entry( rKey, rValue ) );
+		}
+		const uint32_t iLast = m_leaves.size() - 1;
+		Leaf& rLast = *m_leaves[iLast];
+		if ( !m_less( key_of( rLast.at( rLast.nCount - 1 ) ), rKey ) ) {
+			return false;
+		}
+
+		Entry staged = make_entry( rKey, rValue );
+		if ( rLast.nCount == LEAF_SIZE ) {
+			return insert_boundary( iLast, LEAF_SIZE, std::move( staged ) );
+		}
+		rLast.append_moved( std::move( staged ) );
+		m_bNumericPrepared = false;
+		update_fence( iLast );
+		++m_nSize;
+		return true;
+	}
+
+	bool erase( const K& rKey ) noexcept
+	{
+		return erase_impl<false>( rKey, nullptr );
+	}
+
+	// Extract pointer-valued payloads before destroying their index entry.
+	bool erase_pointer( const K& rKey, V *pRemoved ) noexcept
+	{
+		static_assert( std::is_pointer<V>::value, "Pointer extraction requires pointer-valued entries" );
+		return pRemoved != nullptr && erase_impl<true>( rKey, pRemoved );
+	}
+
+	bool erase_scalar( const K& rKey, V *pRemoved ) noexcept
+	{
+		static_assert( std::is_scalar<V>::value, "Scalar extraction requires scalar-valued entries" );
+		return pRemoved != nullptr && erase_impl<true>( rKey, pRemoved );
+	}
+
+	template <typename Visitor>
+	void for_each( Visitor&& visitor ) const
+	{
+		for ( uint32_t iLeaf = 0; iLeaf < m_leaves.size(); ++iLeaf ) {
+			const Leaf& rLeaf = *m_leaves[iLeaf];
+			for ( uint32_t iItem = 0; iItem < rLeaf.nCount; ++iItem ) {
+				const Entry& rEntry = rLeaf.at( iItem );
+				if constexpr ( bKeyOnly ) {
+					visitor( rEntry );
+				} else {
+					visitor( rEntry.first, rEntry.second );
+				}
+			}
+		}
+	}
+
+	// Merge an already-sorted, unique input range into the tree in one pass.
+	// Existing data is unchanged on duplicate keys or allocation failure.
+	bool try_insert_sorted_range( const Entry *pSorted, uint32_t nCount ) noexcept
+	{
+		if constexpr ( std::is_same<Less, std::less<K>>::value ) {
+			static_assert( noexcept( bool( std::declval<const K&>() < std::declval<const K&>() ) ), "Comparison must be nonthrowing" );
+		} else {
+			static_assert( std::is_nothrow_invocable_r<bool, const Less&, const K&, const K&>::value, "Comparison must be nonthrowing" );
+		}
+		static_assert( std::is_nothrow_destructible<Entry>::value,
+			"Leaf destruction must be nonthrowing" );
+		static_assert( std::is_nothrow_copy_constructible<Entry>::value,
+			"Bulk leaf construction must be nonthrowing" );
+		static_assert( std::is_nothrow_copy_constructible<Less>::value && std::is_nothrow_move_constructible<Less>::value,
+			"Staged tree construction requires nonthrowing comparator copies and moves" );
+		if ( nCount == 0 ) {
+			return true;
+		}
+		if ( pSorted == nullptr ) {
+			return false;
+		}
+		if ( nCount > UINT32_MAX - m_nSize ) {
+			return false;
+		}
+		for ( uint32_t iEntry = 1; iEntry < nCount; ++iEntry ) {
+			if ( !m_less( key_of( pSorted[iEntry - 1] ), key_of( pSorted[iEntry] ) ) ) {
+				return false;
+			}
+		}
+
+		SIRVector<Entry> merged( m_pAllocator );
+		bool eResult = merged.reserve( m_nSize + nCount );
+		if ( !eResult ) {
+			return eResult;
+		}
+		SIROrderedMergeOps::RunCursor<Entry> incoming{ pSorted, nCount, 0 };
+		for ( uint32_t iLeaf = 0; iLeaf < m_leaves.size(); ++iLeaf ) {
+			const Leaf& rLeaf = *m_leaves[iLeaf];
+			if ( rLeaf.nCount == 0 ) {
+				continue;
+			}
+			for ( uint32_t iStart = 0; iStart < rLeaf.nCount; ) {
+				const uint32_t nRun = rLeaf.contiguous_run( iStart, rLeaf.nCount );
+				eResult = SIROrderedMergeOps::merge_run<true>(
+					merged, SIROrderedMergeOps::RunCursor<Entry>{ &rLeaf.at( iStart ), nRun, 0 }, incoming, EntryLess{ m_less } );
+				if ( !eResult ) {
+					return eResult;
+				}
+				iStart += nRun;
+			}
+		}
+		if ( incoming.iNext < nCount ) {
+			eResult = append_copied_range( merged, pSorted + incoming.iNext, nCount - incoming.iNext );
+			if ( !eResult ) {
+				return eResult;
+			}
+		}
+		return try_build_sorted( merged.data(), merged.size() );
+	}
+
+	// Remove sorted keys in a linear merge instead of repeating leaf-directory
+	// erasures. Missing keys are ignored, like individual erase misses.
+	bool try_erase_sorted_range( const K *pSortedKeys, uint32_t nCount, uint32_t *pRemoved = nullptr ) noexcept
+	{
+		if constexpr ( std::is_same<Less, std::less<K>>::value ) {
+			static_assert( noexcept( bool( std::declval<const K&>() < std::declval<const K&>() ) ), "Comparison must be nonthrowing" );
+		} else {
+			static_assert( std::is_nothrow_invocable_r<bool, const Less&, const K&, const K&>::value, "Comparison must be nonthrowing" );
+		}
+		static_assert( std::is_nothrow_destructible<Entry>::value,
+			"Leaf destruction must be nonthrowing" );
+		static_assert( std::is_nothrow_copy_constructible<Entry>::value,
+			"Bulk leaf construction must be nonthrowing" );
+		static_assert( std::is_nothrow_copy_constructible<Less>::value && std::is_nothrow_move_constructible<Less>::value,
+			"Staged tree construction requires nonthrowing comparator copies and moves" );
+		if ( nCount == 0 ) {
+			if ( pRemoved != nullptr ) {
+				*pRemoved = 0;
+			}
+			return true;
+		}
+		if ( pSortedKeys == nullptr ) {
+			return false;
+		}
+		for ( uint32_t iKey = 1; iKey < nCount; ++iKey ) {
+			if ( !m_less( pSortedKeys[iKey - 1], pSortedKeys[iKey] ) ) {
+				return false;
+			}
+		}
+
+		SIRVector<Entry> remaining( m_pAllocator );
+		bool eResult = remaining.reserve( m_nSize );
+		if ( !eResult ) {
+			return eResult;
+		}
+		uint32_t iKey = 0;
+		uint32_t nRemoved = 0;
+		for ( uint32_t iLeaf = 0; iLeaf < m_leaves.size(); ++iLeaf ) {
+			const Leaf& rLeaf = *m_leaves[iLeaf];
+			uint32_t iLocal = 0;
+			while ( iLocal < rLeaf.nCount && iKey < nCount ) {
+				const K& rCurrent = key_of( rLeaf.at( iLocal ) );
+				iKey = lower_bound_keys( pSortedKeys, iKey, nCount, rCurrent );
+				if ( iKey == nCount ) {
+					break;
+				}
+				if ( equal( pSortedKeys[iKey], rCurrent ) ) {
+					++iLocal;
+					++iKey;
+					++nRemoved;
+					continue;
+				}
+				const uint32_t iEnd =
+					bGapLeaves ? find_item( rLeaf, pSortedKeys[iKey] ) : lower_bound_entries( &rLeaf.at( 0 ), iLocal + 1, rLeaf.nCount, pSortedKeys[iKey] );
+				eResult = append_leaf_range( remaining, rLeaf, iLocal, iEnd );
+				if ( !eResult ) {
+					return eResult;
+				}
+				iLocal = iEnd;
+			}
+			if ( iLocal < rLeaf.nCount ) {
+				eResult = append_leaf_range( remaining, rLeaf, iLocal, rLeaf.nCount );
+				if ( !eResult ) {
+					return eResult;
+				}
+			}
+		}
+		if ( nRemoved == 0 ) {
+			if ( pRemoved != nullptr ) {
+				*pRemoved = 0;
+			}
+			return true;
+		}
+		eResult = try_build_sorted( remaining.data(), remaining.size() );
+		if ( eResult && pRemoved != nullptr ) {
+			*pRemoved = nRemoved;
+		}
+		return eResult;
+	}
+
+	// Strong failure guarantee: validate ordering and build replacement leaves
+	// before changing the current tree. Useful for cooked/sorted data.
+	bool try_build_sorted( const Entry *pSorted, uint32_t nCount ) noexcept
+	{
+		if constexpr ( std::is_same<Less, std::less<K>>::value ) {
+			static_assert( noexcept( bool( std::declval<const K&>() < std::declval<const K&>() ) ), "Comparison must be nonthrowing" );
+		} else {
+			static_assert( std::is_nothrow_invocable_r<bool, const Less&, const K&, const K&>::value, "Comparison must be nonthrowing" );
+		}
+		static_assert( std::is_nothrow_destructible<Entry>::value,
+			"Leaf destruction must be nonthrowing" );
+		static_assert( std::is_nothrow_copy_constructible<Entry>::value,
+			"Bulk leaf construction must be nonthrowing" );
+		static_assert( std::is_nothrow_copy_constructible<Less>::value && std::is_nothrow_move_constructible<Less>::value,
+			"Staged tree construction requires nonthrowing comparator copies and moves" );
+		if ( nCount != 0 && pSorted == nullptr ) {
+			return false;
+		}
+		for ( uint32_t iEntry = 1; iEntry < nCount; ++iEntry ) {
+			if ( !m_less( key_of( pSorted[iEntry - 1] ), key_of( pSorted[iEntry] ) ) ) {
+				return false;
+			}
+		}
+
+		SIRBTreeMap replacement( m_pAllocator, m_less );
+		const uint32_t nLeaves = nCount / LEAF_SIZE + static_cast<uint32_t>( nCount % LEAF_SIZE != 0 );
+		bool eResult = replacement.m_leaves.reserve( nLeaves );
+		if ( !eResult ) {
+			return eResult;
+		}
+		if constexpr ( std::is_trivially_copyable<K>::value ) {
+			eResult = replacement.m_fences.reserve( nLeaves );
+			if ( !eResult ) {
+				return eResult;
+			}
+		}
+
+		for ( uint32_t iStart = 0; iStart < nCount; ) {
+			Leaf *pLeaf = replacement.allocate_leaf();
+			if ( pLeaf == nullptr ) {
+				return false;
+			}
+			eResult = replacement.m_leaves.push_back( pLeaf );
+			if ( !eResult ) {
+				replacement.release_leaf( pLeaf );
+				return eResult;
+			}
+
+			const uint32_t nBatch = ( nCount - iStart < LEAF_SIZE ) ? nCount - iStart : LEAF_SIZE;
+			pLeaf->append_copied_range( pSorted + iStart, nBatch );
+			if constexpr ( std::is_trivially_copyable<K>::value ) {
+				eResult = replacement.m_fences.emplace_back( key_of( pLeaf->at( pLeaf->nCount - 1 ) ) );
+				if ( !eResult ) {
+					return false;
+				}
+			}
+			iStart += nBatch;
+		}
+
+		m_leaves.swap( replacement.m_leaves );
+		m_fences.swap( replacement.m_fences );
+		m_poolGroups.swap( replacement.m_poolGroups );
+		m_numericBuckets.swap( replacement.m_numericBuckets );
+		m_bNumericPrepared = false;
+		const uint32_t iPreviousPoolHint = m_iPoolHint;
+		m_iPoolHint = replacement.m_iPoolHint;
+		replacement.m_iPoolHint = iPreviousPoolHint;
+		const uint32_t nOldSize = m_nSize;
+		m_nSize = nCount;
+		replacement.m_nSize = nOldSize;
+		return true;
+	}
+
+	void clear( void ) noexcept
+	{
+		for ( uint32_t iLeaf = 0; iLeaf < m_leaves.size(); ++iLeaf ) {
+			release_leaf( m_leaves[iLeaf] );
+		}
+		m_leaves.clear();
+		m_fences.clear();
+		m_poolGroups.clear();
+		m_numericBuckets.clear();
+		m_bNumericPrepared = false;
+		m_iPoolHint = 0;
+		m_nSize = 0;
+	}
+
+	// Clear and return retained directory capacity to the caller's allocator.
+	void clear_and_release( void ) noexcept
+	{
+		clear();
+		( void )m_leaves.shrink_to_fit();
+		( void )m_fences.shrink_to_fit();
+		( void )m_poolGroups.shrink_to_fit();
+		( void )m_numericBuckets.shrink_to_fit();
+	}
+
+	bool try_compact_directory( void ) noexcept
+	{
+		bool eResult = m_leaves.shrink_to_fit();
+		if ( !eResult ) {
+			return eResult;
+		}
+		eResult = m_fences.shrink_to_fit();
+		if ( !eResult ) {
+			return eResult;
+		}
+		eResult = m_poolGroups.shrink_to_fit();
+		if ( !eResult ) {
+			return eResult;
+		}
+		return m_numericBuckets.shrink_to_fit();
 	}
 
 private:
@@ -625,50 +1238,6 @@ private:
 		return insert_into_leaf( rLeaf, iLeaf, iPosition, std::move( staged ) );
 	}
 
-public:
-	// Streaming append for strictly increasing keys. Avoids directory search and
-	// pays for directory growth only when the rightmost leaf is full.
-	bool try_append_increasing( const K& rKey, const V& rValue )
-	{
-		if ( m_leaves.empty() ) {
-			return insert_initial( make_entry( rKey, rValue ) );
-		}
-		const uint32_t iLast = m_leaves.size() - 1;
-		Leaf& rLast = *m_leaves[iLast];
-		if ( !m_less( key_of( rLast.at( rLast.nCount - 1 ) ), rKey ) ) {
-			return false;
-		}
-
-		Entry staged = make_entry( rKey, rValue );
-		if ( rLast.nCount == LEAF_SIZE ) {
-			return insert_boundary( iLast, LEAF_SIZE, std::move( staged ) );
-		}
-		rLast.append_moved( std::move( staged ) );
-		m_bNumericPrepared = false;
-		update_fence( iLast );
-		++m_nSize;
-		return true;
-	}
-
-	bool erase( const K& rKey ) noexcept
-	{
-		return erase_impl<false>( rKey, nullptr );
-	}
-
-	// Extract pointer-valued payloads before destroying their index entry.
-	bool erase_pointer( const K& rKey, V *pRemoved ) noexcept
-	{
-		static_assert( std::is_pointer<V>::value, "Pointer extraction requires pointer-valued entries" );
-		return pRemoved != nullptr && erase_impl<true>( rKey, pRemoved );
-	}
-
-	bool erase_scalar( const K& rKey, V *pRemoved ) noexcept
-	{
-		static_assert( std::is_scalar<V>::value, "Scalar extraction requires scalar-valued entries" );
-		return pRemoved != nullptr && erase_impl<true>( rKey, pRemoved );
-	}
-
-private:
 	template <bool EXTRACT>
 	bool erase_impl( const K& rKey, V *pRemoved ) noexcept
 	{
@@ -705,264 +1274,11 @@ private:
 		( void )m_leaves.try_erase_ordered( iLeaf );
 		if constexpr ( std::is_trivially_copyable<K>::value ) {
 			( void )m_fences.try_erase_ordered( iLeaf );
-			rebuild_prefix_fences();
+			m_bNumericPrepared = false;
 		}
 		release_leaf( pLeaf );
 	}
 
-public:
-	template <typename Visitor>
-	void for_each( Visitor&& visitor ) const
-	{
-		for ( uint32_t iLeaf = 0; iLeaf < m_leaves.size(); ++iLeaf ) {
-			const Leaf& rLeaf = *m_leaves[iLeaf];
-			for ( uint32_t iItem = 0; iItem < rLeaf.nCount; ++iItem ) {
-				const Entry& rEntry = rLeaf.at( iItem );
-				if constexpr ( bKeyOnly ) {
-					visitor( rEntry );
-				} else {
-					visitor( rEntry.first, rEntry.second );
-				}
-			}
-		}
-	}
-
-	// Merge an already-sorted, unique input range into the tree in one pass.
-	// Existing data is unchanged on duplicate keys or allocation failure.
-	bool try_insert_sorted_range( const Entry *pSorted, uint32_t nCount )
-	{
-		if ( nCount == 0 ) {
-			return true;
-		}
-		if ( pSorted == nullptr ) {
-			return false;
-		}
-		if ( nCount > UINT32_MAX - m_nSize ) {
-			return false;
-		}
-#if SIR_CONTAINER_VALIDATE == 1
-		for ( uint32_t iEntry = 1; iEntry < nCount; ++iEntry ) {
-			if ( !m_less( key_of( pSorted[iEntry - 1] ), key_of( pSorted[iEntry] ) ) ) {
-				return false;
-			}
-		}
-#endif
-
-		SIRVector<Entry> merged( m_pAllocator );
-		bool eResult = merged.reserve( m_nSize + nCount );
-		if ( !eResult ) {
-			return eResult;
-		}
-		SIROrderedMergeOps::RunCursor<Entry> incoming{ pSorted, nCount, 0 };
-		for ( uint32_t iLeaf = 0; iLeaf < m_leaves.size(); ++iLeaf ) {
-			const Leaf& rLeaf = *m_leaves[iLeaf];
-			if ( rLeaf.nCount == 0 ) {
-				continue;
-			}
-			for ( uint32_t iStart = 0; iStart < rLeaf.nCount; ) {
-				const uint32_t nRun = rLeaf.contiguous_run( iStart, rLeaf.nCount );
-				eResult = SIROrderedMergeOps::merge_run<true>(
-					merged, SIROrderedMergeOps::RunCursor<Entry>{ &rLeaf.at( iStart ), nRun, 0 }, incoming, EntryLess{ m_less }
-				);
-				if ( !eResult ) {
-					return eResult;
-				}
-				iStart += nRun;
-			}
-		}
-		if ( incoming.iNext < nCount ) {
-			eResult = append_copied_range( merged, pSorted + incoming.iNext, nCount - incoming.iNext );
-			if ( !eResult ) {
-				return eResult;
-			}
-		}
-		return try_build_sorted( merged.data(), merged.size() );
-	}
-
-	// Remove sorted keys in a linear merge instead of repeating leaf-directory
-	// erasures. Missing keys are ignored, like individual erase misses.
-	bool try_erase_sorted_range( const K *pSortedKeys, uint32_t nCount, uint32_t *pRemoved = nullptr )
-	{
-		if ( nCount == 0 ) {
-			if ( pRemoved != nullptr ) {
-				*pRemoved = 0;
-			}
-			return true;
-		}
-		if ( pSortedKeys == nullptr ) {
-			return false;
-		}
-#if SIR_CONTAINER_VALIDATE == 1
-		for ( uint32_t iKey = 1; iKey < nCount; ++iKey ) {
-			if ( !m_less( pSortedKeys[iKey - 1], pSortedKeys[iKey] ) ) {
-				return false;
-			}
-		}
-#endif
-
-		SIRVector<Entry> remaining( m_pAllocator );
-		bool eResult = remaining.reserve( m_nSize );
-		if ( !eResult ) {
-			return eResult;
-		}
-		uint32_t iKey = 0;
-		uint32_t nRemoved = 0;
-		for ( uint32_t iLeaf = 0; iLeaf < m_leaves.size(); ++iLeaf ) {
-			const Leaf& rLeaf = *m_leaves[iLeaf];
-			uint32_t iLocal = 0;
-			while ( iLocal < rLeaf.nCount && iKey < nCount ) {
-				const K& rCurrent = key_of( rLeaf.at( iLocal ) );
-				iKey = lower_bound_keys( pSortedKeys, iKey, nCount, rCurrent );
-				if ( iKey == nCount ) {
-					break;
-				}
-				if ( equal( pSortedKeys[iKey], rCurrent ) ) {
-					++iLocal;
-					++iKey;
-					++nRemoved;
-					continue;
-				}
-				const uint32_t iEnd =
-					bGapLeaves ? find_item( rLeaf, pSortedKeys[iKey] ) : lower_bound_entries( &rLeaf.at( 0 ), iLocal + 1, rLeaf.nCount, pSortedKeys[iKey] );
-				eResult = append_leaf_range( remaining, rLeaf, iLocal, iEnd );
-				if ( !eResult ) {
-					return eResult;
-				}
-				iLocal = iEnd;
-			}
-			if ( iLocal < rLeaf.nCount ) {
-				eResult = append_leaf_range( remaining, rLeaf, iLocal, rLeaf.nCount );
-				if ( !eResult ) {
-					return eResult;
-				}
-			}
-		}
-		if ( nRemoved == 0 ) {
-			if ( pRemoved != nullptr ) {
-				*pRemoved = 0;
-			}
-			return true;
-		}
-		eResult = try_build_sorted( remaining.data(), remaining.size() );
-		if ( eResult && pRemoved != nullptr ) {
-			*pRemoved = nRemoved;
-		}
-		return eResult;
-	}
-
-	// Strong failure guarantee: validate ordering and build replacement leaves
-	// before changing the current tree. Useful for cooked/sorted data.
-	bool try_build_sorted( const Entry *pSorted, uint32_t nCount )
-	{
-		if ( nCount != 0 && pSorted == nullptr ) {
-			return false;
-		}
-#if SIR_CONTAINER_VALIDATE == 1
-		for ( uint32_t iEntry = 1; iEntry < nCount; ++iEntry ) {
-			if ( !m_less( key_of( pSorted[iEntry - 1] ), key_of( pSorted[iEntry] ) ) ) {
-				return false;
-			}
-		}
-#endif
-
-		SIRBTreeMap replacement( m_pAllocator, m_less );
-		const uint32_t nLeaves = nCount / LEAF_SIZE + static_cast<uint32_t>( nCount % LEAF_SIZE != 0 );
-		bool eResult = replacement.m_leaves.reserve( nLeaves );
-		if ( !eResult ) {
-			return eResult;
-		}
-		if constexpr ( std::is_trivially_copyable<K>::value ) {
-			eResult = replacement.m_fences.reserve( nLeaves );
-			if ( !eResult ) {
-				return eResult;
-			}
-		}
-
-		for ( uint32_t iStart = 0; iStart < nCount; ) {
-			Leaf *pLeaf = replacement.allocate_leaf();
-			if ( pLeaf == nullptr ) {
-				return false;
-			}
-			eResult = replacement.m_leaves.push_back( pLeaf );
-			if ( !eResult ) {
-				replacement.release_leaf( pLeaf );
-				return eResult;
-			}
-
-			const uint32_t nBatch = ( nCount - iStart < LEAF_SIZE ) ? nCount - iStart : LEAF_SIZE;
-			pLeaf->append_copied_range( pSorted + iStart, nBatch );
-			if constexpr ( std::is_trivially_copyable<K>::value ) {
-				eResult = replacement.m_fences.emplace_back( key_of( pLeaf->at( pLeaf->nCount - 1 ) ) );
-				SIR_ASSERT( eResult );
-			}
-			iStart += nBatch;
-		}
-
-		m_leaves.swap( replacement.m_leaves );
-		m_fences.swap( replacement.m_fences );
-		m_prefixFences.clear();
-		rebuild_prefix_fences();
-		m_poolGroups.swap( replacement.m_poolGroups );
-		m_numericBuckets.swap( replacement.m_numericBuckets );
-		m_bNumericPrepared = false;
-		const uint32_t iPreviousPoolHint = m_iPoolHint;
-		m_iPoolHint = replacement.m_iPoolHint;
-		replacement.m_iPoolHint = iPreviousPoolHint;
-		const uint32_t nOldSize = m_nSize;
-		m_nSize = nCount;
-		replacement.m_nSize = nOldSize;
-		return true;
-	}
-
-	void clear( void ) noexcept
-	{
-		for ( uint32_t iLeaf = 0; iLeaf < m_leaves.size(); ++iLeaf ) {
-			release_leaf( m_leaves[iLeaf] );
-		}
-		m_leaves.clear();
-		m_fences.clear();
-		m_prefixFences.clear();
-		m_nFenceScale = 0;
-		m_poolGroups.clear();
-		m_numericBuckets.clear();
-		m_bNumericPrepared = false;
-		m_iPoolHint = 0;
-		m_nSize = 0;
-	}
-
-	// Clear and return retained directory capacity to the caller's allocator.
-	void clear_and_release( void ) noexcept
-	{
-		clear();
-		( void )m_leaves.shrink_to_fit();
-		( void )m_fences.shrink_to_fit();
-		( void )m_prefixFences.shrink_to_fit();
-		( void )m_poolGroups.shrink_to_fit();
-		( void )m_numericBuckets.shrink_to_fit();
-	}
-
-	bool try_compact_directory( void ) noexcept
-	{
-		bool eResult = m_leaves.shrink_to_fit();
-		if ( !eResult ) {
-			return eResult;
-		}
-		eResult = m_fences.shrink_to_fit();
-		if ( !eResult ) {
-			return eResult;
-		}
-		eResult = m_poolGroups.shrink_to_fit();
-		if ( !eResult ) {
-			return eResult;
-		}
-		eResult = m_prefixFences.shrink_to_fit();
-		if ( !eResult ) {
-			return eResult;
-		}
-		return m_numericBuckets.shrink_to_fit();
-	}
-
-private:
 	Leaf *allocate_leaf( void ) noexcept
 	{
 		if ( m_leaves.size() < POOL_DIRECT_THRESHOLD || sizeof( Leaf ) > 8192 ) {
@@ -1018,7 +1334,7 @@ private:
 		return pLeaf;
 	}
 
-	void release_leaf( Leaf *pLeaf ) noexcept
+	void release_leaf( Leaf *pLeaf )
 	{
 		const uint32_t nHandle = pLeaf->m_nPoolHandle;
 		pLeaf->~Leaf();
@@ -1030,7 +1346,9 @@ private:
 		const uint32_t iGroup = nHandle >> 4;
 		const uint32_t iSlot = nHandle & 15u;
 		LeafPoolGroup *pGroup = m_poolGroups[iGroup];
-		SIR_ASSERT( pGroup != nullptr && ( pGroup->m_nUsedMask & ( 1u << iSlot ) ) != 0 );
+		SIR_ASSERT(
+			( pGroup != nullptr && ( pGroup->m_nUsedMask & ( 1u << iSlot ) ) != 0 ) &&
+			"SIRBTreeMap::release_leaf: pGroup != nullptr && ( pGroup->m_nUsedMask & ( 1u << iSlot ) ) != 0" );
 		pGroup->m_nUsedMask &= ~( 1u << iSlot );
 		m_iPoolHint = iGroup;
 		if ( pGroup->m_nUsedMask == 0 ) {
@@ -1045,47 +1363,6 @@ private:
 			return rLeft == rRight;
 		}
 		return !m_less( rLeft, rRight ) && !m_less( rRight, rLeft );
-	}
-
-	// Prefix hints narrow the flat directory. Verify their boundaries after
-	// a fence update; only topology changes rebuild the hint plane.
-	static uint32_t fence_prefix( const K& rKey ) noexcept
-	{
-		const uint32_t nKey = uint32_t( rKey ) ^ ( std::is_signed<K>::value ? 0x80000000u : 0u );
-		return nKey >> ( 32 - PREFIX_BITS );
-	}
-
-	void rebuild_prefix_fences( void ) noexcept
-	{
-		m_bNumericPrepared = false;
-		if constexpr ( SIMD_DIRECTORY ) {
-			if ( !SIRSIMD::getCapabilities().bAVX2 ) {
-				m_prefixFences.clear();
-				return;
-			}
-			const uint32_t nFences = m_fences.size();
-			m_nFenceScale = 0;
-			if ( nFences >= 16 ) {
-				const int64_t nSpan = int64_t( m_fences[nFences - 1] ) - int64_t( m_fences[0] );
-				m_nFenceScale = nSpan > 0 ? ( uint64_t( nFences - 1 ) << 32 ) / uint64_t( nSpan ) : 0;
-			}
-			if ( nFences < 8 || fence_prefix( m_fences[nFences - 1] ) - fence_prefix( m_fences[0] ) < 16 ) {
-				m_prefixFences.clear();
-				return;
-			}
-			if ( m_prefixFences.resize( PREFIX_COUNT + 1 ) != true ) {
-				m_prefixFences.clear();
-				return;
-			}
-			uint32_t iFence = 0;
-			for ( uint32_t iPrefix = 0; iPrefix < PREFIX_COUNT; ++iPrefix ) {
-				while ( iFence < nFences && fence_prefix( m_fences[iFence] ) < iPrefix ) {
-					++iFence;
-				}
-				m_prefixFences[iPrefix] = iFence;
-			}
-			m_prefixFences[PREFIX_COUNT] = nFences;
-		}
 	}
 
 	struct NumericBucket
@@ -1207,89 +1484,15 @@ private:
 			if ( iFirst == iLast ) {
 				return iFirst;
 			}
-			if constexpr ( SIMD_DIRECTORY && LEAF_SIZE >= 32 ) {
-				if ( iLast - iFirst <= 8 ) {
-					return iFirst + SIRAlgorithms::lowerBoundSmall8( m_fences.data() + iFirst, iLast - iFirst, rKey );
-				}
-			}
-			if ( m_less( m_fences[iLast - 1], rKey ) ) {
-				return iLast;
-			}
-			if ( iLast - iFirst == 1 || !m_less( m_fences[iFirst], rKey ) ) {
-				return iFirst;
-			}
-			if constexpr ( SIMD_DIRECTORY ) {
-				const uint32_t nFences = iLast - iFirst;
-				if ( nFences < 16 ) {
-					if ( nFences >= 8 ) {
-						return iFirst + SIRSIMD::getKernels().lowerBound32(
-											{ m_fences.data() + iFirst, nFences, sizeof( K ), std::is_signed<K>::value }, uint32_t( rKey )
-										);
-					}
-					return iFirst + SIRAlgorithms::lowerBoundPower2( m_fences.data() + iFirst, nFences, rKey, m_less );
-				}
-			}
-			if constexpr ( SIMD_DIRECTORY ) {
-				if ( !m_prefixFences.empty() && ( !NUMERIC_INDEX_SUPPORTED || !m_bNumericPrepared ) ) {
-					const uint32_t iPrefix = fence_prefix( rKey );
-					const uint32_t iLow = m_prefixFences[iPrefix];
-					const uint32_t iHigh = m_prefixFences[iPrefix + 1];
-					if ( ( iLow == 0 || m_fences[iLow - 1] < rKey ) && ( iHigh == iLast || !( m_fences[iHigh] < rKey ) ) ) {
-						return iLow + SIRAlgorithms::lowerBoundPower2( m_fences.data() + iLow, iHigh - iLow, rKey, m_less );
-					}
-				}
-			}
-			if constexpr ( ( std::is_same<K, int32_t>::value || std::is_same<K, uint32_t>::value ) && std::is_same<Less, std::less<K>>::value ) {
-				if ( iLast - iFirst >= 16 ) {
-					const uint32_t nMin = static_cast<uint32_t>( m_fences[iFirst] );
-					const uint32_t nDelta = static_cast<uint32_t>( rKey ) - nMin;
-					const uint32_t nSpan = static_cast<uint32_t>( m_fences[iLast - 1] ) - nMin;
-					if constexpr ( NUMERIC_INDEX_SUPPORTED ) {
-						const uint32_t nFences = iLast - iFirst;
-						if ( nSpan <= static_cast<uint64_t>( nFences - 1 ) * LEAF_SIZE ) {
-							const uint32_t iDense = ( nDelta - 1 ) / LEAF_SIZE + 1;
-							if ( iDense < nFences ) {
-								const uint32_t iCandidate = iFirst + iDense;
-								if ( m_fences[iCandidate - 1] < rKey && !( m_fences[iCandidate] < rKey ) ) {
-									return iCandidate;
-								}
-							}
-						}
-					}
-					const uint64_t nProduct = uint64_t( nDelta ) * ( iLast - iFirst - 1 );
-					uint32_t nGuess;
-					if ( SIRSIMD::getCapabilities().bAVX2 ) {
-						const uint64_t nScale = iFirst == 0 && iLast == m_fences.size() ? m_nFenceScale : ( uint64_t( iLast - iFirst - 1 ) << 32 ) / nSpan;
-						nGuess = uint32_t( ( uint64_t( nDelta ) * nScale ) >> 32 );
-					} else {
-						nGuess = nProduct <= UINT32_MAX ? static_cast<uint32_t>( nProduct ) / nSpan : static_cast<uint32_t>( nProduct / nSpan );
-					}
-					const uint32_t iGuess = nGuess >= iLast - iFirst - 1 ? iLast - 1 : iFirst + nGuess;
-					if ( m_less( m_fences[iGuess], rKey ) ) {
-						iFirst = iGuess + 1;
-						if ( !m_less( m_fences[iFirst], rKey ) ) {
-							return iFirst;
-						}
-						++iFirst;
-					} else {
-						if ( !m_less( m_fences[iGuess - 1], rKey ) ) {
-							iLast = iGuess;
-						} else {
-							return iGuess;
-						}
-					}
-				}
-			}
 			return iFirst + SIRAlgorithms::lowerBoundPower2( m_fences.data() + iFirst, iLast - iFirst, rKey, m_less );
-		} else {
-			while ( iFirst < iLast ) {
-				const uint32_t iMiddle = iFirst + ( iLast - iFirst ) / 2;
-				const Leaf& rLeaf = *m_leaves[iMiddle];
-				if ( m_less( key_of( rLeaf.at( rLeaf.nCount - 1 ) ), rKey ) ) {
-					iFirst = iMiddle + 1;
-				} else {
-					iLast = iMiddle;
-				}
+		}
+		while ( iFirst < iLast ) {
+			const uint32_t iMiddle = iFirst + ( iLast - iFirst ) / 2;
+			const Leaf& rLeaf = *m_leaves[iMiddle];
+			if ( m_less( key_of( rLeaf.at( rLeaf.nCount - 1 ) ), rKey ) ) {
+				iFirst = iMiddle + 1;
+			} else {
+				iLast = iMiddle;
 			}
 		}
 		return iFirst;
@@ -1323,8 +1526,7 @@ private:
 					return SIRSIMD::getKernels().lowerBound32( { rLeaf.hot_keys(), rLeaf.nCount, sizeof( K ), std::is_signed<K>::value }, uint32_t( rKey ) );
 				} else {
 					return SIRSIMD::getKernels().lowerBound32(
-						{ rLeaf.m_szEntries, rLeaf.nCount, sizeof( Entry ), std::is_signed<K>::value }, uint32_t( rKey )
-					);
+						{ rLeaf.m_szEntries, rLeaf.nCount, sizeof( Entry ), std::is_signed<K>::value }, uint32_t( rKey ) );
 				}
 			}
 		}
@@ -1344,17 +1546,7 @@ private:
 		m_bNumericPrepared = false;
 		if constexpr ( std::is_trivially_copyable<K>::value ) {
 			const Leaf& rLeaf = *m_leaves[iLeaf];
-			if constexpr ( SIMD_DIRECTORY ) {
-				const K nPrevious = m_fences[iLeaf];
-				m_fences[iLeaf] = key_of( rLeaf.at( rLeaf.nCount - 1 ) );
-				if ( m_fences.size() >= 16 && nPrevious != m_fences[iLeaf] && ( iLeaf == 0 || iLeaf + 1 == m_fences.size() ) ) {
-					const int64_t nSpan = int64_t( m_fences[m_fences.size() - 1] ) - int64_t( m_fences[0] );
-					m_nFenceScale = nSpan > 0 ? ( uint64_t( m_fences.size() - 1 ) << 32 ) / uint64_t( nSpan ) : 0;
-				}
-
-			} else {
-				m_fences[iLeaf] = key_of( rLeaf.at( rLeaf.nCount - 1 ) );
-			}
+			m_fences[iLeaf] = key_of( rLeaf.at( rLeaf.nCount - 1 ) );
 		}
 	}
 
@@ -1390,7 +1582,7 @@ private:
 		m_bNumericPrepared = false;
 		if constexpr ( std::is_trivially_copyable<K>::value ) {
 			eResult = m_fences.emplace_back( key_of( pLeaf->at( 0 ) ) );
-			SIR_ASSERT( eResult );
+			SIR_ASSERT( ( eResult ) && "SIRBTreeMap::insert_initial: eResult" );
 		}
 		++m_nSize;
 		return true;
@@ -1452,8 +1644,8 @@ private:
 		m_bNumericPrepared = false;
 		if constexpr ( std::is_trivially_copyable<K>::value ) {
 			eResult = m_fences.insert( iNewLeaf, key_of( pLeaf->at( 0 ) ) );
-			SIR_ASSERT( eResult );
-			rebuild_prefix_fences();
+			SIR_ASSERT( ( eResult ) && "SIRBTreeMap::insert_boundary: eResult" );
+			m_bNumericPrepared = false;
 		}
 		++m_nSize;
 		return true;
@@ -1485,10 +1677,10 @@ private:
 		}
 		if constexpr ( std::is_trivially_copyable<K>::value ) {
 			eResult = m_fences.insert( iLeaf + 1, key_of( pRight->at( pRight->nCount - 1 ) ) );
-			SIR_ASSERT( eResult );
+			SIR_ASSERT( ( eResult ) && "SIRBTreeMap::split_leaf_and_insert: eResult" );
 		}
 		update_fence( iLeaf );
-		rebuild_prefix_fences();
+		m_bNumericPrepared = false;
 		++m_nSize;
 		return true;
 	}
@@ -1501,7 +1693,7 @@ private:
 		update_fence( iLeaf );
 		if constexpr ( std::is_trivially_copyable<K>::value ) {
 			( void )m_fences.try_erase_ordered( iLeaf + 1 );
-			rebuild_prefix_fences();
+			m_bNumericPrepared = false;
 		}
 		( void )m_leaves.try_erase_ordered( iLeaf + 1 );
 		release_leaf( pRight );
@@ -1533,6 +1725,26 @@ private:
 			return nullptr;
 		}
 		Leaf& rLeaf = *m_leaves[iLeaf];
+		if constexpr ( SIMD_DIRECTORY ) {
+			const uint32_t iCandidate = uint32_t( rKey ) - uint32_t( leaf_key( rLeaf, 0 ) );
+			if ( iCandidate < rLeaf.nCount && leaf_key( rLeaf, iCandidate ) == rKey ) {
+				return &rLeaf.at( iCandidate );
+			}
+		}
+		const uint32_t iItem = find_item<false>( rLeaf, rKey );
+		if ( iItem == rLeaf.nCount || !equal( key_of( rLeaf.at( iItem ) ), rKey ) ) {
+			return nullptr;
+		}
+		return &rLeaf.at( iItem );
+	}
+
+	const Entry *find_entry( const K& rKey ) const noexcept
+	{
+		const uint32_t iLeaf = find_leaf( rKey );
+		if ( iLeaf >= m_leaves.size() ) {
+			return nullptr;
+		}
+		const Leaf& rLeaf = *m_leaves[iLeaf];
 		if constexpr ( SIMD_DIRECTORY ) {
 			const uint32_t iCandidate = uint32_t( rKey ) - uint32_t( leaf_key( rLeaf, 0 ) );
 			if ( iCandidate < rLeaf.nCount && leaf_key( rLeaf, iCandidate ) == rKey ) {
@@ -1599,8 +1811,6 @@ private:
 	SIRVector<K> m_fences;
 	SIRVector<LeafPoolGroup *> m_poolGroups;
 	SIRVector<NumericBucket> m_numericBuckets;
-	SIRVector<uint32_t> m_prefixFences;
-	uint64_t m_nFenceScale = 0;
 	Less m_less;
 	uint32_t m_nNumericMinimum = 0;
 	uint32_t m_nNumericMaximum = 0;
@@ -1610,4 +1820,4 @@ private:
 	uint32_t m_nSize = 0;
 };
 
-#endif // __SIRBTREEMAP_H__
+#endif // __SIR_BTREEMAP_H__

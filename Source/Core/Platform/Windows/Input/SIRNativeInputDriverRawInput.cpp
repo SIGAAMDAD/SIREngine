@@ -368,12 +368,10 @@ SIRWindowResult SIRNativeInputDriverRawInput::consumeKeyboard( SIRRawDevice& rDe
 	return eResult;
 }
 
-SIRWindowResult SIRNativeInputDriverRawInput::publishMouseButton(
-	SIRRawDevice& rDevice,
+SIRWindowResult SIRNativeInputDriverRawInput::publishMouseButton( SIRRawDevice& rDevice,
 	SIRMouseButton eButton,
 	bool bDown,
-	const SIRRawPointerPosition& rPosition
-) noexcept
+	const SIRRawPointerPosition& rPosition ) noexcept
 {
 	SIREventData event{};
 	event.type = bDown ? SIREventType::MouseButtonDown : SIREventType::MouseButtonUp;
@@ -393,12 +391,10 @@ SIRWindowResult SIRNativeInputDriverRawInput::publishMouseButton(
 	return eResult;
 }
 
-SIRWindowResult SIRNativeInputDriverRawInput::publishMouseWheel(
-	SIRRawDevice& rDevice,
+SIRWindowResult SIRNativeInputDriverRawInput::publishMouseWheel( SIRRawDevice& rDevice,
 	int16_t nDelta,
 	bool bHorizontal,
-	const SIRRawPointerPosition& rPosition
-) noexcept
+	const SIRRawPointerPosition& rPosition ) noexcept
 {
 	SIREventData event{};
 	event.type = SIREventType::MouseWheel;

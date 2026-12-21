@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SHARED_MEMORY_POOL_H__
-#define __SIR_SHARED_MEMORY_POOL_H__
+#ifndef __SIR_SHAREDMEMORYPOOL_H__
+#define __SIR_SHAREDMEMORYPOOL_H__
 
 #include <Core/SIRPCH.h>
 
@@ -40,7 +40,10 @@ class SIRSharedMemoryPool
 {
 public:
 	SIRSharedMemoryPool( void );
+	SIRSharedMemoryPool( const SIRSharedMemoryPool& ) = delete;
+	SIRSharedMemoryPool& operator=( const SIRSharedMemoryPool& ) = delete;
 	bool init( SIRMemorySegment *pSegment );
+	bool shutdown( void );
 	bool allocateRegion( uint64_t nBytes, SIRSharedMemoryRegion& region );
 	// Cold rollback only; the caller must release all borrowers first.
 	bool releaseLastRegion( const SIRSharedMemoryRegion& region );
@@ -58,4 +61,4 @@ private:
 	uintptr_t m_nCapacity = 0;
 };
 
-#endif // __SIR_SHARED_MEMORY_POOL_H__
+#endif // __SIR_SHAREDMEMORYPOOL_H__

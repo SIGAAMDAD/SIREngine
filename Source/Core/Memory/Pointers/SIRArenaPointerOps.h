@@ -13,32 +13,39 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ARENA_POINTER_OPS_H__
-#define __SIR_ARENA_POINTER_OPS_H__
+#ifndef __SIR_ARENAPOINTEROPS_H__
+#define __SIR_ARENAPOINTEROPS_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <new>
 #include <type_traits>
 #include <utility>
 
+// Allocators must return null on allocation failure; placement construction never throws.
 class SIRArenaPointerOps final
 {
 public:
 	template <typename T, typename Allocator, typename... Args>
-	static T *construct( Allocator& rAllocator, Args&&...args ) noexcept
-	{
-		static_assert( std::is_trivially_destructible<T>::value, "Arena reset does not run destructors" );
-		static_assert( std::is_nothrow_constructible<T, Args...>::value, "Arena constructors must not throw" );
-		void *pMemory = rAllocator.alloc( sizeof( T ), alignof( T ) );
-		if ( pMemory == nullptr ) {
-			return nullptr;
-		}
-		return ::new ( pMemory ) T( std::forward<Args>( args )... );
-	}
+	static T *construct( Allocator& rAllocator, Args&&...args ) noexcept;
 };
 
-#endif // __SIR_ARENA_POINTER_OPS_H__
+template <typename T, typename Allocator, typename... Args>
+inline T *SIRArenaPointerOps::construct( Allocator& rAllocator, Args&&...args ) noexcept
+{
+	static_assert( std::is_trivially_destructible<T>::value, "Arena reset does not run destructors" );
+	static_assert( std::is_nothrow_constructible<T, Args...>::value, "Arena constructors must not throw" );
+	void *pMemory = rAllocator.alloc( sizeof( T ), alignof( T ) );
+	if ( pMemory == nullptr ) {
+		return nullptr;
+	}
+	return ::new ( pMemory ) T( std::forward<Args>( args )... );
+}
+
+#endif // __SIR_ARENAPOINTEROPS_H__

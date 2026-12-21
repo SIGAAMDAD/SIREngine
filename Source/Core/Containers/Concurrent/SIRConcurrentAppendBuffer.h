@@ -13,17 +13,23 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONCURRENT_APPEND_BUFFER_H__
-#define __SIR_CONCURRENT_APPEND_BUFFER_H__
+#ifndef __SIR_CONCURRENTAPPENDBUFFER_H__
+#define __SIR_CONCURRENTAPPENDBUFFER_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
+#include <Core/Base/SIRAssertCore.h>
+#include <Core/Containers/Detail/SIRConcurrentStorage.h>
 #include <Core/Containers/Detail/SIRConcurrentRingOps.h>
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+
+
 
 // Append-only producer phase followed by externally synchronized seal/read
 // phase. Caller joins all producers before seal, and all readers before reset.
@@ -31,19 +37,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 template <typename T>
 class SIRConcurrentAppendBuffer
 {
-	static_assert(
-		std::is_trivially_copyable<T>::value && std::is_nothrow_default_constructible<T>::value && std::is_nothrow_copy_assignable<T>::value,
-		"Initial concurrent append payload must be trivial and nonthrowing"
-	);
+	static_assert( std::is_trivially_copyable<T>::value && std::is_nothrow_default_constructible<T>::value && std::is_nothrow_copy_assignable<T>::value,
+		"Initial concurrent append payload must be trivial and nonthrowing" );
 
 public:
-	explicit SIRConcurrentAppendBuffer( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRConcurrentAppendBuffer( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Storage( pAllocator )
 	{
 	}
 
 	SIRConcurrentAppendBuffer( const SIRConcurrentAppendBuffer& ) = delete;
 	SIRConcurrentAppendBuffer& operator=( const SIRConcurrentAppendBuffer& ) = delete;
+	SIRConcurrentAppendBuffer( SIRConcurrentAppendBuffer&& ) = delete;
+	SIRConcurrentAppendBuffer& operator=( SIRConcurrentAppendBuffer&& ) = delete;
+	~SIRConcurrentAppendBuffer( void ) = default;
 
 	bool initialize( uint32_t nCapacity ) noexcept
 	{
@@ -103,6 +110,9 @@ public:
 
 		WriterCache( const WriterCache& ) = delete;
 		WriterCache& operator=( const WriterCache& ) = delete;
+		WriterCache( WriterCache&& ) = delete;
+		WriterCache& operator=( WriterCache&& ) = delete;
+		~WriterCache( void ) = default;
 
 		bool append( const T& rValue ) noexcept
 		{
@@ -128,7 +138,7 @@ public:
 			return eResult;
 		}
 
-		uint32_t pending( void ) const noexcept
+		constexpr uint32_t pending( void ) const noexcept
 		{
 			return m_nPending;
 		}
@@ -153,6 +163,9 @@ public:
 
 		AdaptiveWriterCache( const AdaptiveWriterCache& ) = delete;
 		AdaptiveWriterCache& operator=( const AdaptiveWriterCache& ) = delete;
+		AdaptiveWriterCache( AdaptiveWriterCache&& ) = delete;
+		AdaptiveWriterCache& operator=( AdaptiveWriterCache&& ) = delete;
+		~AdaptiveWriterCache( void ) = default;
 
 		bool append( const T& rValue ) noexcept
 		{
@@ -208,6 +221,9 @@ public:
 
 		DirectWriterCache( const DirectWriterCache& ) = delete;
 		DirectWriterCache& operator=( const DirectWriterCache& ) = delete;
+		DirectWriterCache( DirectWriterCache&& ) = delete;
+		DirectWriterCache& operator=( DirectWriterCache&& ) = delete;
+		~DirectWriterCache( void ) = default;
 
 		bool append( const T& rValue ) noexcept
 		{
@@ -228,9 +244,9 @@ public:
 			return true;
 		}
 
-		ReservationHole finish( void ) noexcept
+		ReservationHole finish( void )
 		{
-			SIR_ASSERT( !m_bFinished );
+			SIR_ASSERT( ( !m_bFinished ) && "SIRConcurrentAppendBuffer::finish: !m_bFinished" );
 			m_bFinished = true;
 			if ( m_nWritten == m_nCapacity ) {
 				return {};
@@ -325,7 +341,7 @@ public:
 					continue;
 				}
 				const uint32_t nCopy = std::min( nRemaining, iRead - iLimit );
-				SIR_ASSERT( nCopy != 0 );
+				SIR_ASSUME( nCopy != 0 );
 				iRead -= nCopy;
 				memcpy( m_Storage.data() + iWrite, m_Storage.data() + iRead, size_t( nCopy ) * sizeof( T ) );
 				iWrite += nCopy;
@@ -345,7 +361,7 @@ public:
 		if ( rCounts.size() != rPartitions.size() || m_bSealed.load( std::memory_order_relaxed ) || m_nClaimed.load( std::memory_order_relaxed ) != 0 ) {
 			return false;
 		}
-		SIR_CONTAINER_REQUIRE( rCounts.empty() || ( rCounts.data() != nullptr && rPartitions.data() != nullptr ), false );
+		SIR_CONTAINER_TRY_REQUIRE( rCounts.empty() || ( rCounts.data() != nullptr && rPartitions.data() != nullptr ), false );
 		uint64_t nTotal = 0;
 		for ( uint32_t nCount : rCounts ) {
 			nTotal += nCount;
@@ -387,4 +403,4 @@ private:
 	std::atomic<bool> m_bSealed{ false };
 };
 
-#endif // __SIR_CONCURRENT_APPEND_BUFFER_H__
+#endif // __SIR_CONCURRENTAPPENDBUFFER_H__

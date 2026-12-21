@@ -16,25 +16,34 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Memory/Heaps/SIRPagedExtentIndex.h>
 #include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/Memory/SIRMemorySegment.h>
+#include <Core/Base/SIRArithmeticOps.h>
+#include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
 #include <cstring>
 
 uint64_t SIRPagedExtentIndex::getRequiredMetadataBytes( uint32_t nEntries )
 {
 	const uint64_t nNodes = uint64_t( nEntries ) / 7 + 16;
 	const uint64_t nPages = ( nNodes + PAGE_NODES - 1 ) / PAGE_NODES;
-	return nPages * ( PAGE_NODES * sizeof( Node ) + sizeof( Node * ) + 64 ) + 64;
+	const uint64_t nPageBytes = SIRVirtualMemory::getPageSize();
+	return SIR_ALIGN_UP( nPages * sizeof( Node * ), nPageBytes ) + nPages * SIR_ALIGN_UP( PAGE_NODES * sizeof( Node ), nPageBytes );
 }
 
 bool SIRPagedExtentIndex::init( SIRMemorySegment *pSegment, uint32_t nEntries )
 {
+	if ( m_pSegment != nullptr || pSegment == nullptr ) {
+		return false;
+	}
 	m_pSegment = pSegment;
 	m_nCapacity = nEntries / 7 + 16;
 	m_nProvisioned = 0;
 	const uint32_t nPages = ( m_nCapacity + PAGE_NODES - 1 ) / PAGE_NODES;
-	m_pPages =
-		static_cast<Node **>( pSegment->getManager()->allocateMetadata( uint64_t( nPages ) * sizeof( Node * ), alignof( Node * ), pSegment->getDomain() ) );
+	m_pPages = static_cast<Node **>( pSegment->getManager()->allocateRecyclableMetadata( uint64_t( nPages ) * sizeof( Node * ), pSegment->getDomain() ) );
 	reset();
-	return m_pPages != nullptr;
+	if ( m_pPages == nullptr ) {
+		m_pSegment = nullptr;
+		return false;
+	}
+	return true;
 }
 
 bool SIRPagedExtentIndex::reserve( uint32_t nEntries )
@@ -42,14 +51,38 @@ bool SIRPagedExtentIndex::reserve( uint32_t nEntries )
 	uint32_t nRequired = nEntries / 7 + 16;
 	nRequired = nRequired < m_nCapacity ? nRequired : m_nCapacity;
 	while ( m_nProvisioned < nRequired ) {
-		Node *pPage =
-			static_cast<Node *>( m_pSegment->getManager()->allocateMetadata( PAGE_NODES * sizeof( Node ), alignof( Node ), m_pSegment->getDomain() ) );
+		Node *pPage = static_cast<Node *>( m_pSegment->getManager()->allocateRecyclableMetadata( PAGE_NODES * sizeof( Node ), m_pSegment->getDomain() ) );
 		if ( pPage == nullptr ) {
 			return false;
 		}
 		m_pPages[m_nProvisioned / PAGE_NODES] = pPage;
 		m_nProvisioned += PAGE_NODES;
 	}
+	return true;
+}
+
+bool SIRPagedExtentIndex::shutdown( void )
+{
+	if ( m_pSegment == nullptr ) {
+		return true;
+	}
+	SIRMemoryManager *pManager = m_pSegment->getManager();
+	const SIRMemoryDomain eDomain = m_pSegment->getDomain();
+	while ( m_nProvisioned != 0 ) {
+		const uint32_t nPage = m_nProvisioned / PAGE_NODES - 1;
+		if ( !pManager->releaseRecyclableMetadata( m_pPages[nPage], PAGE_NODES * sizeof( Node ), eDomain ) ) {
+			return false;
+		}
+		m_nProvisioned -= PAGE_NODES;
+	}
+	const uint32_t nPages = ( m_nCapacity + PAGE_NODES - 1 ) / PAGE_NODES;
+	if ( !pManager->releaseRecyclableMetadata( m_pPages, uint64_t( nPages ) * sizeof( Node * ), eDomain ) ) {
+		return false;
+	}
+	m_pPages = nullptr;
+	m_pSegment = nullptr;
+	m_nCapacity = 0;
+	reset();
 	return true;
 }
 

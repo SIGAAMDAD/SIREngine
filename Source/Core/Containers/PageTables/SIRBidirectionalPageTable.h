@@ -1,8 +1,20 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIR_BIDIRECTIONAL_PAGE_TABLE_H__
-#define __SIR_BIDIRECTIONAL_PAGE_TABLE_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_BIDIRECTIONALPAGETABLE_H__
+#define __SIR_BIDIRECTIONALPAGETABLE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,15 +37,78 @@ public:
 	static constexpr PhysicalPageType INVALID_PAGE = PhysicalPageType( -1 );
 	static constexpr VirtualPageType INVALID_OWNER = VirtualPageType( -1 );
 
-	explicit SIRBidirectionalPageTable( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRBidirectionalPageTable( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_pAllocator( pAllocator ),
 		  m_forward( pAllocator ),
 		  m_reverse( pAllocator )
 	{
 	}
 
-	SIRBidirectionalPageTable( const SIRBidirectionalPageTable& ) = delete;
-	SIRBidirectionalPageTable& operator=( const SIRBidirectionalPageTable& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRBidirectionalPageTable, CAN_FALLIBLE_COPY>::Type;
+
+	SIRBidirectionalPageTable( CopyArgument rOther )
+		: SIRBidirectionalPageTable( rOther.m_pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRBidirectionalPageTable( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRBidirectionalPageTable( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRBidirectionalPageTable& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRBidirectionalPageTable *pDestination, const SIRBidirectionalPageTable& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRBidirectionalPageTable( rSource.m_pAllocator );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRBidirectionalPageTable();
+		return false;
+	}
+
+	bool try_copy_from( const SIRBidirectionalPageTable& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRBidirectionalPageTable replacement( m_pAllocator );
+		if ( !replacement.m_forward.try_copy_from( rOther.m_forward ) ) {
+			return false;
+		}
+		if ( !replacement.m_reverse.try_copy_from( rOther.m_reverse ) ) {
+			return false;
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRBidirectionalPageTable( SIRBidirectionalPageTable&& rOther ) noexcept
+		: SIRBidirectionalPageTable( rOther.m_pAllocator )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRBidirectionalPageTable& operator=( SIRBidirectionalPageTable&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_forward = std::move( rOther.m_forward );
+			m_reverse = std::move( rOther.m_reverse );
+			m_pAllocator = rOther.m_pAllocator;
+		}
+		return *this;
+	}
+
+	~SIRBidirectionalPageTable( void ) noexcept = default;
+
 
 	bool initialize( uint32_t nVirtualPages, uint32_t nPhysicalPages ) noexcept
 	{
@@ -58,6 +133,11 @@ public:
 		return eResult;
 	}
 
+	SIR_FORCEINLINE PhysicalPageType operator[]( VirtualPageType iKey ) const noexcept
+	{
+		return resolve( iKey );
+	}
+
 	SIR_FORCEINLINE PhysicalPageType resolve( VirtualPageType iKey ) const noexcept
 	{
 		if ( !m_forward.capacity() ) {
@@ -65,8 +145,7 @@ public:
 		}
 		const uint32_t nMask = 0u - uint32_t( uint64_t( iKey ) < m_forward.capacity() );
 		return PhysicalPageType(
-			m_forward.resolve_unchecked( uint32_t( iKey ) & nMask ) | PhysicalPageType( PhysicalPageType( 0 ) - PhysicalPageType( nMask == 0 ) )
-		);
+			m_forward.resolve_unchecked( uint32_t( iKey ) & nMask ) | PhysicalPageType( PhysicalPageType( 0 ) - PhysicalPageType( nMask == 0 ) ) );
 	}
 
 	SIR_FORCEINLINE VirtualPageType resolve_owner( PhysicalPageType iPage ) const noexcept
@@ -136,17 +215,15 @@ public:
 		return SIRPageTableOps::resolve_batch( *this, rKeys, rValues );
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_forward.size();
 	}
 
 	SIRContainerFootprint footprint( void ) const noexcept
 	{
-		return SIRPageTableOps::footprint(
-			m_forward.footprint().nLiveDomainBytes + uint64_t( m_reverse.capacity() ) * sizeof( VirtualPageType ),
-			uint64_t( size() ) * ( sizeof( VirtualPageType ) + sizeof( PhysicalPageType ) )
-		);
+		return SIRPageTableOps::footprint( m_forward.footprint().nLiveDomainBytes + uint64_t( m_reverse.capacity() ) * sizeof( VirtualPageType ),
+			uint64_t( size() ) * ( sizeof( VirtualPageType ) + sizeof( PhysicalPageType ) ) );
 	}
 
 	void clear( void ) noexcept
@@ -162,4 +239,4 @@ private:
 	SIRPageTable<PhysicalPageType> m_forward;
 	SIRPageTableOps::ExactVector<VirtualPageType> m_reverse;
 };
-#endif // __SIR_BIDIRECTIONAL_PAGE_TABLE_H__
+#endif // __SIR_BIDIRECTIONALPAGETABLE_H__

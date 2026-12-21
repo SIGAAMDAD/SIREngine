@@ -1,4 +1,4 @@
-﻿/*
+/*
 ===========================================================================
 SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
@@ -10,6 +10,7 @@ file, You can obtain one at https://mozilla.org/MPL/2.0/.
 */
 
 #include "Exporters/SIREditorShaderExporter.h"
+#include "Assets/SIREditorAssetHandlerRegistry.h"
 #include <Core/VFS/SIRVirtualFileSystem.h>
 #include <Core/VFS/SIRVFSPath.h>
 #include <Core/VFS/SIRVFSFile.h>
@@ -35,10 +36,10 @@ SIRSpan<const SIRStringView> SIREditorShaderExporter::getSupportedExtensions( vo
 
 static SIRVFSPath makeVFSPath( const SIRStringView& path )
 {
-    SIRVFSPath vfsPath;
-    SIRVFSPathResult result = vfsPath.tryAssign( path );
-    SIR_UNUSED( result );
-    return vfsPath;
+	SIRVFSPath vfsPath;
+	SIRVFSPathResult result = vfsPath.tryAssign( path );
+	SIR_UNUSED( result );
+	return vfsPath;
 }
 
 SIRAssetResult SIREditorShaderExporter::exportAsset( const SIREditorAssetInfo& rAsset, const SIRStringView& rDestination )
@@ -56,7 +57,7 @@ SIRAssetResult SIREditorShaderExporter::exportAsset( const SIREditorAssetInfo& r
 	if ( destination.isRoot() ) {
 		return SIRAssetResult::InvalidPath;
 	}
-	
+
 	SIRVFSPath sourcePath = makeVFSPath( rAsset.importedPath );
 	if ( destination.getView().equals( sourcePath.getView() ) ) {
 		return SIRAssetResult::InvalidPath;

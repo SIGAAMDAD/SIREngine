@@ -13,17 +13,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIMD_X86_OPS_H__
-#define __SIR_SIMD_X86_OPS_H__
+#ifndef __SIR_SIMDX86OPS_H__
+#define __SIR_SIMDX86OPS_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/SIMD/Backends/SIRSIMDBackends.h>
 #include <Core/SIMD/Backends/Scalar/SIRSIMDScalarOps.h>
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRBitOps.h>
 
 #if SIR_SIMD_X86
 #include <emmintrin.h>
@@ -275,13 +278,11 @@ static SIR_FORCEINLINE uint32_t sirSIMDX86FindNonzeroU64( const uint64_t *pData,
 	return iTail == UINT32_MAX ? UINT32_MAX : iWord + iTail;
 }
 
-static SIR_FORCEINLINE void sirSIMDX86BitwiseWords(
-	uint64_t *pOutput,
+static SIR_FORCEINLINE void sirSIMDX86BitwiseWords( uint64_t *pOutput,
 	const uint64_t *pLeft,
 	const uint64_t *pRight,
 	uint32_t nWords,
-	SIRSIMDBitwiseOp eOp
-) noexcept
+	SIRSIMDBitwiseOp eOp ) noexcept
 {
 	uint32_t iWord = 0;
 	for ( ; nWords - iWord >= 2; iWord += 2 ) {
@@ -359,4 +360,4 @@ static SIR_FORCEINLINE void sirSIMDX86UpperAscii( uint8_t *pOutput, const uint8_
 
 #endif
 
-#endif // __SIR_SIMD_X86_OPS_H__
+#endif // __SIR_SIMDX86OPS_H__

@@ -1,8 +1,20 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIR_PAGE_TABLE_OPS_H__
-#define __SIR_PAGE_TABLE_OPS_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_PAGETABLEOPS_H__
+#define __SIR_PAGETABLEOPS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -14,7 +26,8 @@
 
 #include <Core/Algorithms/SIRAlgorithms.h>
 #include <Core/Containers/Sequences/SIRVector.h>
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
+#include <Core/Containers/Detail/SIRContiguousOps.h>
 
 // Shared storage and batch operations; the caller owns synchronization and storage lifetime.
 class SIRPageTableOps final
@@ -82,9 +95,9 @@ public:
 		return SIRAlgorithms::replaceSentinel( rSlot, nValue, nInvalid, rCount );
 	}
 
-	static SIRContainerFootprint footprint( uint64_t nBytes, uint64_t nPayload ) noexcept
+	static constexpr SIRContainerFootprint footprint( uint64_t nBytes, uint64_t nPayload ) noexcept
 	{
 		return { 0, nBytes, 0, 0, nPayload };
 	}
 };
-#endif // __SIR_PAGE_TABLE_OPS_H__
+#endif // __SIR_PAGETABLEOPS_H__

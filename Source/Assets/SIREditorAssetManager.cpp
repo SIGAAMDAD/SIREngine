@@ -15,36 +15,43 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include "SIREditorAssetManager.h"
 #include "SIRAssetRegistry.h"
-#include "Importers/SIREditorShaderImporter.h"
-#include "Importers/SIREditorMeshImporter.h"
-#include "Importers/SIREditorMaterialImporter.h"
-#include "Importers/SIREditorTextureImporter.h"
-#include "Importers/SIREditorAnimationImporter.h"
-#include "Importers/SIREditorSkeletonImporter.h"
-#include "Importers/SIREditorAudioImporter.h"
-#include "Importers/SIREditorFontImporter.h"
-#include "Importers/SIREditorScriptImporter.h"
-#include "Importers/SIREditorSceneImporter.h"
-#include "Exporters/SIREditorShaderExporter.h"
-#include "Exporters/SIREditorMeshExporter.h"
-#include "Exporters/SIREditorMaterialExporter.h"
-#include "Exporters/SIREditorTextureExporter.h"
-#include "Exporters/SIREditorAnimationExporter.h"
-#include "Exporters/SIREditorSkeletonExporter.h"
-#include "Exporters/SIREditorAudioExporter.h"
-#include "Exporters/SIREditorFontExporter.h"
-#include "Exporters/SIREditorScriptExporter.h"
-#include "Exporters/SIREditorSceneExporter.h"
 #include <Core/Strings/SIRStringView.h>
 #include <Core/Strings/SIRStringOps.h>
 #include <Core/Strings/SIRString.h>
+#include <Core/Memory/Pointers/SIRUniquePtr.h>
 #include <Core/Containers/Associative/Hashed/SIRHashMap.h>
 #include <Core/Diagnostics/Logging/SIRLogger.h>
 #include <Core/VFS/SIRVirtualFileSystem.h>
 #include <Core/VFS/SIRVFSPath.h>
-#include <Core/VFS/SIRVFSFile.h>
-#include <cstdint>
-#include <cctype>
+#include <Core/VFS/Files/SIRVFSFile.h>
+
+static uint8_t getImporterPriority( SIRAssetType type ) noexcept
+{
+	switch ( type ) {
+	case SIRAssetType::Shader:
+		return 0;
+	case SIRAssetType::Geometry:
+		return 1;
+	case SIRAssetType::Material:
+		return 2;
+	case SIRAssetType::Texture:
+		return 3;
+	case SIRAssetType::Animation:
+		return 4;
+	case SIRAssetType::Skeleton:
+		return 5;
+	case SIRAssetType::Audio:
+		return 6;
+	case SIRAssetType::Font:
+		return 7;
+	case SIRAssetType::Script:
+		return 8;
+	case SIRAssetType::Scene:
+		return 9;
+	default:
+		return std::numeric_limits<uint8_t>::max();
+	}
+}
 
 static SIRString getDirectoryPath( const SIRStringView& path )
 {
@@ -91,7 +98,8 @@ static SIRString getFileNameWithoutExtension( const SIRStringView& path )
 
 static void toLowerInPlace( SIRString& str )
 {
-	for ( char& c : str ) {
+	for ( size_t i = 0; i < str.getSize(); i++ ) {
+		char& c = str[i];
 		if ( c >= 'A' && c <= 'Z' )
 			c = c - 'A' + 'a';
 	}
@@ -105,36 +113,110 @@ static SIRVFSPath makeVFSPath( const SIRStringView& path )
 	return vfsPath;
 }
 
-SIREditorAssetManager::SIREditorAssetManager( void ) = default;
-SIREditorAssetManager::~SIREditorAssetManager( void ) = default;
-
-SIRAssetResult SIREditorAssetManager::initialize( void )
+SIREditorAssetManager::SIREditorAssetManager( void ) noexcept
 {
-	SIRAssetResult result = m_Registry.initialize();
-	if ( result != SIRAssetResult::Success )
-		return result;
+}
 
-	// Create and register default handlers
-	registerDefaultHandlers();
-	buildDispatchMaps();
+SIREditorAssetManager::~SIREditorAssetManager() noexcept
+{
+}
+
+SIRAssetResult SIREditorAssetManager::initialize( void ) noexcept
+{
+	if ( m_bInitialized ) {
+		return SIRAssetResult::Success;
+	}
+
+	SIRAssetResult result = m_Registry.initialize();
+	if ( result != SIRAssetResult::Success ) {
+		return result;
+	}
+	SIREditorAssetHandlerRegistry::registerBuiltins();
+
+	SIRVector<SIRUniquePtr<SIREditorAssetImporter>> importers;
+	for ( const SIREditorAssetHandlerRegistry::ImporterFactoryEntry *pEntry = SIREditorAssetHandlerRegistry::getImporterFactories(); pEntry != nullptr;
+		pEntry = pEntry->pNext ) {
+		SIRUniquePtr<SIREditorAssetImporter> importer = pEntry->pFactory();
+		if ( importer == nullptr || !importers.push_back( static_cast<SIRUniquePtr<SIREditorAssetImporter>&&>( importer ) ) ) {
+			m_Registry.shutdown();
+			return SIRAssetResult::OutOfMemory;
+		}
+	}
+	for ( uint32_t i = 1; i < importers.size(); i++ ) {
+		SIRUniquePtr<SIREditorAssetImporter> importer = static_cast<SIRUniquePtr<SIREditorAssetImporter>&&>( importers[i] );
+		const uint8_t nPriority = getImporterPriority( importer->getAssetType() );
+		uint32_t j = i;
+		while ( j > 0 && getImporterPriority( importers[j - 1]->getAssetType() ) > nPriority ) {
+			importers[j] = static_cast<SIRUniquePtr<SIREditorAssetImporter>&&>( importers[j - 1] );
+			j--;
+		}
+		importers[j] = static_cast<SIRUniquePtr<SIREditorAssetImporter>&&>( importer );
+	}
+	for ( uint32_t i = 0; i < importers.size(); i++ ) {
+		SIRAssetResult registerResult = registerImporter( static_cast<SIRUniquePtr<SIREditorAssetImporter>&&>( importers[i] ) );
+		if ( registerResult != SIRAssetResult::Success ) {
+			shutdown();
+			return registerResult;
+		}
+	}
+
+	for ( const SIREditorAssetHandlerRegistry::ExporterFactoryEntry *pEntry = SIREditorAssetHandlerRegistry::getExporterFactories(); pEntry != nullptr;
+		pEntry = pEntry->pNext ) {
+		SIRAssetResult registerResult = registerExporter( pEntry->pFactory() );
+		if ( registerResult != SIRAssetResult::Success ) {
+			shutdown();
+			return registerResult;
+		}
+	}
+
+	m_bInitialized = true;
 
 	return SIRAssetResult::Success;
 }
 
-void SIREditorAssetManager::shutdown( void )
+void SIREditorAssetManager::shutdown( void ) noexcept
 {
 	m_Registry.saveCache();
 	m_ImportDispatch.clear();
 	m_ExportDispatch.clear();
+	m_Importers.clear();
+	m_Exporters.clear();
+	m_bInitialized = false;
+
 	m_Registry.shutdown();
 }
 
-void SIREditorAssetManager::registerImporter( SIREditorAssetImporter& rImporter )
+SIRAssetResult SIREditorAssetManager::registerImporter( SIRUniquePtr<SIREditorAssetImporter> pImporter ) noexcept
+{
+	if ( pImporter == nullptr )
+		return SIRAssetResult::InvalidArgument;
+
+	if ( !m_Importers.push_back( static_cast<SIRUniquePtr<SIREditorAssetImporter>&&>( pImporter ) ) )
+		return SIRAssetResult::OutOfMemory;
+	registerImporterReference( *m_Importers[m_Importers.size() - 1] );
+	return SIRAssetResult::Success;
+}
+
+SIRAssetResult SIREditorAssetManager::registerExporter( SIRUniquePtr<SIREditorAssetExporter> pExporter ) noexcept
+{
+	if ( pExporter == nullptr )
+		return SIRAssetResult::InvalidArgument;
+
+	if ( !m_Exporters.push_back( static_cast<SIRUniquePtr<SIREditorAssetExporter>&&>( pExporter ) ) )
+		return SIRAssetResult::OutOfMemory;
+
+	registerExporterReference( *m_Exporters[m_Exporters.size() - 1] );
+	return SIRAssetResult::Success;
+}
+
+void SIREditorAssetManager::registerImporterReference( SIREditorAssetImporter& rImporter )
 {
 	SIRAssetType type = rImporter.getAssetType();
 	SIRSpan<const SIRStringView> extensions = rImporter.getSupportedExtensions();
+	uint32_t nExtCount = static_cast<uint32_t>( extensions.size() );
 
-	for ( const SIRStringView& ext : extensions ) {
+	for ( uint32_t i = 0; i < nExtCount; i++ ) {
+		const SIRStringView& ext = extensions[i];
 		SIRString normalizedExt = ext;
 		SIRStringOps::toLowerInPlace( normalizedExt );
 		if ( !normalizedExt.empty() && normalizedExt[0] != '.' ) {
@@ -142,19 +224,21 @@ void SIREditorAssetManager::registerImporter( SIREditorAssetImporter& rImporter 
 		}
 
 		SIREditorImportDispatchEntry entry{ type, &rImporter };
-		auto result = m_ImportDispatch.insert( normalizedExt, entry );
+		bool result = m_ImportDispatch.insert( normalizedExt, entry );
 		if ( !result ) {
 			SIR_LOG_WARNING( "Asset", "Duplicate importer registration for extension: {}", normalizedExt );
 		}
 	}
 }
 
-void SIREditorAssetManager::registerExporter( SIREditorAssetExporter& rExporter )
+void SIREditorAssetManager::registerExporterReference( SIREditorAssetExporter& rExporter )
 {
 	SIRAssetType type = rExporter.getAssetType();
 	SIRSpan<const SIRStringView> extensions = rExporter.getSupportedExtensions();
+	uint32_t nExtCount = static_cast<uint32_t>( extensions.size() );
 
-	for ( const SIRStringView& ext : extensions ) {
+	for ( uint32_t i = 0; i < nExtCount; i++ ) {
+		const SIRStringView& ext = extensions[i];
 		SIRString normalizedExt = ext;
 		SIRStringOps::toLowerInPlace( normalizedExt );
 		if ( !normalizedExt.empty() && normalizedExt[0] != '.' ) {
@@ -163,7 +247,7 @@ void SIREditorAssetManager::registerExporter( SIREditorAssetExporter& rExporter 
 
 		SIREditorExportDispatchEntry entry{ type, normalizedExt, &rExporter };
 		SIRString key = SIRStringOps::format( "{}:{}", static_cast<uint16_t>( type ), normalizedExt );
-		auto result = m_ExportDispatch.insert( key, entry );
+		bool result = m_ExportDispatch.insert( key, entry );
 		if ( !result ) {
 			SIR_LOG_WARNING( "Asset", "Duplicate exporter registration for type {} extension: {}", static_cast<uint16_t>( type ), normalizedExt );
 		}
@@ -184,8 +268,8 @@ SIRAssetResult SIREditorAssetManager::importAsset( const SIRStringView& rPath, S
 	}
 
 	// Find importer for this extension
-	auto it = m_ImportDispatch.find( normalizedExt );
-	if ( it == m_ImportDispatch.end() )
+	SIREditorImportDispatchEntry *it = m_ImportDispatch.find( normalizedExt );
+	if ( it == nullptr )
 		return SIRAssetResult::ImporterNotFound;
 
 	const SIREditorImportDispatchEntry& entry = *it;
@@ -263,8 +347,8 @@ SIRAssetResult SIREditorAssetManager::reimportAsset( SIRAssetGUID guid )
 		normalizedExt = "." + normalizedExt;
 	}
 
-	auto it = m_ImportDispatch.find( normalizedExt );
-	if ( it == m_ImportDispatch.end() )
+	SIREditorImportDispatchEntry *it = m_ImportDispatch.find( normalizedExt );
+	if ( it == nullptr )
 		return SIRAssetResult::ImporterNotFound;
 
 	const SIREditorImportDispatchEntry& entry = *it;
@@ -332,8 +416,8 @@ SIRAssetResult SIREditorAssetManager::exportAsset( SIRAssetGUID guid, const SIRS
 
 	// Find exporter for this type and extension
 	SIRString key = SIRStringOps::format( "{}:{}", static_cast<uint16_t>( assetInfo->asset.eType ), normalizedExt );
-	auto it = m_ExportDispatch.find( key );
-	if ( it == m_ExportDispatch.end() )
+	SIREditorExportDispatchEntry *it = m_ExportDispatch.find( key );
+	if ( it == nullptr )
 		return SIRAssetResult::ExporterNotFound;
 
 	const SIREditorExportDispatchEntry& entry = *it;
@@ -376,8 +460,8 @@ SIRAssetResult SIREditorAssetManager::moveAsset( SIRAssetGUID guid, const SIRStr
 		return SIRAssetResult::AlreadyExists;
 
 	// Check extension compatibility with asset type
-	auto it = m_ImportDispatch.find( normalizedExt );
-	if ( it != m_ImportDispatch.end() && ( *it ).eType != assetInfo->asset.eType )
+	SIREditorImportDispatchEntry *it = m_ImportDispatch.find( normalizedExt );
+	if ( it != nullptr && it->eType != assetInfo->asset.eType )
 		return SIRAssetResult::TypeMismatch;
 
 	SIRVirtualFileSystem *pVFS = SIRVirtualFileSystem::getSingleton();
@@ -542,66 +626,4 @@ SIRAssetResult SIREditorAssetManager::deleteAsset( SIRAssetGUID guid )
 const SIRAssetRegistry& SIREditorAssetManager::getRegistry( void ) const noexcept
 {
 	return m_Registry;
-}
-
-void SIREditorAssetManager::registerDefaultHandlers( void )
-{
-	// Shader handlers
-	m_ShaderImporter = std::make_unique<SIREditorShaderImporter>();
-	m_ShaderExporter = std::make_unique<SIREditorShaderExporter>();
-	registerImporter( *m_ShaderImporter );
-	registerExporter( *m_ShaderExporter );
-
-	// Mesh handlers
-	m_MeshImporter = std::make_unique<SIREditorMeshImporter>();
-	m_MeshExporter = std::make_unique<SIREditorMeshExporter>();
-	registerImporter( *m_MeshImporter );
-	registerExporter( *m_MeshExporter );
-
-	// Remaining skeletal handlers
-	m_MaterialImporter = std::make_unique<SIREditorMaterialImporter>();
-	m_MaterialExporter = std::make_unique<SIREditorMaterialExporter>();
-	registerImporter( *m_MaterialImporter );
-	registerExporter( *m_MaterialExporter );
-
-	m_TextureImporter = std::make_unique<SIREditorTextureImporter>();
-	m_TextureExporter = std::make_unique<SIREditorTextureExporter>();
-	registerImporter( *m_TextureImporter );
-	registerExporter( *m_TextureExporter );
-
-	m_AnimationImporter = std::make_unique<SIREditorAnimationImporter>();
-	m_AnimationExporter = std::make_unique<SIREditorAnimationExporter>();
-	registerImporter( *m_AnimationImporter );
-	registerExporter( *m_AnimationExporter );
-
-	m_SkeletonImporter = std::make_unique<SIREditorSkeletonImporter>();
-	m_SkeletonExporter = std::make_unique<SIREditorSkeletonExporter>();
-	registerImporter( *m_SkeletonImporter );
-	registerExporter( *m_SkeletonExporter );
-
-	m_AudioImporter = std::make_unique<SIREditorAudioImporter>();
-	m_AudioExporter = std::make_unique<SIREditorAudioExporter>();
-	registerImporter( *m_AudioImporter );
-	registerExporter( *m_AudioExporter );
-
-	m_FontImporter = std::make_unique<SIREditorFontImporter>();
-	m_FontExporter = std::make_unique<SIREditorFontExporter>();
-	registerImporter( *m_FontImporter );
-	registerExporter( *m_FontExporter );
-
-	m_ScriptImporter = std::make_unique<SIREditorScriptImporter>();
-	m_ScriptExporter = std::make_unique<SIREditorScriptExporter>();
-	registerImporter( *m_ScriptImporter );
-	registerExporter( *m_ScriptExporter );
-
-	m_SceneImporter = std::make_unique<SIREditorSceneImporter>();
-	m_SceneExporter = std::make_unique<SIREditorSceneExporter>();
-	registerImporter( *m_SceneImporter );
-	registerExporter( *m_SceneExporter );
-}
-
-void SIREditorAssetManager::buildDispatchMaps( void )
-{
-	// Maps are built incrementally in registerImporter/Exporter
-	// This is just a placeholder for any additional initialization
 }

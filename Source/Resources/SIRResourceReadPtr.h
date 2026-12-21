@@ -4,7 +4,7 @@ SIREngine MPLv2 Source Code
 Copyright (C) 2023-2027 Noah Van Til
 
 This Source Code Form is subject to the terms of the Mozilla Public
-License, v2. If a copy of the MPL was not distributed with this
+License, v. 2.0. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 This software is provided "as is", without warranty of any kind,
@@ -13,11 +13,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RESOURCE_READ_PTR_H__
-#define __SIR_RESOURCE_READ_PTR_H__
+#ifndef __SIR_RESOURCEREADPTR_H__
+#define __SIR_RESOURCEREADPTR_H__
 
 #include <Core/SIRPCH.h>
-#include <Resources/SIRResourceLease.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -25,70 +24,72 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-// Scoped immutable access to a published resource representation. Retains the
-// representation via a lease for the lifetime of the pointer.
-template <class T>
-class SIRResourceReadPtr
+#include <Resources/SIRResourceGraph.h>
+#include <Resources/SIRResourceLease.h>
+
+// Scope-local read access; never store this pointer across a frame fence.
+template <typename T>
+class SIRResourceReadPtr final
 {
 public:
-	SIRResourceReadPtr( void ) noexcept = default;
+	SIRResourceReadPtr() noexcept = default;
+
+	SIRResourceReadPtr( SIRResourceGraph& rGraph, SIRResourceHandle handle, SIRResourceGraph::Failure *pFailure = nullptr ) noexcept
+		: m_lease( rGraph, handle, SIRResourceGraph::typeTag<T>(), SIRResourceLease::Access::Read, pFailure )
+	{
+	}
+
+	explicit SIRResourceReadPtr( const SIRResourcePtr<T>& rOwner, SIRResourceGraph::Failure *pFailure = nullptr ) noexcept
+		: m_lease( rOwner, false, pFailure )
+	{
+	}
+
+	~SIRResourceReadPtr() noexcept = default;
 	SIRResourceReadPtr( const SIRResourceReadPtr& ) = delete;
 	SIRResourceReadPtr& operator=( const SIRResourceReadPtr& ) = delete;
 	SIRResourceReadPtr( SIRResourceReadPtr&& ) noexcept = default;
 	SIRResourceReadPtr& operator=( SIRResourceReadPtr&& ) noexcept = default;
 
-	const T *get( void ) const noexcept
+	explicit operator bool() const noexcept
 	{
-		return m_lease ? m_data : nullptr;
+		return bool( m_lease );
 	}
 
-	const T *operator->( void ) const noexcept
+	const T *get() const noexcept
 	{
+		return static_cast<const T *>( m_lease.getReadAddress() );
+	}
+
+	SIRResourceHandle getHandle() const noexcept
+	{
+		return m_lease.getHandle();
+	}
+
+	const T *operator->() const noexcept
+	{
+		SIR_ASSERT( get() );
 		return get();
 	}
 
-	const T& operator*( void ) const noexcept
+	void swap( SIRResourceReadPtr& rOther ) noexcept
 	{
-		return *get();
+		m_lease.swap( rOther.m_lease );
 	}
 
-	explicit operator bool( void ) const noexcept
+	const T& operator*() const noexcept
 	{
-		return get() != nullptr;
+		return *operator->();
 	}
 
-	uint64_t version( void ) const noexcept
-	{
-		return m_lease.version();
-	}
-
-	uint32_t slot( void ) const noexcept
-	{
-		return m_lease.slot();
-	}
-
-	SIRResourceHandle handle( void ) const noexcept
-	{
-		return m_lease.handle();
-	}
-
-	void reset( void ) noexcept
+	void reset() noexcept
 	{
 		m_lease.reset();
-		m_data = nullptr;
-	}
-
-	SIRResourceLease takeLease( void ) noexcept
-	{
-		m_data = nullptr;
-		return std::move( m_lease );
 	}
 
 private:
-	template <class U>
-	friend class SIRResourcePtr;
+	static void *operator new( size_t ) = delete;
+	static void *operator new[]( size_t ) = delete;
 	SIRResourceLease m_lease;
-	const T *m_data = nullptr;
 };
 
-#endif // __SIR_RESOURCE_READ_PTR_H__
+#endif // __SIR_RESOURCEREADPTR_H__

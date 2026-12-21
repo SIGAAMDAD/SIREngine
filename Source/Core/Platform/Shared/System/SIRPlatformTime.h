@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORM_TIME_H__
-#define __SIR_PLATFORM_TIME_H__
+#ifndef __SIR_PLATFORMTIME_H__
+#define __SIR_PLATFORMTIME_H__
 
 #include <Core/SIRPCH.h>
 
@@ -40,4 +40,4 @@ public:
 	static uint64_t getMonotonicNanoseconds( void ) noexcept;
 };
 
-#endif // __SIR_PLATFORM_TIME_H__
+#endif // __SIR_PLATFORMTIME_H__

@@ -13,13 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIMD_SSE42_H__
-#define __SIR_SIMD_SSE42_H__
+#ifndef __SIR_SIMDSSE42_H__
+#define __SIR_SIMDSSE42_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/SIMD/Backends/Scalar/SIRSIMDScalar.h>
 
@@ -34,4 +37,4 @@ public:
 	uint32_t crc32( const uint8_t *pData, uint32_t nBytes, uint32_t nSeed ) noexcept override;
 };
 
-#endif // __SIR_SIMD_SSE42_H__
+#endif // __SIR_SIMDSSE42_H__

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ROPE_STRING_H__
-#define __SIR_ROPE_STRING_H__
+#ifndef __SIR_ROPESTRING_H__
+#define __SIR_ROPESTRING_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,6 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Strings/SIRString.h>
+#include <Core/Strings/Storage/SIRSegmentedText.h>
 
 // AVL sequence node. Index zero is a sentinel; nodes store borrowed immutable byte
 // ranges. A caller-provided arena or other stable owner keeps the ranges alive.
@@ -40,15 +41,15 @@ struct SIRRopeNode
 // Single writer. The node pool is exclusive to this rope, and its text sources
 // must remain alive and immutable until removed or clear(). Edits are byte-based.
 // AVL joins/splits provide logarithmic structural work; erased nodes are recycled.
-class SIRRopeString final
+class SIRRopeEditor final
 {
 public:
-	explicit SIRRopeString( SIRRopeNode *pNodes, uint32_t nCapacity ) noexcept;
-	explicit SIRRopeString( const SIRRopeString& ) = delete;
-	explicit SIRRopeString( SIRRopeString&& ) = delete;
-	~SIRRopeString() noexcept = default;
-	SIRRopeString& operator=( const SIRRopeString& ) = delete;
-	SIRRopeString& operator=( SIRRopeString&& ) = delete;
+	explicit SIRRopeEditor( SIRRopeNode *pNodes, uint32_t nCapacity ) noexcept;
+	explicit SIRRopeEditor( const SIRRopeEditor& ) = delete;
+	explicit SIRRopeEditor( SIRRopeEditor&& ) = delete;
+	~SIRRopeEditor() noexcept = default;
+	SIRRopeEditor& operator=( const SIRRopeEditor& ) = delete;
+	SIRRopeEditor& operator=( SIRRopeEditor&& ) = delete;
 
 	[[nodiscard]] uint32_t getByteLength( void ) const noexcept;
 	[[nodiscard]] uint32_t getFreeNodeCount( void ) const noexcept;
@@ -58,7 +59,35 @@ public:
 	[[nodiscard]] bool tryAppendContiguous( SIRStringView backing, uint32_t iOffset, uint32_t nBytes ) noexcept;
 	[[nodiscard]] bool tryErase( uint32_t iPosition, uint32_t nBytes ) noexcept;
 	[[nodiscard]] bool tryCopyTo( char *pszOutput, uint32_t nCapacity ) const noexcept;
+	[[nodiscard]] bool tryPublish( SIRStringPool& rPool, SIRString& rOutput ) const noexcept;
 	void clear( void ) noexcept;
+
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_get_byte( uint32_t iByte, char& nByte ) const noexcept
+	{
+		return tryGetByte( iByte, nByte );
+	}
+
+	[[nodiscard]] bool try_insert( uint32_t iPosition, SIRStringView view ) noexcept
+	{
+		return tryInsert( iPosition, view );
+	}
+
+	[[nodiscard]] bool try_append_contiguous( SIRStringView backing, uint32_t iOffset, uint32_t nBytes ) noexcept
+	{
+		return tryAppendContiguous( backing, iOffset, nBytes );
+	}
+
+	[[nodiscard]] bool try_erase( uint32_t iPosition, uint32_t nBytes ) noexcept
+	{
+		return tryErase( iPosition, nBytes );
+	}
+
+	[[nodiscard]] bool try_copy_to( char *pszOutput, uint32_t nCapacity ) const noexcept
+	{
+		return tryCopyTo( pszOutput, nCapacity );
+	}
 
 private:
 	[[nodiscard]] SIRRopeNode& node( uint32_t iNode ) noexcept;
@@ -88,4 +117,29 @@ private:
 	uint32_t m_nVirgin{};
 };
 
-#endif // __SIR_ROPE_STRING_H__
+// Published rope: immutable shared pieces with an implicit balanced interval
+// tree. Mutable AVL construction remains in SIRRopeEditor.
+class SIRRopeString final : public SIRString
+{
+public:
+	SIRRopeString( const SIRRopeString& rOther ) = default;
+	SIRRopeString( SIRRopeString&& rOther ) noexcept = default;
+	SIRRopeString& operator=( const SIRRopeString& rOther ) = default;
+	SIRRopeString& operator=( SIRRopeString&& rOther ) noexcept = default;
+	~SIRRopeString( void ) noexcept = default;
+
+	static bool try_clone_construct( SIRRopeString *pDestination, const SIRRopeString& rSource ) noexcept
+	{
+		return tryCloneOwner( pDestination, rSource );
+	}
+
+	using SIRString::operator=;
+	explicit SIRRopeString( void ) noexcept;
+	explicit SIRRopeString( SIRStringPool& rPool, uint32_t nNodes = 4096 ) noexcept;
+	uint32_t getHeight( void ) const noexcept;
+	uint32_t getFreeNodeCount( void ) const noexcept;
+	bool tryAppendContiguous( SIRStringView backing, uint32_t iOffset, uint32_t nBytes ) noexcept;
+	bool try_append_contiguous( SIRStringView backing, uint32_t iOffset, uint32_t nBytes ) noexcept { return tryAppendContiguous( backing, iOffset, nBytes ); }
+};
+
+#endif // __SIR_ROPESTRING_H__

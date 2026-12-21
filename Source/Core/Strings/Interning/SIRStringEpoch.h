@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STRING_EPOCH_H__
-#define __SIR_STRING_EPOCH_H__
+#ifndef __SIR_STRINGEPOCH_H__
+#define __SIR_STRINGEPOCH_H__
 
 #include <Core/SIRPCH.h>
 
@@ -66,6 +66,13 @@ public:
 	// Owner calls only after completing retirement and publishing new data.
 	[[nodiscard]] bool reopen( void ) noexcept;
 
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_enter( SIRStringEpochLease& lease ) noexcept
+	{
+		return tryEnter( lease );
+	}
+
 private:
 	friend class SIRStringEpochLease;
 	void leave( void ) noexcept;
@@ -111,6 +118,28 @@ public:
 	[[nodiscard]] bool tryAcquireRemote( SIRBiasedStringLease& lease ) noexcept;
 	[[nodiscard]] bool tryRetire( void ) noexcept;
 
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_assign( const SIRContainerAllocator *pAllocator, SIRStringView view ) noexcept
+	{
+		return tryAssign( pAllocator, view );
+	}
+
+	[[nodiscard]] bool try_acquire_local( SIRBiasedStringLease& lease ) noexcept
+	{
+		return tryAcquireLocal( lease );
+	}
+
+	[[nodiscard]] bool try_acquire_remote( SIRBiasedStringLease& lease ) noexcept
+	{
+		return tryAcquireRemote( lease );
+	}
+
+	[[nodiscard]] bool try_retire( void ) noexcept
+	{
+		return tryRetire();
+	}
+
 private:
 	friend class SIRBiasedStringLease;
 	SIRSharedString m_String;
@@ -119,4 +148,4 @@ private:
 	bool m_bOpen : 1;
 };
 
-#endif // __SIR_STRING_EPOCH_H__
+#endif // __SIR_STRINGEPOCH_H__

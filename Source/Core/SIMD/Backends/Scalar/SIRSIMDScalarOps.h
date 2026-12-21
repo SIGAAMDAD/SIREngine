@@ -13,16 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIMD_SCALAR_OPS_H__
-#define __SIR_SIMD_SCALAR_OPS_H__
+#ifndef __SIR_SIMDSCALAROPS_H__
+#define __SIR_SIMDSCALAROPS_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/SIMD/SIRSIMDTypes.h>
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRBitOps.h>
 #include <string.h>
 #include <limits>
 
@@ -141,13 +144,11 @@ static SIR_FORCEINLINE uint32_t sirSIMDScalarOpsFindNonzeroU64( const uint64_t *
 	return std::numeric_limits<uint32_t>::max();
 }
 
-static SIR_FORCEINLINE void sirSIMDScalarOpsBitwiseWords(
-	uint64_t *pOutput,
+static SIR_FORCEINLINE void sirSIMDScalarOpsBitwiseWords( uint64_t *pOutput,
 	const uint64_t *pLeft,
 	const uint64_t *pRight,
 	uint32_t nWords,
-	SIRSIMDBitwiseOp eOp
-) noexcept
+	SIRSIMDBitwiseOp eOp ) noexcept
 {
 	for ( uint32_t iWord = 0; iWord < nWords; ++iWord ) {
 		const uint64_t nLeft = pLeft[iWord];
@@ -211,8 +212,10 @@ static SIR_FORCEINLINE void sirSIMDScalarOpsUpperAscii( uint8_t *pOutput, const 
 }
 
 // Select the first smallest extent satisfying an aligned request.
-static SIR_FORCEINLINE uint32_t
-sirSIMDScalarOpsBestFit32( const SIRSIMDExtentRange& rRange, uint32_t nMinimum, uint32_t nAlignment, uint32_t nBestBytes ) noexcept
+static SIR_FORCEINLINE uint32_t sirSIMDScalarOpsBestFit32( const SIRSIMDExtentRange& rRange,
+	uint32_t nMinimum,
+	uint32_t nAlignment,
+	uint32_t nBestBytes ) noexcept
 {
 	uint32_t iBest = UINT32_MAX;
 	for ( uint32_t i = 0; i < rRange.nCount; ++i ) {
@@ -271,4 +274,4 @@ static SIR_FORCEINLINE uint32_t sirSIMDReadPacked32( const uint64_t *pWords, uin
 	return static_cast<uint32_t>( nValue & ( ( UINT64_C( 1 ) << nBits ) - 1 ) );
 }
 
-#endif // __SIR_SIMD_SCALAR_OPS_H__
+#endif // __SIR_SIMDSCALAROPS_H__

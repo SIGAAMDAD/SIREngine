@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_RENDERING_GLX_CONTEXT_H__
-#define __SIR_NATIVE_RENDERING_GLX_CONTEXT_H__
+#ifndef __SIR_NATIVERENDERINGGLXCONTEXT_H__
+#define __SIR_NATIVERENDERINGGLXCONTEXT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,19 +24,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Platform/Shared/Rendering/SIRNativeRenderingContext.h>
 #include <Core/Platform/Shared/Rendering/SIRNativeRenderingGLContext.h>
-#include <Core/Platform/Shared/Window/SIRNativeWindowDriver.h>
 #include <GL/glx.h>
 
 class SIRNativeRenderingGLXContext final : public SIRNativeRenderingGLContext
 {
 public:
-	explicit SIRNativeRenderingGLXContext( Display *pDisplay, Window hWindow, const SIRGLContext& context ) noexcept;
+	explicit SIRNativeRenderingGLXContext( Display *pDisplay, Window hWindow ) noexcept;
 	~SIRNativeRenderingGLXContext() noexcept;
 
-	virtual SIRNativeRenderingContextKind getKind( void ) const noexcept override;
-	virtual SIRNativeRenderingContextState getState( void ) const noexcept override;
+	// SIRNativeRenderingGLContext interface
+	[[nodiscard]] bool initializeContext( const SIRGLContextConfig& config ) noexcept override;
+	[[nodiscard]] const SIRGLContextCaps& getCaps( void ) const noexcept override;
+	[[nodiscard]] bool hasExtension( const char *pszName ) const noexcept override;
+	[[nodiscard]] bool hasProfile( SIRGLProfile profile ) const noexcept override;
 
 	virtual bool makeCurrent( void ) noexcept override;
 	virtual bool releaseCurrent( void ) noexcept override;
@@ -44,11 +45,18 @@ public:
 	virtual bool isCurrent( void ) const noexcept override;
 
 	virtual glProc_t getProcFunc( void ) noexcept override;
+	[[nodiscard]] const SIRGLContext& getLegacyContext( void ) const noexcept override;
+
+	SIRNativeRenderingContextKind getKind( void ) const noexcept override;
+	SIRNativeRenderingContextState getState( void ) const noexcept override;
 
 private:
 	Display *m_pDisplay;
+	Window m_hWindow;
 	GLXContext m_hContext;
 	GLXDrawable m_hGLXWindow;
+	SIRGLContextCaps m_Caps{};
+	SIRGLContext m_LegacyContext{};
 };
 
-#endif // __SIR_NATIVE_RENDERING_GLX_CONTEXT_H__
+#endif // __SIR_NATIVERENDERINGGLXCONTEXT_H__

@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Hashing/SIRHashOps.h>
+#include <Core/Base/SIRHashOps.h>
 
 #include <Core/Hashing/SIRConstHash.h>
 #include <Core/Hashing/SIRHash.h>
@@ -72,11 +72,7 @@ public:
 
 	[[nodiscard]] static constexpr uint32_t hashOneShot( const uint8_t *pBytes, size_t nBytes, uint32_t nSeed = SIRHashOps::FNV32_SEED ) noexcept
 	{
-		uint32_t nHash = nSeed;
-		for ( size_t iByte = 0; iByte < nBytes; ++iByte ) {
-			nHash = SIRHashOps::fnv32Append( nHash, pBytes[iByte] );
-		}
-		return nHash;
+		return SIRHashOps::fnv32( pBytes, nBytes, nSeed );
 	}
 
 	[[nodiscard]] constexpr uint64_t hashBytesImpl( const uint8_t *pBytes, size_t nBytes, uint64_t nSeed ) const noexcept

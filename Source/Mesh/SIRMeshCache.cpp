@@ -179,7 +179,8 @@ bool SIRMeshCache::unregisterMesh( SIRMesh& rMesh ) noexcept
 	// The owner must have retired GPU use and committed all evictions first.
 	// This is one boundary check per ID, not repeated checks on hot-path reads.
 	for ( const SIRMeshletID id : rMesh.getMeshletIDs() ) {
-		if ( m_pageTable.getStagedEntry( id.iIndex ) != std::numeric_limits<uint32_t>::max() || m_pageTable.getPublishedEntry( id.iIndex ) != std::numeric_limits<uint32_t>::max() ) {
+		if ( m_pageTable.getStagedEntry( id.iIndex ) != std::numeric_limits<uint32_t>::max() ||
+			 m_pageTable.getPublishedEntry( id.iIndex ) != std::numeric_limits<uint32_t>::max() ) {
 			return false;
 		}
 		if ( m_meshlets[id.iIndex].iReservedSlot != std::numeric_limits<uint32_t>::max() ) {
@@ -188,7 +189,8 @@ bool SIRMeshCache::unregisterMesh( SIRMesh& rMesh ) noexcept
 		const uint32_t nFirstKey = id.iIndex * SIR_MESH_ATTRIBUTE_VARIANT_COUNT;
 		for ( uint32_t iVariant = 0; iVariant < SIR_MESH_ATTRIBUTE_VARIANT_COUNT; ++iVariant ) {
 			const uint32_t iKey = nFirstKey + iVariant;
-			if ( m_attributePageTable.getStagedEntry( iKey ) != std::numeric_limits<uint32_t>::max() || m_attributePageTable.getPublishedEntry( iKey ) != std::numeric_limits<uint32_t>::max() ) {
+			if ( m_attributePageTable.getStagedEntry( iKey ) != std::numeric_limits<uint32_t>::max() ||
+				 m_attributePageTable.getPublishedEntry( iKey ) != std::numeric_limits<uint32_t>::max() ) {
 				return false;
 			}
 		}

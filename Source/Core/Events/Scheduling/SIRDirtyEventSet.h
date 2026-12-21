@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_DIRTY_EVENT_SET_H__
-#define __SIR_DIRTY_EVENT_SET_H__
+#ifndef __SIR_DIRTYEVENTSET_H__
+#define __SIR_DIRTYEVENTSET_H__
 
 #include <Core/SIRPCH.h>
 
@@ -150,4 +150,4 @@ private:
 	bool m_bDiscardSnapshot;
 };
 
-#endif // __SIR_DIRTY_EVENT_SET_H__
+#endif // __SIR_DIRTYEVENTSET_H__

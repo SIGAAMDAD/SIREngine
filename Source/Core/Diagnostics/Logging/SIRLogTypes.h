@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LOG_TYPES_H__
-#define __SIR_LOG_TYPES_H__
+#ifndef __SIR_LOGTYPES_H__
+#define __SIR_LOGTYPES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,12 +24,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Strings/SIRStringView.h>
+#include <Core/Base/SIRStringView.h>
 #include <Core/Diagnostics/SIRDiagnosticSourceLocation.h>
 #include <Core/Memory/Storage/SIRStorageTypes.h>
 enum class SIRLogSeverity : uint8_t
 {
-	LogTrace, LogDebug, LogInfo, LogWarning, LogError, LogFatal, LogOff
+	LogTrace,
+	LogDebug,
+	LogInfo,
+	LogWarning,
+	LogError,
+	LogFatal,
+	LogOff
 };
 
 #ifndef SIR_LOG_COMPILED_MINIMUM
@@ -48,18 +54,37 @@ struct SIRLogSite
 	SIRStringView Format;
 
 	constexpr SIRLogSite( const SIRDiagnosticSourceLocation& rSource, SIRLogSeverity eLevel, SIRStringView format = {} ) noexcept
-		: source( rSource ), nSourceId( SIRDiagnosticFileIdentity::hash( rSource.File ) ), eSeverity( eLevel ), Format( format ) {}
+		: source( rSource ),
+		  nSourceId( SIRDiagnosticFileIdentity::hash( rSource.File ) ),
+		  eSeverity( eLevel ),
+		  Format( format )
+	{
+	}
 };
 
 enum class SIRLogResult : uint8_t
 {
-	LogOk, LogAccepted, LogFiltered, LogDroppedFull, LogUnregistered, LogStale, LogClosing,
-	LogInvalid, LogUnsupported, LogLimit, LogBusy, LogWrongThread, LogReentrant, LogFormatError
+	LogOk,
+	LogAccepted,
+	LogFiltered,
+	LogDroppedFull,
+	LogUnregistered,
+	LogStale,
+	LogClosing,
+	LogInvalid,
+	LogUnsupported,
+	LogLimit,
+	LogBusy,
+	LogWrongThread,
+	LogReentrant,
+	LogFormatError
 };
 
 enum class SIRLogRecordFlag : uint8_t
 {
-	LogTruncated = 1, LogInvalidText = 2, LogFormattingFailed = 4
+	LogTruncated = 1,
+	LogInvalidText = 2,
+	LogFormattingFailed = 4
 };
 
 // Borrowed record: sinks may read only until write() returns.
@@ -130,13 +155,20 @@ struct SIRLogStats
 inline SIRStringView sirLogSeverityName( SIRLogSeverity eSeverity ) noexcept
 {
 	switch ( eSeverity ) {
-	case SIRLogSeverity::LogTrace: return "Trace";
-	case SIRLogSeverity::LogDebug: return "Debug";
-	case SIRLogSeverity::LogInfo: return "Info";
-	case SIRLogSeverity::LogWarning: return "Warning";
-	case SIRLogSeverity::LogError: return "Error";
-	case SIRLogSeverity::LogFatal: return "Fatal";
-	default: return "Off";
+	case SIRLogSeverity::LogTrace:
+		return "Trace";
+	case SIRLogSeverity::LogDebug:
+		return "Debug";
+	case SIRLogSeverity::LogInfo:
+		return "Info";
+	case SIRLogSeverity::LogWarning:
+		return "Warning";
+	case SIRLogSeverity::LogError:
+		return "Error";
+	case SIRLogSeverity::LogFatal:
+		return "Fatal";
+	default:
+		return "Off";
 	}
 }
-#endif // __SIR_LOG_TYPES_H__
+#endif // __SIR_LOGTYPES_H__

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ERROR_CONTEXT_H__
-#define __SIR_ERROR_CONTEXT_H__
+#ifndef __SIR_ERRORCONTEXT_H__
+#define __SIR_ERRORCONTEXT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -43,4 +43,4 @@ struct SIRErrorContext
 	uint64_t nNativeCode{};
 	SIRErrorDisposition eDisposition{};
 };
-#endif // __SIR_ERROR_CONTEXT_H__
+#endif // __SIR_ERRORCONTEXT_H__

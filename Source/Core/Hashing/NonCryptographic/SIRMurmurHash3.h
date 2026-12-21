@@ -13,20 +13,23 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_MURMUR_HASH3_H__
-#define __SIR_MURMUR_HASH3_H__
+#ifndef __SIR_MURMURHASH3_H__
+#define __SIR_MURMURHASH3_H__
 
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/SIRPCH.h>
-#include <Core/Hashing/SIRHashOps.h>
+
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Base/SIRByteOps.h>
+
+#include <Core/Base/SIRHashOps.h>
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Hashing/SIRConstHash.h>
 #include <Core/Hashing/SIRHash.h>
@@ -52,7 +55,7 @@ public:
 		uint32_t nHash = nSeed;
 
 		for ( size_t iBlock = 0; iBlock < nBlocks; ++iBlock ) {
-			uint32_t nK = SIRMemoryOps::readLittle<uint32_t>( pBytes );
+			uint32_t nK = SIRByteOps::readLittle<uint32_t>( pBytes );
 			pBytes += 4;
 			nK *= C1_32;
 			nK = SIRBitOps::rotl32( nK, 15 );
@@ -95,9 +98,9 @@ public:
 		uint64_t nHash2 = nSeed;
 
 		for ( size_t iBlock = 0; iBlock < nBlocks; ++iBlock ) {
-			uint64_t nK1 = SIRMemoryOps::readLittle<uint64_t>( pBytes );
+			uint64_t nK1 = SIRByteOps::readLittle<uint64_t>( pBytes );
 			pBytes += 8;
-			uint64_t nK2 = SIRMemoryOps::readLittle<uint64_t>( pBytes );
+			uint64_t nK2 = SIRByteOps::readLittle<uint64_t>( pBytes );
 			pBytes += 8;
 
 			nK1 *= C1_64;
@@ -253,4 +256,4 @@ public:
 	explicit SIRMurmurHash3_64Runtime( void ) noexcept = default;
 };
 
-#endif // __SIR_MURMUR_HASH3_H__
+#endif // __SIR_MURMURHASH3_H__

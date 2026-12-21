@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VIRTUAL_STRING_ARENA_H__
-#define __SIR_VIRTUAL_STRING_ARENA_H__
+#ifndef __SIR_VIRTUALSTRINGARENA_H__
+#define __SIR_VIRTUALSTRINGARENA_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,8 +26,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Strings/SIRString.h>
 
-// Single-writer page-backed arena. Reserve once, commit only newly touched
-// pages, keep addresses stable. Reset/release require all borrowers to retire.
+class SIRMemorySegment;
+
+// Single-writer arena. Explicit segments commit only touched pages. Generic
+// fallback owns one allocation from the supplied allocator (default heap).
+// Reset/release require all borrowers to retire; no direct OS reservation.
 class SIRVirtualStringArena final
 {
 public:
@@ -38,14 +41,42 @@ public:
 	SIRVirtualStringArena& operator=( const SIRVirtualStringArena& ) = delete;
 	SIRVirtualStringArena& operator=( SIRVirtualStringArena&& ) = delete;
 	[[nodiscard]] uint32_t getUsedBytes( void ) const noexcept;
+	// Generic fallback reports requested backing bytes, not allocator rounding.
 	[[nodiscard]] size_t getCommittedBytes( void ) const noexcept;
 	[[nodiscard]] size_t getReservedBytes( void ) const noexcept;
 	[[nodiscard]] bool tryInitialize( uint32_t nCapacity ) noexcept;
+	[[nodiscard]] bool try_initialize( SIRMemorySegment *pSegment, uint32_t nCapacity ) noexcept;
+	[[nodiscard]] bool try_initialize( const SIRContainerAllocator *pAllocator, uint32_t nCapacity ) noexcept;
 	[[nodiscard]] bool trySave( SIRStringView input, SIRStringView& output ) noexcept;
 	[[nodiscard]] bool tryReset( bool bDecommit ) noexcept;
 	[[nodiscard]] bool tryRelease( void ) noexcept;
 
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_initialize( uint32_t nCapacity ) noexcept
+	{
+		return tryInitialize( nCapacity );
+	}
+
+	[[nodiscard]] bool try_save( SIRStringView input, SIRStringView& output ) noexcept
+	{
+		return trySave( input, output );
+	}
+
+	[[nodiscard]] bool try_reset( bool bDecommit ) noexcept
+	{
+		return tryReset( bDecommit );
+	}
+
+	[[nodiscard]] bool try_release( void ) noexcept
+	{
+		return tryRelease();
+	}
+
 private:
+	bool ensureBacking( uint32_t nEnd ) noexcept;
+	SIRMemorySegment *m_pSegment{};
+	const SIRContainerAllocator *m_pAllocator{};
 	char *m_pBytes{};
 	size_t m_nReserved{};
 	size_t m_nCommitted{};
@@ -54,4 +85,4 @@ private:
 	uint32_t m_nUsed{};
 };
 
-#endif // __SIR_VIRTUAL_STRING_ARENA_H__
+#endif // __SIR_VIRTUALSTRINGARENA_H__

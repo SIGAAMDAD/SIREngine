@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_DEFERRED_EVENT_CHANNEL_H__
-#define __SIR_DEFERRED_EVENT_CHANNEL_H__
+#ifndef __SIR_DEFERREDEVENTCHANNEL_H__
+#define __SIR_DEFERREDEVENTCHANNEL_H__
 
 #include <Core/SIRPCH.h>
 
@@ -71,9 +71,8 @@ public:
 
 	uint32_t pump( void ) noexcept
 	{
-		return m_Stream.drain( this, []( void *pContext, const TPayload& payload ) noexcept {
-			static_cast<SIRDeferredEventChannel *>( pContext )->m_Event.publish( payload );
-		} );
+		return m_Stream.drain(
+			this, []( void *pContext, const TPayload& payload ) noexcept { static_cast<SIRDeferredEventChannel *>( pContext )->m_Event.publish( payload ); } );
 	}
 
 	uint32_t pendingCount( void ) const noexcept
@@ -96,4 +95,4 @@ private:
 	SIREventStream<TPayload, QueueCapacity> m_Stream;
 };
 
-#endif // __SIR_DEFERRED_EVENT_CHANNEL_H__
+#endif // __SIR_DEFERREDEVENTCHANNEL_H__

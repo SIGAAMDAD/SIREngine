@@ -29,7 +29,7 @@ SIRVFSMountTable::SIRVFSMountTable( void ) noexcept
 {
 }
 
-SIRVFSResult SIRVFSMountTable::initialize( SIRSpan<SIRVFSMountSlot> mounts, SIRSpan<SIRVFSLeaseSlot> leases ) noexcept
+SIRVFSResult SIRVFSMountTable::initialize( SIRSpan<SIRVFSMountSlot> mounts, SIRSpan<SIRVFSLeaseSlot> leases, bool bEditor ) noexcept
 {
 	const SIRScopedLock<SIRMutex> guard( m_Mutex );
 	if ( m_pLeases != nullptr ) {
@@ -48,6 +48,7 @@ SIRVFSResult SIRVFSMountTable::initialize( SIRSpan<SIRVFSMountSlot> mounts, SIRS
 	m_nMountCapacity = static_cast<uint32_t>( mounts.size() );
 	m_pLeases = leases.data();
 	m_nLeaseCapacity = static_cast<uint32_t>( leases.size() );
+	m_bEditor = bEditor;
 	return SIRVFSResult::VfsOk;
 }
 
@@ -70,11 +71,11 @@ SIRVFSResult SIRVFSMountTable::mount( const SIRVFSMountDescriptor& descriptor, S
 		return SIRVFSResult::VfsInvalidArgument;
 	}
 	SIRVFSPath path;
-	if ( path.tryAssignRoot( descriptor.Name.getView() ) != SIRVFSPathResult::VfsPathOk ) {
+	if ( path.tryAssignRoot( descriptor.Name.getView() ) != SIRVFSPathResult::Ok ) {
 		return SIRVFSResult::VfsInvalidArgument;
 	}
 	const SIRStringView name = path.getNamespace();
-	const bool bWritable = name.equals( "user" ) || name.equals( "cache" );
+	const bool bWritable = sirVFSWritableNamespace( name, m_bEditor );
 	if ( ( descriptor.nAllowedOps & static_cast<uint32_t>( SIRVFSAccess::VfsAccessWrite ) ) != 0 &&
 		 ( !bWritable || descriptor.eKind != SIRVFSBackendKind::VfsBackendDirectory ) ) {
 		return SIRVFSResult::VfsForbidden;

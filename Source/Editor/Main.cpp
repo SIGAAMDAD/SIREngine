@@ -13,12 +13,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Platform/Shared/SIRNativeWindowHost.h>
+#include <Core/Platform/Shared/Window/SIRWindowApplication.h>
 #include <Editor/Host/SIREditorApplication.h>
 #include <Editor/Host/SIREditorSceneWorkspace.h>
 #include <Editor/Host/SIREditorWorkflow.h>
 #if defined( SIR_WITH_IMGUI_OPENGL )
-#include <Editor/SIREditorOpenGL.h>
+	#include <Editor/SIREditorOpenGL.h>
 #endif
 
 #include <Core/Memory/SIRMemoryManager.h>
@@ -66,7 +66,7 @@ static void sirEditorPrintSceneNodes( const SIREditorSceneWorkspace& workspace )
 			static_cast<int>( entry.nNameLength ),
 			pszSource + entry.nNameOffset,
 			entry.nSourceLine,
-			( unsigned long long )entry.node.nId
+			(unsigned long long)entry.node.nId
 		);
 	}
 }
@@ -123,7 +123,7 @@ static int sirEditorInspectScene( const char *pszPath ) noexcept
 	printf( "SIREditor scene: %s\n", pszPath );
 	printf( "Nodes: %u\n", workspace.getSceneIndex().nNodeCount );
 	printf( "Resources: %u\n", workspace.getResourceIndex().nCount );
-	printf( "Document revision: %llu\n", ( unsigned long long )workspace.getDocument().getRevision() );
+	printf( "Document revision: %llu\n", (unsigned long long)workspace.getDocument().getRevision() );
 	printf( "Visible hierarchy rows: %u\n", workspace.getHierarchy().getVisibleCount() );
 	sirEditorPrintSceneNodes( workspace );
 	sirEditorPrintResources( workspace );
@@ -171,7 +171,7 @@ static int sirEditorRunHeadless( const char *pszCount ) noexcept
 		app.shutdown();
 		return 3;
 	}
-	printf( "SIREditor frames: %llu\n", ( unsigned long long )app.getFrameCount() );
+	printf( "SIREditor frames: %llu\n", (unsigned long long)app.getFrameCount() );
 	app.shutdown();
 	return 0;
 }
@@ -241,7 +241,7 @@ static int sirEditorRunHeadlessScene( const char *pszPath, const char *pszCount 
 	if ( eResult == SIREditorApplicationResult::EditorAppOk ) {
 		printf(
 			"SIREditor scene frames: %llu, nodes: %u, resources: %u\n",
-			( unsigned long long )app.getFrameCount(),
+			(unsigned long long)app.getFrameCount(),
 			workspace.getSceneIndex().nNodeCount,
 			workspace.getResourceIndex().nCount
 		);
@@ -273,8 +273,9 @@ int main( int nArgs, char **pszArgs )
 		return sirEditorInspectScene( pszArgs[2] );
 	}
 	if ( nArgs == 2 && strcmp( pszArgs[1], "--native-window" ) == 0 ) {
-		const sirWindowCreateDesc_t window{ "SIREngine Editor", 1280, 720 };
-		return SIRNativeWindowHost::runNative( &window, 1 );
+		bool bStarted = false;
+		const SIRWindowResult eResult = SIRWindowApplication::run( SIRWindowBackendPreference::Native, bStarted );
+		return eResult == SIRWindowResult::Ok && bStarted ? 0 : 1;
 	}
 	if ( nArgs == 2 && strcmp( pszArgs[1], "--editor" ) == 0 ) {
 #if defined( SIR_WITH_IMGUI_OPENGL )

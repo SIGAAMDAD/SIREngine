@@ -13,20 +13,23 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONCURRENT_SNAPSHOT_H__
-#define __SIR_CONCURRENT_SNAPSHOT_H__
+#ifndef __SIR_CONCURRENTSNAPSHOT_H__
+#define __SIR_CONCURRENTSNAPSHOT_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
+#include <Core/Base/SIRAssertCore.h>
+
 
 #include <Core/Memory/Storage/SIRStorageTypes.h>
 #include <Core/Platform/Shared/Threading/SIRSyncAdvanced.h>
 #include <Core/Platform/Shared/Threading/SIRScopedLock.h>
-#include <Core/Containers/Detail/SIRConcurrentLockOps.h>
 
 // T is an allocator-constructed owner with a noexcept ADL swap. Readers
 // hold a guard until all borrowed data is released. The designated writer
@@ -62,9 +65,9 @@ public:
 			}
 		}
 
-		const T& get( void ) const noexcept
+		const T& get( void ) const
 		{
-			SIR_ASSERT( m_pValue != nullptr );
+			SIR_ASSERT( ( m_pValue != nullptr ) && "SIRConcurrentSnapshot::get: m_pValue != nullptr" );
 			return *m_pValue;
 		}
 
@@ -92,13 +95,16 @@ public:
 		const T *m_pValue;
 	};
 
-	explicit SIRConcurrentSnapshot( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRConcurrentSnapshot( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Value( pAllocator )
 	{
 	}
 
 	SIRConcurrentSnapshot( const SIRConcurrentSnapshot& ) = delete;
 	SIRConcurrentSnapshot& operator=( const SIRConcurrentSnapshot& ) = delete;
+	SIRConcurrentSnapshot( SIRConcurrentSnapshot&& ) = delete;
+	SIRConcurrentSnapshot& operator=( SIRConcurrentSnapshot&& ) = delete;
+	~SIRConcurrentSnapshot( void ) = default;
 
 	ReadGuard acquire_read( void ) const noexcept
 	{
@@ -115,7 +121,7 @@ public:
 
 	// Explicit externally synchronized phase access: no reader guard.
 	// All publishers must be excluded for the entire borrowed lifetime.
-	const T& view_quiescent( void ) const noexcept
+	constexpr const T& view_quiescent( void ) const noexcept
 	{
 		return m_Value;
 	}
@@ -133,4 +139,4 @@ private:
 	T m_Value;
 };
 
-#endif // __SIR_CONCURRENT_SNAPSHOT_H__
+#endif // __SIR_CONCURRENTSNAPSHOT_H__

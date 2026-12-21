@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VIRTUAL_STACK_ALLOCATOR_H__
-#define __SIR_VIRTUAL_STACK_ALLOCATOR_H__
+#ifndef __SIR_VIRTUALSTACKALLOCATOR_H__
+#define __SIR_VIRTUALSTACKALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -69,7 +69,7 @@ public:
 	SIRVirtualStackAllocator( SIRVirtualStackAllocator&& ) = delete;
 	SIRVirtualStackAllocator& operator=( SIRVirtualStackAllocator&& ) = delete;
 
-	bool init( SIRMemorySegment *pSegment, SIRStackDecommitMode eMode, uint64_t nCommitIncrementBytes = 0 );
+	bool init( SIRMemorySegment *pSegment, SIRStackDecommitMode eMode = SIRStackDecommitMode::StackDecommitOnShutdown, uint64_t nCommitIncrementBytes = 0 );
 
 	void *alloc( uint64_t nBytes, uint64_t nAlignment = 16 )
 	{
@@ -114,7 +114,9 @@ private:
 	SIRLinearAllocator m_Linear;
 	uint64_t m_nRecentHighWaterMark;
 	uint32_t m_nBookmarkDepth;
+	uint32_t m_nQuietScopes = 0;
+	uint64_t m_nQuietPeak = 0;
 	SIRStackDecommitMode m_eMode;
 };
 
-#endif // __SIR_VIRTUAL_STACK_ALLOCATOR_H__
+#endif // __SIR_VIRTUALSTACKALLOCATOR_H__

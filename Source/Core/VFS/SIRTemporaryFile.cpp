@@ -19,7 +19,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdio.h>
 
 SIRTemporaryFile::SIRTemporaryFile( SIRTemporaryFile&& rOther ) noexcept
-	: m_pVFS( rOther.m_pVFS ), m_pFile( rOther.m_pFile ), m_Path( rOther.m_Path ), m_Destination( rOther.m_Destination )
+	: m_pVFS( rOther.m_pVFS ),
+	  m_pFile( rOther.m_pFile ),
+	  m_Path( rOther.m_Path ),
+	  m_Destination( rOther.m_Destination )
 {
 	rOther.m_pVFS = nullptr;
 	rOther.m_pFile = nullptr;
@@ -48,12 +51,13 @@ SIRVFSResult SIRTemporaryFile::create( SIRVirtualFileSystem& rVFS, const SIRVFSP
 	for ( uint32_t i = 0; i < 128; ++i ) {
 		const uint64_t nSequence = s_nSequence.fetch_add( 1, std::memory_order_relaxed );
 		char szName[96];
-		const int nLength = snprintf( szName, sizeof( szName ), ".stage-%.*s-%016llx.tmp", (int)prefix.size(), prefix.empty() ? "" : prefix.data(), (unsigned long long)nSequence );
-		if ( nLength <= 0 || nLength >= (int)sizeof( szName ) ) {
+		const int nLength = snprintf(
+			szName, sizeof( szName ), ".stage-%.*s-%016llx.tmp", ( int )prefix.size(), prefix.empty() ? "" : prefix.data(), ( unsigned long long )nSequence );
+		if ( nLength <= 0 || nLength >= ( int )sizeof( szName ) ) {
 			return SIRVFSResult::VfsInvalidArgument;
 		}
 		SIRVFSPath path;
-		if ( rDirectory.tryJoin( { szName, (uint32_t)nLength }, path ) != SIRVFSPathResult::VfsPathOk ) {
+		if ( rDirectory.tryJoin( { szName, ( uint32_t )nLength }, path ) != SIRVFSPathResult::Ok ) {
 			return SIRVFSResult::VfsInvalidArgument;
 		}
 		if ( pDestination && path == *pDestination ) {
@@ -83,7 +87,7 @@ SIRVFSResult SIRTemporaryFile::create( SIRVirtualFileSystem& rVFS, const SIRVFSP
 SIRVFSResult SIRTemporaryFile::createTemporary( SIRVirtualFileSystem& rVFS, SIRStringView prefix ) noexcept
 {
 	SIRVFSPath directory;
-	if ( directory.tryAssignRoot( "temp" ) != SIRVFSPathResult::VfsPathOk ) {
+	if ( directory.tryAssignRoot( "temp" ) != SIRVFSPathResult::Ok ) {
 		return SIRVFSResult::VfsInvalidArgument;
 	}
 	const SIRVFSResult eResult = create( rVFS, directory, prefix );
@@ -96,7 +100,7 @@ SIRVFSResult SIRTemporaryFile::createTemporary( SIRVirtualFileSystem& rVFS, SIRS
 SIRVFSResult SIRTemporaryFile::createSiblingStage( SIRVirtualFileSystem& rVFS, const SIRVFSPath& rDestination ) noexcept
 {
 	SIRVFSPath directory;
-	if ( rDestination.isRoot() || rDestination.getParentPath( directory ) != SIRVFSPathResult::VfsPathOk || isProjectPrivatePath( rDestination ) ) {
+	if ( rDestination.isRoot() || rDestination.getParentPath( directory ) != SIRVFSPathResult::Ok || isProjectPrivatePath( rDestination ) ) {
 		return SIRVFSResult::VfsInvalidArgument;
 	}
 	const SIRVFSResult eResult = create( rVFS, directory, "publish", &rDestination );

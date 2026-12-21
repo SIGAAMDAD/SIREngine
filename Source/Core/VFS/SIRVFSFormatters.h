@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VFS_FORMATTERS_H__
-#define __SIR_VFS_FORMATTERS_H__
+#ifndef __SIR_VFSFORMATTERS_H__
+#define __SIR_VFSFORMATTERS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -36,4 +36,4 @@ struct fmt::formatter<SIRVFSPath> : fmt::formatter<SIRStringView>
 		return fmt::formatter<SIRStringView>::format( value.getView(), context );
 	}
 };
-#endif // __SIR_VFS_FORMATTERS_H__
+#endif // __SIR_VFSFORMATTERS_H__

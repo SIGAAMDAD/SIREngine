@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORM_PIPE_H__
-#define __SIR_PLATFORM_PIPE_H__
+#ifndef __SIR_PLATFORMPIPE_H__
+#define __SIR_PLATFORMPIPE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -74,4 +74,4 @@ private:
 #endif
 };
 
-#endif // __SIR_PLATFORM_PIPE_H__
+#endif // __SIR_PLATFORMPIPE_H__

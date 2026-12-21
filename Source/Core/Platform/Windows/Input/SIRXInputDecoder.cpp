@@ -31,10 +31,8 @@ static constexpr SIRXInputButtonMapping s_ButtonMap[] = { { XINPUT_GAMEPAD_A, SI
 	{ XINPUT_GAMEPAD_DPAD_LEFT, SIRGamepadButton::DPadLeft },
 	{ XINPUT_GAMEPAD_DPAD_RIGHT, SIRGamepadButton::DPadRight } };
 
-static_assert(
-	sizeof( s_ButtonMap ) / sizeof( s_ButtonMap[0] ) == SIRXInputDecoder::BUTTON_COUNT,
-	"XInput digital mapping must match the published button count"
-);
+static_assert( sizeof( s_ButtonMap ) / sizeof( s_ButtonMap[0] ) == SIRXInputDecoder::BUTTON_COUNT,
+	"XInput digital mapping must match the published button count" );
 
 SIRXInputDecodedState SIRXInputDecoder::decode( const XINPUT_GAMEPAD& rGamepad ) noexcept
 {

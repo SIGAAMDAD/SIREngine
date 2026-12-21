@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EVENT_TIMING_WHEEL_H__
-#define __SIR_EVENT_TIMING_WHEEL_H__
+#ifndef __SIR_EVENTTIMINGWHEEL_H__
+#define __SIR_EVENTTIMINGWHEEL_H__
 
 #include <Core/SIRPCH.h>
 
@@ -84,15 +84,13 @@ public:
 	SIREventTimingWheel( const SIREventTimingWheel& ) = delete;
 	SIREventTimingWheel& operator=( const SIREventTimingWheel& ) = delete;
 
-	bool schedule(
-		void *pContext,
+	bool schedule( void *pContext,
 		callback_t pCallback,
 		const TPayload& payload,
 		uint64_t nNow,
 		uint64_t nDelay,
 		uint64_t nInterval,
-		SIREventScheduleHandle& handle
-	) noexcept
+		SIREventScheduleHandle& handle ) noexcept
 	{
 		handle = {};
 		if ( pCallback == nullptr || m_nFreeHead == 0 || nDelay >= BucketCount || nInterval >= BucketCount ||
@@ -331,4 +329,4 @@ private:
 	bool m_bIncompleteTick;
 };
 
-#endif // __SIR_EVENT_TIMING_WHEEL_H__
+#endif // __SIR_EVENTTIMINGWHEEL_H__

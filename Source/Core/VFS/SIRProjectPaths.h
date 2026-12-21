@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PROJECT_PATHS_H__
-#define __SIR_PROJECT_PATHS_H__
+#ifndef __SIR_PROJECTPATHS_H__
+#define __SIR_PROJECTPATHS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -64,4 +64,4 @@ private:
 	uint32_t m_nMounts = 0;
 };
 
-#endif // __SIR_PROJECT_PATHS_H__
+#endif // __SIR_PROJECTPATHS_H__

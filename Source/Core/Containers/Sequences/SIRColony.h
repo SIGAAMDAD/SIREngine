@@ -1,20 +1,22 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_COLONY_H__
 #define __SIR_COLONY_H__
 
-#include <Core/Containers/Detail/SIRContainerValidation.h>
-#include <Core/Containers/Detail/SIRSequenceOps.h>
-
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
 #include <Core/SIRPCH.h>
-#include <Core/Memory/Storage/SIRRawStorage.h>
-#include <Core/Algorithms/SIRAlgorithms.h>
-#include <Core/Containers/Detail/SIRBitWords.h>
-#include <iterator>
-#include <atomic>
-#include <type_traits>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -22,11 +24,24 @@
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+
+#include <Core/Base/SIRIndexViewOps.h>
+
+#include <Core/Memory/Storage/SIRRawStorage.h>
+#include <Core/Algorithms/SIRAlgorithms.h>
+#include <Core/Algorithms/SIRBitWords.h>
+#include <iterator>
+#include <atomic>
+#include <type_traits>
+
+
+#include <Core/Base/SIRAssertCore.h>
 #include <Core/Containers/Sequences/SIRInlineVector.h>
 #include <new>
 #include <stdint.h>
 #include <utility>
+#include <Core/Containers/Detail/SIRLifetimeOps.h>
 
 template <bool ENABLED, auto nBlockSize>
 struct SIRColonyGenerationStorage
@@ -198,7 +213,7 @@ class SIRColony
 
 	// Stable maps own the slot IDs. No arbitrary external pointer is decoded.
 	template <typename... Args>
-	bool try_emplace_slot( uint32_t *pSlot, Args&&...args )
+	bool try_emplace_slot( uint32_t *pSlot, Args&&...args ) noexcept
 	{
 		static_assert( INDEXED_SLOTS, "Slot IDs require indexed storage" );
 		return try_emplace_internal<true>( pSlot, std::forward<Args>( args )... );
@@ -247,8 +262,11 @@ class SIRColony
 #if defined( __GNUC__ ) || defined( __clang__ )
 	__attribute__( ( noinline ) )
 #endif
-	bool try_emplace_new_block( Output *pOutput, Args&&...args )
+	bool
+	try_emplace_new_block( Output *pOutput, Args&&...args ) noexcept
 	{
+		static_assert( std::is_nothrow_constructible<T, Args&&...>::value && std::is_nothrow_destructible<T>::value,
+			"try_emplace_new_block: requires nonthrowing element operations" );
 		if constexpr ( INDEXED_SLOTS ) {
 			if ( m_nBlocks > UINT32_MAX >> SLOT_BITS ) {
 				return false;
@@ -310,12 +328,16 @@ class SIRColony
 public:
 	using size_type = uint32_t;
 
-	bool empty( void ) const noexcept
+	constexpr bool empty( void ) const noexcept
 	{
 		return size() == 0;
 	}
 
 	using value_type = T;
+	using reference = T&;
+	using const_reference = const T&;
+	using pointer = T *;
+	using const_pointer = const T *;
 
 	using difference_type = ptrdiff_t;
 
@@ -334,6 +356,12 @@ public:
 
 		IteratorBase( void ) noexcept = default;
 
+		IteratorBase( const IteratorBase& ) noexcept = default;
+		IteratorBase( IteratorBase&& ) noexcept = default;
+		IteratorBase& operator=( const IteratorBase& ) noexcept = default;
+		IteratorBase& operator=( IteratorBase&& ) noexcept = default;
+		~IteratorBase( void ) = default;
+
 		IteratorBase( Block *pBlock, uint32_t iSlot ) noexcept
 			: m_pBlock( pBlock ),
 			  m_iSlot( iSlot )
@@ -348,9 +376,9 @@ public:
 		{
 		}
 
-		reference operator*( void ) const noexcept
+		reference operator*( void ) const
 		{
-			SIR_ASSERT( m_pBlock != nullptr && m_iSlot < BLOCK_SIZE );
+			SIR_ASSERT( ( m_pBlock != nullptr && m_iSlot < BLOCK_SIZE ) && "SIRColony::operator*: m_pBlock != nullptr && m_iSlot < BLOCK_SIZE" );
 			return *slot( m_pBlock, m_iSlot );
 		}
 
@@ -386,12 +414,12 @@ public:
 			return old;
 		}
 
-		bool operator==( const IteratorBase& rOther ) const noexcept
+		constexpr bool operator==( const IteratorBase& rOther ) const noexcept
 		{
 			return m_pBlock == rOther.m_pBlock && m_iSlot == rOther.m_iSlot;
 		}
 
-		bool operator!=( const IteratorBase& rOther ) const noexcept
+		constexpr bool operator!=( const IteratorBase& rOther ) const noexcept
 		{
 			return !( *this == rOther );
 		}
@@ -460,7 +488,7 @@ public:
 
 	static_assert( sizeof( Handle ) == 16, "Generational handles must occupy 16 bytes" );
 
-	explicit SIRColony( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRColony( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_pAllocator( pAllocator ),
 		  m_BlockById( pAllocator ),
 		  m_BlocksSorted( pAllocator )
@@ -476,8 +504,98 @@ public:
 		clear();
 	}
 
-	SIRColony( const SIRColony& ) = delete;
-	SIRColony& operator=( const SIRColony& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = !TRACK_GENERATIONS && !INDEXED_SLOTS && SIRLifetimeCopyTraits<T>::CAN_COPY &&
+		( std::is_nothrow_move_constructible<T>::value || std::is_nothrow_copy_constructible<T>::value );
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRColony, CAN_FALLIBLE_COPY>::Type;
+
+	SIRColony( CopyArgument rOther )
+		: SIRColony( rOther.m_pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRColony( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRColony( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRColony& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRColony *pDestination, const SIRColony& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRColony( rSource.m_pAllocator );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRColony();
+		return false;
+	}
+
+	bool try_copy_from( const SIRColony& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Stable indexed/generational storage cannot be implicitly cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRColony replacement( m_pAllocator );
+		for ( const T& rValue : rOther ) {
+			T *pValue = nullptr;
+			if constexpr ( std::is_nothrow_copy_constructible<T>::value ) {
+				if ( !replacement.emplace( &pValue, rValue ) ) {
+					return false;
+				}
+			} else {
+				alignas( T ) unsigned char szValue[sizeof( T )];
+				T *pStaged = reinterpret_cast<T *>( szValue );
+				if ( !SIRLifetimeCopyTraits<T>::try_construct( pStaged, rValue ) ) {
+					return false;
+				}
+				const bool bInserted = replacement.emplace( &pValue, std::move( *pStaged ) );
+				pStaged->~T();
+				if ( !bInserted ) {
+					return false;
+				}
+			}
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRColony( SIRColony&& rOther ) noexcept
+		: m_pAllocator( rOther.m_pAllocator ),
+		  m_BlockById( rOther.m_pAllocator ),
+		  m_BlocksSorted( rOther.m_pAllocator )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRColony& operator=( SIRColony&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			clear();
+			m_pAllocator = rOther.m_pAllocator;
+			m_pFirst = std::exchange( rOther.m_pFirst, nullptr );
+			m_pAvailable = std::exchange( rOther.m_pAvailable, nullptr );
+			m_nSize = std::exchange( rOther.m_nSize, 0u );
+			m_nBlocks = std::exchange( rOther.m_nBlocks, 0u );
+			m_nNextGeneration = std::exchange( rOther.m_nNextGeneration, uint64_t( 0 ) );
+			m_nOwnerId = rOther.m_nOwnerId;
+			m_BlockById = std::move( rOther.m_BlockById );
+			m_BlocksSorted = std::move( rOther.m_BlocksSorted );
+			m_pRecentBlock = std::exchange( rOther.m_pRecentBlock, nullptr );
+			m_nAddressScale = std::exchange( rOther.m_nAddressScale, uint64_t( 0 ) );
+			if constexpr ( TRACK_GENERATIONS ) {
+				const uint64_t nOwnerId = s_nNextOwnerId.fetch_add( 1, std::memory_order_relaxed ) + 1;
+				rOther.m_nOwnerId = nOwnerId <= MAX_OWNER_ID ? static_cast<uint32_t>( nOwnerId ) : 0;
+			}
+		}
+		return *this;
+	}
+
 
 	template <typename... Args>
 	bool emplace( T **ppValue, Args&&...args )
@@ -485,93 +603,39 @@ public:
 		return try_emplace_internal<false>( ppValue, std::forward<Args>( args )... );
 	}
 
-private:
-	template <bool SLOT_ID, typename Output, typename... Args>
-	bool try_emplace_internal( Output *pOutput, Args&&...args )
-	{
-		SIR_CONTAINER_REQUIRE( !( pOutput == nullptr ), false );
-		if ( m_nSize == UINT32_MAX ) {
-			return false;
-		}
-		if constexpr ( TRACK_GENERATIONS ) {
-			if ( m_nNextGeneration == UINT64_MAX ) {
-				return false;
-			}
-		}
-		Block *pBlock = m_pAvailable;
-		if ( pBlock == nullptr ) {
-			return try_emplace_new_block<SLOT_ID>( pOutput, std::forward<Args>( args )... );
-		}
-		const uint64_t nOccupied = pBlock->nOccupied;
-		const uint32_t iFree = first_free_bit( nOccupied );
-		T *pValue = SIRLifetimeOps<T>::construct( slot( pBlock, iFree ), std::forward<Args>( args )... );
-		const uint64_t nUpdated = nOccupied | ( nOccupied + 1 );
-		pBlock->nOccupied = nUpdated;
-		if constexpr ( TRACK_GENERATIONS ) {
-			pBlock->nGenerations[iFree] = ++m_nNextGeneration;
-		}
-		if ( nUpdated == ( UINT64_MAX >> ( 64 - BLOCK_SIZE ) ) ) {
-			detach_available( pBlock );
-		}
-		++m_nSize;
-		if constexpr ( SLOT_ID ) {
-			*pOutput = ( pBlock->iBlockId << SLOT_BITS ) | iFree;
-		} else if constexpr ( std::is_same<Output, Handle>::value ) {
-			*pOutput = { pBlock->nGenerations[iFree], pBlock->iBlockId, SIRIndexOps::encode<SLOT_BITS>( iFree, m_nOwnerId ) };
-		} else {
-			m_pRecentBlock = pBlock;
-			*pOutput = pValue;
-		}
-		return true;
-	}
-
-public:
 	// Generation-aware handles are enabled only for tracked colony variants.
 	// Untracked colonies retain the original compact block representation.
-	Handle try_get_handle( T *pValue ) const noexcept
+	bool try_get_handle( T *pValue, Handle& rHandle ) const noexcept
 	{
 		static_assert( TRACK_GENERATIONS, "Generation handles require SIRGenerationColony" );
 		if ( m_nOwnerId == 0 ) {
-			return {};
+			rHandle = {};
+			return false;
 		}
 
 		uint32_t iSlot = 0;
 		Block *pBlock = find_block( pValue, &iSlot );
 		if ( pBlock == nullptr || ( pBlock->nOccupied & ( uint64_t( 1 ) << iSlot ) ) == 0 ) {
-			return {};
+			rHandle = {};
+			return false;
 		}
 
-		return { pBlock->nGenerations[iSlot], pBlock->iBlockId, SIRIndexOps::encode<SLOT_BITS>( iSlot, m_nOwnerId ) };
+		rHandle = { pBlock->nGenerations[iSlot], pBlock->iBlockId, SIRIndexOps::encode<SLOT_BITS>( iSlot, m_nOwnerId ) };
+		return true;
 	}
 
-	T *try_resolve_handle( Handle rHandle ) const noexcept
+	bool try_resolve_handle( Handle rHandle, T *& rpValue ) const noexcept
 	{
 		Block *pBlock = resolve_handle_block( rHandle );
-		return pBlock != nullptr ? slot( pBlock, SIRIndexOps::index<SLOT_BITS>( rHandle.iSlotAndOwner ) ) : nullptr;
+		rpValue = pBlock != nullptr ? slot( pBlock, SIRIndexOps::index<SLOT_BITS>( rHandle.iSlotAndOwner ) ) : nullptr;
+		return rpValue != nullptr;
 	}
 
-private:
-	Block *resolve_handle_block( Handle rHandle ) const noexcept
-	{
-		static_assert( TRACK_GENERATIONS, "Generation handles require SIRGenerationColony" );
-		if ( rHandle.nGeneration == 0 || m_nOwnerId == 0 || SIRIndexOps::generation<SLOT_BITS>( rHandle.iSlotAndOwner ) != m_nOwnerId ) {
-			return nullptr;
-		}
-		const uint32_t iSlot = SIRIndexOps::index<SLOT_BITS>( rHandle.iSlotAndOwner );
-		if ( iSlot >= BLOCK_SIZE || rHandle.iBlockId >= m_BlockById.size() ) {
-			return nullptr;
-		}
-		Block *pBlock = m_BlockById[rHandle.iBlockId];
-		const uint64_t nMask = uint64_t( 1 ) << iSlot;
-		return ( pBlock->nOccupied & nMask ) != 0 && SIRIndexOps::matches( pBlock->nGenerations[iSlot], rHandle.nGeneration ) ? pBlock : nullptr;
-	}
-
-public:
 	template <typename... Args>
-	bool try_emplace_handle( Handle *pHandle, Args&&...args )
+	bool try_emplace_handle( Handle *pHandle, Args&&...args ) noexcept
 	{
 		static_assert( TRACK_GENERATIONS, "Generation handles require SIRGenerationColony" );
-		SIR_CONTAINER_REQUIRE( !( pHandle == nullptr ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( pHandle == nullptr ), false );
 		if ( m_nOwnerId == 0 ) {
 			return false;
 		}
@@ -637,7 +701,7 @@ public:
 		m_nSize = 0;
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize;
 	}
@@ -651,9 +715,66 @@ public:
 			0,
 			static_cast<uint64_t>( m_nSize * sizeof( T ) ) };
 	}
+private:
+	template <bool SLOT_ID, typename Output, typename... Args>
+	bool try_emplace_internal( Output *pOutput, Args&&...args ) noexcept
+	{
+		static_assert( std::is_nothrow_constructible<T, Args&&...>::value && std::is_nothrow_destructible<T>::value,
+			"try_emplace_internal: requires nonthrowing element operations" );
+		SIR_CONTAINER_TRY_REQUIRE( !( pOutput == nullptr ), false );
+		if ( m_nSize == UINT32_MAX ) {
+			return false;
+		}
+		if constexpr ( TRACK_GENERATIONS ) {
+			if ( m_nNextGeneration == UINT64_MAX ) {
+				return false;
+			}
+		}
+		Block *pBlock = m_pAvailable;
+		if ( pBlock == nullptr ) {
+			return try_emplace_new_block<SLOT_ID>( pOutput, std::forward<Args>( args )... );
+		}
+		const uint64_t nOccupied = pBlock->nOccupied;
+		const uint32_t iFree = first_free_bit( nOccupied );
+		T *pValue = SIRLifetimeOps<T>::construct( slot( pBlock, iFree ), std::forward<Args>( args )... );
+		const uint64_t nUpdated = nOccupied | ( nOccupied + 1 );
+		pBlock->nOccupied = nUpdated;
+		if constexpr ( TRACK_GENERATIONS ) {
+			pBlock->nGenerations[iFree] = ++m_nNextGeneration;
+		}
+		if ( nUpdated == ( UINT64_MAX >> ( 64 - BLOCK_SIZE ) ) ) {
+			detach_available( pBlock );
+		}
+		++m_nSize;
+		if constexpr ( SLOT_ID ) {
+			*pOutput = ( pBlock->iBlockId << SLOT_BITS ) | iFree;
+		} else if constexpr ( std::is_same<Output, Handle>::value ) {
+			*pOutput = { pBlock->nGenerations[iFree], pBlock->iBlockId, SIRIndexOps::encode<SLOT_BITS>( iFree, m_nOwnerId ) };
+		} else {
+			m_pRecentBlock = pBlock;
+			*pOutput = pValue;
+		}
+		return true;
+	}
+
+	Block *resolve_handle_block( Handle rHandle ) const noexcept
+	{
+		static_assert( TRACK_GENERATIONS, "Generation handles require SIRGenerationColony" );
+		if ( rHandle.nGeneration == 0 || m_nOwnerId == 0 || SIRIndexOps::generation<SLOT_BITS>( rHandle.iSlotAndOwner ) != m_nOwnerId ) {
+			return nullptr;
+		}
+		const uint32_t iSlot = SIRIndexOps::index<SLOT_BITS>( rHandle.iSlotAndOwner );
+		if ( iSlot >= BLOCK_SIZE || rHandle.iBlockId >= m_BlockById.size() ) {
+			return nullptr;
+		}
+		Block *pBlock = m_BlockById[rHandle.iBlockId];
+		const uint64_t nMask = uint64_t( 1 ) << iSlot;
+		return ( pBlock->nOccupied & nMask ) != 0 && SIRIndexOps::matches( pBlock->nGenerations[iSlot], rHandle.nGeneration ) ? pBlock : nullptr;
+	}
+
 };
 
 template <typename T, auto nBlockSize = 64>
 using SIRGenerationColony = SIRColony<T, nBlockSize, true>;
 
-#endif /* __SIR_COLONY_H__ */
+#endif // __SIR_COLONY_H__

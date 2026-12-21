@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_INPUT_EVDEV_GAMEPAD_DRIVER_H__
-#define __SIR_NATIVE_INPUT_EVDEV_GAMEPAD_DRIVER_H__
+#ifndef __SIR_NATIVEINPUTEVDEVGAMEPADDRIVER_H__
+#define __SIR_NATIVEINPUTEVDEVGAMEPADDRIVER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -47,7 +47,7 @@ public:
 	uint32_t droppedEventCount( void ) const noexcept;
 
 private:
-	static constexpr size_t BUTTON_COUNT = static_cast<size_t>( SIRInputControllerControl::SIR_INPUT_PAD_BUTTON_COUNT );
+	static constexpr size_t BUTTON_COUNT = static_cast<size_t>( SIRInputControllerControl::Count );
 	static constexpr size_t AXIS_COUNT = static_cast<size_t>( SIRGamepadAxis::Count );
 	static constexpr size_t REPORT_CAPACITY = 96;
 
@@ -113,4 +113,4 @@ private:
 	bool m_bPumping = false;
 };
 
-#endif // __SIR_NATIVE_INPUT_EVDEV_GAMEPAD_DRIVER_H__
+#endif // __SIR_NATIVEINPUTEVDEVGAMEPADDRIVER_H__

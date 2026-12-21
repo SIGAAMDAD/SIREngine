@@ -1,14 +1,36 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
-#ifndef __SIR_SPECIAL_MEMBERS_H__
-#define __SIR_SPECIAL_MEMBERS_H__
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_SPECIALMEMBERS_H__
+#define __SIR_SPECIALMEMBERS_H__
+
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
+// clang-format on
 
-template <bool bEnabled> struct SIRCopyConstructControl {};
-template <> struct SIRCopyConstructControl<false>
+template <bool bEnabled>
+struct SIRCopyConstructControl
+{
+};
+
+template <>
+struct SIRCopyConstructControl<false>
 {
 	SIRCopyConstructControl( void ) = default;
 	SIRCopyConstructControl( const SIRCopyConstructControl& ) = delete;
@@ -16,8 +38,14 @@ template <> struct SIRCopyConstructControl<false>
 	SIRCopyConstructControl& operator=( const SIRCopyConstructControl& ) = default;
 	SIRCopyConstructControl& operator=( SIRCopyConstructControl&& ) = default;
 };
-template <bool bEnabled> struct SIRCopyAssignControl {};
-template <> struct SIRCopyAssignControl<false>
+
+template <bool bEnabled>
+struct SIRCopyAssignControl
+{
+};
+
+template <>
+struct SIRCopyAssignControl<false>
 {
 	SIRCopyAssignControl( void ) = default;
 	SIRCopyAssignControl( const SIRCopyAssignControl& ) = default;
@@ -25,8 +53,14 @@ template <> struct SIRCopyAssignControl<false>
 	SIRCopyAssignControl& operator=( const SIRCopyAssignControl& ) = delete;
 	SIRCopyAssignControl& operator=( SIRCopyAssignControl&& ) = default;
 };
-template <bool bEnabled> struct SIRMoveConstructControl {};
-template <> struct SIRMoveConstructControl<false>
+
+template <bool bEnabled>
+struct SIRMoveConstructControl
+{
+};
+
+template <>
+struct SIRMoveConstructControl<false>
 {
 	SIRMoveConstructControl( void ) = default;
 	SIRMoveConstructControl( const SIRMoveConstructControl& ) = default;
@@ -34,8 +68,14 @@ template <> struct SIRMoveConstructControl<false>
 	SIRMoveConstructControl& operator=( const SIRMoveConstructControl& ) = default;
 	SIRMoveConstructControl& operator=( SIRMoveConstructControl&& ) = default;
 };
-template <bool bEnabled> struct SIRMoveAssignControl {};
-template <> struct SIRMoveAssignControl<false>
+
+template <bool bEnabled>
+struct SIRMoveAssignControl
+{
+};
+
+template <>
+struct SIRMoveAssignControl<false>
 {
 	SIRMoveAssignControl( void ) = default;
 	SIRMoveAssignControl( const SIRMoveAssignControl& ) = default;
@@ -43,4 +83,4 @@ template <> struct SIRMoveAssignControl<false>
 	SIRMoveAssignControl& operator=( const SIRMoveAssignControl& ) = default;
 	SIRMoveAssignControl& operator=( SIRMoveAssignControl&& ) = delete;
 };
-#endif
+#endif // __SIR_SPECIALMEMBERS_H__

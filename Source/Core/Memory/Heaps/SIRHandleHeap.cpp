@@ -15,12 +15,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Memory/Heaps/SIRHandleHeap.h>
 #include <Core/Algorithms/SIRMemoryOps.h>
-#include <Core/Algorithms/SIRArithmeticOps.h>
 #include <Core/Memory/Allocators/SIRFreeListAllocator.h>
 #include <new>
 #include <Core/Memory/SIRMemoryManager.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 #include <Core/Memory/SIRMemorySegment.h>
+#include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
 
 #include <cstring>
 #include <limits>
@@ -44,49 +44,129 @@ SIRHandleHeap::SIRHandleHeap( void )
 {
 }
 
+uint32_t SIRHandleHeap::flatHashCount( uint32_t nSlots ) noexcept
+{
+	uint32_t nCount = 8;
+	while ( nCount < nSlots * 2 ) {
+		nCount <<= 1;
+	}
+	return nCount;
+}
+
+inline uint32_t SIRHandleHeap::flatHash( uint32_t nKey ) const noexcept
+{
+	return ( ( nKey >> 4 ) * 0x9e3779b1u ) >> m_nFlatHashShift;
+}
+
+template <bool bEnd>
+inline uint32_t SIRHandleHeap::flatKey( uint32_t iSlot ) const noexcept
+{
+	return m_pExtentOffsets[iSlot] + ( bEnd ? m_pExtentSizes[iSlot] : 0 );
+}
+
+template <bool bEnd>
+uint32_t SIRHandleHeap::findFlatBoundary( uint32_t nKey ) const noexcept
+{
+	const uint16_t *pTable = bEnd ? m_pFlatEnd : m_pFlatStart;
+	const uint32_t nMask = m_nFlatHashCount - 1;
+	uint32_t i = flatHash( nKey );
+	while ( pTable[i] != SIR_FLAT_NONE ) {
+		const uint32_t iSlot = pTable[i];
+		if ( flatKey<bEnd>( iSlot ) == nKey ) {
+			return iSlot;
+		}
+		i = ( i + 1 ) & nMask;
+	}
+	return SIR_EXTENT_NONE;
+}
+
+template <bool bEnd>
+void SIRHandleHeap::linkFlatBoundary( uint32_t iSlot ) noexcept
+{
+	uint16_t *pTable = bEnd ? m_pFlatEnd : m_pFlatStart;
+	const uint32_t nMask = m_nFlatHashCount - 1;
+	uint32_t i = flatHash( flatKey<bEnd>( iSlot ) );
+	while ( pTable[i] != SIR_FLAT_NONE ) {
+		i = ( i + 1 ) & nMask;
+	}
+	pTable[i] = static_cast<uint16_t>( iSlot );
+}
+
+template <bool bEnd>
+void SIRHandleHeap::unlinkFlatBoundary( uint32_t iSlot ) noexcept
+{
+	uint16_t *pTable = bEnd ? m_pFlatEnd : m_pFlatStart;
+	const uint32_t nMask = m_nFlatHashCount - 1;
+	uint32_t iHole = flatHash( flatKey<bEnd>( iSlot ) );
+	while ( pTable[iHole] != iSlot ) {
+		iHole = ( iHole + 1 ) & nMask;
+	}
+	// Backshift deletion keeps all probe chains valid without tombstones.
+	for ( uint32_t i = ( iHole + 1 ) & nMask; pTable[i] != SIR_FLAT_NONE; i = ( i + 1 ) & nMask ) {
+		const uint32_t iHome = flatHash( flatKey<bEnd>( pTable[i] ) );
+		if ( ( ( i - iHome ) & nMask ) >= ( ( i - iHole ) & nMask ) ) {
+			pTable[iHole] = pTable[i];
+			iHole = i;
+		}
+	}
+	pTable[iHole] = SIR_FLAT_NONE;
+}
+
 uint64_t SIRHandleHeap::getRequiredMetadataBytes( uint32_t nMaxHandles )
 {
 	const uint64_t nNodes = uint64_t( nMaxHandles ) + 1;
 	const uint64_t nPages = ( nNodes + SIR_EXTENTS_PER_PAGE - 1 ) / SIR_EXTENTS_PER_PAGE;
-	return nMaxHandles == 0 || nMaxHandles == UINT32_MAX
-			   ? 0
-			   : uint64_t( nMaxHandles ) * ( sizeof( SIRHandleDesc ) + sizeof( SIRHandleCold ) ) +
-					 nPages * ( SIR_EXTENTS_PER_PAGE * sizeof( SIRHandleExtentNode ) + sizeof( SIRHandleExtentNode * ) + 64 ) +
-					 ( nNodes < SIR_FLAT_EXTENTS ? nNodes : SIR_FLAT_EXTENTS ) * 2 * sizeof( uint32_t ) + 64 +
-					 SIRPagedExtentIndex::getRequiredMetadataBytes( nMaxHandles + 1 );
+	if ( nMaxHandles == 0 || nMaxHandles == UINT32_MAX ) {
+		return 0;
+	}
+	const uint64_t nPageBytes = SIRVirtualMemory::getPageSize();
+	const uint32_t nFlatCount = static_cast<uint32_t>( nNodes < SIR_FLAT_EXTENTS ? nNodes : SIR_FLAT_EXTENTS );
+	const uint64_t nController = uint64_t( nMaxHandles ) * ( sizeof( SIRHandleDesc ) + sizeof( SIRHandleCold ) ) + nPages * sizeof( SIRHandleExtentNode * ) +
+		uint64_t( nFlatCount ) * ( 2 * sizeof( uint32_t ) + 2 * sizeof( uint16_t ) ) + uint64_t( flatHashCount( nFlatCount ) ) * 2 * sizeof( uint16_t ) + 3 * 64;
+	return SIR_ALIGN_UP( nController, nPageBytes ) + nPages * SIR_ALIGN_UP( SIR_EXTENTS_PER_PAGE * sizeof( SIRHandleExtentNode ), nPageBytes ) +
+		   SIRPagedExtentIndex::getRequiredMetadataBytes( nMaxHandles + 1 );
 }
 
 bool SIRHandleHeap::init( SIRMemorySegment *pSegment, uint32_t nMaxHandles, uint32_t nSmallReserveBytes, const SIRSmallBlockHeapConfig& config )
 {
-	if ( m_pSegment != nullptr || pSegment == nullptr || nMaxHandles == 0 || nMaxHandles == UINT32_MAX || pSegment->getReservedBytes() > UINT32_MAX - 15 ) {
+	if ( m_pSegment != nullptr || pSegment == nullptr || nMaxHandles == 0 || nMaxHandles == UINT32_MAX || pSegment->getReservedBytes() > UINT32_MAX - 15 ||
+		 m_nGenerationSeed == 0 ) {
 		return false;
 	}
-	const uint32_t nUsable = m_SmallHeap.init( pSegment, nSmallReserveBytes, config );
+	SIRSegmentOwnershipClaim claim( pSegment, this );
+	if ( !claim ) {
+		return false;
+	}
+	const uint32_t nUsable = m_SmallHeap.initEmbedded( pSegment, nSmallReserveBytes, config );
 	if ( nUsable == 0 ) {
 		return false;
 	}
 	SIRMemoryManager *pManager = pSegment->getManager();
 	const uint64_t nCapacity = static_cast<uint64_t>( nMaxHandles );
-	SIRHandleDesc *pHandles =
-		( static_cast<SIRHandleDesc *>( pManager->allocateMetadata( nCapacity * sizeof( SIRHandleDesc ), alignof( SIRHandleDesc ), pSegment->getDomain() ) ) );
-	SIRHandleCold *pCold =
-		( static_cast<SIRHandleCold *>( pManager->allocateMetadata( nCapacity * sizeof( SIRHandleCold ), alignof( SIRHandleCold ), pSegment->getDomain() ) ) );
 	const uint64_t nExtentBound = pSegment->getReservedBytes() / 32 + 2;
 	const uint32_t nExtentCapacity = static_cast<uint32_t>( nExtentBound < nCapacity + 1 ? nExtentBound : nCapacity + 1 );
 	const uint64_t nPages = ( uint64_t( nExtentCapacity ) + SIR_EXTENTS_PER_PAGE - 1 ) / SIR_EXTENTS_PER_PAGE;
-	SIRHandleExtentNode **pPages = static_cast<SIRHandleExtentNode **>(
-		pManager->allocateMetadata( nPages * sizeof( SIRHandleExtentNode * ), alignof( SIRHandleExtentNode * ), pSegment->getDomain() )
-	);
 	const uint32_t nFlatCount = nExtentCapacity < SIR_FLAT_EXTENTS ? nExtentCapacity : SIR_FLAT_EXTENTS;
-	uint32_t *pFlat = static_cast<uint32_t *>( pManager->allocateMetadata( uint64_t( nFlatCount ) * 2 * sizeof( uint32_t ), 64, pSegment->getDomain() ) );
-	if ( pHandles == nullptr || pCold == nullptr || pPages == nullptr || pFlat == nullptr ) {
+	const uint64_t nColdOffset = SIR_ALIGN_UP( nCapacity * sizeof( SIRHandleDesc ), 64ull );
+	const uint64_t nPagesOffset = SIR_ALIGN_UP( nColdOffset + nCapacity * sizeof( SIRHandleCold ), 64ull );
+	const uint64_t nFlatOffset = SIR_ALIGN_UP( nPagesOffset + nPages * sizeof( SIRHandleExtentNode * ), 64ull );
+	const uint32_t nHashCount = flatHashCount( nFlatCount );
+	const uint64_t nController = nFlatOffset + uint64_t( nFlatCount ) * ( 2 * sizeof( uint32_t ) + 2 * sizeof( uint16_t ) ) + uint64_t( nHashCount ) * 2 * sizeof( uint16_t );
+	uint8_t *pController = static_cast<uint8_t *>( pManager->allocateRecyclableMetadata( nController, pSegment->getDomain() ) );
+	if ( pController == nullptr ) {
 		return false;
 	}
+	SIRHandleDesc *pHandles = reinterpret_cast<SIRHandleDesc *>( pController );
+	SIRHandleCold *pCold = reinterpret_cast<SIRHandleCold *>( pController + nColdOffset );
+	SIRHandleExtentNode **pPages = reinterpret_cast<SIRHandleExtentNode **>( pController + nPagesOffset );
+	uint32_t *pFlat = reinterpret_cast<uint32_t *>( pController + nFlatOffset );
 	if ( !m_SizeIndex.init( pSegment, nExtentCapacity ) ) {
+		pManager->releaseRecyclableMetadata( pController, nController, pSegment->getDomain() );
 		return false;
 	}
+	m_nControllerBytes = nController;
 	for ( uint32_t i = 0; i < nMaxHandles; ++i ) {
-		pHandles[i].nGeneration = 1;
+		pHandles[i].nGeneration = m_nGenerationSeed;
 		pHandles[i].nStatePin = 0;
 	}
 	m_nCommitted = 0;
@@ -98,7 +178,6 @@ bool SIRHandleHeap::init( SIRMemorySegment *pSegment, uint32_t nMaxHandles, uint
 	m_nCompactionGeneration = 0;
 	m_nFreeHandleHead = SIR_HANDLE_NONE;
 	m_nLiveCount = 0;
-	resetExtentIndex();
 	m_nExtentProvisioned = 0;
 	m_nMovableLive = 0;
 	m_bSortedValid = false;
@@ -111,9 +190,18 @@ bool SIRHandleHeap::init( SIRMemorySegment *pSegment, uint32_t nMaxHandles, uint
 	m_pExtentPages = pPages;
 	m_pExtentOffsets = pFlat;
 	m_pExtentSizes = pFlat + nFlatCount;
+	m_pFlatNext = reinterpret_cast<uint16_t *>( pFlat + nFlatCount * 2 );
+	m_pFlatPrevious = m_pFlatNext + nFlatCount;
+	m_pFlatStart = m_pFlatPrevious + nFlatCount;
+	m_pFlatEnd = m_pFlatStart + nHashCount;
+	m_nFlatHashCount = nHashCount;
+	m_nFlatHashShift = 32 - SIRBitOps::lastBit32( nHashCount );
+	resetExtentIndex();
 	m_nMaxHandles = nMaxHandles;
 	m_nExtentCapacity = nExtentCapacity;
 	m_nCapacity = nUsable;
+	m_bAutoSmallReserve = nSmallReserveBytes == SIRSmallBlockHeap::AUTO_RESERVE;
+	claim.retain();
 	return true;
 }
 
@@ -122,17 +210,18 @@ bool SIRHandleHeap::configurePinnedSegment( SIRMemorySegment *pSegment )
 	if ( m_pSegment == nullptr || pSegment == nullptr || m_pPinnedHeap != nullptr ) {
 		return false;
 	}
-	if ( pSegment == m_pSegment || pSegment->getManager() != m_pSegment->getManager() ||
+	if ( pSegment == m_pSegment || pSegment->getManager() != m_pSegment->getManager() || pSegment->getDomain() != m_pSegment->getDomain() ||
 		 pSegment->getReservedBytes() > UINT32_MAX - m_pSegment->getReservedBytes() ) {
 		return false;
 	}
-	void *pStorage = m_pSegment->getManager()->allocateMetadata( sizeof( SIRFreeListAllocator ), alignof( SIRFreeListAllocator ), m_pSegment->getDomain() );
+	void *pStorage = m_pSegment->getManager()->allocateRecyclableMetadata( sizeof( SIRFreeListAllocator ), m_pSegment->getDomain() );
 	if ( pStorage == nullptr ) {
 		return false;
 	}
 	SIRFreeListAllocator *pHeap = new ( pStorage ) SIRFreeListAllocator();
 	if ( !pHeap->init( pSegment ) ) {
 		pHeap->~SIRFreeListAllocator();
+		m_pSegment->getManager()->releaseRecyclableMetadata( pHeap, sizeof( SIRFreeListAllocator ), m_pSegment->getDomain() );
 		return false;
 	}
 	m_pPinnedBase = static_cast<uint8_t *>( pSegment->getBase() );
@@ -247,8 +336,7 @@ bool SIRHandleHeap::provisionExtents( uint32_t nRequired )
 	while ( m_nExtentProvisioned < nRequired ) {
 		const uint32_t nPage = m_nExtentProvisioned / SIR_EXTENTS_PER_PAGE;
 		SIRHandleExtentNode *pPage = static_cast<SIRHandleExtentNode *>(
-			m_pSegment->getManager()->allocateMetadata( SIR_EXTENTS_PER_PAGE * sizeof( SIRHandleExtentNode ), 64, m_pSegment->getDomain() )
-		);
+			m_pSegment->getManager()->allocateRecyclableMetadata( SIR_EXTENTS_PER_PAGE * sizeof( SIRHandleExtentNode ), m_pSegment->getDomain() ) );
 		if ( pPage == nullptr ) {
 			return false;
 		}
@@ -261,7 +349,13 @@ bool SIRHandleHeap::provisionExtents( uint32_t nRequired )
 void SIRHandleHeap::resetExtentIndex( void )
 {
 	m_nExtentCount = 0;
-	m_nExtentMaximum = 0;
+	m_nCompactionSearchOffset = 0;
+	m_nFlatHighWater = 0;
+	m_iFlatFree = SIR_HANDLE_NONE;
+	std::memset( m_pFlatStart, 0xff, m_nFlatHashCount * sizeof( uint16_t ) );
+	std::memset( m_pFlatEnd, 0xff, m_nFlatHashCount * sizeof( uint16_t ) );
+	std::memset( m_szFlatBinHeads, 0xff, sizeof( m_szFlatBinHeads ) );
+	std::memset( m_szFlatBinBits, 0, sizeof( m_szFlatBinBits ) );
 	m_nNextExtent = 0;
 	m_nFreeExtentHead = SIR_EXTENT_NONE;
 	m_nAddressRoot = SIR_EXTENT_NONE;
@@ -271,51 +365,40 @@ void SIRHandleHeap::resetExtentIndex( void )
 
 void SIRHandleHeap::promoteExtents( void )
 {
-	const uint32_t nCount = m_nExtentCount;
 	m_nExtentCount = 0;
 	m_bTreeExtents = true;
-	for ( uint32_t i = 0; i < nCount; ++i ) {
+	m_nCompactionSearchOffset = 0;
+	for ( uint32_t i = 0; i < m_nFlatHighWater; ++i ) {
+		if ( m_pExtentSizes[i] == 0 ) {
+			continue;
+		}
 		const uint32_t nIndex = acquireExtent();
 		SIRHandleExtentNode& node = extentNode( nIndex );
 		node.nOffset = m_pExtentOffsets[i];
 		node.nBytes = m_pExtentSizes[i];
+		treeInsert<false>( nIndex );
 		m_SizeIndex.insert( extentSizeKey( nIndex ), nIndex );
 	}
-	// Flat extents are already address sorted and node IDs are consecutive
-	// after resetExtentIndex. Construct the address tree directly in O(N).
-	m_nAddressRoot = buildAddressTree( 0, nCount, SIR_EXTENT_NONE );
-}
-
-uint32_t SIRHandleHeap::buildAddressTree( uint32_t nFirst, uint32_t nCount, uint32_t nParent )
-{
-	if ( nCount == 0 ) {
-		return SIR_EXTENT_NONE;
-	}
-	const uint32_t nLeftCount = nCount >> 1;
-	const uint32_t nRoot = nFirst + nLeftCount;
-	SIRHandleExtentLinks& links = extentNode( nRoot ).address;
-	links.nParent = nParent;
-	links.nLeft = buildAddressTree( nFirst, nLeftCount, nRoot );
-	links.nRight = buildAddressTree( nRoot + 1, nCount - nLeftCount - 1, nRoot );
-	updateHeight<false>( nRoot );
-	return nRoot;
 }
 
 void SIRHandleHeap::demoteExtents( void )
 {
 	uint32_t nCount = 0;
-	uint32_t nMaximum = 0;
 	for ( uint32_t i = treeFirst<false>( m_nAddressRoot ); i != SIR_EXTENT_NONE; i = treeNext<false>( i ) ) {
 		const SIRHandleExtentNode& node = extentNode( i );
 		m_pExtentOffsets[nCount] = node.nOffset;
-		m_pExtentSizes[nCount++] = node.nBytes;
-		if ( node.nBytes > nMaximum ) {
-			nMaximum = node.nBytes;
-		}
+		m_pExtentSizes[nCount] = node.nBytes;
+		++nCount;
 	}
 	resetExtentIndex();
 	m_nExtentCount = nCount;
-	m_nExtentMaximum = nMaximum;
+	m_nFlatHighWater = nCount;
+	m_nCompactionSearchOffset = 0;
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		linkFlatBin( i );
+		linkFlatBoundary<false>( i );
+		linkFlatBoundary<true>( i );
+	}
 }
 
 uint32_t SIRHandleHeap::extentOffset( uint32_t nIndex ) const
@@ -348,9 +431,22 @@ void SIRHandleHeap::consumeExtent( uint32_t nIndex, uint32_t nBytes )
 		// No other extent can be inside this extent; address ordering is unchanged.
 		m_SizeIndex.insert( extentSizeKey( nIndex ), nIndex );
 	} else {
-		m_pExtentOffsets[nIndex] += nBytes;
-		m_pExtentSizes[nIndex] -= nBytes;
+		consumeFlatSlot( nIndex, nBytes );
 	}
+}
+
+// The size-bin lookup returns a stable physical slot, not an address position.
+// Splitting a free extent therefore never searches or shifts the address index.
+void SIRHandleHeap::consumeFlatSlot( uint32_t iSlot, uint32_t nBytes )
+{
+	if ( nBytes == m_pExtentSizes[iSlot] ) {
+		removeExtent( iSlot );
+		return;
+	}
+	unlinkFlatBoundary<false>( iSlot );
+	m_pExtentOffsets[iSlot] += nBytes;
+	resizeFlatSlot( iSlot, m_pExtentSizes[iSlot] - nBytes );
+	linkFlatBoundary<false>( iSlot );
 }
 
 void SIRHandleHeap::treeNeighbors( uint32_t nOffset, uint32_t *pPrevious, uint32_t *pNext ) const
@@ -720,23 +816,6 @@ uint32_t SIRHandleHeap::findTreeExtent( uint32_t nBytes, uint32_t nAlignment, ui
 	return SIR_EXTENT_NONE;
 }
 
-uint32_t SIRHandleHeap::lowerBoundOffset( uint32_t nOffset ) const
-{
-	uint32_t nFirst = 0;
-	uint32_t nCount = m_nExtentCount;
-	while ( nCount != 0 ) {
-		const uint32_t nHalf = nCount >> 1;
-		const uint32_t nMiddle = nFirst + nHalf;
-		if ( m_pExtentOffsets[nMiddle] < nOffset ) {
-			nFirst = nMiddle + 1;
-			nCount -= nHalf + 1;
-		} else {
-			nCount = nHalf;
-		}
-	}
-	return nFirst;
-}
-
 void SIRHandleHeap::removeExtent( uint32_t nIndex )
 {
 	if ( m_bTreeExtents ) {
@@ -747,11 +826,20 @@ void SIRHandleHeap::removeExtent( uint32_t nIndex )
 		}
 		return;
 	}
-	const uint32_t nMove = --m_nExtentCount - nIndex;
-	if ( nMove != 0 ) {
-		SIRMemoryOps::moveBytes( m_pExtentOffsets + nIndex, m_pExtentOffsets + nIndex + 1, nMove * sizeof( uint32_t ) );
-		SIRMemoryOps::moveBytes( m_pExtentSizes + nIndex, m_pExtentSizes + nIndex + 1, nMove * sizeof( uint32_t ) );
+	const uint32_t iSlot = nIndex;
+	unlinkFlatBin( iSlot );
+	unlinkFlatBoundary<false>( iSlot );
+	unlinkFlatBoundary<true>( iSlot );
+	--m_nExtentCount;
+	if ( m_nExtentCount == 0 ) {
+		m_nFlatHighWater = 0;
+		m_iFlatFree = SIR_HANDLE_NONE;
+		m_nCompactionSearchOffset = 0;
+		return;
 	}
+	m_pExtentSizes[iSlot] = 0;
+	m_pExtentOffsets[iSlot] = m_iFlatFree;
+	m_iFlatFree = iSlot;
 }
 
 bool SIRHandleHeap::insertExtent( uint32_t nOffset, uint32_t nBytes )
@@ -762,26 +850,24 @@ bool SIRHandleHeap::insertExtent( uint32_t nOffset, uint32_t nBytes )
 	if ( nBytes == 0 ) {
 		return true;
 	}
-	const uint32_t nNext = lowerBoundOffset( nOffset );
-	const bool bPrevious = nNext != 0 && m_pExtentOffsets[nNext - 1] + m_pExtentSizes[nNext - 1] == nOffset;
-	const bool bNext = nNext < m_nExtentCount && nOffset + nBytes == m_pExtentOffsets[nNext];
-	if ( bPrevious ) {
-		m_pExtentSizes[nNext - 1] += nBytes;
-		if ( bNext ) {
-			m_pExtentSizes[nNext - 1] += m_pExtentSizes[nNext];
-			removeExtent( nNext );
+	const uint32_t iPrevious = findFlatBoundary<true>( nOffset );
+	const uint32_t iNext = findFlatBoundary<false>( nOffset + nBytes );
+	if ( iPrevious != SIR_EXTENT_NONE ) {
+		uint32_t nMerged = m_pExtentSizes[iPrevious] + nBytes;
+		unlinkFlatBoundary<true>( iPrevious );
+		if ( iNext != SIR_EXTENT_NONE ) {
+			nMerged += m_pExtentSizes[iNext];
+			removeExtent( iNext );
 		}
-		if ( m_pExtentSizes[nNext - 1] > m_nExtentMaximum ) {
-			m_nExtentMaximum = m_pExtentSizes[nNext - 1];
-		}
+		resizeFlatSlot( iPrevious, nMerged );
+		linkFlatBoundary<true>( iPrevious );
 		return true;
 	}
-	if ( bNext ) {
-		m_pExtentOffsets[nNext] = nOffset;
-		m_pExtentSizes[nNext] += nBytes;
-		if ( m_pExtentSizes[nNext] > m_nExtentMaximum ) {
-			m_nExtentMaximum = m_pExtentSizes[nNext];
-		}
+	if ( iNext != SIR_EXTENT_NONE ) {
+		unlinkFlatBoundary<false>( iNext );
+		m_pExtentOffsets[iNext] = nOffset;
+		resizeFlatSlot( iNext, m_pExtentSizes[iNext] + nBytes );
+		linkFlatBoundary<false>( iNext );
 		return true;
 	}
 	if ( m_nExtentCount == m_nExtentCapacity ) {
@@ -794,17 +880,19 @@ bool SIRHandleHeap::insertExtent( uint32_t nOffset, uint32_t nBytes )
 		promoteExtents();
 		return insertTreeExtent( nOffset, nBytes );
 	}
-	const uint32_t nMove = m_nExtentCount - nNext;
-	if ( nMove != 0 ) {
-		SIRMemoryOps::moveBytes( m_pExtentOffsets + nNext + 1, m_pExtentOffsets + nNext, nMove * sizeof( uint32_t ) );
-		SIRMemoryOps::moveBytes( m_pExtentSizes + nNext + 1, m_pExtentSizes + nNext, nMove * sizeof( uint32_t ) );
+	uint32_t iSlot = m_iFlatFree;
+	if ( iSlot != SIR_HANDLE_NONE ) {
+		m_iFlatFree = m_pExtentOffsets[iSlot];
+	} else {
+		iSlot = m_nFlatHighWater++;
 	}
-	m_pExtentOffsets[nNext] = nOffset;
-	m_pExtentSizes[nNext] = nBytes;
+
+	m_pExtentOffsets[iSlot] = nOffset;
+	m_pExtentSizes[iSlot] = nBytes;
+	linkFlatBin( iSlot );
+	linkFlatBoundary<false>( iSlot );
+	linkFlatBoundary<true>( iSlot );
 	++m_nExtentCount;
-	if ( nBytes > m_nExtentMaximum ) {
-		m_nExtentMaximum = nBytes;
-	}
 	return true;
 }
 
@@ -820,6 +908,90 @@ bool SIRHandleHeap::flushPendingExtent( void )
 	return true;
 }
 
+inline uint32_t SIRHandleHeap::flatBin( uint32_t nBytes ) noexcept
+{
+	if ( nBytes <= 2048 ) {
+		return ( nBytes >> 4 ) - 1;
+	}
+	const uint32_t nLog = SIRBitOps::lastBit32( nBytes );
+	return 128 + ( nLog - 11 ) * 8 + ( ( nBytes - ( 1u << nLog ) ) >> ( nLog - 3 ) );
+}
+
+void SIRHandleHeap::linkFlatBin( uint32_t iSlot ) noexcept
+{
+	const uint32_t iBin = flatBin( m_pExtentSizes[iSlot] );
+	const uint16_t iHead = m_szFlatBinHeads[iBin];
+	m_pFlatPrevious[iSlot] = SIR_FLAT_NONE;
+	m_pFlatNext[iSlot] = iHead;
+	if ( iHead != SIR_FLAT_NONE ) {
+		m_pFlatPrevious[iHead] = static_cast<uint16_t>( iSlot );
+	}
+	m_szFlatBinHeads[iBin] = static_cast<uint16_t>( iSlot );
+	m_szFlatBinBits[iBin >> 6] |= 1ull << ( iBin & 63 );
+}
+
+void SIRHandleHeap::unlinkFlatBin( uint32_t iSlot ) noexcept
+{
+	const uint32_t iBin = flatBin( m_pExtentSizes[iSlot] );
+	const uint16_t iPrevious = m_pFlatPrevious[iSlot];
+	const uint16_t iNext = m_pFlatNext[iSlot];
+	if ( iPrevious == SIR_FLAT_NONE ) {
+		m_szFlatBinHeads[iBin] = iNext;
+		if ( iNext == SIR_FLAT_NONE ) {
+			m_szFlatBinBits[iBin >> 6] &= ~( 1ull << ( iBin & 63 ) );
+		}
+	} else {
+		m_pFlatNext[iPrevious] = iNext;
+	}
+	if ( iNext != SIR_FLAT_NONE ) {
+		m_pFlatPrevious[iNext] = iPrevious;
+	}
+}
+
+void SIRHandleHeap::resizeFlatSlot( uint32_t iSlot, uint32_t nBytes ) noexcept
+{
+	if ( flatBin( m_pExtentSizes[iSlot] ) == flatBin( nBytes ) ) {
+		m_pExtentSizes[iSlot] = nBytes;
+		return;
+	}
+	unlinkFlatBin( iSlot );
+	m_pExtentSizes[iSlot] = nBytes;
+	linkFlatBin( iSlot );
+}
+
+uint32_t SIRHandleHeap::findFlatFit( uint32_t nMinimum, uint32_t nAlignment ) const noexcept
+{
+	const uint32_t iFirst = flatBin( nMinimum );
+	for ( uint32_t iWord = iFirst >> 6; iWord < SIR_FLAT_BIN_WORDS; ++iWord ) {
+		uint64_t nBits = m_szFlatBinBits[iWord];
+		if ( iWord == ( iFirst >> 6 ) ) {
+			nBits &= UINT64_MAX << ( iFirst & 63 );
+		}
+		while ( nBits != 0 ) {
+			const uint32_t iBin = iWord * 64 + SIRBitOps::firstBit( nBits );
+			uint32_t iBest = SIR_HANDLE_NONE;
+			uint32_t nBestBytes = UINT32_MAX;
+			for ( uint16_t i = m_szFlatBinHeads[iBin]; i != SIR_FLAT_NONE; i = m_pFlatNext[i] ) {
+				const uint32_t nSize = m_pExtentSizes[i];
+				const uint32_t nPadding = ( 0u - m_pExtentOffsets[i] ) & ( nAlignment - 1 );
+				if ( nSize < nMinimum || nPadding > nSize - nMinimum || nSize >= nBestBytes ) {
+					continue;
+				}
+				if ( nSize == nMinimum || iBin < 128 ) {
+					return i;
+				}
+				iBest = i;
+				nBestBytes = nSize;
+			}
+			if ( iBest != SIR_HANDLE_NONE ) {
+				return iBest;
+			}
+			nBits &= nBits - 1;
+		}
+	}
+	return SIR_HANDLE_NONE;
+}
+
 uint32_t SIRHandleHeap::findFittingExtent( uint32_t nBytes, uint32_t nAlignment, uint32_t *pUserOffset, uint32_t *pBlockBytes ) const
 {
 	if ( m_bTreeExtents ) {
@@ -827,11 +999,10 @@ uint32_t SIRHandleHeap::findFittingExtent( uint32_t nBytes, uint32_t nAlignment,
 		return nFound == SIR_EXTENT_NONE ? SIR_HANDLE_NONE : nFound;
 	}
 	const uint64_t nMinimum = ( static_cast<uint64_t>( nBytes ) + 15 ) & ~15ull;
-	if ( nMinimum > m_nExtentMaximum || m_nExtentCount == 0 ) {
+	if ( nMinimum > m_nCapacity || m_nExtentCount == 0 ) {
 		return SIR_HANDLE_NONE;
 	}
-	const uint32_t nBest =
-		SIRSIMD::getKernels().findBestFit32( { m_pExtentOffsets, m_pExtentSizes, m_nExtentCount }, static_cast<uint32_t>( nMinimum ), nAlignment );
+	const uint32_t nBest = findFlatFit( static_cast<uint32_t>( nMinimum ), nAlignment );
 	if ( nBest != SIR_HANDLE_NONE ) {
 		const uint32_t nOffset = m_pExtentOffsets[nBest];
 		const uint32_t nPadding = ( 0u - nOffset ) & ( nAlignment - 1 );
@@ -839,22 +1010,14 @@ uint32_t SIRHandleHeap::findFittingExtent( uint32_t nBytes, uint32_t nAlignment,
 		*pBlockBytes = static_cast<uint32_t>( nMinimum ) + nPadding;
 		return nBest;
 	}
-	if ( nBest == SIR_HANDLE_NONE ) {
-		m_nExtentMaximum = 0;
-		for ( uint32_t i = 0; i < m_nExtentCount; ++i ) {
-			if ( m_pExtentSizes[i] > m_nExtentMaximum ) {
-				m_nExtentMaximum = m_pExtentSizes[i];
-			}
-		}
-	}
 	return nBest;
 }
 
 void SIRHandleHeap::trimLogicalTail( void )
 {
 	while ( m_nExtentCount != 0 ) {
-		const uint32_t nLast = m_bTreeExtents ? treeLast<false>( m_nAddressRoot ) : m_nExtentCount - 1;
-		if ( extentOffset( nLast ) + extentBytes( nLast ) != m_nHighWater ) {
+		const uint32_t nLast = m_bTreeExtents ? treeLast<false>( m_nAddressRoot ) : findFlatBoundary<true>( m_nHighWater );
+		if ( nLast == SIR_EXTENT_NONE || extentOffset( nLast ) + extentBytes( nLast ) != m_nHighWater ) {
 			break;
 		}
 		m_nHighWater = extentOffset( nLast );
@@ -893,6 +1056,23 @@ bool SIRHandleHeap::prepareBlock( uint32_t nOffset, uint32_t nBytes, uint32_t nA
 
 void *SIRHandleHeap::alloc( uint32_t nBytes, uint32_t nAlignment, SIRMemoryHandle *pHandle )
 {
+	return allocImpl<true>( nBytes, nAlignment, pHandle, SIRHandleLifetime::Ordinary );
+}
+
+void *SIRHandleHeap::allocWithLifetime( uint32_t nBytes, uint32_t nAlignment, SIRMemoryHandle *pHandle, SIRHandleLifetime eLifetime )
+{
+	if ( eLifetime > SIRHandleLifetime::Transient ) {
+		return nullptr;
+	}
+	if ( eLifetime == SIRHandleLifetime::Ordinary ) {
+		return alloc( nBytes, nAlignment, pHandle );
+	}
+	return allocImpl<false>( nBytes, nAlignment, pHandle, eLifetime );
+}
+
+template <bool bOrdinary>
+void *SIRHandleHeap::allocImpl( uint32_t nBytes, uint32_t nAlignment, SIRMemoryHandle *pHandle, SIRHandleLifetime eLifetime )
+{
 	if ( m_pSegment == nullptr || nBytes == 0 || pHandle == nullptr || !SIR_IS_POWER_OF_TWO( nAlignment ) || nAlignment > m_nPageBytes ||
 		 ( m_nFreeHandleHead == SIR_HANDLE_NONE && m_nNextHandle == m_nMaxHandles ) ) {
 		return nullptr;
@@ -901,12 +1081,12 @@ void *SIRHandleHeap::alloc( uint32_t nBytes, uint32_t nAlignment, SIRMemoryHandl
 	uint32_t& nBlockOffset = placement.nBlockOffset;
 	uint32_t& nUserOffset = placement.nUserOffset;
 	uint32_t& nBlockBytes = placement.nBlockBytes;
-	void *pSmall = m_SmallHeap.alloc( nBytes, nAlignment, &nBlockBytes );
+	void *pSmall = bOrdinary ? m_SmallHeap.alloc( nBytes, nAlignment, &nBlockBytes ) : nullptr;
 	if ( pSmall != nullptr ) {
 		nBlockOffset = uint32_t( static_cast<uint8_t *>( pSmall ) - m_pBase );
 		nUserOffset = nBlockOffset;
 	} else {
-		if ( !provisionExtents( m_nMovableLive + 2 ) || !allocateExtent( nBytes, nAlignment, placement ) ) {
+		if ( !provisionExtents( m_nMovableLive + 2 ) || !allocateExtent<bOrdinary>( nBytes, nAlignment, placement, eLifetime ) ) {
 			return nullptr;
 		}
 		++m_nMovableLive;
@@ -957,26 +1137,72 @@ bool SIRHandleHeap::ensureBacked( uint32_t nOffset, uint32_t nBytes )
 	return true;
 }
 
-bool SIRHandleHeap::allocateExtent( uint32_t nBytes, uint32_t nAlignment, BlockPlacement& placement )
+uint32_t SIRHandleHeap::findLifetimeExtent( uint32_t nBytes, uint32_t nAlignment, BlockPlacement& rPlacement, SIRHandleLifetime eLifetime ) const
+{
+	const bool bLow = eLifetime == SIRHandleLifetime::Persistent;
+	uint32_t iWinner = SIR_HANDLE_NONE;
+	uint32_t nWinnerOffset = bLow ? UINT32_MAX : 0;
+	for ( uint32_t i = m_bTreeExtents ? treeFirst<false>( m_nAddressRoot ) : 0;
+		m_bTreeExtents ? i != SIR_EXTENT_NONE : i < m_nFlatHighWater;
+		i = m_bTreeExtents ? treeNext<false>( i ) : i + 1 ) {
+		const uint32_t nAvailable = extentBytes( i );
+		if ( nAvailable < nBytes ) {
+			continue;
+		}
+		const uint32_t nOffset = extentOffset( i );
+		if ( iWinner != SIR_HANDLE_NONE && ( bLow ? nOffset >= nWinnerOffset : nOffset <= nWinnerOffset ) ) {
+			continue;
+		}
+		uint32_t nUser = 0;
+		uint32_t nBlock = 0;
+		if ( !prepareBlock( nOffset, nBytes, nAlignment, &nUser, &nBlock ) || nBlock > nAvailable ) {
+			continue;
+		}
+		iWinner = i;
+		nWinnerOffset = nOffset;
+		rPlacement.nUserOffset = nUser;
+		rPlacement.nBlockBytes = nBlock;
+		if ( m_bTreeExtents && bLow ) {
+			break;
+		}
+	}
+	return iWinner;
+}
+
+template <bool bOrdinary>
+bool SIRHandleHeap::allocateExtent( uint32_t nBytes, uint32_t nAlignment, BlockPlacement& placement, SIRHandleLifetime eLifetime )
 {
 	uint32_t& nBlockOffset = placement.nBlockOffset;
 	uint32_t& nUserOffset = placement.nUserOffset;
 	uint32_t& nBlockBytes = placement.nBlockBytes;
 	const bool bReusePending =
-		m_nPendingBytes != 0 && prepareBlock( m_nPendingOffset, nBytes, nAlignment, &nUserOffset, &nBlockBytes ) && nBlockBytes == m_nPendingBytes;
+		bOrdinary && m_nPendingBytes != 0 &&
+		prepareBlock( m_nPendingOffset, nBytes, nAlignment, &nUserOffset, &nBlockBytes ) && nBlockBytes == m_nPendingBytes;
 	if ( !bReusePending && !flushPendingExtent() ) {
 		return false;
 	}
-	const uint32_t nChosenExtent = bReusePending ? SIR_HANDLE_NONE : findFittingExtent( nBytes, nAlignment, &nUserOffset, &nBlockBytes );
+	uint32_t nChosenExtent = SIR_HANDLE_NONE;
+	if ( !bReusePending ) {
+		nChosenExtent = bOrdinary ? findFittingExtent( nBytes, nAlignment, &nUserOffset, &nBlockBytes )
+			: findLifetimeExtent( nBytes, nAlignment, placement, eLifetime );
+	}
 	if ( nChosenExtent != SIR_HANDLE_NONE ) {
-		nBlockOffset = extentOffset( nChosenExtent );
+		nBlockOffset = m_bTreeExtents ? extentNode( nChosenExtent ).nOffset : m_pExtentOffsets[nChosenExtent];
 	}
 	if ( bReusePending ) {
 		nBlockOffset = m_nPendingOffset;
 		m_nPendingBytes = 0;
 	} else if ( nChosenExtent == SIR_HANDLE_NONE ) {
 		if ( !prepareBlock( nBlockOffset, nBytes, nAlignment, &nUserOffset, &nBlockBytes ) ) {
-			return false;
+			if ( !m_bAutoSmallReserve ) {
+				return false;
+			}
+			const uint64_t nAligned = ( uint64_t( nBlockOffset ) + nAlignment - 1 ) & ~( uint64_t( nAlignment ) - 1 );
+			const uint64_t nRequiredEnd = ( nAligned + nBytes + 15 ) & ~15ull;
+			m_nCapacity = m_SmallHeap.yieldCapacity( nRequiredEnd, static_cast<uint32_t>( m_nPageBytes ) );
+			if ( !prepareBlock( nBlockOffset, nBytes, nAlignment, &nUserOffset, &nBlockBytes ) ) {
+				return false;
+			}
 		}
 		const uint64_t nEnd = static_cast<uint64_t>( nBlockOffset ) + nBlockBytes;
 		if ( !ensureBacked( nBlockOffset, nBlockBytes ) ) {
@@ -987,7 +1213,11 @@ bool SIRHandleHeap::allocateExtent( uint32_t nBytes, uint32_t nAlignment, BlockP
 		if ( m_nMissingPages != 0 && !ensureBacked( nBlockOffset, nBlockBytes ) ) {
 			return false;
 		}
-		consumeExtent( nChosenExtent, nBlockBytes );
+		if ( m_bTreeExtents ) {
+			consumeExtent( nChosenExtent, nBlockBytes );
+		} else {
+			consumeFlatSlot( nChosenExtent, nBlockBytes );
+		}
 	}
 	if ( m_bTreeExtents && m_nExtentCount <= SIR_FLAT_EXTENTS / 2 ) {
 		demoteExtents();
@@ -1002,6 +1232,50 @@ void *SIRHandleHeap::resolve( SIRMemoryHandle handle ) const
 		return nullptr;
 	}
 	return ( pDesc->nBlockOffset == SIR_HANDLE_NONE ? m_pPinnedBase : m_pBase ) + pDesc->nUserOffset;
+}
+
+uint32_t SIRHandleHeap::getAllocationBlockBytes( SIRMemoryHandle handle ) const noexcept
+{
+	return validate( handle ) != nullptr ? m_pCold[handle.nIndex].nBlockBytes : 0;
+}
+
+uint32_t SIRHandleHeap::resolveMany( const SIRMemoryHandle *pHandles, void **ppMemory, uint32_t nCount ) const noexcept
+{
+	if ( pHandles == nullptr || ppMemory == nullptr ) {
+		return 0;
+	}
+	uint32_t nResolved = 0;
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		const SIRHandleDesc *pDesc = validate( pHandles[i] );
+		ppMemory[i] = pDesc == nullptr ? nullptr : ( pDesc->nBlockOffset == SIR_HANDLE_NONE ? m_pPinnedBase : m_pBase ) + pDesc->nUserOffset;
+		nResolved += pDesc != nullptr;
+	}
+	return nResolved;
+}
+
+uint32_t SIRHandleHeap::pinMany( const SIRMemoryHandle *pHandles, void **ppMemory, uint32_t nCount )
+{
+	if ( pHandles == nullptr || ppMemory == nullptr ) {
+		return 0;
+	}
+	uint32_t nPinned = 0;
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		ppMemory[i] = pin( pHandles[i] );
+		nPinned += ppMemory[i] != nullptr;
+	}
+	return nPinned;
+}
+
+uint32_t SIRHandleHeap::unpinMany( const SIRMemoryHandle *pHandles, uint32_t nCount )
+{
+	if ( pHandles == nullptr ) {
+		return 0;
+	}
+	uint32_t nUnpinned = 0;
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		nUnpinned += unpin( pHandles[i] );
+	}
+	return nUnpinned;
 }
 
 void *SIRHandleHeap::pin( SIRMemoryHandle handle )
@@ -1227,6 +1501,12 @@ bool SIRHandleHeap::compactStep( uint64_t nMaximumPayloadBytes, uint64_t *pMoved
 	if ( m_pSegment == nullptr ) {
 		return false;
 	}
+	if ( nMaximumPayloadBytes != UINT64_MAX ) {
+		SIRCompactionProgress progress{};
+		const bool bSuccess = compactBounded( { 256, 512, 64, nMaximumPayloadBytes }, &progress );
+		*pMovedBytes = progress.nMovedBytes;
+		return bSuccess;
+	}
 	if ( !flushPendingExtent() ) {
 		return false;
 	}
@@ -1301,10 +1581,7 @@ bool SIRHandleHeap::compactStep( uint64_t nMaximumPayloadBytes, uint64_t *pMoved
 					uint32_t nPrevious = SIR_EXTENT_NONE;
 					treeNeighbors( nCursor, &nPrevious, &nExtent );
 				} else {
-					nExtent = lowerBoundOffset( nCursor );
-					if ( nExtent == m_nExtentCount ) {
-						nExtent = SIR_EXTENT_NONE;
-					}
+					nExtent = findFlatBoundary<false>( nCursor );
 				}
 				if ( nExtent == SIR_EXTENT_NONE || extentOffset( nExtent ) != nCursor || extentBytes( nExtent ) < nConsumeEnd - nCursor ) {
 					return false;
@@ -1373,8 +1650,11 @@ bool SIRHandleHeap::trimUnusedPages( void )
 	if ( !flushPendingExtent() ) {
 		return false;
 	}
-	for ( uint32_t i = m_bTreeExtents ? treeFirst<false>( m_nAddressRoot ) : 0; m_bTreeExtents ? i != SIR_EXTENT_NONE : i < m_nExtentCount;
+	for ( uint32_t i = m_bTreeExtents ? treeFirst<false>( m_nAddressRoot ) : 0; m_bTreeExtents ? i != SIR_EXTENT_NONE : i < m_nFlatHighWater;
 		i = m_bTreeExtents ? treeNext<false>( i ) : i + 1 ) {
+		if ( extentBytes( i ) == 0 ) {
+			continue;
+		}
 		const uint64_t nBegin = ( uint64_t( extentOffset( i ) ) + m_nPageBytes - 1 ) & ~( m_nPageBytes - 1 );
 		const uint64_t nEnd = ( uint64_t( extentOffset( i ) ) + extentBytes( i ) ) & ~( m_nPageBytes - 1 );
 		if ( nBegin < nEnd ) {
@@ -1390,6 +1670,9 @@ bool SIRHandleHeap::trimUnusedPages( void )
 		return false;
 	}
 	if ( nTarget == m_nCommitted ) {
+		if ( m_bAutoSmallReserve ) {
+			m_nCapacity = m_SmallHeap.reclaimCapacity( m_nCommitted, static_cast<uint32_t>( m_nPageBytes ) );
+		}
 		return true;
 	}
 	const uint64_t nTailPages = ( m_nCommitted - nTarget ) / m_nPageBytes;
@@ -1402,6 +1685,9 @@ bool SIRHandleHeap::trimUnusedPages( void )
 	if ( m_nCommitted == 0 ) {
 		m_nMissingPages = 0;
 	}
+	if ( m_bAutoSmallReserve ) {
+		m_nCapacity = m_SmallHeap.reclaimCapacity( m_nCommitted, static_cast<uint32_t>( m_nPageBytes ) );
+	}
 	return true;
 }
 
@@ -1410,13 +1696,46 @@ bool SIRHandleHeap::shutdown( void )
 	if ( m_pSegment == nullptr || m_nLiveCount != 0 || m_nLifetimeGeneration == UINT64_MAX || !trimUnusedPages() ) {
 		return false;
 	}
+	SIRMemoryManager *pManager = m_pSegment->getManager();
+	const SIRMemoryDomain eDomain = m_pSegment->getDomain();
 	if ( m_pPinnedHeap != nullptr ) {
 		if ( !m_pPinnedHeap->shutdown() ) {
 			return false;
 		}
 		m_pPinnedHeap->~SIRFreeListAllocator();
+		if ( !pManager->releaseRecyclableMetadata( m_pPinnedHeap, sizeof( SIRFreeListAllocator ), eDomain ) ) {
+			return false;
+		}
 		m_pPinnedHeap = nullptr;
 		m_pPinnedBase = nullptr;
+	}
+	for ( uint32_t i = 0; i < m_nNextHandle; ++i ) {
+		const uint32_t nGeneration = m_pHandles[i].nGeneration;
+		if ( nGeneration == 0 ) {
+			m_nGenerationSeed = 0;
+			break;
+		}
+		if ( nGeneration > m_nGenerationSeed ) {
+			m_nGenerationSeed = nGeneration;
+		}
+	}
+	resetExtentIndex();
+	if ( !m_SizeIndex.shutdown() ) {
+		return false;
+	}
+	while ( m_nExtentProvisioned != 0 ) {
+		const uint32_t nPage = m_nExtentProvisioned / SIR_EXTENTS_PER_PAGE - 1;
+		if ( !pManager->releaseRecyclableMetadata( m_pExtentPages[nPage], SIR_EXTENTS_PER_PAGE * sizeof( SIRHandleExtentNode ), eDomain ) ) {
+			return false;
+		}
+		m_nExtentProvisioned -= SIR_EXTENTS_PER_PAGE;
+	}
+	if ( !pManager->releaseRecyclableMetadata( m_pHandles, m_nControllerBytes, eDomain ) ) {
+		return false;
+	}
+	m_nControllerBytes = 0;
+	if ( !m_pSegment->releaseAllocator( this ) ) {
+		return false;
 	}
 	++m_nLifetimeGeneration;
 	m_pSegment = nullptr;
@@ -1454,9 +1773,10 @@ uint32_t SIRHandleHeap::getLargestFreeRange( void ) const
 			nLargest = extentBytes( nLast );
 		}
 	} else {
-		for ( uint32_t i = 0; i < m_nExtentCount; ++i ) {
-			if ( m_pExtentSizes[i] > nLargest ) {
-				nLargest = m_pExtentSizes[i];
+		for ( uint32_t i = 0; i < m_nFlatHighWater; ++i ) {
+			const uint32_t nSize = m_pExtentSizes[i];
+			if ( nSize > nLargest ) {
+				nLargest = nSize;
 			}
 		}
 	}
@@ -1466,9 +1786,8 @@ uint32_t SIRHandleHeap::getLargestFreeRange( void ) const
 		if ( m_bTreeExtents ) {
 			treeNeighbors( m_nPendingOffset, &nPrevious, &nNext );
 		} else {
-			const uint32_t nPosition = lowerBoundOffset( m_nPendingOffset );
-			nPrevious = nPosition == 0 ? SIR_EXTENT_NONE : nPosition - 1;
-			nNext = nPosition == m_nExtentCount ? SIR_EXTENT_NONE : nPosition;
+			nPrevious = findFlatBoundary<true>( m_nPendingOffset );
+			nNext = findFlatBoundary<false>( m_nPendingOffset + m_nPendingBytes );
 		}
 		uint32_t nPending = m_nPendingBytes;
 		if ( nPrevious != SIR_EXTENT_NONE && extentOffset( nPrevious ) + extentBytes( nPrevious ) == m_nPendingOffset ) {
@@ -1554,23 +1873,34 @@ bool SIRHandleHeap::compactBounded( const SIRCompactionBudget& budget, SIRCompac
 			uint32_t nPrevious = SIR_EXTENT_NONE;
 			treeNeighbors( m_nCompactionSearchOffset, &nPrevious, &nCandidate );
 		} else {
-			const uint32_t nPosition = lowerBoundOffset( m_nCompactionSearchOffset );
-			if ( nPosition < m_nExtentCount ) {
-				nCandidate = nPosition;
+			if ( m_nCompactionSearchOffset < m_nFlatHighWater ) {
+				nCandidate = m_nCompactionSearchOffset;
 			}
 		}
 		bool bAdvance = true;
-		while ( nCandidate != SIR_EXTENT_NONE && extentOffset( nCandidate ) < desc.nBlockOffset ) {
+		while ( nCandidate != SIR_EXTENT_NONE ) {
+			if ( m_bTreeExtents && extentOffset( nCandidate ) >= desc.nBlockOffset ) {
+				break;
+			}
 			if ( pProgress->nCandidates == budget.nMaximumCandidates ) {
 				bAdvance = false;
 				break;
 			}
 			++pProgress->nCandidates;
+			if ( !m_bTreeExtents ) {
+				m_nCompactionSearchOffset = nCandidate + 1;
+				if ( extentBytes( nCandidate ) == 0 || extentOffset( nCandidate ) >= desc.nBlockOffset ) {
+					nCandidate = m_nCompactionSearchOffset < m_nFlatHighWater ? m_nCompactionSearchOffset : SIR_EXTENT_NONE;
+					continue;
+				}
+			}
 			const uint32_t nOffset = extentOffset( nCandidate );
 			const uint32_t nCapacity = extentBytes( nCandidate );
 			uint32_t nUser = 0;
 			uint32_t nBytes = 0;
-			m_nCompactionSearchOffset = nOffset + nCapacity;
+			if ( m_bTreeExtents ) {
+				m_nCompactionSearchOffset = nOffset + nCapacity;
+			}
 			if ( prepareBlock( nOffset, cold.nPayloadBytes, handleAlignment( desc ), &nUser, &nBytes ) && nBytes <= nCapacity ) {
 				// At most one extra extent may result from moving one block.
 				// Refuse a move that would force a whole-index promotion.
@@ -1604,7 +1934,7 @@ bool SIRHandleHeap::compactBounded( const SIRCompactionBudget& budget, SIRCompac
 			if ( m_bTreeExtents ) {
 				nCandidate = treeNext<false>( nCandidate );
 			} else {
-				nCandidate = nCandidate + 1 < m_nExtentCount ? nCandidate + 1 : SIR_EXTENT_NONE;
+				nCandidate = nCandidate + 1 < m_nFlatHighWater ? nCandidate + 1 : SIR_EXTENT_NONE;
 			}
 		}
 		if ( !bAdvance ) {

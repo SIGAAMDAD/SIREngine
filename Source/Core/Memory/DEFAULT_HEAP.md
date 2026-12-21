@@ -22,7 +22,7 @@ config.pMediumSegment = pMediumSegment;
 config.pPageRuns = &large;
 config.pLargeSegment = pLargeSegment;
 config.nSmallMaximumBytes = small.getMaximumBytes();
-config.nLargeMinimumBytes = 65536;
+config.nLargeMinimumBytes = 4096;
 config.bUseTLSF = true;
 config.bUsePageRuns = true;
 
@@ -41,11 +41,24 @@ SIRString text( "Example" );
 SIRHashMap<uint32_t, uint32_t> mapping;
 SIRSharedPtr<MyObject> pShared = SIRMakeShared<MyObject>( constructorArg );
 SIRLocalSharedPtr<MyObject> pLocal = SIRMakeLocalShared<MyObject>();
-SIRUniquePtr<MyObject, SIRAllocatorDeleter<MyObject>> pUnique = SIRMakeUnique<MyObject>();
+SIRUniquePtr<MyObject> pUnique = SIRMakeUnique<MyObject>();
 ```
 
-The ordinary STL-style heap-backed sequences, associative containers, adaptors, packed bit vector, string and callable storage default to the descriptor when their allocator argument is omitted. Existing default inline-vector construction can now spill into the default heap. Fixed-capacity types still need no heap. Specialized subsystem storage (graphs, page tables, concurrent structures, streaming and specialized integer caches) continues to require its existing explicit allocation configuration, and may elect to use `getDefaultAllocator()`.
+All heap-backed owning containers, including sequences, associative containers, adaptors, bit vectors, graphs, page tables, concurrent structures and specialized integer caches, use `getDefaultAllocator()` when the allocator argument is omitted. Initialization, capacity and budget arguments remain explicit. Inline vectors spill into the default heap when necessary. Fixed-capacity and non-owning containers need no heap; `SIRVirtualVector` retains its virtual reservation or explicit memory-segment backing. Internal storage helpers receive the owning container's allocator explicitly.
 
-An explicit allocator still overrides the default. Explicit null allocator arguments retain their prior nonallocating meaning. The shared factories also accept `SIRGeneralHeap&` directly or the original `SIRSharedAllocationCallbacks`. The unique factory retains its explicit allocator-pointer overload. To construct a type whose first constructor argument itself is a heap/callback descriptor (or allocator pointer for unique ownership), supply the desired allocator explicitly before that argument.
+An explicit allocator still overrides the default. Explicit null allocator arguments retain their prior nonallocating meaning. The shared factories also accept `SIRGeneralHeap&` directly or the original `SIRSharedAllocationCallbacks`. The unique factories retain their existing explicit allocator/deleter overloads. To construct a type whose first constructor argument itself is a heap/callback descriptor (or allocator pointer for unique ownership), supply the desired allocator explicitly before that argument.
 
-The factories return empty pointers on allocation failure. Shared ownership retains the original heap context through the last weak owner; the context is internal to normal default calls. Container layouts, explicit allocation callbacks and reference-count layouts are unchanged.
+The `SIRTryMake*` factories return false on allocation failure without replacing an existing output. Checked `SIRMake*` factories assert on allocation failure. Shared ownership retains the original heap context through the last weak owner; the context is internal to normal default calls. Container layouts, explicit allocation callbacks and reference-count layouts are unchanged.
+
+## Smart pointer fallback contracts
+
+Include `Core/Memory/Pointers/SIRPointerFallback.h` for the optional owning alternatives.
+
+- `SIRTryMakeUnique` and `SIRTryMakeShared` use the initialized default heap. Explicit `SIRTryMakeUniqueInHeap`, `SIRTryMakeSharedInHeap`, and `SIRTryMakeUniqueArrayInHeap` use the supplied heap. `SIRTryMakeUniqueWithFallback`, `SIRTryMakeUniqueArrayWithFallback`, and `SIRTryMakeSharedWithFallback` try the primary then the fallback, only if both are initialized and belong to the same manager and domain. The successful allocation's actual heap is retained by the owner. A shared block's heap must outlive all weak references.
+- `SIRPoolOrHeapPtr<T>` is a distinct owning pointer: `SIRTryMakePoolOrHeap` tries the pool then the compatible heap. The ordinary pool pointer retains its original layout and release API.
+- `SIRArenaOrHeapPtr<T>` and `SIRFrameOrHeapPtr<T>` use `SIRTryMakeArenaOrHeap` and `SIRTryMakeFrameOrHeap`. The borrowed arm keeps the original epoch/generation contract; the owning heap arm survives reset/epoch completion and must be destroyed explicitly. They are move-only and do not migrate expired borrowed allocations. A frame must have an admitted active epoch, and the backing segment and fallback heap must share a manager/domain. Do not use an owning fallback to circumvent frame/GPU retirement rules.
+- `SIRTryMakeIntrusiveInHeap` and `SIRTryMakeComInHeap` require an engine-owned object whose constructor accepts the heap and establishes one initial reference. Its intrusive release hook or COM-compatible `Release` must destroy and return the object to that same heap. External COM interfaces must still be created by their provider; no generic COM allocation is assumed.
+- `SIRTryMakeDeferredInHeap` and `SIRTryMakeDeferred` construct new objects from the selected heap and preserve retirement semantics. `SIRTryMakeFenceRetiredInHeap` and `SIRTryMakeFenceRetired` require the actual provider completion API. Failed replacement destroys only the never-published new object. Retirement queues must outlive their owners and have sufficient capacity; they cannot be replaced with immediate destruction when full.
+- Non-owning, relative, weak, hazard and RCU pointers do not acquire backing storage on access or promotion. `SIRTryMakeUniqueArrayInHeap` can provision hazard records, RCU reader records or retirement entry arrays at initialization. Their domain/queue must be destroyed before the backing owner. Keep record capacity bounded; no per-acquisition allocation fallback.
+- Default/explicit heap array deleters retain the element count. Adopt or replace raw arrays only with the correct count and heap via the explicit deleter; do not reset an array to an unrelated raw address using a stale count.
+- All heap and specialized allocator lifetimes must exceed their owners. Explicit allocation factories may commit pages; the router's optional frame-phase policy controls only calls through that router. Do not call general heap factories from a phase that forbids arbitrary allocation.

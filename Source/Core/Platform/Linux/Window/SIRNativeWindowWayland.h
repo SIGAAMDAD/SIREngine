@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_WINDOW_WAYLAND_H__
-#define __SIR_NATIVE_WINDOW_WAYLAND_H__
+#ifndef __SIR_NATIVEWINDOWWAYLAND_H__
+#define __SIR_NATIVEWINDOWWAYLAND_H__
 
 #include <Core/SIRPCH.h>
 
@@ -46,4 +46,4 @@ public:
 private:
 };
 
-#endif // __SIR_NATIVE_WINDOW_WAYLAND_H__
+#endif // __SIR_NATIVEWINDOWWAYLAND_H__

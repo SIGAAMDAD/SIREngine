@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STRING_FORMAT_PROGRAM_H__
-#define __SIR_STRING_FORMAT_PROGRAM_H__
+#ifndef __SIR_STRINGFORMATPROGRAM_H__
+#define __SIR_STRINGFORMATPROGRAM_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,9 +24,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
+#include <Core/Base/SIRIndexViewOps.h>
 #include <Core/Strings/SIRString.h>
-#include <Core/Strings/SIRStringBuilder.h>
+#include <Core/Algorithms/SIRStringBuilder.h>
 #include <charconv>
 
 enum class SIRFormatOperandKind : uint8_t
@@ -91,6 +91,18 @@ public:
 
 	[[nodiscard]] bool tryRenderValues( SIRStringBuilder& builder, const SIRFormatOperand *pFields, uint32_t nFields ) const noexcept;
 
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_render( SIRStringBuilder& builder, const SIRStringView *pFields, uint32_t nFields ) const noexcept
+	{
+		return tryRender( builder, pFields, nFields );
+	}
+
+	[[nodiscard]] bool try_render_values( SIRStringBuilder& builder, const SIRFormatOperand *pFields, uint32_t nFields ) const noexcept
+	{
+		return tryRenderValues( builder, pFields, nFields );
+	}
+
 private:
 	static_assert( nFormatBytes > 0, "format requires terminator" );
 	char m_szFormat[nFormatBytes]{};
@@ -104,6 +116,15 @@ bool SIRStringFormatProgram<nFormatBytesValue>::tryRender( SIRStringBuilder& bui
 {
 	if ( !isValid() || nFields != m_nFields || ( nFields != 0 && pFields == nullptr ) ) {
 		return false;
+	}
+	if ( nFields == 0 ) {
+		const SIRStringView literal{ m_szFormat, nFormatBytes - 1 };
+		return builder.tryAppendBatch( &literal, 1 );
+	}
+	if constexpr ( nFormatBytes == 3 ) {
+		// A valid single placeholder has no literal fragments.
+		const SIRStringView field = pFields[0];
+		return builder.tryAppendBatch( &field, 1 );
 	}
 	SIRStringView fragments[nFormatBytes + 1]{};
 	uint32_t iStart = 0;
@@ -146,4 +167,4 @@ bool SIRStringFormatProgram<nFormatBytesValue>::tryRenderValues( SIRStringBuilde
 	return tryRender( builder, views, nFields );
 }
 
-#endif // __SIR_STRING_FORMAT_PROGRAM_H__
+#endif // __SIR_STRINGFORMATPROGRAM_H__

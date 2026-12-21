@@ -65,14 +65,12 @@ bool SIRWindowsGameInputBackend::initialized( void ) const noexcept
 	return m_pInput != nullptr;
 }
 
-void CALLBACK SIRWindowsGameInputBackend::onDeviceChanged(
-	GameInput::v1::GameInputCallbackToken nToken,
+void CALLBACK SIRWindowsGameInputBackend::onDeviceChanged( GameInput::v1::GameInputCallbackToken nToken,
 	void *pContext,
 	GameInput::v1::IGameInputDevice *pDevice,
 	uint64_t nTimestamp,
 	GameInput::v1::GameInputDeviceStatus eCurrent,
-	GameInput::v1::GameInputDeviceStatus ePrevious
-) noexcept
+	GameInput::v1::GameInputDeviceStatus ePrevious ) noexcept
 {
 	static_cast<void>( nToken );
 	static_cast<void>( nTimestamp );
@@ -122,15 +120,13 @@ bool SIRWindowsGameInputBackend::initialize( void ) noexcept
 	pLegacy->Release();
 	m_pLibrary = hDLL;
 	m_pInput = pInput;
-	const HRESULT nStatus = pInput->RegisterDeviceCallback(
-		nullptr,
+	const HRESULT nStatus = pInput->RegisterDeviceCallback( nullptr,
 		GameInput::v1::GameInputKindGamepad,
 		GameInput::v1::GameInputDeviceConnected,
 		GameInput::v1::GameInputBlockingEnumeration,
 		this,
 		&onDeviceChanged,
-		static_cast<GameInput::v1::GameInputCallbackToken *>( &m_nDeviceCallback )
-	);
+		static_cast<GameInput::v1::GameInputCallbackToken *>( &m_nDeviceCallback ) );
 	if ( FAILED( nStatus ) ) {
 		pInput->Release();
 		m_pInput = nullptr;
@@ -275,15 +271,13 @@ void SIRWindowsGameInputBackend::refreshEnumeration( void ) noexcept
 		pInput->UnregisterCallback( m_nDeviceCallback );
 		m_nDeviceCallback = 0;
 	}
-	static_cast<void>( pInput->RegisterDeviceCallback(
-		nullptr,
+	static_cast<void>( pInput->RegisterDeviceCallback( nullptr,
 		GameInput::v1::GameInputKindGamepad,
 		GameInput::v1::GameInputDeviceConnected,
 		GameInput::v1::GameInputBlockingEnumeration,
 		this,
 		&onDeviceChanged,
-		reinterpret_cast<GameInput::v1::GameInputCallbackToken *>( &m_nDeviceCallback )
-	) );
+		reinterpret_cast<GameInput::v1::GameInputCallbackToken *>( &m_nDeviceCallback ) ) );
 }
 
 void SIRWindowsGameInputBackend::sample( SIRInputService& service ) noexcept
@@ -304,11 +298,10 @@ void SIRWindowsGameInputBackend::sample( SIRInputService& service ) noexcept
 	}
 	for ( uint32_t i = 0; i < HISTORY_BUDGET; ++i ) {
 		GameInput::v1::IGameInputReading *pReading = nullptr;
-		const HRESULT nStatus = m_pCursor == nullptr
-									? pInput->GetCurrentReading( GameInput::v1::GameInputKindGamepad, nullptr, &pReading )
-									: pInput->GetNextReading(
-										  static_cast<GameInput::v1::IGameInputReading *>( m_pCursor ), GameInput::v1::GameInputKindGamepad, nullptr, &pReading
-									  );
+		const HRESULT nStatus =
+			m_pCursor == nullptr ? pInput->GetCurrentReading( GameInput::v1::GameInputKindGamepad, nullptr, &pReading )
+								 : pInput->GetNextReading(
+									   static_cast<GameInput::v1::IGameInputReading *>( m_pCursor ), GameInput::v1::GameInputKindGamepad, nullptr, &pReading );
 		if ( nStatus == GameInput::v1::GAMEINPUT_E_REFERENCE_READING_TOO_OLD ) {
 			invalidateHistory( service );
 			continue;

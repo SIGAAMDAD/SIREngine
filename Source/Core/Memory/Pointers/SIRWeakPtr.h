@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WEAK_PTR_H__
-#define __SIR_WEAK_PTR_H__
+#ifndef __SIR_WEAKPTR_H__
+#define __SIR_WEAKPTR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -27,4 +27,4 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // Shared/weak ownership share a single control-block implementation.
 #include <Core/Memory/Pointers/SIRSharedPtr.h>
 
-#endif // __SIR_WEAK_PTR_H__
+#endif // __SIR_WEAKPTR_H__

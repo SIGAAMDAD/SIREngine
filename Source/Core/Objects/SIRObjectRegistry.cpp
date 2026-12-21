@@ -18,12 +18,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <cmath>
 #include <string.h>
 
-SIRObjectResult SIRObjectRegistry::initialize(
-	SIRObjectTypeDescriptor *pTypes,
+SIRObjectResult SIRObjectRegistry::initialize( SIRObjectTypeDescriptor *pTypes,
 	uint32_t nTypeCapacity,
 	SIRObjectPropertyDescriptor *pProperties,
-	uint32_t nPropertyCapacity
-) noexcept
+	uint32_t nPropertyCapacity ) noexcept
 {
 	if ( m_pTypes != nullptr || pTypes == nullptr || pProperties == nullptr || nTypeCapacity == 0 || nPropertyCapacity == 0 ) {
 		return SIRObjectResult::ObjectInvalidArgument;

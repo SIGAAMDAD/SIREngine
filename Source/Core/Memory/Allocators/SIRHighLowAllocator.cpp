@@ -14,9 +14,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Memory/Allocators/SIRHighLowAllocator.h>
-#include <Core/Algorithms/SIRArithmeticOps.h>
 #include <Core/Memory/SIRMemorySegment.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 
 #include <cstdint>
 #include <limits>
@@ -35,6 +34,10 @@ bool SIRHighLowAllocator::init( SIRMemorySegment *pSegment )
 	if ( pSegment == nullptr || m_pSegment != nullptr ) {
 		return false;
 	}
+	SIRSegmentOwnershipClaim claim( pSegment, this );
+	if ( !claim ) {
+		return false;
+	}
 	if ( pSegment->getBase() == nullptr || pSegment->getPageSize() == 0 || pSegment->getReservedBytes() == 0 ) {
 		return false;
 	}
@@ -48,6 +51,7 @@ bool SIRHighLowAllocator::init( SIRMemorySegment *pSegment )
 	m_nCapacity = static_cast<uintptr_t>( nCapacity );
 	m_nPageBytes = static_cast<uintptr_t>( pSegment->getPageSize() );
 	m_nHighCommittedBegin = m_nCapacity;
+	claim.retain();
 	return true;
 }
 
@@ -200,6 +204,9 @@ bool SIRHighLowAllocator::shutdown( void )
 		return false;
 	}
 
+	if ( !m_pSegment->releaseAllocator( this ) ) {
+		return false;
+	}
 	m_pSegment = nullptr;
 	m_nLowCommittedEnd = 0;
 	m_nHighCommittedBegin = 0;

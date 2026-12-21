@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_TEMPORARY_FILE_H__
-#define __SIR_TEMPORARY_FILE_H__
+#ifndef __SIR_TEMPORARYFILE_H__
+#define __SIR_TEMPORARYFILE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -39,17 +39,29 @@ public:
 
 	[[nodiscard]] SIRVFSResult createTemporary( SIRVirtualFileSystem& rVFS, SIRStringView prefix ) noexcept;
 	[[nodiscard]] SIRVFSResult createSiblingStage( SIRVirtualFileSystem& rVFS, const SIRVFSPath& rDestination ) noexcept;
-	[[nodiscard]] SIRVFSFile *getFile( void ) const noexcept { return m_pFile; }
-	[[nodiscard]] const SIRVFSPath& getPath( void ) const noexcept { return m_Path; }
+
+	[[nodiscard]] SIRVFSFile *getFile( void ) const noexcept
+	{
+		return m_pFile;
+	}
+
+	[[nodiscard]] const SIRVFSPath& getPath( void ) const noexcept
+	{
+		return m_Path;
+	}
+
 	[[nodiscard]] SIRVFSResult commit( void ) noexcept;
 	[[nodiscard]] SIRVFSResult discard( void ) noexcept;
 
 private:
-	[[nodiscard]] SIRVFSResult create( SIRVirtualFileSystem& rVFS, const SIRVFSPath& rDirectory, SIRStringView prefix, const SIRVFSPath *pDestination = nullptr ) noexcept;
+	[[nodiscard]] SIRVFSResult create( SIRVirtualFileSystem& rVFS,
+		const SIRVFSPath& rDirectory,
+		SIRStringView prefix,
+		const SIRVFSPath *pDestination = nullptr ) noexcept;
 	SIRVirtualFileSystem *m_pVFS = nullptr;
 	SIRVFSFile *m_pFile = nullptr;
 	SIRVFSPath m_Path;
 	SIRVFSPath m_Destination;
 };
 
-#endif // __SIR_TEMPORARY_FILE_H__
+#endif // __SIR_TEMPORARYFILE_H__

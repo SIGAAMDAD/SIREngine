@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VFS_NATIVE_FILE_H__
-#define __SIR_VFS_NATIVE_FILE_H__
+#ifndef __SIR_VFSNATIVEFILE_H__
+#define __SIR_VFSNATIVEFILE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -54,11 +54,25 @@ public:
 	[[nodiscard]] SIRFileResult flush( void ) noexcept override;
 	[[nodiscard]] SIRFileResult truncate( uint64_t nBytes ) noexcept override;
 
-	SIRPlatformFile& getPlatformFile( void ) noexcept { return m_File; }
-	const SIRPlatformFile& getPlatformFile( void ) const noexcept { return m_File; }
+	SIRPlatformFile& getPlatformFile( void ) noexcept
+	{
+		return m_File;
+	}
 
-	void *getNativeHandle( void ) noexcept override { return &m_File; }
-	const void *getNativeHandle( void ) const noexcept override { return &m_File; }
+	const SIRPlatformFile& getPlatformFile( void ) const noexcept
+	{
+		return m_File;
+	}
+
+	void *getNativeHandle( void ) noexcept override
+	{
+		return &m_File;
+	}
+
+	const void *getNativeHandle( void ) const noexcept override
+	{
+		return &m_File;
+	}
 
 private:
 	SIRPlatformFile m_File;
@@ -66,4 +80,4 @@ private:
 	bool m_bOpen;
 };
 
-#endif // __SIR_VFS_NATIVE_FILE_H__
+#endif // __SIR_VFSNATIVEFILE_H__

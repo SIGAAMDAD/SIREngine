@@ -13,14 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CSR_GRAPH_H__
-#define __SIR_CSR_GRAPH_H__
+#ifndef __SIR_CSRGRAPH_H__
+#define __SIR_CSRGRAPH_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/Containers/Detail/SIRCSROperations.h>
 
@@ -34,14 +36,83 @@ class SIRCSRGraph
 	static_assert( std::is_same<Offset, uint32_t>::value || std::is_same<Offset, uint64_t>::value, "CSR offset width" );
 
 public:
-	explicit SIRCSRGraph( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRCSRGraph( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_RowOffsets( pAllocator ),
 		  m_EdgeDestinations( pAllocator )
 	{
 	}
 
-	SIRCSRGraph( const SIRCSRGraph& ) = delete;
-	SIRCSRGraph& operator=( const SIRCSRGraph& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRCSRGraph, CAN_FALLIBLE_COPY>::Type;
+
+	SIRCSRGraph( CopyArgument rOther )
+		: SIRCSRGraph( rOther.m_RowOffsets.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRCSRGraph( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRCSRGraph( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRCSRGraph& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRCSRGraph *pDestination, const SIRCSRGraph& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRCSRGraph( rSource.m_RowOffsets.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRCSRGraph();
+		return false;
+	}
+
+	bool try_copy_from( const SIRCSRGraph& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRCSRGraph replacement( m_RowOffsets.get_allocator() );
+		if ( !replacement.m_RowOffsets.try_copy_from( rOther.m_RowOffsets ) ) {
+			return false;
+		}
+		if ( !replacement.m_EdgeDestinations.try_copy_from( rOther.m_EdgeDestinations ) ) {
+			return false;
+		}
+		replacement.m_bSorted = rOther.m_bSorted;
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRCSRGraph( SIRCSRGraph&& rOther ) noexcept
+		: SIRCSRGraph( rOther.m_RowOffsets.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRCSRGraph& operator=( SIRCSRGraph&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_RowOffsets = std::move( rOther.m_RowOffsets );
+			m_EdgeDestinations = std::move( rOther.m_EdgeDestinations );
+			m_bSorted = std::exchange( rOther.m_bSorted, true );
+		}
+		return *this;
+	}
+
+	~SIRCSRGraph( void ) noexcept = default;
+
+
+	bool empty( void ) const noexcept
+	{
+		return vertex_count() == 0;
+	}
 
 	uint32_t vertex_count( void ) const noexcept
 	{
@@ -53,7 +124,7 @@ public:
 		return ( Offset )m_EdgeDestinations.size();
 	}
 
-	bool is_sorted( void ) const noexcept
+	constexpr bool is_sorted( void ) const noexcept
 	{
 		return m_bSorted;
 	}
@@ -154,4 +225,4 @@ private:
 	bool m_bSorted = true;
 };
 
-#endif // __SIR_CSR_GRAPH_H__
+#endif // __SIR_CSRGRAPH_H__

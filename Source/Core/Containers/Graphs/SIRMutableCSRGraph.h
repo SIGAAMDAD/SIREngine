@@ -13,18 +13,22 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_MUTABLE_CSR_GRAPH_H__
-#define __SIR_MUTABLE_CSR_GRAPH_H__
+#ifndef __SIR_MUTABLECSRGRAPH_H__
+#define __SIR_MUTABLECSRGRAPH_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
+#include <Core/Base/SIRAssertCore.h>
+
 
 #include <Core/Containers/Detail/SIRCSROperations.h>
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRBitOps.h>
 
 // Sorted unique rows within two fixed-size pools. Edits may invalidate any
 // borrowed row span; no allocation after initialization.
@@ -32,15 +36,101 @@ template <bool Coalescing>
 class SIRMutableCSRGraphStorage
 {
 public:
-	explicit SIRMutableCSRGraphStorage( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRMutableCSRGraphStorage( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Rows( pAllocator ),
 		  m_Edges( pAllocator ),
 		  m_Scratch( pAllocator )
 	{
 	}
 
-	SIRMutableCSRGraphStorage( const SIRMutableCSRGraphStorage& ) = delete;
-	SIRMutableCSRGraphStorage& operator=( const SIRMutableCSRGraphStorage& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRMutableCSRGraphStorage, CAN_FALLIBLE_COPY>::Type;
+
+	SIRMutableCSRGraphStorage( CopyArgument rOther )
+		: SIRMutableCSRGraphStorage( rOther.m_Rows.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRMutableCSRGraphStorage( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRMutableCSRGraphStorage( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRMutableCSRGraphStorage& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRMutableCSRGraphStorage *pDestination, const SIRMutableCSRGraphStorage& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRMutableCSRGraphStorage( rSource.m_Rows.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRMutableCSRGraphStorage();
+		return false;
+	}
+
+	bool try_copy_from( const SIRMutableCSRGraphStorage& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRMutableCSRGraphStorage replacement( m_Rows.get_allocator() );
+		if ( !replacement.m_Rows.try_copy_from( rOther.m_Rows ) ) {
+			return false;
+		}
+		if ( !replacement.m_Edges.try_copy_from( rOther.m_Edges ) ) {
+			return false;
+		}
+		if ( !replacement.m_Scratch.try_copy_from( rOther.m_Scratch ) ) {
+			return false;
+		}
+		replacement.m_nUsed = rOther.m_nUsed;
+		replacement.m_nEdges = rOther.m_nEdges;
+		replacement.m_nBudget = rOther.m_nBudget;
+		replacement.m_nDestinationLimit = rOther.m_nDestinationLimit;
+		replacement.m_nLargeMask = rOther.m_nLargeMask;
+		replacement.m_nSmallMask = rOther.m_nSmallMask;
+		replacement.m_iShrinkCandidate = rOther.m_iShrinkCandidate;
+		memcpy( replacement.m_szFree, rOther.m_szFree, sizeof( m_szFree ) );
+		memcpy( replacement.m_szLargeFree, rOther.m_szLargeFree, sizeof( m_szLargeFree ) );
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRMutableCSRGraphStorage( SIRMutableCSRGraphStorage&& rOther ) noexcept
+		: SIRMutableCSRGraphStorage( rOther.m_Rows.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRMutableCSRGraphStorage& operator=( SIRMutableCSRGraphStorage&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_Rows = std::move( rOther.m_Rows );
+			m_Edges = std::move( rOther.m_Edges );
+			m_Scratch = std::move( rOther.m_Scratch );
+			m_nUsed = std::exchange( rOther.m_nUsed, 0u );
+			m_nEdges = std::exchange( rOther.m_nEdges, 0u );
+			m_nBudget = std::exchange( rOther.m_nBudget, 0u );
+			m_nDestinationLimit = std::exchange( rOther.m_nDestinationLimit, 0u );
+			m_nLargeMask = std::exchange( rOther.m_nLargeMask, 0u );
+			m_nSmallMask = std::exchange( rOther.m_nSmallMask, uint64_t( 0 ) );
+			m_iShrinkCandidate = std::exchange( rOther.m_iShrinkCandidate, UINT32_MAX );
+			memcpy( m_szFree, rOther.m_szFree, sizeof( m_szFree ) );
+			memset( rOther.m_szFree, 0, sizeof( rOther.m_szFree ) );
+			memcpy( m_szLargeFree, rOther.m_szLargeFree, sizeof( m_szLargeFree ) );
+			memset( rOther.m_szLargeFree, 0, sizeof( rOther.m_szLargeFree ) );
+		}
+		return *this;
+	}
+
+	~SIRMutableCSRGraphStorage( void ) noexcept = default;
+
 
 	bool initialize( uint32_t nVertices, uint32_t nEdgeBudget, uint32_t nDestinationLimit = 0 ) noexcept
 	{
@@ -75,12 +165,19 @@ public:
 		return true;
 	}
 
+	bool empty( void ) const noexcept
+	{
+		return vertex_count() == 0;
+	}
+
 	uint32_t vertex_count( void ) const noexcept
 	{
 		return m_Rows.size();
 	}
 
-	uint32_t edge_count( void ) const noexcept
+	constexpr uint32_t destination_limit( void ) const noexcept { return m_nDestinationLimit; }
+
+	constexpr uint32_t edge_count( void ) const noexcept
 	{
 		return m_nEdges;
 	}
@@ -100,7 +197,7 @@ public:
 
 	bool try_insert_edge( uint32_t iSource, uint32_t iDestination ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( iSource < vertex_count() && iDestination < m_nDestinationLimit, false );
+		SIR_CONTAINER_TRY_REQUIRE( iSource < vertex_count() && iDestination < m_nDestinationLimit, false );
 		Row& rRow = m_Rows[iSource];
 		const uint32_t *pRow = rRow.nSize == 0 ? nullptr : m_Edges.data() + rRow.iOffset;
 		const uint32_t iInsert = SIRCSROperations::lower_bound( pRow, rRow.nSize, iDestination );
@@ -156,7 +253,7 @@ public:
 	// Replace an existing edge without changing row capacity or the live budget.
 	bool try_replace_edge( uint32_t iSource, uint32_t iOld, uint32_t iNew ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( iSource < vertex_count() && iNew < m_nDestinationLimit, false );
+		SIR_CONTAINER_TRY_REQUIRE( iSource < vertex_count() && iNew < m_nDestinationLimit, false );
 		Row& rRow = m_Rows[iSource];
 		if ( rRow.nSize == 0 ) {
 			return false;
@@ -187,7 +284,7 @@ public:
 	// Input must not overlap graph storage. Failure preserves the original row.
 	bool try_assign_row_reserved( uint32_t iSource, SIRSpan<const uint32_t> rEdges ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( iSource < vertex_count(), false );
+		SIR_CONTAINER_TRY_REQUIRE( iSource < vertex_count(), false );
 		Row& rRow = m_Rows[iSource];
 		if ( rEdges.size() > rRow.nCapacity || rEdges.size() > uint64_t( m_nBudget - m_nEdges ) + rRow.nSize ) {
 			return false;
@@ -311,7 +408,7 @@ private:
 		m_Scratch[iOffset + nCapacity - 1] = 0;
 	}
 
-	void unlink_span( uint32_t iOffset, uint32_t nCapacity ) noexcept
+	void unlink_span( uint32_t iOffset, uint32_t nCapacity )
 	{
 		const uint32_t iClass = nCapacity < FREE_CLASSES ? nCapacity : large_class( nCapacity );
 		uint32_t *pHead = nCapacity < FREE_CLASSES ? &m_szFree[iClass] : &m_szLargeFree[iClass];
@@ -329,7 +426,7 @@ private:
 		} else {
 			uint32_t *pLink = pHead;
 			while ( *pLink != iOffset ) {
-				SIR_ASSERT( *pLink != UINT32_MAX );
+				SIR_ASSERT( ( *pLink != UINT32_MAX ) && "SIRMutableCSRGraph::unlink_span: *pLink != UINT32_MAX" );
 				pLink = m_Edges.data() + *pLink;
 			}
 			*pLink = iNext;
@@ -615,4 +712,4 @@ private:
 using SIRMutableCSRGraph = SIRMutableCSRGraphStorage<false>;
 using SIRCoalescingCSRGraph = SIRMutableCSRGraphStorage<true>;
 
-#endif // __SIR_MUTABLE_CSR_GRAPH_H__
+#endif // __SIR_MUTABLECSRGRAPH_H__

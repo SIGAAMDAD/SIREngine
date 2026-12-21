@@ -16,7 +16,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_ASSET_EXPORTER_H__
 #define __SIR_ASSET_EXPORTER_H__
 
-#include "Assets/SIRAssetTypes.h"
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -26,6 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Strings/SIRStringView.h>
+#include "Assets/SIRAssetTypes.h"
 
 class SIREditorAssetExporter
 {

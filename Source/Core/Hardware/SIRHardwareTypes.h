@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_HARDWARE_TYPES_H__
-#define __SIR_HARDWARE_TYPES_H__
+#ifndef __SIR_HARDWARETYPES_H__
+#define __SIR_HARDWARETYPES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -80,4 +80,4 @@ struct SIRHardwareSnapshot
 	uint32_t nGeneration;
 };
 
-#endif // __SIR_HARDWARE_TYPES_H__
+#endif // __SIR_HARDWARETYPES_H__

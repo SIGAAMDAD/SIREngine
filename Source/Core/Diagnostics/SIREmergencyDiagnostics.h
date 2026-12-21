@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EMERGENCY_DIAGNOSTICS_H__
-#define __SIR_EMERGENCY_DIAGNOSTICS_H__
+#ifndef __SIR_EMERGENCYDIAGNOSTICS_H__
+#define __SIR_EMERGENCYDIAGNOSTICS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -66,6 +66,12 @@ public:
 
 private:
 	friend class SIRAssert;
+	friend class SIRLoggerSystem;
+
+	using PanicSink = void ( * )( const SIREmergencyRecord& ) noexcept;
+	// The optional sink must be a process-lifetime function; it owns no record storage.
+	static void setPanicSink( PanicSink pfnSink ) noexcept;
+	static std::atomic<PanicSink> s_pfnPanicSink;
 
 	static void beginTermination( void ) noexcept;
 	[[noreturn]] static void finishTermination( const SIREmergencyRecord& data ) noexcept;
@@ -74,4 +80,4 @@ private:
 	static std::atomic<uint32_t> s_nTerminating;
 };
 
-#endif // __SIR_EMERGENCY_DIAGNOSTICS_H__
+#endif // __SIR_EMERGENCYDIAGNOSTICS_H__

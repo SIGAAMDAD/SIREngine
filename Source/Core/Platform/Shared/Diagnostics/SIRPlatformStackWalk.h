@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORM_STACK_WALK_H__
-#define __SIR_PLATFORM_STACK_WALK_H__
+#ifndef __SIR_PLATFORMSTACKWALK_H__
+#define __SIR_PLATFORMSTACKWALK_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 
 struct SIRResolvedStackFrame
 {
@@ -44,4 +44,4 @@ public:
 	static bool resolve( uintptr_t nAddress, SIRResolvedStackFrame& frame ) noexcept;
 };
 
-#endif // __SIR_PLATFORM_STACK_WALK_H__
+#endif // __SIR_PLATFORMSTACKWALK_H__

@@ -13,10 +13,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Hashing/SIRHashOps.h>
+#include <Core/Base/SIRHashOps.h>
 #include <Core/Strings/Interning/SIRCookedStringIndex.h>
 #include <Core/Algorithms/SIRMemoryOps.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
 
 uint32_t SIRCookedStringIndex::bucket( SIRStringView key, uint32_t nBuckets, uint64_t nSeed ) noexcept
 {
@@ -29,12 +29,10 @@ uint32_t SIRCookedStringIndex::slot( SIRStringView key, uint32_t nKeys, uint32_t
 	return static_cast<uint32_t>( SIRHashOps::saltedSplitMix( nHash, nDisplacement ) % nKeys );
 }
 
-bool SIRCookedStringIndex::tryBuild(
-	const SIRStringView *pKeys,
+bool SIRCookedStringIndex::tryBuild( const SIRStringView *pKeys,
 	const SIRCookedStringIndexStorage& storage,
 	const SIRCookedStringIndexScratch& scratch,
-	uint64_t nSeed
-) noexcept
+	uint64_t nSeed ) noexcept
 {
 	if ( storage.nKeys == 0 || storage.nKeys >= DIRECT || storage.nBuckets == 0 ) {
 		return false;
@@ -71,12 +69,10 @@ bool SIRCookedStringIndex::tryBuild(
 	return true;
 }
 
-bool SIRCookedStringIndex::tryPlace(
-	const SIRStringView *pKeys,
+bool SIRCookedStringIndex::tryPlace( const SIRStringView *pKeys,
 	const SIRCookedStringIndexStorage& storage,
 	const SIRCookedStringIndexScratch& scratch,
-	uint64_t nSeed
-) noexcept
+	uint64_t nSeed ) noexcept
 {
 	uint32_t nLargest = 0;
 	for ( uint32_t iBucket = 0; iBucket < storage.nBuckets; ++iBucket ) {

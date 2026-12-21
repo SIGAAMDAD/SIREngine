@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORM_DEBUG_H__
-#define __SIR_PLATFORM_DEBUG_H__
+#ifndef __SIR_PLATFORMDEBUG_H__
+#define __SIR_PLATFORMDEBUG_H__
 
 #include <Core/SIRPCH.h>
 
@@ -60,4 +60,4 @@ public:
 	[[noreturn]] static void terminateImmediately( void ) noexcept;
 };
 
-#endif // __SIR_PLATFORM_DEBUG_H__
+#endif // __SIR_PLATFORMDEBUG_H__

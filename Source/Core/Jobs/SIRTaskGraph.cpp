@@ -13,10 +13,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Hashing/SIRHashOps.h>
+#include <Core/Base/SIRHashOps.h>
 #include <Core/Jobs/SIRTaskGraph.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 #include <Core/Jobs/SIRTaskScheduler.h>
 #include <Core/Memory/SIRMemoryManager.h>
 #include <Core/Memory/Storage/SIRRawStorage.h>
@@ -80,7 +80,7 @@ static T *sirGraphCarveArray( uint8_t **ppMemory, uint32_t nCount ) noexcept
 
 SIRTaskGraph::SIRTaskGraph( void ) noexcept
 	: m_pMemory( nullptr ), m_pScheduler( nullptr ), m_pPasses( nullptr ), m_pAccesses( nullptr ), m_pBuckets( nullptr ), m_pExplicitEdges( nullptr ), m_pEdges( nullptr ),
-	  m_pFirstOut( nullptr ), m_pEdgeNext( nullptr ), m_pIndegrees( nullptr ), m_pQueue( nullptr ), m_pTopological( nullptr ), m_pReverse( nullptr ), m_pBatchTasks( nullptr ),
+	  m_pFirstOut( nullptr ), m_pEdgeNext( nullptr ), m_pIndegrees( nullptr ), m_pQueue( nullptr ), m_pTopological( nullptr ), m_pBatchTasks( nullptr ),
 	  m_pBatchEdges( nullptr ), m_pBatchHandles( nullptr ), m_nPassCapacity( 0 ), m_nAccessCapacity( 0 ), m_nEdgeCapacity( 0 ), m_nBucketCapacity( 0 ), m_nPassCount( 0 ),
 	  m_nAccessCount( 0 ), m_nExplicitEdgeCount( 0 ), m_nEdgeCount( 0 ), m_bInitialized( false ), m_bCompiled( false ), m_bSubmitted( false )
 {
@@ -137,11 +137,10 @@ bool SIRTaskGraph::initializeStorage( SIRMemoryManager *pMemory, const SIRContai
 	sirGraphAppendFootprint<uint32_t>( &nStorageBytes, config.nPassCapacity );
 	sirGraphAppendFootprint<uint32_t>( &nStorageBytes, config.nPassCapacity );
 	sirGraphAppendFootprint<uint32_t>( &nStorageBytes, config.nPassCapacity );
+	sirGraphAppendFootprint<SIRTaskBatchEdge>( &nStorageBytes, config.nEdgeCapacity );
 	if ( !config.bTopologyOnly ) {
 		sirGraphAppendFootprint<SIRTaskGraphPass>( &nStorageBytes, config.nPassCapacity );
-		sirGraphAppendFootprint<uint32_t>( &nStorageBytes, config.nPassCapacity );
 		sirGraphAppendFootprint<SIRTaskBatchTask>( &nStorageBytes, config.nPassCapacity );
-		sirGraphAppendFootprint<SIRTaskBatchEdge>( &nStorageBytes, config.nEdgeCapacity );
 		sirGraphAppendFootprint<SIRTaskHandle>( &nStorageBytes, config.nPassCapacity );
 	}
 	if ( nStorageBytes > SIZE_MAX ) {
@@ -169,11 +168,10 @@ bool SIRTaskGraph::initializeStorage( SIRMemoryManager *pMemory, const SIRContai
 	m_pIndegrees = sirGraphCarveArray<uint32_t>( &pCursor, config.nPassCapacity );
 	m_pQueue = sirGraphCarveArray<uint32_t>( &pCursor, config.nPassCapacity );
 	m_pTopological = sirGraphCarveArray<uint32_t>( &pCursor, config.nPassCapacity );
+	m_pBatchEdges = sirGraphCarveArray<SIRTaskBatchEdge>( &pCursor, config.nEdgeCapacity );
 	if ( !config.bTopologyOnly ) {
 		m_pTaskDescriptors = sirGraphCarveArray<SIRTaskGraphPass>( &pCursor, config.nPassCapacity );
-		m_pReverse = sirGraphCarveArray<uint32_t>( &pCursor, config.nPassCapacity );
 		m_pBatchTasks = sirGraphCarveArray<SIRTaskBatchTask>( &pCursor, config.nPassCapacity );
-		m_pBatchEdges = sirGraphCarveArray<SIRTaskBatchEdge>( &pCursor, config.nEdgeCapacity );
 		m_pBatchHandles = sirGraphCarveArray<SIRTaskHandle>( &pCursor, config.nPassCapacity );
 	}
 	m_pMemory = pMemory;
@@ -389,6 +387,14 @@ SIRTaskGraphStatus SIRTaskGraph::compile( void ) noexcept
 	if ( nProcessed != m_nPassCount ) {
 		return SIRTaskGraphStatus::TaskGraphCycle;
 	}
+	// The queue is no longer needed after Kahn's traversal. Retain its storage
+	// as the inverse permutation and compile scheduler edges once for every client.
+	for ( uint32_t iPass = 0; iPass < m_nPassCount; ++iPass ) {
+		m_pQueue[m_pTopological[iPass]] = iPass;
+	}
+	for ( uint32_t iEdge = 0; iEdge < m_nEdgeCount; ++iEdge ) {
+		m_pBatchEdges[iEdge] = { m_pQueue[m_pEdges[iEdge].nBefore], m_pQueue[m_pEdges[iEdge].nAfter] };
+	}
 	m_bCompiled = true;
 	return SIRTaskGraphStatus::TaskGraphOk;
 }
@@ -421,9 +427,17 @@ bool SIRTaskGraph::getTopologicalPass( uint32_t nIndex, uint32_t *pnPass ) const
 	return true;
 }
 
-// The scheduler's batch API requires every edge to point forward in array order.
-// Remap logical pass indices through the topological permutation before submission;
-// retain the reverse mapping for subsequent logical-pass handle queries.
+SIRSpan<const uint32_t> SIRTaskGraph::topologicalPasses( void ) const noexcept
+{
+	return m_bCompiled ? SIRSpan<const uint32_t>( m_pTopological, m_nPassCount ) : SIRSpan<const uint32_t>{};
+}
+
+SIRSpan<const SIRTaskBatchEdge> SIRTaskGraph::batchEdges( void ) const noexcept
+{
+	return m_bCompiled ? SIRSpan<const SIRTaskBatchEdge>( m_pBatchEdges, m_nEdgeCount ) : SIRSpan<const SIRTaskBatchEdge>{};
+}
+
+// The compiler already owns the topological permutation and batch edges.
 bool SIRTaskGraph::submit( SIRTaskScheduler *pScheduler ) noexcept
 {
 	if ( !m_bCompiled || m_bSubmitted || !pScheduler ) {
@@ -435,11 +449,10 @@ bool SIRTaskGraph::submit( SIRTaskScheduler *pScheduler ) noexcept
 	for ( uint32_t i = 0; i < m_nPassCount; ++i ) {
 		const uint32_t nPass = m_pTopological[i];
 		const SIRTaskGraphPass& pass = m_pTaskDescriptors[nPass];
-		m_pReverse[nPass] = i;
-		m_pBatchTasks[i] = { pass.pFunction, pass.pContext, pass.ePriority, pass.eExecutor };
-	}
-	for ( uint32_t i = 0; i < m_nEdgeCount; ++i ) {
-		m_pBatchEdges[i] = { m_pReverse[m_pEdges[i].nBefore], m_pReverse[m_pEdges[i].nAfter] };
+		if ( pass.pRequiredScheduler && pass.pRequiredScheduler != pScheduler ) {
+			return false;
+		}
+		m_pBatchTasks[i] = { pass.pFunction, pass.pContext, pass.ePriority, pass.eExecutor, nullptr, pass.bMaySuspend };
 	}
 	if ( !pScheduler->submitBatch( { m_pBatchTasks, m_nPassCount, m_pBatchEdges, m_nEdgeCount }, m_pBatchHandles ) ) {
 		return false;
@@ -454,7 +467,7 @@ bool SIRTaskGraph::getSubmittedHandle( uint32_t nPass, SIRTaskHandle *pHandle ) 
 	if ( !m_bSubmitted || pHandle == nullptr || nPass >= m_nPassCount ) {
 		return false;
 	}
-	*pHandle = m_pBatchHandles[m_pReverse[nPass]];
+	*pHandle = m_pBatchHandles[m_pQueue[nPass]];
 	return true;
 }
 
@@ -481,6 +494,7 @@ bool SIRTaskGraph::queryExecution( SIRTaskGraphExecutionSummary *pSummary ) cons
 		case SIRTaskState::TaskQueued:
 		case SIRTaskState::TaskRunning:
 		case SIRTaskState::TaskAwaitingProvider:
+		case SIRTaskState::TaskSuspended:
 			++summary.nPending;
 			break;
 		default:
@@ -565,4 +579,31 @@ uint32_t SIRTaskGraph::firstOutgoing( uint32_t pass ) const noexcept
 uint32_t SIRTaskGraph::nextOutgoing( uint32_t edge ) const noexcept
 {
 	return m_bCompiled && edge < m_nEdgeCount ? m_pEdgeNext[edge] : UINT32_MAX;
+}
+
+// Cold compilation only. The reserved high bit separates raw CPU hazards
+// from GRDG object handles, which may be remapped to frame-local owners.
+bool SIRTaskGraph::externalConflict( uint32_t iBefore, uint32_t iAfter ) const noexcept
+{
+	if ( iBefore >= m_nPassCount || iAfter >= m_nPassCount ) {
+		return false;
+	}
+	const SIRTaskGraphPassRecord& rBefore = m_pPasses[iBefore];
+	const SIRTaskGraphPassRecord& rAfter = m_pPasses[iAfter];
+	for ( uint32_t i = rBefore.nFirstAccess; i < rBefore.nFirstAccess + rBefore.nAccessCount; ++i ) {
+		const SIRTaskGraphAccessRecord& a = m_pAccesses[i];
+		if ( !( a.keyResource.nHigh >> 63 ) ) {
+			continue;
+		}
+		for ( uint32_t j = rAfter.nFirstAccess; j < rAfter.nFirstAccess + rAfter.nAccessCount; ++j ) {
+			const SIRTaskGraphAccessRecord& b = m_pAccesses[j];
+			if ( a.keyResource.nLow != b.keyResource.nLow || a.keyResource.nHigh != b.keyResource.nHigh || !overlaps( a, b ) ) {
+				continue;
+			}
+			if ( a.eMode == SIRTaskGraphAccessMode::TaskGraphWrite || b.eMode == SIRTaskGraphAccessMode::TaskGraphWrite ) {
+				return true;
+			}
+		}
+	}
+	return false;
 }

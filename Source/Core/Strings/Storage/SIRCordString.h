@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CORD_STRING_H__
-#define __SIR_CORD_STRING_H__
+#ifndef __SIR_CORDSTRING_H__
+#define __SIR_CORDSTRING_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,20 +26,21 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Strings/SIRString.h>
 #include <Core/Strings/Storage/SIRSharedString.h>
+#include <Core/Strings/Storage/SIRSegmentedText.h>
 
 // Bounded circular sequence of shared immutable chunks. The caller provides an array
 // of default-constructed, exclusively reserved SIRSharedString slots for the cord lifetime.
 // Append/prepend share bytes, never flatten or move existing chunks. Single writer.
-class SIRCordString final
+class SIRCordEditor final
 {
 public:
-	explicit SIRCordString( void ) noexcept;
-	explicit SIRCordString( SIRSharedString *pSlots, uint32_t nCapacity ) noexcept;
-	explicit SIRCordString( const SIRCordString& ) = delete;
-	explicit SIRCordString( SIRCordString&& ) = delete;
-	~SIRCordString() noexcept;
-	SIRCordString& operator=( const SIRCordString& ) = delete;
-	SIRCordString& operator=( SIRCordString&& ) = delete;
+	explicit SIRCordEditor( void ) noexcept;
+	explicit SIRCordEditor( SIRSharedString *pSlots, uint32_t nCapacity ) noexcept;
+	explicit SIRCordEditor( const SIRCordEditor& ) = delete;
+	explicit SIRCordEditor( SIRCordEditor&& ) = delete;
+	~SIRCordEditor() noexcept;
+	SIRCordEditor& operator=( const SIRCordEditor& ) = delete;
+	SIRCordEditor& operator=( SIRCordEditor&& ) = delete;
 
 	[[nodiscard]] uint32_t getByteLength( void ) const noexcept;
 	[[nodiscard]] uint32_t getChunkCount( void ) const noexcept;
@@ -51,9 +52,57 @@ public:
 	[[nodiscard]] bool tryGetByte( uint32_t iByte, char& nByte ) const noexcept;
 	[[nodiscard]] bool tryPrepend( const SIRSharedString& chunk ) noexcept;
 	[[nodiscard]] bool tryCopyTo( char *pszOutput, uint32_t nCapacity ) const noexcept;
+	[[nodiscard]] bool tryPublish( SIRStringPool& rPool, SIRString& rOutput ) const noexcept;
 	[[nodiscard]] bool tryPopFront( void ) noexcept;
 	[[nodiscard]] bool tryPopBack( void ) noexcept;
 	void clear( void ) noexcept;
+
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_get_chunk( uint32_t iChunk, SIRStringView& view ) const noexcept
+	{
+		return tryGetChunk( iChunk, view );
+	}
+
+	[[nodiscard]] bool try_append( const SIRSharedString& chunk ) noexcept
+	{
+		return tryAppend( chunk );
+	}
+
+	[[nodiscard]] bool try_enable_index( uint32_t *pIndex, uint32_t nEntries ) noexcept
+	{
+		return tryEnableIndex( pIndex, nEntries );
+	}
+
+	[[nodiscard]] bool try_append_owned( SIRSharedString& chunk ) noexcept
+	{
+		return tryAppendOwned( chunk );
+	}
+
+	[[nodiscard]] bool try_get_byte( uint32_t iByte, char& nByte ) const noexcept
+	{
+		return tryGetByte( iByte, nByte );
+	}
+
+	[[nodiscard]] bool try_prepend( const SIRSharedString& chunk ) noexcept
+	{
+		return tryPrepend( chunk );
+	}
+
+	[[nodiscard]] bool try_copy_to( char *pszOutput, uint32_t nCapacity ) const noexcept
+	{
+		return tryCopyTo( pszOutput, nCapacity );
+	}
+
+	[[nodiscard]] bool try_pop_front( void ) noexcept
+	{
+		return tryPopFront();
+	}
+
+	[[nodiscard]] bool try_pop_back( void ) noexcept
+	{
+		return tryPopBack();
+	}
 
 private:
 	[[nodiscard]] uint32_t indexOf( uint32_t iChunk ) const noexcept;
@@ -71,4 +120,39 @@ private:
 	uint32_t m_nLength{};
 };
 
-#endif // __SIR_CORD_STRING_H__
+// Published cord values are scoped, immutable segmented records. The base
+// performs transactional copy-on-write edits; chunks share physical blocks.
+class SIRCordString final : public SIRString
+{
+public:
+	SIRCordString( const SIRCordString& rOther ) = default;
+	SIRCordString( SIRCordString&& rOther ) noexcept = default;
+	SIRCordString& operator=( const SIRCordString& rOther ) = default;
+	SIRCordString& operator=( SIRCordString&& rOther ) noexcept = default;
+	~SIRCordString( void ) noexcept = default;
+
+	static bool try_clone_construct( SIRCordString *pDestination, const SIRCordString& rSource ) noexcept
+	{
+		return tryCloneOwner( pDestination, rSource );
+	}
+
+	using SIRString::operator=;
+	explicit SIRCordString( void ) noexcept;
+	explicit SIRCordString( SIRStringPool& rPool, uint32_t nChunks = 4096 ) noexcept;
+	uint32_t getChunkCount( void ) const noexcept;
+	bool tryGetChunk( uint32_t iChunk, SIRStringView& rView ) const noexcept;
+	using SIRString::tryAppend;
+	bool tryAppendOwned( SIRSharedString& rChunk ) noexcept;
+	bool tryPrepend( const SIRSharedString& rChunk ) noexcept;
+	bool tryPopFront( void ) noexcept;
+	bool tryPopBack( void ) noexcept;
+	bool try_get_chunk( uint32_t iChunk, SIRStringView& rView ) const noexcept { return tryGetChunk( iChunk, rView ); }
+	bool try_append_owned( SIRSharedString& rChunk ) noexcept { return tryAppendOwned( rChunk ); }
+	bool try_prepend( const SIRSharedString& rChunk ) noexcept { return tryPrepend( rChunk ); }
+	// Chunk removal is distinct from the inherited single-byte try_pop_back().
+	bool try_pop_front_chunk( void ) noexcept { return tryPopFront(); }
+	bool try_pop_front( void ) noexcept { return tryPopFront(); }
+	bool try_pop_back_chunk( void ) noexcept { return tryPopBack(); }
+};
+
+#endif // __SIR_CORDSTRING_H__

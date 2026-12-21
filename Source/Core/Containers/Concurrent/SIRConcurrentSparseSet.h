@@ -13,20 +13,24 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONCURRENT_SPARSE_SET_H__
-#define __SIR_CONCURRENT_SPARSE_SET_H__
+#ifndef __SIR_CONCURRENTSPARSESET_H__
+#define __SIR_CONCURRENTSPARSESET_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
-#include <Core/Containers/Detail/SIRConcurrentRingOps.h>
 #include <Core/Containers/Sequences/SIRVector.h>
 #include <Core/Platform/Shared/Threading/SIRSyncAdvanced.h>
 #include <Core/Platform/Shared/Threading/SIRScopedLock.h>
-#include <Core/Containers/Detail/SIRConcurrentLockOps.h>
+#include <Core/Containers/Detail/SIRConcurrentStorage.h>
+#include <Core/Containers/Detail/SIRConcurrentRingOps.h>
+#include <Core/Containers/Detail/SIRConcurrentReadGuard.h>
+#include <Core/Containers/Detail/SIRContainerValidation.h>
 
 // Dense storage per shard and bounded direct key-to-dense mapping. A shard
 // owns both index planes, so swap erasure cannot race a lookup. No unlocked
@@ -35,19 +39,20 @@ template <typename T, uint32_t ShardCount = 16, typename Lock = SIRReadMostlyMut
 class SIRConcurrentSparseSet
 {
 	static_assert( ShardCount > 0 && ( ShardCount & ( ShardCount - 1 ) ) == 0, "Shard count must be a power of two" );
-	static_assert(
-		std::is_trivially_copyable<T>::value && std::is_nothrow_copy_constructible<T>::value && std::is_nothrow_copy_assignable<T>::value,
-		"Initial sparse-set payload must be trivial and nonthrowing"
-	);
+	static_assert( std::is_trivially_copyable<T>::value && std::is_nothrow_copy_constructible<T>::value && std::is_nothrow_copy_assignable<T>::value,
+		"Initial sparse-set payload must be trivial and nonthrowing" );
 
 public:
-	explicit SIRConcurrentSparseSet( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRConcurrentSparseSet( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Shards( pAllocator )
 	{
 	}
 
 	SIRConcurrentSparseSet( const SIRConcurrentSparseSet& ) = delete;
 	SIRConcurrentSparseSet& operator=( const SIRConcurrentSparseSet& ) = delete;
+	SIRConcurrentSparseSet( SIRConcurrentSparseSet&& ) = delete;
+	SIRConcurrentSparseSet& operator=( SIRConcurrentSparseSet&& ) = delete;
+	~SIRConcurrentSparseSet( void ) = default;
 
 	bool initialize( uint32_t nKeys, uint32_t nMaxEntries ) noexcept
 	{
@@ -107,6 +112,28 @@ public:
 		return true;
 	}
 
+	bool contains( uint32_t iKey ) const noexcept
+	{
+		if ( iKey >= m_nKeys ) {
+			return false;
+		}
+		const Shard& rShard = m_Shards[iKey & m_nShardMask];
+		const uint32_t iLocal = iKey >> m_nShardShift;
+		SIRConcurrentReadGuard<Lock> lock( rShard.Mutex );
+		return rShard.Sparse[iLocal] != 0;
+	}
+
+	uint32_t count( uint32_t iKey ) const noexcept
+	{
+		return contains( iKey ) ? 1u : 0u;
+	}
+
+	T get_or( uint32_t iKey, const T& rFallback ) const noexcept
+	{
+		T value( rFallback );
+		return try_find( iKey, value ) ? value : rFallback;
+	}
+
 	bool try_find( uint32_t iKey, T& rValue ) const noexcept
 	{
 		if ( iKey >= m_nKeys ) {
@@ -163,8 +190,8 @@ public:
 		if ( output.rValues.size() < rKeys.size() || output.rFound.size() < rKeys.size() ) {
 			return false;
 		}
-		SIR_CONTAINER_REQUIRE( iShard < m_Shards.size(), false );
-		SIR_CONTAINER_REQUIRE( rKeys.empty() || ( rKeys.data() != nullptr && output.rValues.data() != nullptr && output.rFound.data() != nullptr ), false );
+		SIR_CONTAINER_TRY_REQUIRE( iShard < m_Shards.size(), false );
+		SIR_CONTAINER_TRY_REQUIRE( rKeys.empty() || ( rKeys.data() != nullptr && output.rValues.data() != nullptr && output.rFound.data() != nullptr ), false );
 #if SIR_CONTAINER_VALIDATE
 		for ( size_t i = 0; i < rKeys.size(); ++i ) {
 			if ( rKeys[i] >= m_nKeys || ( rKeys[i] & m_nShardMask ) != iShard ) {
@@ -200,6 +227,11 @@ private:
 			  Dense( pAllocator )
 		{
 		}
+		Shard( const Shard& ) = delete;
+		Shard& operator=( const Shard& ) = delete;
+		Shard( Shard&& ) = delete;
+		Shard& operator=( Shard&& ) = delete;
+		~Shard( void ) = default;
 
 		mutable Lock Mutex;
 		SIRVector<uint32_t> Sparse;
@@ -213,4 +245,4 @@ private:
 	uint32_t m_nShardShift = 0;
 };
 
-#endif // __SIR_CONCURRENT_SPARSE_SET_H__
+#endif // __SIR_CONCURRENTSPARSESET_H__

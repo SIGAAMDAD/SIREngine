@@ -22,15 +22,19 @@ static bool sirHiZHistoryValidCompletion( uint32_t nGeneration, const sirGraphic
 
 static void sirHiZHistoryRecordCompletion( sirGraphicsCompletionSet_t *pSet, const sirGraphicsCompletion_t& completion ) noexcept
 {
-	const uint32_t iQueue = static_cast<uint32_t>(completion.eQueue);
+	const uint32_t iQueue = static_cast<uint32_t>( completion.eQueue );
 	pSet->nQueueMask |= 1U << iQueue;
 	if ( completion.nValue > pSet->szQueueValues[iQueue] ) {
 		pSet->szQueueValues[iQueue] = completion.nValue;
 	}
 }
 
-SIRGraphicsResult sirHiZHistoryCreate( SIRRenderingDevice& device, const SIRHiZDispatchPlan& plan, const SIRVisibilityView& view,
-                                         SIRHiZHistoryBacking *pBacking ) noexcept
+SIRGraphicsResult sirHiZHistoryCreate(
+	SIRRenderingDevice& device,
+	const SIRHiZDispatchPlan& plan,
+	const SIRVisibilityView& view,
+	SIRHiZHistoryBacking *pBacking
+) noexcept
 {
 	if ( pBacking == nullptr ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
@@ -45,25 +49,28 @@ SIRGraphicsResult sirHiZHistoryCreate( SIRRenderingDevice& device, const SIRHiZD
 	if ( view.eDepthConvention != SIRVisibilityDepthConvention::VisibilityReverseZ || view.nSampleCount != 1 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_UNSUPPORTED;
 	}
-	if ( view.eDepthFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D16_UNORM && view.eDepthFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D24_UNORM_S8_UINT &&
-	     view.eDepthFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D32_FLOAT ) {
+	if ( view.eDepthFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D16_UNORM &&
+		 view.eDepthFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D24_UNORM_S8_UINT &&
+		 view.eDepthFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_D32_FLOAT ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 	const sirGraphicsTextureDesc_t& texture = plan.pyramid;
 	if ( texture.nWidth == 0 || texture.nHeight == 0 || texture.nWidth != view.nWidth || texture.nHeight != view.nHeight ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	if ( texture.eFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_R32_FLOAT || texture.eDimension != SIRGraphicsTextureDimension::SIR_GRAPHICS_TEXTURE_2D || texture.nDepth != 1 ) {
+	if ( texture.eFormat != SIRGraphicsFormat::SIR_GRAPHICS_FORMAT_R32_FLOAT || texture.eDimension != SIRGraphicsTextureDimension::SIR_GRAPHICS_TEXTURE_2D ||
+		 texture.nDepth != 1 ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 	if ( texture.nArrayLayers != 1 || texture.nSampleCount != 1 || texture.eMemory != SIRGraphicsMemoryClass::SIR_GRAPHICS_MEMORY_GPU_LOCAL ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	constexpr uint32_t REQUIRED_USAGE = static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED) | static_cast<uint32_t>(SIRGraphicsUsage::SIR_GRAPHICS_USAGE_STORAGE);
+	constexpr uint32_t REQUIRED_USAGE = static_cast<uint32_t>( SIRGraphicsUsage::SIR_GRAPHICS_USAGE_SAMPLED ) |
+		static_cast<uint32_t>( SIRGraphicsUsage::SIR_GRAPHICS_USAGE_STORAGE );
 	if ( ( texture.nUsage & REQUIRED_USAGE ) != REQUIRED_USAGE ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
-	SIRHiZLayout layout {};
+	SIRHiZLayout layout{};
 	if ( sirHiZCalculateLayout( texture.nWidth, texture.nHeight, &layout ) != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
@@ -71,7 +78,7 @@ SIRGraphicsResult sirHiZHistoryCreate( SIRRenderingDevice& device, const SIRHiZD
 		return SIRGraphicsResult::SIR_GRAPHICS_INVALID_ARGUMENT;
 	}
 
-	sirGraphicsHandle_t hTexture {};
+	sirGraphicsHandle_t hTexture{};
 	const SIRGraphicsResult eResult = device.createTexture( texture, &hTexture );
 	if ( eResult != SIRGraphicsResult::SIR_GRAPHICS_SUCCESS ) {
 		return eResult;
@@ -80,7 +87,7 @@ SIRGraphicsResult sirHiZHistoryCreate( SIRRenderingDevice& device, const SIRHiZD
 		return SIRGraphicsResult::SIR_GRAPHICS_DRIVER_ERROR;
 	}
 
-	SIRHiZHistoryBacking backing {};
+	SIRHiZHistoryBacking backing{};
 	backing.hPyramid = hTexture;
 	backing.producerView = view;
 	backing.lastUse.nDeviceGeneration = nGeneration;
@@ -109,8 +116,12 @@ SIRGraphicsResult sirHiZHistoryPublish( SIRHiZHistoryBacking *pBacking, const si
 	return SIRGraphicsResult::SIR_GRAPHICS_SUCCESS;
 }
 
-bool sirHiZHistoryTryRead( const SIRHiZHistoryBacking& backing, const SIRVisibilityView& current, sirGraphicsHandle_t *pTexture,
-                           sirGraphicsCompletion_t *pWait ) noexcept
+bool sirHiZHistoryTryRead(
+	const SIRHiZHistoryBacking& backing,
+	const SIRVisibilityView& current,
+	sirGraphicsHandle_t *pTexture,
+	sirGraphicsCompletion_t *pWait
+) noexcept
 {
 	if ( pTexture == nullptr || pWait == nullptr || !backing.bPublished || backing.hPyramid.nGeneration == 0 ) {
 		return false;

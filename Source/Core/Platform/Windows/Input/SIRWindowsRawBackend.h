@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WINDOWS_RAW_BACKEND_H__
-#define __SIR_WINDOWS_RAW_BACKEND_H__
+#ifndef __SIR_WINDOWSRAWBACKEND_H__
+#define __SIR_WINDOWSRAWBACKEND_H__
 
 #include <Core/SIRPCH.h>
 
@@ -49,4 +49,4 @@ private:
 	void *m_pWindow;
 };
 
-#endif // __SIR_WINDOWS_RAW_BACKEND_H__
+#endif // __SIR_WINDOWSRAWBACKEND_H__

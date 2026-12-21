@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_GENERAL_HEAP_H__
-#define __SIR_GENERAL_HEAP_H__
+#ifndef __SIR_GENERALHEAP_H__
+#define __SIR_GENERALHEAP_H__
 
 #include <Core/SIRPCH.h>
 
@@ -47,8 +47,8 @@ struct SIRGeneralHeapConfig
 	SIRMemorySegment *pSmallSegment;
 	SIRMemorySegment *pMediumSegment;
 	SIRMemorySegment *pLargeSegment;
-	uint32_t nSmallMaximumBytes;
-	uint32_t nLargeMinimumBytes;
+	uint32_t nSmallMaximumBytes = 2048;
+	uint32_t nLargeMinimumBytes = 4096;
 	bool bUseTLSF;
 	SIRPageRunAllocator *pPageRuns = nullptr;
 	bool bUsePageRuns = false;
@@ -83,6 +83,7 @@ public:
 
 	bool init( const SIRGeneralHeapConfig& config );
 	bool isConfiguredForDomain( SIRMemoryDomain eDomain ) const noexcept;
+	const SIRMemorySegment *getBudgetSegment( void ) const noexcept;
 	// Worker entry/exit can be explicitly tied to the engine worker lifecycle.
 	bool attachThread( void );
 	bool detachThread( void );
@@ -108,6 +109,8 @@ private:
 	void *allocMedium( size_t nBytes, size_t nAlignment );
 	void *allocLarge( size_t nBytes, size_t nAlignment );
 	void buildRoutes( void );
+	const SIRMemorySegment *segmentForRoute( uint32_t iRoute ) const noexcept;
+	bool routeContains( uint32_t iRoute, uintptr_t nPointer ) const noexcept;
 
 	struct SIRRouteRange
 	{
@@ -118,7 +121,7 @@ private:
 	static bool overlap( const SIRMemorySegment *pA, const SIRMemorySegment *pB );
 
 	SIRGeneralHeapConfig m_Config;
-	SIRRouteRange m_Ranges[4]{};
+	SIRRouteRange m_SmallRange{};
 	uintptr_t m_nRouteBase = 0;
 	uint64_t m_nRouteSpan = 0;
 	uint32_t m_nRouteShift = 0;
@@ -130,4 +133,7 @@ private:
 	bool m_bInitialized;
 };
 
-#endif // __SIR_GENERAL_HEAP_H__
+// Process-wide heap; initialized and shut down by the engine composition root.
+SIRGeneralHeap& getDefaultHeap( void ) noexcept;
+
+#endif // __SIR_GENERALHEAP_H__

@@ -482,12 +482,10 @@ SIRNativeInputDriverX11::SIRNativeInputDriverX11( SIRSPSCEventRing<SIREventData,
 {
 }
 
-bool SIRNativeInputDriverX11::configureStorage(
-	SIRLinearAllocator& rArena,
+bool SIRNativeInputDriverX11::configureStorage( SIRLinearAllocator& rArena,
 	const SIRContainerAllocator& rAllocator,
 	uint32_t nGamepads,
-	uint32_t nContacts
-) noexcept
+	uint32_t nContacts ) noexcept
 {
 	if ( m_pDisplay || m_nContactCapacity != 0 || nContacts == 0 ) {
 		return false;
@@ -600,14 +598,15 @@ void SIRNativeInputDriverX11::detachWindow( bool bConnectionLost ) noexcept
 
 void SIRNativeInputDriverX11::updateKeyboardMap( void ) noexcept
 {
-	for ( SIRScancode& eScancode : m_szScancodes ) {
-		eScancode = SIRScancode::Unknown;
+	for ( uint32_t iIndex = 0; iIndex < m_szScancodes.size(); ++iIndex ) {
+		m_szScancodes[iIndex] = SIRScancode::Unknown;
 	}
 	XkbDescPtr pKeyboardMap = XkbGetMap( m_pDisplay, 0, XkbUseCoreKbd );
 	if ( pKeyboardMap ) {
 		if ( XkbGetNames( m_pDisplay, XkbKeyNamesMask, pKeyboardMap ) == Success && pKeyboardMap->names && pKeyboardMap->names->keys ) {
 			for ( unsigned iIndex = pKeyboardMap->min_key_code; iIndex <= pKeyboardMap->max_key_code; ++iIndex ) {
-				for ( const auto& entry : s_szKeyNames ) {
+				for ( uint32_t iName = 0; iName < sizeof( s_szKeyNames ) / sizeof( s_szKeyNames[0] ); ++iName ) {
+					const SIRX11KeyName& entry = s_szKeyNames[iName];
 					if ( std::memcmp( pKeyboardMap->names->keys[iIndex].name, entry.szName, XkbKeyNameLength ) == 0 ) {
 						m_szScancodes[iIndex] = entry.eCode;
 						break;
@@ -649,7 +648,7 @@ bool SIRNativeInputDriverX11::isKeyPressed( SIRKeycode eKey ) const noexcept
 	}
 
 	for ( const SIRKeyboardEvent& inputState : m_szKeys ) {
-		if ( inputState.down && inputState.keycode == static_cast<uint32_t>( eKey ) ) {
+		if ( inputState.down && inputState.keycode == eKey ) {
 			return true;
 		}
 	}
@@ -677,7 +676,7 @@ void SIRNativeInputDriverX11::keyEvent( unsigned nCode, bool bDown, unsigned nSt
 	if ( nCode >= m_szKeys.size() ) {
 		return;
 	}
-	auto& keyState = m_szKeys[nCode];
+	SIRKeyboardEvent& keyState = m_szKeys[nCode];
 	const bool bHeld = keyState.down;
 	if ( !bHeld && !bDown ) {
 		return;
@@ -685,13 +684,13 @@ void SIRNativeInputDriverX11::keyEvent( unsigned nCode, bool bDown, unsigned nSt
 
 	// Keep the identity of a held key across a group switch or keyboard remap.
 	if ( !bHeld ) {
-		const auto nKeysym = XkbKeycodeToKeysym( m_pDisplay, nCode, XkbGroupForCoreState( nState ), 0 );
-		keyState.keycode = static_cast<uint32_t>( logicalKey( nKeysym ) );
+		const KeySym nKeysym = XkbKeycodeToKeysym( m_pDisplay, nCode, XkbGroupForCoreState( nState ), 0 );
+		keyState.keycode = logicalKey( nKeysym );
 		keyState.nativeScancode = static_cast<uint16_t>( nCode );
-		keyState.scancode = static_cast<uint32_t>( m_szScancodes[nCode] );
+		keyState.scancode = m_szScancodes[nCode];
 		keyState.windowId = m_nWindowId;
 	}
-	const auto eLogical = static_cast<SIRKeycode>( keyState.keycode );
+	const SIRKeycode eLogical = static_cast<SIRKeycode>( keyState.keycode );
 	const uint16_t nSideModifier = modifierForKey( eLogical );
 
 	m_nModifiers = bDown ? m_nModifiers | nSideModifier : m_nModifiers & ~nSideModifier;
@@ -718,21 +717,21 @@ void SIRNativeInputDriverX11::keyEvent( unsigned nCode, bool bDown, unsigned nSt
 		nState = bDown ? nState | m_nLevel5Mask : nState & ~m_nLevel5Mask;
 	}
 
-	keyState.modifiers = m_nModifiers;
+	keyState.modifiers = static_cast<SIRKeyModifier>( m_nModifiers );
 	if ( nState & LockMask ) {
-		keyState.modifiers |= static_cast<uint16_t>( SIRKeyModifier::CapsLock );
+		keyState.modifiers |= SIRKeyModifier::CapsLock;
 	}
 	if ( nState & m_nNumMask ) {
-		keyState.modifiers |= static_cast<uint16_t>( SIRKeyModifier::NumLock );
+		keyState.modifiers |= SIRKeyModifier::NumLock;
 	}
 	if ( nState & m_nScrollMask ) {
-		keyState.modifiers |= static_cast<uint16_t>( SIRKeyModifier::ScrollLock );
+		keyState.modifiers |= SIRKeyModifier::ScrollLock;
 	}
 	if ( nState & m_nModeMask ) {
-		keyState.modifiers |= static_cast<uint16_t>( SIRKeyModifier::Mode );
+		keyState.modifiers |= SIRKeyModifier::Mode;
 	}
 	if ( nState & m_nLevel5Mask ) {
-		keyState.modifiers |= static_cast<uint16_t>( SIRKeyModifier::Level5 );
+		keyState.modifiers |= SIRKeyModifier::Level5;
 	}
 
 	SIREventData eventData{};
@@ -752,7 +751,7 @@ void SIRNativeInputDriverX11::buttonEvent( SIRMouseButton eButton, bool bDown ) 
 
 	SIREventData eventData{};
 	eventData.type = bDown ? SIREventType::MouseButtonDown : SIREventType::MouseButtonUp;
-	eventData.button = { m_nWindowId, 0, static_cast<uint8_t>( eButton ), bDown, 1, 0, m_fX, m_fY };
+	eventData.button = { m_nWindowId, 0, eButton, bDown, 1, 0, m_fX, m_fY };
 
 	publish( eventData );
 }
@@ -797,7 +796,15 @@ void SIRNativeInputDriverX11::processMouseButtonEvent( const XEvent& nativeEvent
 
 			SIREventData eventData{};
 			eventData.type = SIREventType::MouseWheel;
-			eventData.wheel = { m_nWindowId, 0, static_cast<float>( nHorizontal ), static_cast<float>( nVertical ), 0, m_fX, m_fY, nHorizontal, nVertical };
+			eventData.wheel = { m_nWindowId,
+				0,
+				static_cast<float>( nHorizontal ),
+				static_cast<float>( nVertical ),
+				SIRMouseWheelDirection::Normal,
+				m_fX,
+				m_fY,
+				nHorizontal,
+				nVertical };
 			publish( eventData );
 		}
 	} else if ( nNativeButton > 0 && nNativeButton <= 20 ) {
@@ -897,7 +904,7 @@ void SIRNativeInputDriverX11::extensionEvent( const XEvent& nativeEvent ) noexce
 	}
 	SIREventData eventData{};
 	if ( cookie.evtype == XI_RawMotion && m_bFocused && m_bRawMotion ) {
-		const auto& raw = *static_cast<const XIRawEvent *>( cookie.data );
+		const XIRawEvent& raw = *static_cast<const XIRawEvent *>( cookie.data );
 		// Valuator arrays contain only set mask bits, in ascending axis order.
 		const double *pValues = raw.raw_values;
 		float fDeltaX = 0;
@@ -918,10 +925,10 @@ void SIRNativeInputDriverX11::extensionEvent( const XEvent& nativeEvent ) noexce
 	}
 #ifdef XI_TouchBegin
 	else if ( cookie.evtype == XI_TouchBegin || cookie.evtype == XI_TouchUpdate || cookie.evtype == XI_TouchEnd ) {
-		const auto& touch = *static_cast<const XIDeviceEvent *>( cookie.data );
+		const XIDeviceEvent& touch = *static_cast<const XIDeviceEvent *>( cookie.data );
 		if ( touch.event == m_hWindow && m_nWidth > 0 && m_nHeight > 0 ) {
-			const auto nDeviceId = static_cast<uint64_t>( touch.sourceid );
-			const auto nFingerId = static_cast<uint64_t>( static_cast<unsigned>( touch.detail ) );
+			const uint64_t nDeviceId = static_cast<uint64_t>( touch.sourceid );
+			const uint64_t nFingerId = static_cast<uint64_t>( static_cast<unsigned>( touch.detail ) );
 			const float fX = clampUnitInterval( static_cast<float>( touch.event_x / m_nWidth ) );
 			const float fY = clampUnitInterval( static_cast<float>( touch.event_y / m_nHeight ) );
 			SIRTouchFingerEvent *contactIt = m_Contacts.begin();

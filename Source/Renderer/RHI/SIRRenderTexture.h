@@ -16,6 +16,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_RENDER_TEXTURE_H__
 #define __SIR_RENDER_TEXTURE_H__
 
+#include "Core/Platform/SIRCompiler.h"
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -27,34 +28,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include "SIRRenderResource.h"
 #include "SIRRenderTypes.h"
 
-/**
- * @brief Describes the properties of a render texture.
- */
-struct SIRRenderTextureDesc
-{
-	SIRSpan<const uint8_t> data;
-
-	uint32_t nWidth;
-	uint32_t nHeight;
-
-	uint32_t nArrayLayers;
-	uint32_t nMipCount;
-
-	uint32_t nMultisampleSamples;
-
-	SIRRenderTextureDimension eDimension;
-
-	SIRRenderFormat eFormat;
-
-	SIRRenderTextureFilter eFilter;
-};
-
-class SIRRenderTexture : public SIRRenderResource
+class SIRRenderTexture : public virtual SIRRenderResource
 {
 public:
 	SIRRenderTexture( const SIRRenderTexture& rOther ) noexcept;
 	SIRRenderTexture( SIRRenderTexture&& rOther ) noexcept;
-	virtual ~SIRRenderTexture() noexcept = default;
+	~SIRRenderTexture() noexcept override = default;
 
 	SIRRenderTexture& operator=( const SIRRenderTexture& rOther ) noexcept;
 	SIRRenderTexture& operator=( SIRRenderTexture&& rOther ) noexcept;
@@ -63,39 +42,39 @@ public:
 	 * @brief Returns the texture's width.
 	 * @return The width of the texture.
 	 */
-	constexpr uint32_t getWidth( void ) const noexcept;
+	SIR_NODISCARD uint32_t getWidth( void ) const noexcept;
 
 	/**
 	 * @brief Returns the texture's height.
 	 * @return The height of the texture.
 	 */
-	constexpr uint32_t getHeight( void ) const noexcept;
+	SIR_NODISCARD uint32_t getHeight( void ) const noexcept;
 
 	/**
 	 * @brief Returns the texture's dimension.
 	 * @return The dimension of the texture.
 	 */
-	constexpr SIRRenderTextureDimension getDimension( void ) const noexcept;
+	SIR_NODISCARD SIRRenderTextureDimension getDimension( void ) const noexcept;
 
 	/**
 	 * @brief Returns the texture's format.
 	 * @return The format of the texture.
 	 */
-	constexpr SIRRenderFormat getFormat( void ) const noexcept;
+	SIR_NODISCARD SIRRenderFormat getFormat( void ) const noexcept;
 
 	/**
 	 * @brief Clears the texture's storage.
 	 * @param rRegion The region of the texture's storage to clear.
 	 * @return The result of the clear operation.
 	 */
-	virtual SIRRenderResult clear( const SIRRenderRect& rRegion ) noexcept = 0;
+	SIR_NODISCARD virtual SIRRenderResult clear( const SIRRenderRect& rRegion ) noexcept = 0;
 
 	/**
 	 * @brief Copies memory from the texture's storage into another texture.
 	 * @param pDest The destination texture to copy the storage into.
 	 * @return The result of the copy operation.
 	 */
-	virtual SIRRenderResult copy( SIRResourceWritePtr<SIRRenderTexture>& pDest, const SIRRenderRect& rRegion ) noexcept = 0;
+	SIR_NODISCARD virtual SIRRenderResult copy( SIRResourceWritePtr<SIRRenderTexture>& pDest, const SIRRenderRect& rRegion ) noexcept = 0;
 
 	/**
 	 * @brief Copies memory from the texture's storage into rDest. The size of which is determined by rRegion
@@ -103,7 +82,7 @@ public:
 	 * @param rRegion The size of the memory to copy into rDest.
 	 * @return The result of the copy operation.
 	 */
-	virtual SIRRenderResult read( SIRSpan<uint8_t>& rDest, const SIRRenderRect& rRegion ) noexcept = 0;
+	SIR_NODISCARD virtual SIRRenderResult read( SIRSpan<uint8_t>& rDest, const SIRRenderRect& rRegion ) noexcept = 0;
 
 	/**
 	 * @brief Uploads data to the texture's storage.
@@ -112,7 +91,7 @@ public:
 	 * @param rTargetRegion The region into the texture's storage to overwrite.
 	 * @return The result of the upload operation.
 	 */
-	virtual SIRRenderResult upload(
+	SIR_NODISCARD virtual SIRRenderResult upload(
 		const SIRSpan<const uint8_t>& rSource,
 		const SIRRenderRect& rSourceRegion,
 		const SIRRenderRect& rTargetRegion
@@ -123,33 +102,33 @@ protected:
 		: SIRRenderResource( pDevice ),
 		  m_nWidth( rDesc.nWidth ),
 		  m_nHeight( rDesc.nHeight ),
-		  m_eDimension( rDesc.eDimension ),
-		  m_eFormat( rDesc.eFormat )
+		  m_eFormat( rDesc.eFormat ),
+		  m_eDimension( rDesc.eDimension )
 	{
 	}
 
 	uint32_t m_nWidth;
 	uint32_t m_nHeight;
-	SIRRenderTextureDimension m_eDimension;
 	SIRRenderFormat m_eFormat;
+	SIRRenderTextureDimension m_eDimension;
 };
 
-SIR_FORCEINLINE constexpr uint32_t SIRRenderTexture::getWidth( void ) const noexcept
+SIR_FORCEINLINE uint32_t SIRRenderTexture::getWidth( void ) const noexcept
 {
 	return m_nWidth;
 }
 
-SIR_FORCEINLINE constexpr uint32_t SIRRenderTexture::getHeight( void ) const noexcept
+SIR_FORCEINLINE uint32_t SIRRenderTexture::getHeight( void ) const noexcept
 {
 	return m_nHeight;
 }
 
-SIR_FORCEINLINE constexpr SIRRenderTextureDimension SIRRenderTexture::getDimension( void ) const noexcept
+SIR_FORCEINLINE SIRRenderTextureDimension SIRRenderTexture::getDimension( void ) const noexcept
 {
 	return m_eDimension;
 }
 
-SIR_FORCEINLINE constexpr SIRRenderFormat SIRRenderTexture::getFormat( void ) const noexcept
+SIR_FORCEINLINE SIRRenderFormat SIRRenderTexture::getFormat( void ) const noexcept
 {
 	return m_eFormat;
 }

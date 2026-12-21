@@ -1,13 +1,22 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_INTRUSIVELIST_H__
 #define __SIR_INTRUSIVELIST_H__
 
-#include <Core/Containers/Detail/SIRContainerValidation.h>
 #include <Core/SIRPCH.h>
-#include <iterator>
-#include <type_traits>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -15,7 +24,13 @@
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+
+#include <iterator>
+#include <type_traits>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Memory/Storage/SIRStorageTypes.h>
 #include <stdint.h>
@@ -49,50 +64,56 @@ public:
 		using pointer = typename std::conditional<IS_CONST, const value_type *, value_type *>::type;
 		using reference = typename std::conditional<IS_CONST, const value_type&, value_type&>::type;
 
-		IteratorBase( void ) noexcept = default;
+		constexpr IteratorBase( void ) noexcept = default;
 
-		explicit IteratorBase( pointer pLink ) noexcept
+		constexpr IteratorBase( const IteratorBase& ) noexcept = default;
+		constexpr IteratorBase( IteratorBase&& ) noexcept = default;
+		constexpr IteratorBase& operator=( const IteratorBase& ) noexcept = default;
+		constexpr IteratorBase& operator=( IteratorBase&& ) noexcept = default;
+		~IteratorBase( void ) = default;
+
+		explicit constexpr IteratorBase( pointer pLink ) noexcept
 			: m_pLink( pLink )
 		{
 		}
 
 		template <bool OTHER_CONST, typename std::enable_if<IS_CONST && !OTHER_CONST, int>::type = 0>
-		IteratorBase( const IteratorBase<OTHER_CONST>& rOther ) noexcept
+		constexpr IteratorBase( const IteratorBase<OTHER_CONST>& rOther ) noexcept
 			: m_pLink( rOther.m_pLink )
 		{
 		}
 
-		reference operator*( void ) const noexcept
+		constexpr reference operator*( void ) const
 		{
-			SIR_ASSERT( m_pLink != nullptr );
+			SIR_ASSERT( ( m_pLink != nullptr ) && "SIRIntrusiveList::operator*: m_pLink != nullptr" );
 			return *m_pLink;
 		}
 
-		pointer operator->( void ) const noexcept
+		constexpr pointer operator->( void ) const noexcept
 		{
 			return m_pLink;
 		}
 
-		IteratorBase& operator++( void ) noexcept
+		constexpr IteratorBase& operator++( void )
 		{
-			SIR_ASSERT( m_pLink != nullptr );
+			SIR_ASSERT( ( m_pLink != nullptr ) && "SIRIntrusiveList::operator++: m_pLink != nullptr" );
 			m_pLink = m_pLink->pNext;
 			return *this;
 		}
 
-		IteratorBase operator++( int ) noexcept
+		constexpr IteratorBase operator++( int )
 		{
 			IteratorBase old( *this );
 			++*this;
 			return old;
 		}
 
-		bool operator==( const IteratorBase& rOther ) const noexcept
+		constexpr bool operator==( const IteratorBase& rOther ) const noexcept
 		{
 			return m_pLink == rOther.m_pLink;
 		}
 
-		bool operator!=( const IteratorBase& rOther ) const noexcept
+		constexpr bool operator!=( const IteratorBase& rOther ) const noexcept
 		{
 			return !( *this == rOther );
 		}
@@ -104,32 +125,45 @@ public:
 	using iterator = IteratorBase<false>;
 	using const_iterator = IteratorBase<true>;
 
-	iterator begin( void ) noexcept
+	explicit SIRIntrusiveList( void ) noexcept = default;
+
+	~SIRIntrusiveList() noexcept
+	{
+		clear();
+	}
+
+	SIRIntrusiveList( const SIRIntrusiveList& ) = delete;
+	SIRIntrusiveList& operator=( const SIRIntrusiveList& ) = delete;
+	SIRIntrusiveList( SIRIntrusiveList&& ) = delete;
+	SIRIntrusiveList& operator=( SIRIntrusiveList&& ) = delete;
+
+
+	constexpr iterator begin( void ) noexcept
 	{
 		return iterator( m_pHead );
 	}
 
-	iterator end( void ) noexcept
+	constexpr iterator end( void ) noexcept
 	{
 		return iterator();
 	}
 
-	const_iterator begin( void ) const noexcept
+	constexpr const_iterator begin( void ) const noexcept
 	{
 		return const_iterator( m_pHead );
 	}
 
-	const_iterator end( void ) const noexcept
+	constexpr const_iterator end( void ) const noexcept
 	{
 		return const_iterator();
 	}
 
-	const_iterator cbegin( void ) const noexcept
+	constexpr const_iterator cbegin( void ) const noexcept
 	{
 		return begin();
 	}
 
-	const_iterator cend( void ) const noexcept
+	constexpr const_iterator cend( void ) const noexcept
 	{
 		return end();
 	}
@@ -156,34 +190,32 @@ public:
 		return try_remove( m_pTail );
 	}
 
-	explicit SIRIntrusiveList( void ) noexcept = default;
-
-	~SIRIntrusiveList() noexcept
-	{
-		clear();
-	}
-
-	SIRIntrusiveList( const SIRIntrusiveList& ) = delete;
-	SIRIntrusiveList& operator=( const SIRIntrusiveList& ) = delete;
-	SIRIntrusiveList( SIRIntrusiveList&& ) = delete;
-	SIRIntrusiveList& operator=( SIRIntrusiveList&& ) = delete;
-
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize;
 	}
 
-	bool empty( void ) const noexcept
+	constexpr bool empty( void ) const noexcept
 	{
 		return m_nSize == 0;
 	}
 
-	SIRIntrusiveLink *front( void ) const noexcept
+	constexpr SIRIntrusiveLink *front( void ) noexcept
 	{
 		return m_pHead;
 	}
 
-	SIRIntrusiveLink *back( void ) const noexcept
+	constexpr const SIRIntrusiveLink *front( void ) const noexcept
+	{
+		return m_pHead;
+	}
+
+	constexpr SIRIntrusiveLink *back( void ) noexcept
+	{
+		return m_pTail;
+	}
+
+	constexpr const SIRIntrusiveLink *back( void ) const noexcept
 	{
 		return m_pTail;
 	}
@@ -246,6 +278,25 @@ public:
 		pLink->pOwner = nullptr;
 		--m_nSize;
 		return true;
+	}
+
+	bool try_erase( iterator position, iterator& rNext ) noexcept
+	{
+		SIRIntrusiveLink *pLink = position.operator->();
+		if ( pLink == nullptr || pLink->pOwner != this ) {
+			rNext = end();
+			return false;
+		}
+		rNext = iterator( pLink->pNext );
+		return try_remove( pLink );
+	}
+
+	iterator erase( iterator position )
+	{
+		iterator next;
+		const bool bRemoved = try_erase( position, next );
+		SIR_ASSERT( bRemoved && "SIRIntrusiveList::erase: iterator does not belong to this list" );
+		return next;
 	}
 
 	void clear( void ) noexcept

@@ -15,9 +15,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Strings/Editing/SIRGapBuffer.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
-#include <Core/Strings/SIRStringOps.h>
-#include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
+#include <Core/Base/SIRAssertCore.h>
+#include <Core/Algorithms/SIRStringOps.h>
+#include <Core/Memory/SIRMemorySegment.h>
 
 SIRGapBuffer::SIRGapBuffer() noexcept
 	: SIRGapBuffer( nullptr, 0 )
@@ -129,30 +129,84 @@ SIRStringView SIRGapBuffer::getSuffix( void ) const noexcept
 
 SIRGapBuffer::~SIRGapBuffer() noexcept
 {
-	if ( m_nMappedBytes != 0 ) {
-		const bool bReleased = SIRVirtualMemory::release( m_pStorage, m_nMappedBytes );
-		SIR_ASSERT( bReleased );
-		static_cast<void>( bReleased );
-	}
+	SIR_CHECK( try_release() && "SIRGapBuffer: backing release failed" );
 }
 
 bool SIRGapBuffer::tryInitializeVirtual( uint32_t nCapacity ) noexcept
 {
-	if ( m_pStorage != nullptr ) {
+	return try_initialize( getDefaultAllocator(), nCapacity );
+}
+
+bool SIRGapBuffer::try_initialize( const SIRContainerAllocator *pAllocator, uint32_t nCapacity ) noexcept
+{
+	if ( m_pStorage != nullptr || nCapacity == 0 ) {
 		return false;
 	}
-	const size_t nPage = SIRVirtualMemory::getPageSize();
-	if ( nCapacity == 0 || nPage == 0 || nCapacity > SIZE_MAX - ( nPage - 1 ) ) {
+	void *pMemory = nullptr;
+	if ( !SIRRawStorage::tryAllocate( pAllocator, nCapacity, alignof( char ), &pMemory ) ) {
 		return false;
 	}
-	const size_t nMapped = ( ( static_cast<size_t>( nCapacity ) + nPage - 1 ) / nPage ) * nPage;
-	char *pMemory = static_cast<char *>( SIRVirtualMemory::allocatePages( nMapped ) );
-	if ( pMemory == nullptr ) {
-		return false;
-	}
-	m_pStorage = pMemory;
-	m_nMappedBytes = nMapped;
+
+	m_pAllocator = pAllocator;
+	m_pStorage = static_cast<char *>( pMemory );
+	m_nBackingBytes = nCapacity;
 	m_nCapacity = nCapacity;
 	clear();
 	return true;
+}
+
+bool SIRGapBuffer::try_initialize( SIRMemorySegment *pSegment, uint32_t nCapacity ) noexcept
+{
+	if ( m_pStorage != nullptr || pSegment == nullptr || nCapacity == 0 ) {
+		return false;
+	}
+	SIRSegmentOwnershipClaim claim( pSegment, this );
+	if ( !claim || pSegment->getCommittedBytes() != 0 ) {
+		return false;
+	}
+	uint64_t nBacking = 0;
+	if ( !SIRArithmeticOps::roundUpMultiple( uint64_t( nCapacity ), pSegment->getPageSize(), &nBacking ) ) {
+		return false;
+	}
+	if ( nBacking > SIZE_MAX || nBacking > pSegment->getReservedBytes() || !pSegment->commit( 0, nBacking ) ) {
+		return false;
+	}
+
+	m_pSegment = pSegment;
+	m_pStorage = static_cast<char *>( pSegment->getBase() );
+	m_nBackingBytes = static_cast<size_t>( nBacking );
+	m_nCapacity = nCapacity;
+	clear();
+	claim.retain();
+	return true;
+}
+
+bool SIRGapBuffer::try_release( void ) noexcept
+{
+	if ( m_pSegment != nullptr ) {
+		if ( m_nBackingBytes != 0 && !m_pSegment->decommit( 0, m_nBackingBytes ) ) {
+			return false;
+		}
+		m_nBackingBytes = 0;
+		if ( !m_pSegment->releaseAllocator( this ) ) {
+			return false;
+		}
+	} else if ( m_pAllocator != nullptr ) {
+		SIRRawStorage::deallocate( m_pAllocator, m_pStorage, m_nBackingBytes, alignof( char ) );
+	}
+
+	m_pAllocator = nullptr;
+	m_pSegment = nullptr;
+	m_pStorage = nullptr;
+	m_nCapacity = 0;
+	m_nBackingBytes = 0;
+	clear();
+	return true;
+}
+
+#include <Core/Strings/Editing/SIRStringEditPublication.h>
+
+bool SIRGapBuffer::tryPublish( SIRStringPool& rPool, SIRString& rOutput ) const noexcept
+{
+	return SIRPublishScopedText( *this, rPool, rOutput );
 }

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_HEAP_BLOCK_H__
-#define __SIR_HEAP_BLOCK_H__
+#ifndef __SIR_HEAPBLOCK_H__
+#define __SIR_HEAPBLOCK_H__
 
 #include <Core/SIRPCH.h>
 
@@ -45,6 +45,7 @@ public:
 	static constexpr uint32_t NONE = UINT32_MAX;
 	static constexpr uint32_t Free = 1;
 	static constexpr uint32_t Sparse = 2;
+	static constexpr uint32_t Deferred = 4;
 	static constexpr uint32_t HEADER = 16;
 	static constexpr uint32_t MINIMUM = 32;
 
@@ -77,10 +78,15 @@ public:
 		return pBlock->nSizeAndFlags & ~15u;
 	}
 
+	static constexpr bool isDeferred( const SIRHeapBlockDescriptor *pBlock ) noexcept
+	{
+		return ( pBlock->nSizeAndFlags & Deferred ) != 0;
+	}
+
 	static bool isFree( const SIRHeapBlockDescriptor *pBlock ) noexcept
 	{
 		return ( pBlock->nSizeAndFlags & Free ) != 0;
 	}
 };
 
-#endif // __SIR_HEAP_BLOCK_H__
+#endif // __SIR_HEAPBLOCK_H__

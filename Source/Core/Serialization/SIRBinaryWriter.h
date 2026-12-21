@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_BINARY_WRITER_H__
-#define __SIR_BINARY_WRITER_H__
+#ifndef __SIR_BINARYWRITER_H__
+#define __SIR_BINARYWRITER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 
 class SIRBinaryWriter
 {
@@ -191,4 +191,4 @@ SIR_FORCEINLINE SIRBinaryWriter SIRBinaryWriter::getSlice( size_t nOffset, size_
 	return SIRBinaryWriter( m_BufferRange.subspan( nOffset, nCount ) );
 }
 
-#endif // __SIR_BINARY_WRITER_H__
+#endif // __SIR_BINARYWRITER_H__

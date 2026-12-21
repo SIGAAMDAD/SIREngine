@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LOG_CATEGORY_H__
-#define __SIR_LOG_CATEGORY_H__
+#ifndef __SIR_LOGCATEGORY_H__
+#define __SIR_LOGCATEGORY_H__
 
 #include <Core/SIRPCH.h>
 
@@ -146,4 +146,25 @@ protected:
 #define SIR_DECLARE_LOG_CATEGORY_CLASS( name, def, minimum ) static SIR_PRIVATE_DEFINE_LOG_CATEGORY( name, def, minimum )
 #define SIR_DEFINE_LOG_CATEGORY_CLASS( owner, name ) owner::SIRLogCategory##name owner::name
 
-#endif // __SIR_LOG_CATEGORY_H__
+SIR_DECLARE_LOG_CATEGORY( LogCore, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogMemory, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogAllocator, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogVFS, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogIO, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogPack, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogPlatform, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogHardware, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogWindow, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogInput, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogJobs, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogEvents, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogThread, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogConfig, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogSerialization, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogObjects, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogSystems, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogDiagnostics, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogCrash, Info, Trace );
+SIR_DECLARE_LOG_CATEGORY( LogProfiling, Info, Trace );
+
+#endif // __SIR_LOGCATEGORY_H__

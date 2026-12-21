@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ZSTD_CODEC_H__
-#define __SIR_ZSTD_CODEC_H__
+#ifndef __SIR_ZSTDCODEC_H__
+#define __SIR_ZSTDCODEC_H__
 
 #include <Core/SIRPCH.h>
 
@@ -46,4 +46,4 @@ public:
 	SIRCompressionResult decode( const SIRSpan<uint8_t>& rInput, SIRSpan<uint8_t>& rOutput, size_t& nBytesWritten ) noexcept override;
 };
 
-#endif // __SIR_ZSTD_CODEC_H__
+#endif // __SIR_ZSTDCODEC_H__

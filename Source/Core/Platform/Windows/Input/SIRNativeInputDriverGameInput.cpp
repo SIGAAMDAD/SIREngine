@@ -53,14 +53,12 @@ bool SIRNativeInputDriverGameInput::isAvailable( void ) const noexcept
 	return m_pInput != nullptr;
 }
 
-void CALLBACK SIRNativeInputDriverGameInput::onDeviceChanged(
-	GameInput::v1::GameInputCallbackToken nToken,
+void CALLBACK SIRNativeInputDriverGameInput::onDeviceChanged( GameInput::v1::GameInputCallbackToken nToken,
 	void *pContext,
 	GameInput::v1::IGameInputDevice *pDevice,
 	uint64_t nTimestamp,
 	GameInput::v1::GameInputDeviceStatus eCurrent,
-	GameInput::v1::GameInputDeviceStatus ePrevious
-) noexcept
+	GameInput::v1::GameInputDeviceStatus ePrevious ) noexcept
 {
 	static_cast<void>( nToken );
 	static_cast<void>( nTimestamp );
@@ -149,15 +147,13 @@ void SIRNativeInputDriverGameInput::refreshEnumeration( void ) noexcept
 	}
 	// BlockingEnumeration runs callbacks before registration returns. Callbacks
 	// only enqueue retained interfaces and never touch the publisher.
-	const HRESULT nResult = m_pInput->RegisterDeviceCallback(
-		nullptr,
+	const HRESULT nResult = m_pInput->RegisterDeviceCallback( nullptr,
 		GameInput::v1::GameInputKindGamepad,
 		GameInput::v1::GameInputDeviceConnected,
 		GameInput::v1::GameInputBlockingEnumeration,
 		this,
 		&SIRNativeInputDriverGameInput::onDeviceChanged,
-		&m_nCallbackToken
-	);
+		&m_nCallbackToken );
 	if ( FAILED( nResult ) ) {
 		m_nCallbackToken = 0;
 	}

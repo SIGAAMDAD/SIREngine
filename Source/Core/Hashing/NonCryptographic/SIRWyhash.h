@@ -16,8 +16,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_WYHASH_H__
 #define __SIR_WYHASH_H__
 
-#include <Core/Algorithms/SIRArithmeticOps.h>
-#include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -26,7 +24,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRArithmeticOps.h>
+#include <Core/Base/SIRByteOps.h>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Hashing/SIRConstHash.h>
 #include <Core/Hashing/SIRHash.h>
@@ -75,10 +77,10 @@ public:
 		uint64_t nB;
 		if ( nLen <= 16 ) {
 			if ( nLen >= 4 ) {
-				nA = ( static_cast<uint64_t>( SIRMemoryOps::readLittle<uint32_t>( pBytes ) ) << 32 ) |
-					 SIRMemoryOps::readLittle<uint32_t>( pBytes + ( ( nLen >> 3 ) << 2 ) );
-				nB = ( static_cast<uint64_t>( SIRMemoryOps::readLittle<uint32_t>( pBytes + nLen - 4 ) ) << 32 ) |
-					 SIRMemoryOps::readLittle<uint32_t>( pBytes + nLen - 4 - ( ( nLen >> 3 ) << 2 ) );
+				nA = ( static_cast<uint64_t>( SIRByteOps::readLittle<uint32_t>( pBytes ) ) << 32 ) |
+					 SIRByteOps::readLittle<uint32_t>( pBytes + ( ( nLen >> 3 ) << 2 ) );
+				nB = ( static_cast<uint64_t>( SIRByteOps::readLittle<uint32_t>( pBytes + nLen - 4 ) ) << 32 ) |
+					 SIRByteOps::readLittle<uint32_t>( pBytes + nLen - 4 - ( ( nLen >> 3 ) << 2 ) );
 			} else if ( nLen > 0 ) {
 				nA = read3( pBytes, nLen );
 				nB = 0;
@@ -92,21 +94,21 @@ public:
 				uint64_t nSeed1 = nSeed;
 				uint64_t nSeed2 = nSeed;
 				do {
-					nSeed = mix( SIRMemoryOps::readLittle<uint64_t>( pBytes ) ^ SECRET[1], SIRMemoryOps::readLittle<uint64_t>( pBytes + 8 ) ^ nSeed );
-					nSeed1 = mix( SIRMemoryOps::readLittle<uint64_t>( pBytes + 16 ) ^ SECRET[2], SIRMemoryOps::readLittle<uint64_t>( pBytes + 24 ) ^ nSeed1 );
-					nSeed2 = mix( SIRMemoryOps::readLittle<uint64_t>( pBytes + 32 ) ^ SECRET[3], SIRMemoryOps::readLittle<uint64_t>( pBytes + 40 ) ^ nSeed2 );
+					nSeed = mix( SIRByteOps::readLittle<uint64_t>( pBytes ) ^ SECRET[1], SIRByteOps::readLittle<uint64_t>( pBytes + 8 ) ^ nSeed );
+					nSeed1 = mix( SIRByteOps::readLittle<uint64_t>( pBytes + 16 ) ^ SECRET[2], SIRByteOps::readLittle<uint64_t>( pBytes + 24 ) ^ nSeed1 );
+					nSeed2 = mix( SIRByteOps::readLittle<uint64_t>( pBytes + 32 ) ^ SECRET[3], SIRByteOps::readLittle<uint64_t>( pBytes + 40 ) ^ nSeed2 );
 					pBytes += 48;
 					iRemaining -= 48;
 				} while ( iRemaining >= 48 );
 				nSeed ^= nSeed1 ^ nSeed2;
 			}
 			while ( iRemaining > 16 ) {
-				nSeed = mix( SIRMemoryOps::readLittle<uint64_t>( pBytes ) ^ SECRET[1], SIRMemoryOps::readLittle<uint64_t>( pBytes + 8 ) ^ nSeed );
+				nSeed = mix( SIRByteOps::readLittle<uint64_t>( pBytes ) ^ SECRET[1], SIRByteOps::readLittle<uint64_t>( pBytes + 8 ) ^ nSeed );
 				iRemaining -= 16;
 				pBytes += 16;
 			}
-			nA = SIRMemoryOps::readLittle<uint64_t>( pBytes + iRemaining - 16 );
-			nB = SIRMemoryOps::readLittle<uint64_t>( pBytes + iRemaining - 8 );
+			nA = SIRByteOps::readLittle<uint64_t>( pBytes + iRemaining - 16 );
+			nB = SIRByteOps::readLittle<uint64_t>( pBytes + iRemaining - 8 );
 		}
 		nA ^= SECRET[1];
 		nB ^= nSeed;

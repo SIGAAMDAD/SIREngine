@@ -8,53 +8,72 @@ License, v. 2.0. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 ===========================================================================
 */
-#ifndef __SIR_STRING_SEARCH_PATTERN_H__
-#define __SIR_STRING_SEARCH_PATTERN_H__
+#ifndef __SIR_STRINGSEARCHPATTERN_H__
+#define __SIR_STRINGSEARCHPATTERN_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
+// clang-format on
 
-#include <Core/Strings/SIRStringOps.h>
-#include <Core/Hashing/SIRHashOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
+#include <Core/Base/SIRHashOps.h>
 
 // Borrowed immutable pattern. Its bytes must outlive the descriptor and must
 // not change until reset. No allocations; small and very long patterns use find.
 class SIRStringSearchPattern
 {
 public:
-	explicit SIRStringSearchPattern( SIRStringView pattern ) noexcept
+	SIRStringSearchPattern( const SIRStringSearchPattern& ) noexcept = default;
+	SIRStringSearchPattern( SIRStringSearchPattern&& ) noexcept = default;
+	SIRStringSearchPattern& operator=( const SIRStringSearchPattern& ) noexcept = default;
+	SIRStringSearchPattern& operator=( SIRStringSearchPattern&& ) noexcept = default;
+	~SIRStringSearchPattern( void ) noexcept = default;
+
+	explicit SIRStringSearchPattern( SIRStringView pattern )
 	{
 		reset( pattern );
 	}
 
-	void reset( SIRStringView pattern ) noexcept
+	void reset( SIRStringView pattern )
 	{
-		SIR_CHECK( SIRStringOps::isValid( pattern ) );
+		SIR_CHECK( try_reset( pattern ) && "SIRStringSearchPattern: invalid pattern" );
+	}
+
+	[[nodiscard]] bool try_reset( SIRStringView pattern ) noexcept
+	{
+		if ( !SIRStringOps::isValid( pattern ) ) {
+			return false;
+		}
 		m_pattern = pattern;
 		const uint32_t nLength = pattern.getSize();
 		if ( nLength < 65 || nLength > 256 ) {
 			memset( m_nShifts, 0, sizeof( m_nShifts ) );
 			m_nRecoveryShift = 0;
-			return;
+			return true;
 		}
 		const uint32_t nDefault = nLength - 1;
 		for ( uint32_t iSlot = 0; iSlot < 256; ++iSlot ) {
 			m_nShifts[iSlot] = static_cast<uint16_t>( nDefault );
 		}
 		for ( uint32_t iByte = 1; iByte + 1 < nLength; ++iByte ) {
-			const uint32_t nHash = SIRHashOps::bytePair( static_cast<uint8_t>( pattern.at( iByte - 1 ) ), static_cast<uint8_t>( pattern.at( iByte ) ) );
+			const uint32_t nHash = SIRHashOps::bytePair( static_cast<uint8_t>( pattern.data()[iByte - 1] ), static_cast<uint8_t>( pattern.data()[iByte] ) );
 			m_nShifts[nHash] = static_cast<uint16_t>( nDefault - iByte );
 		}
-		const uint32_t nLastHash = SIRHashOps::bytePair( static_cast<uint8_t>( pattern.at( nLength - 2 ) ), static_cast<uint8_t>( pattern.at( nLength - 1 ) ) );
+		const uint32_t nLastHash = SIRHashOps::bytePair( static_cast<uint8_t>( pattern.data()[nLength - 2] ), static_cast<uint8_t>( pattern.data()[nLength - 1] ) );
 		m_nRecoveryShift = m_nShifts[nLastHash];
 		m_nShifts[nLastHash] = 0;
+		return true;
 	}
 
 	uint32_t find( SIRStringView input ) const noexcept
 	{
-		SIR_CONTAINER_REQUIRE( SIRStringOps::isValid( input ), UINT32_MAX );
+		if ( !SIRStringOps::isValid( input ) ) {
+			return UINT32_MAX;
+		}
 		const uint32_t nLength = m_pattern.getSize();
 		if ( nLength < 65 || nLength > 256 || input.getSize() < nLength ) {
 			return SIRStringOps::find( input, m_pattern );
@@ -84,7 +103,7 @@ private:
 		uint32_t nMismatches = 0;
 		while ( iStart <= nLast ) {
 			const uint32_t iPair = iStart + nLength - 2;
-			const uint32_t nHash = SIRHashOps::bytePair( static_cast<uint8_t>( input.at( iPair ) ), static_cast<uint8_t>( input.at( iPair + 1 ) ) );
+			const uint32_t nHash = SIRHashOps::bytePair( static_cast<uint8_t>( input.data()[iPair] ), static_cast<uint8_t>( input.data()[iPair + 1] ) );
 			const uint32_t nSkip = m_nShifts[nHash];
 			if ( nSkip != 0 ) {
 				if ( nSkip > nLast - iStart ) {
@@ -113,4 +132,4 @@ private:
 	uint16_t m_nRecoveryShift;
 };
 
-#endif // __SIR_STRING_SEARCH_PATTERN_H__
+#endif // __SIR_STRINGSEARCHPATTERN_H__

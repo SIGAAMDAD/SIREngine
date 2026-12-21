@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RESULT_FORMATTERS_H__
-#define __SIR_RESULT_FORMATTERS_H__
+#ifndef __SIR_RESULTFORMATTERS_H__
+#define __SIR_RESULTFORMATTERS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -75,6 +75,9 @@ struct fmt::formatter<SIRVFSResult> : fmt::formatter<fmt::string_view>
 		case SIRVFSResult::VfsCommittedNotDurable:
 			name = "VfsCommittedNotDurable";
 			break;
+		case SIRVFSResult::VfsUnsupported:
+			name = "VfsUnsupported";
+			break;
 		default:
 			name = "Unknown";
 			break;
@@ -120,6 +123,9 @@ struct fmt::formatter<SIRFileResult> : fmt::formatter<fmt::string_view>
 			break;
 		case SIRFileResult::FileIoError:
 			name = "FileIoError";
+			break;
+		case SIRFileResult::FileUnsupported:
+			name = "FileUnsupported";
 			break;
 		default:
 			name = "Unknown";
@@ -520,4 +526,4 @@ struct fmt::formatter<SIRObjectHandle>
 		return fmt::format_to( context.out(), FMT_STRING( "Object({}:{}:{})" ), handle.nStableId, handle.iSlot, handle.nGeneration );
 	}
 };
-#endif // __SIR_RESULT_FORMATTERS_H__
+#endif // __SIR_RESULTFORMATTERS_H__

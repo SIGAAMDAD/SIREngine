@@ -13,14 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONTAINER_VALIDATION_H__
-#define __SIR_CONTAINER_VALIDATION_H__
+#ifndef __SIR_CONTAINERVALIDATION_H__
+#define __SIR_CONTAINERVALIDATION_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 // One setting for every translation unit in the program. Override through
 // the build configuration, never from an individual consumer source file.
@@ -35,6 +37,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #if SIR_CONTAINER_VALIDATE != 0 && SIR_CONTAINER_VALIDATE != 1
 #error SIR_CONTAINER_VALIDATE must be 0 or 1
 #endif
+
+// Recoverable operation checks are retained in every build configuration.
+#define SIR_CONTAINER_TRY_REQUIRE( condition, failure ) \
+	do { \
+		if ( SIR_UNLIKELY( !( condition ) ) ) { \
+			return ( failure ); \
+		} \
+	} while ( 0 )
 
 // Preconditions only. Do not use for allocation failures, membership,
 // overflow, state transitions, or expressions with required side effects.
@@ -57,4 +67,4 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define SIR_CONTAINER_REQUIRE_EXPENSIVE( condition, failure ) ( ( void )0 )
 #endif
 
-#endif // __SIR_CONTAINER_VALIDATION_H__
+#endif // __SIR_CONTAINERVALIDATION_H__

@@ -14,10 +14,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Memory/SIRMemoryLayoutPlanner.h>
-#include <Core/Algorithms/SIRArithmeticOps.h>
 #include <Core/Memory/SIRMemorySegment.h>
 #include <Core/Memory/Allocators/SIRCompactBucketAllocator.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 #include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
 #include <limits>
 
@@ -30,13 +29,11 @@ static bool sirAddLayoutBytes( uint64_t *pTotal, uint64_t nBytes )
 	return true;
 }
 
-bool SIRMemoryLayoutPlanner::preflight(
-	const SIRMemoryConfig& config,
+bool SIRMemoryLayoutPlanner::preflight( const SIRMemoryConfig& config,
 	const SIRMemoryBudgetProfile& budget,
 	const SIRMemoryLayoutEntry *pEntries,
 	uint32_t nEntryCount,
-	SIRMemoryLayoutResult *pResult
-)
+	SIRMemoryLayoutResult *pResult )
 {
 	if ( pResult == nullptr || ( pEntries == nullptr && nEntryCount != 0 ) || nEntryCount > config.nMaxSegments || config.nMaxSegments == 0 ) {
 		return false;
@@ -168,5 +165,37 @@ bool SIRMemoryLayoutPlanner::planLifetimes( const SIRLifetimeLayoutEntry *pEntri
 		}
 	}
 	*pResult = layout;
+	return true;
+}
+
+// The caller still establishes happens-before for the supplied lifetimes.
+bool SIRMemoryLayoutPlanner::validateLifetimes( const SIRLifetimeLayoutEntry *pEntries, uint32_t nCount, const uint64_t *pOffsets,
+	const SIRLifetimeLayout& rLayout ) noexcept
+{
+	if ( !SIR_IS_POWER_OF_TWO( rLayout.nAlignment ) || ( nCount != 0 && ( pEntries == nullptr || pOffsets == nullptr ) ) ) {
+		return false;
+	}
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		const SIRLifetimeLayoutEntry& entry = pEntries[i];
+		const uint64_t nOffset = pOffsets[i];
+		if ( entry.nBytes == 0 || entry.nBegin >= entry.nEnd || !SIR_IS_POWER_OF_TWO( entry.nAlignment ) ) {
+			return false;
+		}
+		if ( entry.nAlignment > rLayout.nAlignment || ( nOffset & ( entry.nAlignment - 1 ) ) != 0 || nOffset > rLayout.nBytes ) {
+			return false;
+		}
+		if ( entry.nBytes > rLayout.nBytes - nOffset ) {
+			return false;
+		}
+		for ( uint32_t j = 0; j < i; ++j ) {
+			const SIRLifetimeLayoutEntry& other = pEntries[j];
+			if ( entry.nBegin >= other.nEnd || other.nBegin >= entry.nEnd ) {
+				continue;
+			}
+			if ( nOffset < pOffsets[j] + other.nBytes && pOffsets[j] < nOffset + entry.nBytes ) {
+				return false;
+			}
+		}
+	}
 	return true;
 }

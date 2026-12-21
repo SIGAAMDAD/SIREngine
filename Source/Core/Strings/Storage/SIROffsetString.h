@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_OFFSET_STRING_H__
-#define __SIR_OFFSET_STRING_H__
+#ifndef __SIR_OFFSETSTRING_H__
+#define __SIR_OFFSETSTRING_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,7 +24,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
+#include <Core/Base/SIRIndexViewOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
 #include <Core/Strings/SIRString.h>
 
 // Offset and length are relative to the supplied immutable table. No pointer is persisted.
@@ -56,7 +57,36 @@ public:
 	}
 
 	[[nodiscard]] static bool tryFromBoundaries( uint32_t iBegin, uint32_t iEnd, SIROffsetString& output ) noexcept;
-	[[nodiscard]] bool tryResolve( SIRStringView table, SIRStringView& view ) const noexcept;
+
+	[[nodiscard]] bool tryResolve( SIRStringView table, SIRStringView& view ) const noexcept
+	{
+		if ( !SIRStringOps::isValid( table ) || m_iOffset > table.getSize() ) {
+			return false;
+		}
+		if ( m_nBytes > table.getSize() - m_iOffset ) {
+			return false;
+		}
+		view = { table.getData() == nullptr ? nullptr : table.getData() + m_iOffset, m_nBytes };
+		return true;
+	}
+
+
+	[[nodiscard]] bool tryResolveOwned( SIRStringView table, SIRStringPool& rPool, SIRString& rOutput ) const noexcept
+	{
+		SIRStringView view;
+		return tryResolve( table, view ) && rOutput.tryAssignInPool( rPool, view );
+	}
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] static bool try_from_boundaries( uint32_t iBegin, uint32_t iEnd, SIROffsetString& output ) noexcept
+	{
+		return tryFromBoundaries( iBegin, iEnd, output );
+	}
+
+	[[nodiscard]] bool try_resolve( SIRStringView table, SIRStringView& view ) const noexcept
+	{
+		return tryResolve( table, view );
+	}
 
 private:
 	uint32_t m_iOffset{};
@@ -100,6 +130,24 @@ public:
 
 	[[nodiscard]] bool tryResolve( SIRStringView table, SIRStringView& view ) const noexcept;
 
+
+	[[nodiscard]] bool tryResolveOwned( SIRStringView table, SIRStringPool& rPool, SIRString& rOutput ) const noexcept
+	{
+		SIRStringView view;
+		return tryResolve( table, view ) && rOutput.tryAssignInPool( rPool, view );
+	}
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] constexpr bool try_assign( uint32_t iOffset, uint32_t nBytes ) noexcept
+	{
+		return tryAssign( iOffset, nBytes );
+	}
+
+	[[nodiscard]] bool try_resolve( SIRStringView table, SIRStringView& view ) const noexcept
+	{
+		return tryResolve( table, view );
+	}
+
 private:
 	static_assert( nLengthBits > 0 && nLengthBits < 32, "Invalid packed offset width" );
 	static constexpr uint32_t LENGTH_MASK = ( uint32_t{ 1 } << nLengthBits ) - 1;
@@ -113,4 +161,4 @@ bool SIRPackedOffsetString<nLengthBitsValue>::tryResolve( SIRStringView table, S
 	return offset.tryResolve( table, view );
 }
 
-#endif // __SIR_OFFSET_STRING_H__
+#endif // __SIR_OFFSETSTRING_H__

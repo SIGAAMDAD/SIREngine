@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_RENDERING_WGL_CONTEXT_H__
-#define __SIR_NATIVE_RENDERING_WGL_CONTEXT_H__
+#ifndef __SIR_NATIVERENDERINGWGLCONTEXT_H__
+#define __SIR_NATIVERENDERINGWGLCONTEXT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -30,9 +30,31 @@ class SIRNativeRenderingWGLContext final : public SIRNativeRenderingGLContext
 {
 public:
 	explicit SIRNativeRenderingWGLContext( SIRSPSCEventRing<SIREventData, 0>& eventQueue ) noexcept;
-	~SIRNativeRenderingWGLContext() noexcept override;
+	~SIRNativeRenderingWGLContext() noexcept;
+
+	// SIRNativeRenderingGLContext interface
+	[[nodiscard]] bool initializeContext( const SIRGLContextConfig& config ) noexcept override;
+	[[nodiscard]] const SIRGLContextCaps& getCaps( void ) const noexcept override;
+	[[nodiscard]] bool hasExtension( const char *pszName ) const noexcept override;
+	[[nodiscard]] bool hasProfile( SIRGLProfile profile ) const noexcept override;
+
+	bool makeCurrent( void ) noexcept override;
+	bool releaseCurrent( void ) noexcept override;
+	bool swapBuffers( void ) noexcept override;
+	bool isCurrent( void ) const noexcept override;
+
+	glProc_t getProcFunc( void ) noexcept override;
+	[[nodiscard]] const SIRGLContext& getLegacyContext( void ) const noexcept override;
+
+	SIRNativeRenderingContextKind getKind( void ) const noexcept override;
+	SIRNativeRenderingContextState getState( void ) const noexcept override;
 
 private:
+	HGLRC m_hContext;
+	HDC m_hDC;
+	SIRGLContextCaps m_Caps{};
+	SIRGLContext m_LegacyContext{};
+	SIRSPSCEventRing<SIREventData, 0>& m_EventQueue;
 };
 
 // Borrowed by the WGL context owner. The OS window and DC are created and
@@ -46,4 +68,4 @@ struct SIRWGLBootstrapWindow
 bool sirCreateWGLBootstrapWindow( SIRWGLBootstrapWindow *pWindow ) noexcept;
 void sirDestroyWGLBootstrapWindow( SIRWGLBootstrapWindow *pWindow ) noexcept;
 
-#endif // __SIR_NATIVE_RENDERING_WGL_CONTEXT_H__
+#endif // __SIR_NATIVERENDERINGWGLCONTEXT_H__

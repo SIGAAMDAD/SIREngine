@@ -24,6 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 SIRSizeClassAllocator::SIRSizeClassAllocator( void )
 	: m_pPools( nullptr ),
+	  m_pControllerSegment( nullptr ),
 	  m_nInitialized( 0 ),
 	  m_nClassCount( 0 ),
 	  m_bFineGrained( false )
@@ -51,13 +52,12 @@ bool SIRSizeClassAllocator::initInternal( SIRMemorySegment *const *ppSegments, u
 		return false;
 	}
 
-	void *pMemory = pManager->allocateMetadata(
-		static_cast<uint64_t>( nClassCount ) * sizeof( SIRPoolAllocator ), alignof( SIRPoolAllocator ), ppSegments[0]->getDomain()
-	);
+	void *pMemory = pManager->allocateRecyclableMetadata( static_cast<uint64_t>( nClassCount ) * sizeof( SIRPoolAllocator ), ppSegments[0]->getDomain() );
 	if ( pMemory == nullptr ) {
 		return false;
 	}
 	m_pPools = static_cast<SIRPoolAllocator *>( pMemory );
+	m_pControllerSegment = ppSegments[0];
 	m_nClassCount = nClassCount;
 	m_bFineGrained = bFineGrained;
 	for ( uint32_t i = 0; i < nClassCount; ++i ) {
@@ -95,7 +95,12 @@ bool SIRSizeClassAllocator::shutdown( void )
 	for ( uint32_t i = 0; i < m_nClassCount; ++i ) {
 		m_pPools[i].~SIRPoolAllocator();
 	}
+	if ( m_pPools != nullptr && !m_pControllerSegment->getManager()->releaseRecyclableMetadata(
+									m_pPools, uint64_t( m_nClassCount ) * sizeof( SIRPoolAllocator ), m_pControllerSegment->getDomain() ) ) {
+		return false;
+	}
 	m_pPools = nullptr;
+	m_pControllerSegment = nullptr;
 	m_nInitialized = 0;
 	m_nClassCount = 0;
 	m_bFineGrained = false;

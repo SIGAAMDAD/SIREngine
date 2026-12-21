@@ -47,8 +47,7 @@ SIRCompressionResult SIRBZip2Codec::encode( const SIRSpan<uint8_t>& rInput, SIRS
 	uint8_t *pInput = rInput.data() == nullptr ? &nEmpty : rInput.data();
 	unsigned int nEncoded = static_cast<unsigned int>( rOutput.size() );
 	const int nResult = BZ2_bzBuffToBuffCompress(
-		reinterpret_cast<char *>( rOutput.data() ), &nEncoded, reinterpret_cast<char *>( pInput ), static_cast<unsigned int>( rInput.size() ), 9, 0, 30
-	);
+		reinterpret_cast<char *>( rOutput.data() ), &nEncoded, reinterpret_cast<char *>( pInput ), static_cast<unsigned int>( rInput.size() ), 9, 0, 30 );
 	if ( nResult != BZ_OK ) {
 		if ( nResult == BZ_OUTBUFF_FULL ) {
 			return SIRCompressionResult::CompressionInsufficientCapacity;
@@ -78,8 +77,7 @@ SIRCompressionResult SIRBZip2Codec::decode( const SIRSpan<uint8_t>& rInput, SIRS
 	}
 	unsigned int nDecoded = static_cast<unsigned int>( rOutput.size() );
 	const int nResult = BZ2_bzBuffToBuffDecompress(
-		reinterpret_cast<char *>( rOutput.data() ), &nDecoded, reinterpret_cast<char *>( rInput.data() ), static_cast<unsigned int>( rInput.size() ), 0, 0
-	);
+		reinterpret_cast<char *>( rOutput.data() ), &nDecoded, reinterpret_cast<char *>( rInput.data() ), static_cast<unsigned int>( rInput.size() ), 0, 0 );
 	if ( nResult != BZ_OK ) {
 		if ( nResult == BZ_OUTBUFF_FULL ) {
 			return SIRCompressionResult::CompressionInsufficientCapacity;

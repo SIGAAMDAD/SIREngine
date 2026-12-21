@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SYSTEM_INFO_H__
-#define __SIR_SYSTEM_INFO_H__
+#ifndef __SIR_SYSTEMINFO_H__
+#define __SIR_SYSTEMINFO_H__
 
 #include <Core/SIRPCH.h>
 
@@ -66,4 +66,4 @@ public:
 	static bool query( SIRSystemInfoData *pInfo ) noexcept;
 };
 
-#endif // __SIR_SYSTEM_INFO_H__
+#endif // __SIR_SYSTEMINFO_H__

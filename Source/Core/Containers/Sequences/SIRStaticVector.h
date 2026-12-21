@@ -1,18 +1,23 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_STATICVECTOR_H__
 #define __SIR_STATICVECTOR_H__
 
-#include <Core/Algorithms/SIRMemoryOps.h>
-#include <Core/Containers/Detail/SIRContainerValidation.h>
-#include <Core/Containers/Detail/SIRSequenceOps.h>
-#include <Core/Containers/Detail/SIRSequenceAccess.h>
-
 #include <Core/SIRPCH.h>
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
-#include <iterator>
-#include <stddef.h>
+
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -20,27 +25,263 @@
 #endif
 // clang-format on
 
-#include <Core/Memory/Storage/SIRRawStorage.h>
+#include <cstdlib>
+#include <Core/Base/SIRAssertCore.h>
+
+#include <Core/Algorithms/SIRMemoryOps.h>
+#include <Core/Containers/Detail/SIRContainerValidation.h>
 #include <Core/Containers/Views/SIRReadOnlyVectorView.h>
+#include <iterator>
+
+
+#include <Core/Base/SIRIndexViewOps.h>
+#include <stddef.h>
+
+
+#include <Core/Memory/Storage/SIRRawStorage.h>
 #include <Core/Containers/Views/SIRWriteOnlyVectorView.h>
 #include <assert.h>
 #include <utility>
+#include <Core/Containers/Detail/SIRContiguousOps.h>
+#include <Core/Containers/Detail/SIRLifetimeOps.h>
+#include <Core/Containers/Detail/SIRAppendOps.h>
 
 template <typename T, auto nExtent>
-class SIRStaticVector : public SIRVectorAccess<SIRStaticVector<T, nExtent>, T>
+class SIRStaticVector
 {
 	static constexpr uint32_t N = SIRTemplateExtent<nExtent>::template as<uint32_t>();
 	static constexpr bool COMPACT_END = N <= 32 && std::is_trivially_copyable<T>::value;
 
 public:
-	using Access = SIRVectorAccess<SIRStaticVector<T, nExtent>, T>;
-	using Access::begin;
-	using Access::empty;
+	using size_type = uint32_t;
+	using value_type = T;
+	using difference_type = ptrdiff_t;
+	using const_reference = const T&;
+	using const_pointer = const T *;
+	using const_iterator = const T *;
+	using reference = T&;
+	using pointer = T *;
+	using iterator = pointer;
 
-	using Access::try_at;
-	using Access::try_back;
-	using Access::try_front;
-	using typename Access::size_type;
+	using reverse_iterator = std::reverse_iterator<T *>;
+	using const_reverse_iterator = std::reverse_iterator<const T *>;
+
+	explicit SIRStaticVector( void ) noexcept = default;
+
+	~SIRStaticVector() noexcept
+	{
+		clear();
+	}
+
+	static constexpr bool CAN_FALLIBLE_COPY = SIRLifetimeCopyTraits<T>::CAN_COPY && SIRLifetimeOps<T>::CAN_RELOCATE;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRStaticVector, CAN_FALLIBLE_COPY>::Type;
+
+	SIRStaticVector( CopyArgument rOther )
+		: SIRStaticVector()
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRStaticVector& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRStaticVector *pDestination, const SIRStaticVector& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRStaticVector();
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRStaticVector();
+		return false;
+	}
+
+	SIRStaticVector( SIRStaticVector&& rOther ) noexcept
+	{
+		move_from( rOther );
+	}
+
+	SIRStaticVector& operator=( SIRStaticVector&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			clear();
+			move_from( rOther );
+		}
+		return *this;
+	}
+
+	bool try_copy_from( const SIRStaticVector& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Element does not support recoverable copy" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRStaticVector replacement;
+		for ( uint32_t i = 0; i < rOther.size(); ++i ) {
+			T *pEnd = replacement.end_cursor();
+			if ( !SIRLifetimeCopyTraits<T>::try_construct( pEnd, rOther[i] ) ) {
+				return false;
+			}
+			replacement.set_end( pEnd + 1 );
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+
+
+
+	bool empty() const noexcept
+	{
+		return begin() == end();
+	}
+
+	T *begin() noexcept
+	{
+		return data();
+	}
+
+	const T *begin() const noexcept
+	{
+		return data();
+	}
+
+	bool try_at( uint32_t iIndex, T *& rpValue ) noexcept
+	{
+		rpValue = iIndex < size() ? data() + iIndex : nullptr;
+		return rpValue != nullptr;
+	}
+
+	bool try_at( uint32_t iIndex, const T *& rpValue ) const noexcept
+	{
+		rpValue = iIndex < size() ? data() + iIndex : nullptr;
+		return rpValue != nullptr;
+	}
+
+	T& operator[]( uint32_t iIndex )
+	{
+		SIR_ASSERT( ( iIndex < size() ) && "SIRStaticVector::operator[]: iIndex < size()" );
+		return data()[iIndex];
+	}
+
+	T& at( uint32_t iIndex )
+	{
+		if ( !( iIndex < size() ) ) {
+			SIR_ASSERT( iIndex < size() && "SIRStaticVector::at: index out of range" );
+			std::abort();
+		}
+		return ( *this )[iIndex];
+	}
+
+	const T& operator[]( uint32_t iIndex ) const
+	{
+		SIR_ASSERT( ( iIndex < size() ) && "SIRStaticVector::operator[]: iIndex < size()" );
+		return data()[iIndex];
+	}
+
+	const T& at( uint32_t iIndex ) const
+	{
+		if ( !( iIndex < size() ) ) {
+			SIR_ASSERT( iIndex < size() && "SIRStaticVector::at: index out of range" );
+			std::abort();
+		}
+		return ( *this )[iIndex];
+	}
+
+	bool try_front( T *& rpValue ) noexcept
+	{
+		rpValue = empty() ? nullptr : begin();
+		return rpValue != nullptr;
+	}
+
+	bool try_front( const T *& rpValue ) const noexcept
+	{
+		rpValue = empty() ? nullptr : begin();
+		return rpValue != nullptr;
+	}
+
+	bool try_back( T *& rpValue ) noexcept
+	{
+		rpValue = empty() ? nullptr : end() - 1;
+		return rpValue != nullptr;
+	}
+
+	bool try_back( const T *& rpValue ) const noexcept
+	{
+		rpValue = empty() ? nullptr : end() - 1;
+		return rpValue != nullptr;
+	}
+
+	SIRReadOnlyVectorView<T> read_only_view() const noexcept
+	{
+		return { data(), size() };
+	}
+
+	T& front( void )
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRStaticVector::front: !empty()" );
+		return *data();
+	}
+
+	T& back( void )
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRStaticVector::back: !empty()" );
+		return data()[size() - 1];
+	}
+
+	const T& front( void ) const
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRStaticVector::front: !empty()" );
+		return *data();
+	}
+
+	const T& back( void ) const
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRStaticVector::back: !empty()" );
+		return data()[size() - 1];
+	}
+
+
+	reverse_iterator rbegin( void ) noexcept
+	{
+		return reverse_iterator( end() );
+	}
+
+	reverse_iterator rend( void ) noexcept
+	{
+		return reverse_iterator( begin() );
+	}
+
+	const_reverse_iterator rbegin( void ) const noexcept
+	{
+		return const_reverse_iterator( end() );
+	}
+
+	const_reverse_iterator rend( void ) const noexcept
+	{
+		return const_reverse_iterator( begin() );
+	}
+
+	const_reverse_iterator crbegin( void ) const noexcept
+	{
+		return rbegin();
+	}
+
+	const_reverse_iterator crend( void ) const noexcept
+	{
+		return rend();
+	}
+
+	const T *cbegin( void ) const noexcept
+	{
+		return begin();
+	}
+
+	const T *cend( void ) const noexcept
+	{
+		return end();
+	}
 
 	T *end( void ) noexcept
 	{
@@ -63,24 +304,12 @@ public:
 		return true;
 	}
 
-	explicit SIRStaticVector( void ) noexcept = default;
-
-	~SIRStaticVector() noexcept
-	{
-		clear();
-	}
-
-	SIRStaticVector( const SIRStaticVector& ) = delete;
-	SIRStaticVector& operator=( const SIRStaticVector& ) = delete;
-	SIRStaticVector( SIRStaticVector&& ) = delete;
-	SIRStaticVector& operator=( SIRStaticVector&& ) = delete;
-
 	SIRWriteOnlyVectorView<T> write_only_view( void ) noexcept
 	{
 		return { data(), size() };
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		if constexpr ( COMPACT_END ) {
 			return m_end;
@@ -104,7 +333,7 @@ public:
 		return slot( 0 );
 	}
 
-	bool reserve( uint32_t nCapacity ) noexcept
+	constexpr bool reserve( uint32_t nCapacity ) noexcept
 	{
 		return nCapacity <= N ? true : false;
 	}
@@ -153,6 +382,30 @@ public:
 		return true;
 	}
 
+	bool insert_at_iterator( const_iterator position, const T& rValue )
+	{
+		const uintptr_t nFirst = reinterpret_cast<uintptr_t>( data() );
+		const uintptr_t nPosition = reinterpret_cast<uintptr_t>( position );
+		const uintptr_t nLast = reinterpret_cast<uintptr_t>( end() );
+		if ( nPosition < nFirst || nPosition > nLast || ( nPosition - nFirst ) % sizeof( T ) != 0 ) {
+			SIR_ASSERT( false && "SIRStaticVector::insert_at_iterator: invalid position" );
+			return false;
+		}
+		return insert( static_cast<uint32_t>( ( nPosition - nFirst ) / sizeof( T ) ), rValue );
+	}
+
+	bool erase_at_iterator( const_iterator position )
+	{
+		const uintptr_t nFirst = reinterpret_cast<uintptr_t>( data() );
+		const uintptr_t nPosition = reinterpret_cast<uintptr_t>( position );
+		const uintptr_t nLast = reinterpret_cast<uintptr_t>( end() );
+		if ( nPosition < nFirst || nPosition >= nLast || ( nPosition - nFirst ) % sizeof( T ) != 0 ) {
+			SIR_ASSERT( false && "SIRStaticVector::erase_at_iterator: invalid position" );
+			return false;
+		}
+		return try_erase_ordered( static_cast<uint32_t>( ( nPosition - nFirst ) / sizeof( T ) ) );
+	}
+
 	bool insert( uint32_t iIndex, const T& rValue )
 	{
 		static_assert( std::is_trivially_copyable<T>::value, "Single insertion requires trivial values" );
@@ -197,7 +450,7 @@ public:
 
 	// Erase a contiguous interval with one suffix move.
 	// Batch positions refer to the original sequence; input is disjoint.
-	bool try_insert_at_indices( const uint32_t *pIndices, const T *pValues, uint32_t nCount )
+	bool try_insert_at_indices( const uint32_t *pIndices, const T *pValues, uint32_t nCount ) noexcept
 	{
 		const uint32_t nSize = size();
 		const SIRSpan<const uint32_t> indices( pIndices, nCount );
@@ -280,12 +533,21 @@ public:
 	}
 
 private:
-	static_assert( N > 0, "Fixed container requires positive capacity" );
-	alignas( T ) unsigned char m_szStorage[sizeof( T ) * N];
+	alignas( T ) unsigned char m_szStorage[sizeof( T ) * ( N ? N : 1 )];
+
+	void move_from( SIRStaticVector& rOther ) noexcept
+	{
+		static_assert( SIRLifetimeOps<T>::CAN_RELOCATE, "Fixed move requires non-failing relocation" );
+		const uint32_t nSize = rOther.size();
+		SIRLifetimeOps<T>::relocate( slot( 0 ), rOther.slot( 0 ), nSize );
+		SIRLifetimeOps<T>::destroy_source_after_relocate( rOther.slot( 0 ), nSize );
+		set_end( slot( nSize ) );
+		rOther.set_end( rOther.slot( 0 ) );
+	}
 	using EndState = typename std::conditional<( COMPACT_END ), uint8_t, T *>::type;
 	EndState m_end = initial_end();
 
-	EndState initial_end( void ) noexcept
+	constexpr EndState initial_end( void ) noexcept
 	{
 		if constexpr ( COMPACT_END ) {
 			return 0;
@@ -294,7 +556,7 @@ private:
 		}
 	}
 
-	T *end_cursor( void ) noexcept
+	constexpr T *end_cursor( void ) noexcept
 	{
 		if constexpr ( COMPACT_END ) {
 			return slot( m_end );
@@ -303,7 +565,7 @@ private:
 		}
 	}
 
-	const T *end_cursor( void ) const noexcept
+	constexpr const T *end_cursor( void ) const noexcept
 	{
 		if constexpr ( COMPACT_END ) {
 			return slot( m_end );

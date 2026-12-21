@@ -25,62 +25,99 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Containers/Sequences/SIRArray.h>
-#include <Core/Containers/Associative/Hashed/SIRFrozenHashMap.h>
-#include <Core/Containers/Associative/Hashed/SIRFlatHashMap.h>
+#include <Core/Containers/Associative/Hashed/SIRHashMap.h>
+#include <Renderer/RHI/SIRRenderTypes.h>
 #include "SIRGLShared.h"
 
-enum class SIRGLCapability : uint16_t
+enum class SIRGLRasterizerStateMask : uint8_t
 {
-	DepthTest = 1U << 0U,
-	StencilTest = 1U << 1U,
-	FramebufferSRGB = 1U << 2U,
-	Dither = 1U << 3U,
-	Blend = 1U << 4U,
-	CullFace = 1U << 5U,
-	Multisample = 1U << 6U,
+	None = 0U,
 
-	DepthClamp = 1U << 7U,
-	LineSmooth = 1U << 8U,
+	FillMode = 1U << 0U,
+	CullMode = 1U << 1U,
+	FrontFace = 1U << 2U,
+	DepthClip = 1U << 3U,
+	Scissor = 1U << 4U,
+	DepthBias = 1U << 5U
+};
 
-	PolygonOffsetFill = 1U << 9U,
-	PolygonOffsetLine = 1U << 10U,
-	PolygonOffsetPoint = 1U << 11U,
-	PolygonSmooth = 1U << 12U,
+enum class SIRGLDepthStencilStateMask : uint8_t
+{
+	None = 0U,
 
-	Count = 13
+	DepthTestWrite = 1U << 0U,
+	DepthWrite = 1U << 1U,
+	StencilTest = 1U << 2U,
+	DepthFunc = 1U << 3U,
+	StencilWriteMask = 1U << 4U,
+	StencilFrontFaceOp = 1U << 5U,
+	StencilBackFaceOp = 1U << 6U
+};
+
+enum class SIRGLDynamicStateMask : uint8_t
+{
+	None = 0U,
+
+	Viewport,
+	Scissor,
+};
+
+struct SIRGLStateCache
+{
+	SIRGLRasterizerStateMask eRasterizerMask;
+	SIRRenderRasterizerState rasterizer;
+
+	SIRGLDepthStencilStateMask eDepthStencilMask;
+	SIRRenderDepthStencilState depthStencil;
+
+	SIRGLDynamicStateMask eDynamicStateMask;
+	SIRRenderPipelineDynamicState dynamicState;
 };
 
 class SIRGLDevice;
+class SIRGLPipeline;
 
 class SIRGLState final
 {
 public:
 	explicit SIRGLState( const SIRGLDevice *pGLDevice, const SIRContainerAllocator *pAllocator ) noexcept;
+	SIRGLState( const SIRGLState& ) noexcept = delete;
+	SIRGLState( SIRGLState&& ) noexcept = delete;
 	~SIRGLState() noexcept;
 
-	void enable( SIRGLCapability eCapability ) noexcept;
-	void disable( SIRGLCapability eCapability ) noexcept;
+	void bindBuffer( const GLenum eSlot, const GLuint hBufferID ) noexcept;
+	void bindVertexArray( const GLuint hVaoID ) noexcept;
+	void bindProgram( const GLuint hProgramID ) noexcept;
 
-	bool isEnabled( SIRGLCapability eCapability ) const noexcept;
-	bool isDisabled( SIRGLCapability eCapability ) const noexcept;
+	void setRasterizerState( const SIRRenderRasterizerState& rState ) noexcept;
+	void setDepthStencilState( const SIRRenderDepthStencilState& rState ) noexcept;
+	void setDynamicState( const SIRRenderPipelineDynamicState& rState ) noexcept;
 
-	void bind( GLenum slot, GLuint hBufferID ) noexcept;
-	void unbind( GLenum slot ) noexcept;
-	bool isBound( GLenum slot ) const noexcept;
+	void bindDrawFramebuffer( const GLuint hFramebufferID ) noexcept;
+	void bindReadFramebuffer( const GLuint hFramebufferID ) noexcept;
+	void bindFramebuffer( const GLuint hFramebufferID ) noexcept;
 
-	void bindProgram( GLuint hProgramID ) noexcept;
-
-	void bindFramebuffer( GLenum slot, GLuint hFramebufferID ) noexcept;
-	void bindVao( GLuint hVaoID ) noexcept;
-	void unbindVao( void ) noexcept;
+	void applyState( void ) noexcept;
 
 private:
-	SIRFrozenHashMap<SIRGLCapability, GLenum, static_cast<size_t>( SIRGLCapability::Count )> m_Capabilities;
-	SIRFlatHashMap<GLenum, GLuint> m_BoundBuffers;
+	void setCapability( GLenum eCapability, bool bEnabled ) noexcept;
+
+	void setBufferBindings( void ) noexcept;
+	void applyRasterizer( void ) noexcept;
+	void applyDepthStencil( void ) noexcept;
+
+	SIRHashMap<GLenum, GLuint> m_BoundBuffers;
 
 	const SIRGLDevice *m_pGLDevice;
-	GLuint m_hActiveProgram;
-	GLuint m_hActiveVao;
+
+	SIRGLStateCache m_Active;
+	SIRGLStateCache m_Dirty;
+
+	GLuint m_hCurrentProgramObject;
+	GLuint m_hCurrentVertexArrayObject;
+	GLuint m_hCurrentFramebufferObject;
+	GLuint m_hCurrentDrawFramebufferObject;
+	GLuint m_hCurrentReadFramebufferObject;
 };
 
 #endif // __SIR_GL_STATE_H__

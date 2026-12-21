@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EVENT_SCHEDULER_H__
-#define __SIR_EVENT_SCHEDULER_H__
+#ifndef __SIR_EVENTSCHEDULER_H__
+#define __SIR_EVENTSCHEDULER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Events/SIREventTypes.h>
 #include <Core/Containers/Sequences/SIRStaticVector.h>
@@ -78,15 +78,13 @@ public:
 	SIREventScheduler( const SIREventScheduler& ) = delete;
 	SIREventScheduler& operator=( const SIREventScheduler& ) = delete;
 
-	bool schedule(
-		void *pContext,
+	bool schedule( void *pContext,
 		callback_t pCallback,
 		const TPayload& payload,
 		uint64_t nNow,
 		uint64_t nDelay,
 		uint64_t nInterval,
-		SIREventScheduleHandle& handle
-	) noexcept
+		SIREventScheduleHandle& handle ) noexcept
 	{
 		handle = {};
 		if ( pCallback == nullptr || m_nFreeHead == 0 || !SIREventTimerOps::validTiming( nNow, nDelay, nInterval ) ) {
@@ -286,4 +284,4 @@ private:
 	bool m_bPumping;
 };
 
-#endif // __SIR_EVENT_SCHEDULER_H__
+#endif // __SIR_EVENTSCHEDULER_H__

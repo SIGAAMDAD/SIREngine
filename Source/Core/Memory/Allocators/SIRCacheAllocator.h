@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CACHE_ALLOCATOR_H__
-#define __SIR_CACHE_ALLOCATOR_H__
+#ifndef __SIR_CACHEALLOCATOR_H__
+#define __SIR_CACHEALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -48,17 +48,14 @@ struct SIRCachePressureResult
 // CLOCK eviction never releases pinned entries. All operations single-owner.
 struct SIRCacheDesc
 {
-	uint32_t nOffset;
-
 	union
 	{
-		uint32_t nBytes;
-		uint32_t nNextFree;
+		uint32_t nOffset;
+		uint32_t nNextFree; // Dead entries reuse their offset.
 	};
 
 	uint32_t nGeneration;
 	uint32_t nPinCount;
-	uint32_t nActiveSlot;
 	uint32_t nFlags;
 };
 
@@ -73,11 +70,14 @@ public:
 	bool init( SIRMemorySegment *pSegment, uint32_t nMaxEntries, uint64_t nMinimumBlockBytes = 0 );
 	void *alloc( uint32_t nBytes, uint32_t nAlignment, SIRCacheHandle *pHandle );
 	void *resolve( SIRCacheHandle handle );
+	uint64_t getUsableSize( SIRCacheHandle handle );
+	uint32_t resolveMany( const SIRCacheHandle *pHandles, void **ppMemory, uint32_t nCount );
 	void *pin( SIRCacheHandle handle );
 	bool touch( SIRCacheHandle handle );
 	bool unpin( SIRCacheHandle handle );
 	bool release( SIRCacheHandle handle );
 	bool evictOne( void );
+	bool evictBounded( uint32_t nMaximumCandidates );
 	uint64_t evictUntilFree( uint64_t nBytes );
 	bool trimUnusedPages( void );
 	SIRCachePressureResult reclaimCold( uint64_t nTargetCommittedBytes, uint32_t nMaximumVictims );
@@ -86,10 +86,9 @@ public:
 	uint64_t getEvictedCount( void ) const;
 
 private:
-	// Six 32-bit words instead of the original 32-byte pointer descriptor.
-	// nBytes and nNextFree have disjoint live/free lifetimes.
-
-	static_assert( sizeof( SIRCacheDesc ) == 24, "24-byte cache descriptor" );
+	// Resolve and touch use only the 16-byte hot record. The reverse
+	// CLOCK position is stored separately for pinning and eviction.
+	static_assert( sizeof( SIRCacheDesc ) == 16, "16-byte hot cache descriptor" );
 
 	static constexpr uint32_t SIR_CACHE_LIVE = 1;
 	static constexpr uint32_t SIR_CACHE_REFERENCED = 2;
@@ -97,6 +96,9 @@ private:
 
 	SIRCacheDesc *validate( SIRCacheHandle handle );
 	bool evictIndex( uint32_t nIndex, bool bEvicted );
+	void swapActive( uint32_t iFirst, uint32_t iSecond ) noexcept;
+	void normalizeClock( void ) noexcept;
+	void *allocateWithEviction( uint32_t nBytes, bool bNeedsIndex );
 	bool acquireIndex( uint32_t *pIndex );
 	void returnIndex( uint32_t nIndex );
 	uint8_t *entryAddress( const SIRCacheDesc& desc ) const;
@@ -105,14 +107,17 @@ private:
 	SIRMemorySegment *m_pSegment;
 	SIRCacheDesc *m_pEntries;
 	uint32_t *m_pActiveIndices;
+	uint32_t *m_pActiveSlots = nullptr;
 	uint8_t *m_pBase;
 	uint32_t m_nEntryCount;
+	uint32_t m_nGenerationSeed = 1;
 	uint32_t m_nPageSize;
 	uint32_t m_nFreshIndex;
 	uint32_t m_nFreeHead;
 	uint32_t m_nClockHand;
 	uint32_t m_nLiveCount;
+	uint32_t m_nEvictableCount = 0;
 	uint64_t m_nEvicted;
 };
 
-#endif // __SIR_CACHE_ALLOCATOR_H__
+#endif // __SIR_CACHEALLOCATOR_H__

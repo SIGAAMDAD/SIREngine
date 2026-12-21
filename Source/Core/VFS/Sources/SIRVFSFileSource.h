@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VFS_FILE_SOURCE_H__
-#define __SIR_VFS_FILE_SOURCE_H__
+#ifndef __SIR_VFSFILESOURCE_H__
+#define __SIR_VFSFILESOURCE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -44,12 +44,10 @@ public:
 	// The VFS owns the preallocated slot. Construct exactly one file on success;
 	// on failure leave the output null and no live object in the slot.
 	[[nodiscard]] virtual bool supportsFileStorage( const SIRPoolAllocator& rPool ) const noexcept = 0;
-	[[nodiscard]] virtual SIRFileResult open(
-		const SIRVFSPath& rCanonicalPath,
+	[[nodiscard]] virtual SIRFileResult open( const SIRVFSPath& rCanonicalPath,
 		uint32_t nGrantedFlags,
 		SIRSpan<uint8_t> storage,
-		SIRVFSFile **ppFile
-	) noexcept = 0;
+		SIRVFSFile **ppFile ) noexcept = 0;
 
 	// Read metadata using the same visible-source selection as open.
 	[[nodiscard]] virtual SIRFileResult query( const SIRVFSPath& rCanonicalPath, SIRVFSFileInfo *pInfo ) noexcept = 0;
@@ -58,6 +56,33 @@ public:
 	// duplicates. Callback data remains valid through the synchronous
 	// callback. Return false from the visitor to stop enumeration.
 	[[nodiscard]] virtual SIRFileResult enumerate( const SIRVFSPath& rCanonicalDirectory, sirVFSVisitor_t pfnVisitor, void *pContext ) noexcept = 0;
+	[[nodiscard]] virtual SIRVFSResult resolveLink( const SIRVFSPath&, SIRVFSLinkResolution *pResolution ) noexcept
+	{
+		if ( pResolution ) {
+			*pResolution = {};
+		}
+		return SIRVFSResult::VfsUnsupported;
+	}
+	[[nodiscard]] virtual SIRVFSResult openResolved(
+		const SIRVFSLinkResolution&,
+		uint32_t,
+		SIRSpan<uint8_t>,
+		SIRVFSFile **ppFile
+	) noexcept
+	{
+		if ( ppFile ) {
+			*ppFile = nullptr;
+		}
+		return SIRVFSResult::VfsUnsupported;
+	}
+	[[nodiscard]] virtual SIRVFSResult enumerateResolved(
+		const SIRVFSLinkResolution&,
+		sirVFSVisitor_t,
+		void *
+	) noexcept
+	{
+		return SIRVFSResult::VfsUnsupported;
+	}
 
 	// All non-directory sources are read-only by default.
 	[[nodiscard]] virtual SIRVFSResult createDirectory( const SIRVFSPath&, bool ) noexcept
@@ -68,6 +93,14 @@ public:
 	[[nodiscard]] virtual SIRVFSResult remove( const SIRVFSPath& ) noexcept
 	{
 		return SIRVFSResult::VfsForbidden;
+	}
+	[[nodiscard]] virtual SIRVFSResult removeLink( const SIRVFSPath& ) noexcept
+	{
+		return SIRVFSResult::VfsForbidden;
+	}
+	[[nodiscard]] virtual SIRVFSResult createLink( const SIRVFSPath&, const SIRVFSPath& ) noexcept
+	{
+		return SIRVFSResult::VfsUnsupported;
 	}
 
 	[[nodiscard]] virtual SIRVFSResult rename( const SIRVFSPath&, const SIRVFSPath& ) noexcept
@@ -92,4 +125,4 @@ protected:
 private:
 };
 
-#endif // __SIR_VFS_FILE_SOURCE_H__
+#endif // __SIR_VFSFILESOURCE_H__

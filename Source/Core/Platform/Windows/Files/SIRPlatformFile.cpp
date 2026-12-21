@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Algorithms/SIRArithmeticOps.h>
+#include <Core/Base/SIRArithmeticOps.h>
 #include <Core/Platform/Shared/Files/SIRPlatformFileSystem.h>
 #include <Core/Platform/Shared/Files/SIRPlatformFile.h>
 
@@ -69,15 +69,13 @@ uint64_t SIRPlatformFile::unixNanoseconds( uint64_t nTicks ) noexcept
 }
 
 // Each positional I/O has its own OVERLAPPED/event; no shared file pointer.
-static SIRFileResult sirFileTransferWindows(
-	HANDLE hFile,
+static SIRFileResult sirFileTransferWindows( HANDLE hFile,
 	uint64_t nOffset,
 	void *pBuffer,
 	DWORD nBytes,
 	bool bWrite,
 	bool bAppend,
-	DWORD *pTransferred
-) noexcept
+	DWORD *pTransferred ) noexcept
 {
 	OVERLAPPED request{};
 	request.Offset = bAppend ? MAXDWORD : static_cast<DWORD>( nOffset );
@@ -153,9 +151,7 @@ SIRFileResult SIRPlatformFile::open( const char *pszUtf8Path, uint32_t nFlags ) 
 	} else if ( nFlags & static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRandom ) ) {
 		nFlagsAndAttributes |= FILE_FLAG_RANDOM_ACCESS;
 	}
-	HANDLE hFile = CreateFileW(
-		szPath, nAccess, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, nDisposition, nFlagsAndAttributes, nullptr
-	);
+	HANDLE hFile = CreateFileW( szPath, nAccess, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, nDisposition, nFlagsAndAttributes, nullptr );
 	if ( hFile == INVALID_HANDLE_VALUE ) {
 		return SIRPlatformFile::nativeError( GetLastError() );
 	}

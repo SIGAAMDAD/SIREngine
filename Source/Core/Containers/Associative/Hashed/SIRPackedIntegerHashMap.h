@@ -1,10 +1,21 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIR_PACKED_INTEGER_HASH_MAP_H__
-#define __SIR_PACKED_INTEGER_HASH_MAP_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-#include <Core/Algorithms/SIRBitOps.h>
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_PACKEDINTEGERHASHMAP_H__
+#define __SIR_PACKEDINTEGERHASHMAP_H__
+
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -13,8 +24,12 @@
 #endif
 // clang-format on
 
-#include <Core/Containers/Detail/SIRHashTableOps.h>
+#include <Core/Base/SIRBitOps.h>
+
+
 #include <Core/Containers/Sequences/SIRVector.h>
+#include <Core/Containers/Detail/SIRIntegerHashCapacity.h>
+#include <Core/Hashing/SIRTypedHash.h>
 
 // Narrow integer key/value specialization: four or eight adjacent packed entries per
 // probe group, with exact key matching and an explicit occupied/tombstone bit.
@@ -23,21 +38,91 @@ template <typename Key, typename Value, uint32_t GroupWidth = 4>
 class SIRPackedIntegerHashMap
 {
 public:
-	static_assert(
-		sizeof( Key ) <= 4 && sizeof( Value ) <= 2 && std::is_unsigned<Key>::value && std::is_unsigned<Value>::value,
-		"Narrow unsigned integer types required"
-	);
+	constexpr const SIRContainerAllocator *get_allocator( void ) const noexcept
+	{
+		return m_pAllocator;
+	}
+
+	static_assert( sizeof( Key ) <= 4 && sizeof( Value ) <= 2 && std::is_unsigned<Key>::value && std::is_unsigned<Value>::value,
+		"Narrow unsigned integer types required" );
 	static_assert( GroupWidth == 4 || GroupWidth == 8, "Unsupported probe group width" );
 	static constexpr Value INVALID = Value( -1 );
 
-	explicit SIRPackedIntegerHashMap( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRPackedIntegerHashMap( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_pAllocator( pAllocator ),
 		  m_groups( pAllocator )
 	{
 	}
 
-	SIRPackedIntegerHashMap( const SIRPackedIntegerHashMap& ) = delete;
-	SIRPackedIntegerHashMap& operator=( const SIRPackedIntegerHashMap& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRPackedIntegerHashMap, CAN_FALLIBLE_COPY>::Type;
+
+	SIRPackedIntegerHashMap( CopyArgument rOther )
+		: SIRPackedIntegerHashMap( rOther.m_pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRPackedIntegerHashMap( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRPackedIntegerHashMap( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRPackedIntegerHashMap& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRPackedIntegerHashMap *pDestination, const SIRPackedIntegerHashMap& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRPackedIntegerHashMap( rSource.m_pAllocator );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRPackedIntegerHashMap();
+		return false;
+	}
+
+	bool try_copy_from( const SIRPackedIntegerHashMap& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRPackedIntegerHashMap replacement( m_pAllocator );
+		if ( !replacement.m_groups.try_copy_from( rOther.m_groups ) ) {
+			return false;
+		}
+		replacement.m_nCapacity = rOther.m_nCapacity;
+		replacement.m_nGroupMask = rOther.m_nGroupMask;
+		replacement.m_nSize = rOther.m_nSize;
+		replacement.m_nUsed = rOther.m_nUsed;
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRPackedIntegerHashMap( SIRPackedIntegerHashMap&& rOther ) noexcept
+		: SIRPackedIntegerHashMap( rOther.m_pAllocator )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRPackedIntegerHashMap& operator=( SIRPackedIntegerHashMap&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_groups = std::move( rOther.m_groups );
+			m_nCapacity = std::exchange( rOther.m_nCapacity, 0u );
+			m_nGroupMask = std::exchange( rOther.m_nGroupMask, 0u );
+			m_nSize = std::exchange( rOther.m_nSize, 0u );
+			m_nUsed = std::exchange( rOther.m_nUsed, 0u );
+			m_pAllocator = rOther.m_pAllocator;
+		}
+		return *this;
+	}
+
+	~SIRPackedIntegerHashMap( void ) noexcept = default;
+
 
 	bool reserve( uint32_t nCount ) noexcept
 	{
@@ -56,6 +141,27 @@ public:
 	SIR_FORCEINLINE Value get_or_empty( Key iKey ) const noexcept
 	{
 		return get_or_empty_mixed( iKey, mixed_hash( iKey ) );
+	}
+
+	bool contains( Key iKey ) const noexcept
+	{
+		return get_or_empty( iKey ) != INVALID;
+	}
+
+	bool empty( void ) const noexcept
+	{
+		return size() == 0;
+	}
+
+	uint32_t count( Key iKey ) const noexcept
+	{
+		return contains( iKey ) ? 1u : 0u;
+	}
+
+	Value get_or( Key iKey, Value nFallback ) const noexcept
+	{
+		const Value nValue = get_or_empty( iKey );
+		return nValue == INVALID ? nFallback : nValue;
 	}
 
 	SIR_FORCEINLINE Value get_or_empty_mixed( Key iKey, size_t nMixed ) const noexcept
@@ -177,17 +283,17 @@ public:
 		return false;
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize;
 	}
 
-	uint32_t capacity( void ) const noexcept
+	constexpr uint32_t capacity( void ) const noexcept
 	{
 		return m_nCapacity;
 	}
 
-	SIRContainerFootprint footprint( void ) const noexcept
+	constexpr SIRContainerFootprint footprint( void ) const noexcept
 	{
 		return { 0, uint64_t( m_nCapacity ) * sizeof( uint64_t ), 0, 0, uint64_t( m_nSize ) * ( sizeof( Key ) + sizeof( Value ) ) };
 	}
@@ -294,4 +400,4 @@ private:
 	uint32_t m_nUsed = 0;
 };
 
-#endif // __SIR_PACKED_INTEGER_HASH_MAP_H__
+#endif // __SIR_PACKEDINTEGERHASHMAP_H__

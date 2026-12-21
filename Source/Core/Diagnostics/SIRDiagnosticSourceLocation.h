@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_DIAGNOSTIC_SOURCE_LOCATION_H__
-#define __SIR_DIAGNOSTIC_SOURCE_LOCATION_H__
+#ifndef __SIR_DIAGNOSTICSOURCELOCATION_H__
+#define __SIR_DIAGNOSTICSOURCELOCATION_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,9 +24,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/SIRDiagnosticFileIdentity.h>
+#include <Core/Base/SIRDiagnosticFileIdentity.h>
 
-#include <Core/Strings/SIRStringView.h>
+#include <Core/Base/SIRStringView.h>
 
 struct SIRDiagnosticSourceLocation
 {
@@ -41,4 +41,4 @@ struct SIRDiagnosticSourceLocation
 		SIRDiagnosticFileIdentity::canonical( SIRStringView( __FILE__ ) ), __func__, static_cast<uint32_t>( __LINE__ ) \
 	}
 
-#endif // __SIR_DIAGNOSTIC_SOURCE_LOCATION_H__
+#endif // __SIR_DIAGNOSTICSOURCELOCATION_H__

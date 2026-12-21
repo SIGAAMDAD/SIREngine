@@ -16,45 +16,211 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_CONSOLE_OBJECT_H__
 #define __SIR_CONSOLE_OBJECT_H__
 
+#include "Core/Platform/SIRCompiler.h"
 #include <Core/SIRPCH.h>
 
-// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
-// clang-format on
 
 #include <Core/Console/SIRConsoleTypes.h>
-#include <Core/Platform/SIREnums.h>
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 #include <Core/Strings/Interning/SIRStringPool.h>
 
-class SIRConsoleSystem;
-struct SIRConsoleGroup
+/**
+ * Shared 32-bit console object representation. Properties occupy bits 0-19,
+ * registry state bits 20-23, transient assignment options bits 24-27, and
+ * assignment precedence bits 28-31. Only properties, state and the effective
+ * value's precedence are retained in an object. Set options belong to a request.
+ * SetBy values form an ordered enumeration, not independent flags.
+ */
+enum class SIRConsoleObjectFlags : uint32_t
 {
-	SIRStringAtom name{};
+	/** No special properties or restrictions. */
+	Default = 0,
+
+	/** Extracts persistent object properties. */
+	FlagMask = 0x000FFFFFu,
+
+	/** Extracts registry-managed object state. */
+	StateMask = 0x00F00000u,
+
+	/** Extracts temporary assignment operation options. */
+	SetFlagMask = 0x0F000000u,
+
+	/** Extracts the ordered assignment precedence field. */
+	SetByMask = 0xF0000000u,
+
+	// Persistent object properties
+	/** Prevents external modification. Trusted engine assignments remain subject to lifecycle and
+	 * authority checks.
+	 */
+	ReadOnly = 1u << 0U,
+
+	/** Accepts assignments only before the owning subsystem completes initialization. */
+	InitOnly = 1u << 1U,
+
+	/** Restricts access to explicitly enabled developer environments. */
+	DeveloperOnly = 1u << 2U,
+
+	/** Restricts registration and access to editor configurations. */
+	EditorOnly = 1u << 3U,
+
+	/** Omits the object from listings, discovery and autocompletion; exact-name access still requires
+	 * permission.
+	 */
+	Hidden = 1u << 4U,
+
+	/** Prohibits reads, assignments and execution through scripting interfaces. */
+	NoScript = 1u << 5U,
+
+	/** Prohibits access through remote console and remote debugging interfaces. */
+	NoRemote = 1u << 6U,
+
+	/** Redacts values and arguments from diagnostic output and history; excludes ordinary persistence
+	 * and replication.
+	 */
+	Sensitive = 1u << 7U,
+
+	/** Persists the user configuration layer, including pending latched or restart values, without
+	 * saving temporary overrides.
+	 */
+	Archive = 1u << 8U,
+
+	/** Omits archived values equal to the registered default; meaningful only with Archive. */
+	NoDefault = 1u << 9U,
+
+	/** Preserves the value during bulk registry or group resets. */
+	NoReset = 1u << 10U,
+
+	/** Stages an assignment until the owning subsystem reaches its reinitialization boundary. */
+	Latch = 1u << 11U,
+
+	/** Permits assignments originating from a registered scalability preset. */
+	Scalability = 1u << 12U,
+
+	/** Selects a predefined collection of dependent CVar values. The registry applies them as a batch. */
+	ScalabilityGroup = 1u << 13U,
+
+	/** Includes the effective value in applicable shader specialization or shader-cache identity. */
+	ShaderChange = 1u << 14U,
+
+	/** Permits temporary overrides from editor platform, device or quality previews. */
+	Preview = 1u << 15U,
+
+	/** Exposes permitted client-owned information to the connected server. */
+	UserInfo = 1u << 16U,
+
+	/** Exposes permitted server-owned information to clients or server discovery. */
+	ServerInfo = 1u << 17U,
+
+	/** Synchronizes a server-authoritative value with clients under network authority rules. */
+	Replicated = 1u << 18U,
+
+	/** Stages a value for the next process startup; subsystem reinitialization cannot commit it. */
+	RestartRequired = 1u << 19U,
+
+	// Registry-managed state
+	/** Inactive registry entry retaining compatible value and identity state. No callbacks or module
+	 * bindings may remain live.
+	 */
+	Unregistered = 1u << 20U,
+
+	/** Configuration placeholder created before its actual declaration is registered. */
+	PreRegistered = 1u << 21U,
+
+	/** The authoritative effective value changed since the registry last acknowledged modification. */
+	Modified = 1u << 22U,
+
+	/** A requested value is waiting for a latch or process-restart boundary. */
+	Pending = 1u << 23U,
+
+	// Transient set options
+	/** Suppresses the individual change callback for this request; dirty tracking and shadow
+	 * propagation remain active.
+	 */
+	SetNoCallback = 1u << 24U,
+
+	/** Defers scheduling aggregate notifications for this request; the batch owner must dispatch them
+	 * later.
+	 */
+	SetNoSink = 1u << 25U,
+
+	/** Allows a trusted issuer to bypass precedence, but not access, authority, type or lifecycle
+	 * restrictions.
+	 */
+	SetForce = 1u << 26U,
+
+	/** Allows a trusted issuer to commit at a valid subsystem boundary; never bypasses RestartRequired. */
+	SetBypassLatch = 1u << 27U,
+
+	// Assignment precedence (ordered, not combinable)
+	/** Registered declaration default. */
+	SetByDefault = 0x0u << 28U,
+
+	/** Engine configuration. */
+	SetByEngine = 0x1u << 28U,
+
+	/** Plugin default configuration. */
+	SetByPlugin = 0x2u << 28U,
+
+	/** Project configuration. */
+	SetByProject = 0x3u << 28U,
+
+	/** Scalability preset or group. */
+	SetByScalability = 0x4u << 28U,
+
+	/** Hardware or platform profile. */
+	SetByDevice = 0x5u << 28U,
+
+	/** Explicit plugin override. */
+	SetByPluginOverride = 0x6u << 28U,
+
+	/** Persistent user configuration. */
+	SetByUser = 0x7u << 28U,
+
+	/** Current application session. */
+	SetBySession = 0x8u << 28U,
+
+	/** Deployed configuration correction. */
+	SetByHotfix = 0x9u << 28U,
+
+	/** Temporary editor preview. */
+	SetByPreview = 0xAu << 28U,
+
+	/** Process startup arguments. */
+	SetByCommandLine = 0xBu << 28U,
+
+	/** Explicit engine-code override. */
+	SetByCode = 0xCu << 28U,
+
+	/** Interactive console assignment. */
+	SetByConsole = 0xDu << 28U,
+
+	/** Connected server authority; permitted only for applicable replicated variables. */
+	SetByServer = 0xEu << 28U,
+
+	/** Scoped highest-priority override; removal restores the next eligible assignment. */
+	SetByTemp = 0xFu << 28U,
 };
+
+static_assert( sizeof( SIRConsoleObjectFlags ) == sizeof( uint32_t ), "Console flags must remain 32-bit" );
+static_assert( ( 0x000FFFFFu | 0x00F00000u | 0x0F000000u | 0xF0000000u ) == UINT32_MAX, "All console flag bits must be covered" );
+
+/** Only use this predicate for independent property, state or operation bits. */
+constexpr bool SIRConsoleHasFlags( SIRConsoleObjectFlags flags, SIRConsoleObjectFlags mask ) noexcept
+{
+	return ( flags & mask ) == mask;
+}
+
+constexpr uint32_t SIRConsoleGetPriority( SIRConsoleObjectFlags flags ) noexcept
+{
+	return static_cast<uint32_t>( flags & SIRConsoleObjectFlags::SetByMask ) >> 28U;
+}
+
+class SIRConsoleSystem;
+class SIRConsoleGroup;
 class SIRConsoleVariableBase;
-
-// Type erasure is used only by registry mutations and ordered publication.
-// The value itself has its exact C++ type in the packed hot storage.
-template <typename T>
-uint64_t packConsoleValue( const T& rValue ) noexcept
-{
-	static_assert( sizeof( T ) <= sizeof( uint64_t ) && std::is_trivially_copyable_v<T> );
-	uint64_t nBits = 0;
-	memcpy( &nBits, &rValue, sizeof( T ) );
-	return nBits;
-}
-
-template <typename T>
-T unpackConsoleValue( uint64_t nBits ) noexcept
-{
-	static_assert( sizeof( T ) <= sizeof( uint64_t ) && std::is_trivially_copyable_v<T> );
-	T value{};
-	memcpy( &value, &nBits, sizeof( T ) );
-	return value;
-}
 
 /** Registered objects share names and metadata, but not value/execution semantics. */
 enum class SIRConsoleObjectKind : uint8_t
@@ -109,39 +275,39 @@ public:
 	SIRConsoleObject& operator=( const SIRConsoleObject& ) = delete;
 	SIRConsoleObject& operator=( SIRConsoleObject&& ) = delete;
 
-	[[nodiscard]] SIRStringAtom getName( void ) const noexcept
+	SIR_NODISCARD SIRStringAtom getName( void ) const noexcept
 	{
 		return m_name;
 	}
 
-	[[nodiscard]] SIRStringAtom getHelp( void ) const noexcept
+	SIR_NODISCARD SIRStringAtom getHelp( void ) const noexcept
 	{
 		return m_help;
 	}
 
-	[[nodiscard]] SIRConsoleObjectKind getKind( void ) const noexcept
+	SIR_NODISCARD SIRConsoleObjectKind getKind( void ) const noexcept
 	{
 		return m_eKind;
 	}
 
-	[[nodiscard]] SIRConsoleObjectFlags getFlags( void ) const noexcept
+	SIR_NODISCARD SIRConsoleObjectFlags getFlags( void ) const noexcept
 	{
 		return m_flags;
 	}
 
-	[[nodiscard]] SIRConsoleGroup *getGroup( void ) const noexcept
+	SIR_NODISCARD SIRConsoleGroup *getGroup( void ) const noexcept
 	{
 		return m_pGroup;
 	}
 
-	[[nodiscard]] uint32_t getModuleId( void ) const noexcept
+	SIR_NODISCARD uint32_t getModuleId( void ) const noexcept
 	{
 		return m_nModuleId;
 	}
 
-	[[nodiscard]] bool isRegistered( void ) const noexcept
+	SIR_NODISCARD bool isRegistered( void ) const noexcept
 	{
-		return !SIRConsoleHasFlags( m_flags, SIRConsoleObjectFlags::Unregistered );
+		return ( m_flags & SIRConsoleObjectFlags::Unregistered ) != static_cast<SIRConsoleObjectFlags>( 0 );
 	}
 
 protected:
@@ -157,8 +323,6 @@ protected:
 
 private:
 	friend class SIRConsoleSystem;
-	friend class SIRAutoConsoleObjectBase;
-	uint32_t m_iSlot{ UINT32_MAX };
 	SIRStringAtom m_name;
 	SIRStringAtom m_help;
 	SIRConsoleGroup *m_pGroup;
@@ -173,7 +337,6 @@ struct SIRConsoleChangeCallback
 	using Function = void ( * )( void *, const SIRConsoleVariableBase& ) noexcept;
 	Function pFunction{};
 	void *pUserData{};
-	uint32_t nModuleId{};
 };
 
 /**
@@ -184,17 +347,17 @@ struct SIRConsoleChangeCallback
 class SIRConsoleVariableBase : public SIRConsoleObject
 {
 public:
-	[[nodiscard]] SIRConsoleValueType getValueType( void ) const noexcept
+	SIR_NODISCARD SIRConsoleValueType getValueType( void ) const noexcept
 	{
 		return m_eValueType;
 	}
 
-	[[nodiscard]] uint64_t getRevision( void ) const noexcept
+	SIR_NODISCARD uint64_t getRevision( void ) const noexcept
 	{
 		return m_nRevision;
 	}
 
-	[[nodiscard]] uint32_t getShadowCount( void ) const noexcept
+	SIR_NODISCARD uint32_t getShadowCount( void ) const noexcept
 	{
 		return m_nShadowCount;
 	}
@@ -209,24 +372,17 @@ protected:
 
 private:
 	friend class SIRConsoleSystem;
-	friend struct SIRConsoleGroup;
-	friend class SIRAutoConsoleObjectBase;
-	template <typename> friend class SIRConsoleVariable;
+	friend class SIRConsoleGroup;
 
-	// Registry-only operations on validated, typed value representations.
-	virtual uint64_t copyValue( void ) const noexcept = 0;
-	virtual uint64_t copyDefault( void ) const noexcept = 0;
-	virtual SIRConsoleResult validateValue( uint64_t nBits ) const noexcept = 0;
-	virtual bool commitValue( uint64_t nBits ) noexcept = 0;
-	virtual void bindValues( void *pMain, void *pRender ) noexcept = 0;
-	virtual void unbindValues( void ) noexcept = 0;
-	virtual void publishRender( uint64_t nBits ) noexcept = 0;
+	// Arguments are exact, live objects of getValueType( void ), checked by the registry.
+	virtual void copyValue( void *pValue ) const noexcept = 0;
+	virtual void copyDefault( void *pValue ) const noexcept = 0;
+	virtual SIRConsoleResult validateValue( const void *pValue ) const noexcept = 0;
+	virtual bool commitValue( const void *pValue ) noexcept = 0;
 	virtual SIRConsoleGroup *getShadowGroup( uint32_t nSlot ) const noexcept = 0;
-	virtual void publishShadow( uint32_t nSlot, uint64_t nBits ) noexcept = 0;
+	virtual void publishShadow( uint32_t nSlot, const void *pValue ) noexcept = 0;
 
 	uint64_t m_nRevision{};
-	uint32_t m_iValueSlot{ UINT32_MAX };
-	void *m_pRenderStorage{};
 	SIRConsoleChangeCallback m_callback{};
 	uint32_t m_nShadowCount;
 	SIRConsoleValueType m_eValueType;
@@ -237,11 +393,59 @@ private:
  * group-to-slot mappings during registration. A domain writes its own slot at
  * an ordered synchronization boundary, before its worker jobs begin reading.
  */
-template <typename T>
+template<typename T>
 struct SIRConsoleShadowValue
 {
 	SIRConsoleGroup *pGroup{};
 	T value{};
+};
+
+/** Shared storage for owned, reference-backed, bounded and delegated CVars. */
+template<typename T>
+class SIRConsoleVariableData
+{
+public:
+	SIRConsoleVariableData( const T& initialValue, SIRSpan<SIRConsoleShadowValue<T>> shadows ) noexcept
+		: m_defaultValue( initialValue ),
+		  m_value( initialValue ),
+		  m_shadows( shadows )
+	{
+		for ( size_t i = 0; i < m_shadows.size(); ++i ) {
+			m_shadows[i].value = initialValue;
+		}
+	}
+
+	SIR_NODISCARD T get( void ) const noexcept
+	{
+		return m_value;
+	}
+
+	SIR_NODISCARD T getDefault( void ) const noexcept
+	{
+		return m_defaultValue;
+	}
+
+	SIR_NODISCARD T getShadow( uint32_t nSlot ) const noexcept
+	{
+		return m_shadows[nSlot].value;
+	}
+
+	SIR_NODISCARD const T *getShadowAddress( uint32_t nSlot ) const noexcept
+	{
+		return &m_shadows[nSlot].value;
+	}
+
+	SIR_NODISCARD SIRConsoleGroup *getShadowGroup( uint32_t nSlot ) const noexcept
+	{
+		return m_shadows[nSlot].pGroup;
+	}
+
+private:
+	template<typename>
+	friend class SIRConsoleVariable;
+	const T m_defaultValue;
+	T m_value;
+	SIRSpan<SIRConsoleShadowValue<T>> m_shadows;
 };
 
 /**
@@ -250,66 +454,41 @@ struct SIRConsoleShadowValue
  * and cached shadow addresses are for the matching consuming domain only.
  * The registry owns writes and retains the exact value in each queued update.
  */
-template <typename T>
+template<typename T>
 class SIRConsoleVariable : public SIRConsoleVariableBase
 {
 public:
-	using ValueType = T;
 	static constexpr bool IsSupported = std::is_same_v<T, bool> || std::is_same_v<T, int32_t> || std::is_same_v<T, uint32_t> || std::is_same_v<T, int64_t> ||
-										std::is_same_v<T, uint64_t> || std::is_same_v<T, float> || std::is_same_v<T, double> ||
-										std::is_same_v<T, SIRStringAtom>;
+		std::is_same_v<T, uint64_t> || std::is_same_v<T, float> || std::is_same_v<T, double> || std::is_same_v<T, SIRStringAtom>;
 	static_assert( IsSupported, "Unsupported console variable value type" );
 
 	SIRConsoleVariable( const SIRConsoleObjectDesc& desc, const T& initialValue, SIRSpan<SIRConsoleShadowValue<T>> shadows = {} ) noexcept
 		: SIRConsoleVariableBase( desc, valueType(), static_cast<uint32_t>( shadows.size() ) ),
-		  m_defaultValue( initialValue ),
-		  m_shadows( shadows )
+		  m_data( initialValue, shadows )
 	{
 	}
 
-	[[nodiscard]] T get( void ) const noexcept
+	SIR_NODISCARD T get( void ) const noexcept
 	{
-		return *m_pValue;
+		return m_data.get();
 	}
 
-	[[nodiscard]] T getDefault( void ) const noexcept
+	SIR_NODISCARD T getDefault( void ) const noexcept
 	{
-		return m_defaultValue;
+		return m_data.getDefault();
 	}
 
-	// Resolve these addresses once at registration/initialization. They remain
-	// stable until unregistration; reads are ordinary typed loads in that domain.
-	[[nodiscard]] const T *getValueAddress( void ) const noexcept
+	SIR_NODISCARD T getShadow( uint32_t nSlot ) const noexcept
 	{
-		return m_pValue;
+		return m_data.getShadow( nSlot );
 	}
 
-	[[nodiscard]] const T *getRenderValueAddress( void ) const noexcept
+	SIR_NODISCARD const T *getShadowAddress( uint32_t nSlot ) const noexcept
 	{
-		return static_cast<const T *>( m_pRenderStorage );
+		return m_data.getShadowAddress( nSlot );
 	}
 
-	[[nodiscard]] T getValueOnMainThread( void ) const noexcept
-	{
-		return *m_pValue;
-	}
-
-	[[nodiscard]] T getValueOnRenderThread( void ) const noexcept
-	{
-		return *static_cast<const T *>( m_pRenderStorage );
-	}
-
-	[[nodiscard]] T getShadow( uint32_t nSlot ) const noexcept
-	{
-		return m_shadows[nSlot].value;
-	}
-
-	[[nodiscard]] const T *getShadowAddress( uint32_t nSlot ) const noexcept
-	{
-		return &m_shadows[nSlot].value;
-	}
-
-	[[nodiscard]] static constexpr SIRConsoleValueType valueType( void ) noexcept
+	SIR_NODISCARD static constexpr SIRConsoleValueType valueType( void ) noexcept
 	{
 		if constexpr ( std::is_same_v<T, bool> ) {
 			return SIRConsoleValueType::Bool;
@@ -332,14 +511,14 @@ public:
 
 protected:
 	// Cold-path extension points. Validation is side-effect-free; apply cannot fail.
-	virtual SIRConsoleResult validate( const T& value ) const noexcept
+	SIR_NODISCARD virtual SIRConsoleResult validate( const T& value ) const noexcept
 	{
 		if constexpr ( std::is_floating_point_v<T> ) {
 			if ( !std::isfinite( value ) ) {
-				return SIRConsoleResult::ConsoleOutOfRange;
+				return SIRConsoleResult::OutOfRange;
 			}
 		}
-		return SIRConsoleResult::ConsoleOk;
+		return SIRConsoleResult::Ok;
 	}
 
 	virtual void apply( const T& ) noexcept
@@ -347,91 +526,50 @@ protected:
 	}
 
 private:
-	uint64_t copyValue( void ) const noexcept final
+	void copyValue( void *pValue ) const noexcept final
 	{
-		return packConsoleValue( *m_pValue );
+		*static_cast<T *>( pValue ) = m_data.get();
 	}
 
-	uint64_t copyDefault( void ) const noexcept final
+	void copyDefault( void *pValue ) const noexcept final
 	{
-		return packConsoleValue( m_defaultValue );
+		*static_cast<T *>( pValue ) = m_data.getDefault();
 	}
 
-	SIRConsoleResult validateValue( uint64_t nBits ) const noexcept final
+	SIRConsoleResult validateValue( const void *pValue ) const noexcept final
 	{
-		return validate( unpackConsoleValue<T>( nBits ) );
+		return validate( *static_cast<const T *>( pValue ) );
 	}
 
-	bool commitValue( uint64_t nBits ) noexcept final
+	SIR_NODISCARD bool commitValue( const void *pValue ) noexcept final
 	{
-		const T value = unpackConsoleValue<T>( nBits );
-		if ( *m_pValue == value ) {
+		const T& value = *static_cast<const T *>( pValue );
+		if ( m_data.m_value == value ) {
 			return false;
 		}
-
-		*m_pValue = value;
+		m_data.m_value = value;
 		apply( value );
 		return true;
 	}
 
-	void bindValues( void *pMain, void *pRender ) noexcept final
+	SIR_NODISCARD SIRConsoleGroup *getShadowGroup( uint32_t nSlot ) const noexcept final
 	{
-		m_pValue = ::new ( pMain ) T( m_defaultValue );
-		m_pRenderStorage = ::new ( pRender ) T( m_defaultValue );
-		for ( SIRConsoleShadowValue<T>& rShadow : m_shadows ) {
-			rShadow.value = m_defaultValue;
-		}
+		return m_data.getShadowGroup( nSlot );
 	}
 
-	void unbindValues( void ) noexcept final
+	void publishShadow( uint32_t nSlot, const void *pValue ) noexcept final
 	{
-		m_pValue = nullptr;
-		m_pRenderStorage = nullptr;
+		m_data.m_shadows[nSlot].value = *static_cast<const T *>( pValue );
 	}
 
-	void publishRender( uint64_t nBits ) noexcept final
-	{
-		*static_cast<T *>( m_pRenderStorage ) = unpackConsoleValue<T>( nBits );
-	}
-
-	SIRConsoleGroup *getShadowGroup( uint32_t nSlot ) const noexcept final
-	{
-		return m_shadows[nSlot].pGroup;
-	}
-
-	void publishShadow( uint32_t nSlot, uint64_t nBits ) noexcept final
-	{
-		m_shadows[nSlot].value = unpackConsoleValue<T>( nBits );
-	}
-
-	const T m_defaultValue;
-	T *m_pValue{};
-	SIRSpan<SIRConsoleShadowValue<T>> m_shadows;
+	SIRConsoleVariableData<T> m_data;
 };
 
 /** A CVar exposing external storage. All mutations must pass through the registry. */
-template <typename T>
+template<typename T>
 class SIRConsoleVariableRef final : public SIRConsoleVariable<T>
 {
 public:
-	/** Borrowed reference; the referent must outlive activation and queued work. */
-	struct Binding
-	{
-		Binding( T& rValue ) noexcept
-			: m_pValue( &rValue )
-		{
-		}
-
-	private:
-		friend class SIRConsoleVariableRef<T>;
-		T *m_pValue;
-	};
-
-	SIRConsoleVariableRef( const SIRConsoleObjectDesc& rDesc, const Binding& rBinding ) noexcept
-		: SIRConsoleVariableRef( rDesc, *rBinding.m_pValue )
-	{
-	}
-
 	SIRConsoleVariableRef( const SIRConsoleObjectDesc& desc, T& value, SIRSpan<SIRConsoleShadowValue<T>> shadows = {} ) noexcept
 		: SIRConsoleVariable<T>( desc, value, shadows ),
 		  m_pValue( &value )
@@ -449,7 +587,7 @@ private:
 };
 
 /** Inclusive numeric range. Invalid values are rejected, never silently clamped. */
-template <typename T>
+template<typename T>
 class SIRConsoleVariableRanged final : public SIRConsoleVariable<T>
 {
 public:
@@ -461,17 +599,6 @@ public:
 		T maximum;
 	};
 
-	struct Initializer
-	{
-		T initialValue;
-		Range range;
-	};
-
-	SIRConsoleVariableRanged( const SIRConsoleObjectDesc& rDesc, const Initializer& rInitializer ) noexcept
-		: SIRConsoleVariableRanged( rDesc, rInitializer.initialValue, rInitializer.range )
-	{
-	}
-
 	SIRConsoleVariableRanged(
 		const SIRConsoleObjectDesc& desc,
 		const T& initialValue,
@@ -481,10 +608,10 @@ public:
 		: SIRConsoleVariable<T>( desc, initialValue, shadows ),
 		  m_range( range )
 	{
-		assert( validate( initialValue ) == SIRConsoleResult::ConsoleOk );
+		assert( validate( initialValue ) == SIRConsoleResult::Ok );
 	}
 
-	[[nodiscard]] const Range& getRange( void ) const noexcept
+	SIR_NODISCARD const Range& getRange( void ) const noexcept
 	{
 		return m_range;
 	}
@@ -492,10 +619,10 @@ public:
 protected:
 	SIRConsoleResult validate( const T& value ) const noexcept override
 	{
-		if ( SIRConsoleVariable<T>::validate( value ) != SIRConsoleResult::ConsoleOk ) {
-			return SIRConsoleResult::ConsoleOutOfRange;
+		if ( SIRConsoleVariable<T>::validate( value ) != SIRConsoleResult::Ok ) {
+			return SIRConsoleResult::OutOfRange;
 		}
-		return value >= m_range.minimum && value <= m_range.maximum ? SIRConsoleResult::ConsoleOk : SIRConsoleResult::ConsoleOutOfRange;
+		return value >= m_range.minimum && value <= m_range.maximum ? SIRConsoleResult::Ok : SIRConsoleResult::OutOfRange;
 	}
 
 private:
@@ -545,7 +672,7 @@ private:
  * validation is side-effect-free; the setter is a non-failing commit hook.
  * External changes must be submitted through the registry as assignments.
  */
-template <typename T>
+template<typename T>
 class SIRConsoleVariableDelegated final : public SIRConsoleVariable<T>
 {
 public:
@@ -568,10 +695,10 @@ protected:
 	SIRConsoleResult validate( const T& value ) const noexcept override
 	{
 		const SIRConsoleResult eResult = SIRConsoleVariable<T>::validate( value );
-		if ( eResult != SIRConsoleResult::ConsoleOk ) {
+		if ( eResult != SIRConsoleResult::Ok ) {
 			return eResult;
 		}
-		return m_binding.pValidate ? m_binding.pValidate( m_binding.pUserData, value ) : SIRConsoleResult::ConsoleOk;
+		return m_binding.pValidate ? m_binding.pValidate( m_binding.pUserData, value ) : SIRConsoleResult::Ok;
 	}
 
 	void apply( const T& value ) noexcept override
@@ -613,10 +740,10 @@ struct SIRConsoleOutput
  */
 struct SIRConsoleCommandContext
 {
-	SIRConsoleSystem& rConsole;
 	SIRSpan<const SIRStringView> arguments{};
 	SIRConsoleOutput output{};
-	SIRConsoleInvocation invocation{};
+	SIRConsoleGroup *pGroup{};
+	uint32_t nIssuerId{};
 };
 
 /** One command implementation covers free functions and bound member functions. */
@@ -638,22 +765,22 @@ public:
 		assert( m_binding.pFunction != nullptr );
 	}
 
-	template <typename TOwner, SIRConsoleResult ( TOwner::*Method )( const SIRConsoleCommandContext& ) noexcept>
-	[[nodiscard]] static Binding bind( TOwner& owner ) noexcept
+	template<typename TOwner, SIRConsoleResult ( TOwner::*Method )( const SIRConsoleCommandContext& ) noexcept>
+	SIR_NODISCARD static Binding bind( TOwner& owner ) noexcept
 	{
 		return { &invoke<TOwner, Method>, &owner };
 	}
 
 private:
 	friend class SIRConsoleSystem;
-	friend struct SIRConsoleGroup;
+	friend class SIRConsoleGroup;
 
-	[[nodiscard]] SIRConsoleResult execute( const SIRConsoleCommandContext& context ) const noexcept
+	SIR_NODISCARD SIRConsoleResult execute( const SIRConsoleCommandContext& context ) const noexcept
 	{
 		return m_binding.pFunction( m_binding.pUserData, context );
 	}
 
-	template <typename TOwner, SIRConsoleResult ( TOwner::*Method )( const SIRConsoleCommandContext& ) noexcept>
+	template<typename TOwner, SIRConsoleResult ( TOwner::*Method )( const SIRConsoleCommandContext& ) noexcept>
 	static SIRConsoleResult invoke( void *pOwner, const SIRConsoleCommandContext& context ) noexcept
 	{
 		return ( static_cast<TOwner *>( pOwner )->*Method )( context );
@@ -670,13 +797,6 @@ private:
 class SIRConsoleAlias final : public SIRConsoleObject
 {
 public:
-	/** Target text is borrowed until declaration activation. */
-	struct Initializer
-	{
-		SIRStringView target;
-		bool bDeprecated{};
-	};
-
 	SIRConsoleAlias( const SIRConsoleObjectDesc& desc, SIRStringAtom target, bool bDeprecated = false ) noexcept
 		: SIRConsoleObject( desc, SIRConsoleObjectKind::Alias ),
 		  m_target( target ),
@@ -684,21 +804,17 @@ public:
 	{
 	}
 
-	[[nodiscard]] SIRStringAtom getTarget( void ) const noexcept
+	SIR_NODISCARD SIRStringAtom getTarget( void ) const noexcept
 	{
 		return m_target;
 	}
 
-	[[nodiscard]] bool isDeprecated( void ) const noexcept
+	SIR_NODISCARD bool isDeprecated( void ) const noexcept
 	{
 		return m_bDeprecated;
 	}
 
 private:
-	template <typename, typename> friend class SIRAutoConsoleObject;
-	static SIRConsoleAlias *constructAutomatic( void *pStorage, const SIRConsoleObjectDesc& rDesc, const Initializer& rInitializer,
-		SIRConsoleSystem& rSystem ) noexcept;
-
 	SIRStringAtom m_target;
 	bool m_bDeprecated;
 };
@@ -717,9 +833,27 @@ struct SIRAutoConsoleObjectDesc
 	uint32_t nModuleId{};
 };
 
-/** Static declarations contain metadata and a pointer, never object storage.
- * Activation/deactivation are registry-thread operations. The factory must construct
- * exactly one object at the supplied aligned address, or return nullptr.
+/**
+ * Object-registry integration. Registration borrows the object; on failure it
+ * must retain no reference to it. Unregistration synchronously drains queued
+ * work, removes all bindings and references, and never destroys the object.
+ * Retained CVar state must be stored separately from the wrapper's storage.
+ * The system must deactivate its declarations before the system is destroyed.
+ */
+struct SIRAutoConsoleRegistration
+{
+	SIRConsoleSystem *pSystem{};
+	SIRConsoleResult ( *pRegister )( SIRConsoleSystem&, SIRConsoleObject& ) noexcept {};
+	void ( *pUnregister )( SIRConsoleSystem&, SIRConsoleObject& ) noexcept {};
+};
+
+/**
+ * Intrusive, allocation-free list of deferred console declarations. Static
+ * construction links metadata only. The console system walks the list after
+ * initialization, resolves descriptors, and activates each object. Late module
+ * declarations are activated explicitly by the module loader. List operations,
+ * activation and destruction are serialized on the registry/lifecycle thread;
+ * registration callbacks must not recursively change this declaration's lifetime.
  */
 class SIRAutoConsoleObjectBase
 {
@@ -729,75 +863,142 @@ public:
 	SIRAutoConsoleObjectBase( SIRAutoConsoleObjectBase&& ) = delete;
 	SIRAutoConsoleObjectBase& operator=( SIRAutoConsoleObjectBase&& ) = delete;
 
-	[[nodiscard]] static SIRAutoConsoleObjectBase *getFirst( void ) noexcept
+	SIR_NODISCARD static SIRAutoConsoleObjectBase *getFirst( void ) noexcept
 	{
 		return s_pFirst;
 	}
-	[[nodiscard]] SIRAutoConsoleObjectBase *getNext( void ) const noexcept
+
+	SIR_NODISCARD SIRAutoConsoleObjectBase *getNext( void ) const noexcept
 	{
 		return m_pNext;
 	}
-	[[nodiscard]] const SIRAutoConsoleObjectDesc& getDesc( void ) const noexcept
+
+	SIR_NODISCARD const SIRAutoConsoleObjectDesc& getDesc( void ) const noexcept
 	{
 		return m_desc;
 	}
-	[[nodiscard]] SIRConsoleObject *getObject( void ) noexcept
+
+	SIR_NODISCARD SIRConsoleObject *getObject( void ) noexcept
 	{
 		return m_pObject;
 	}
-	[[nodiscard]] const SIRConsoleObject *getObject( void ) const noexcept
+
+	SIR_NODISCARD const SIRConsoleObject *getObject( void ) const noexcept
 	{
 		return m_pObject;
 	}
-	[[nodiscard]] bool isActive( void ) const noexcept
+
+	SIR_NODISCARD bool isActive( void ) const noexcept
 	{
 		return m_pObject != nullptr;
 	}
 
-	[[nodiscard]] SIRConsoleResult activate( const SIRConsoleObjectDesc& rDesc, SIRConsoleSystem& rSystem ) noexcept;
-	void deactivate( void ) noexcept;
+	/** The resolved descriptor must correspond to getDesc( void ). Failed activation is retryable. */
+	SIR_NODISCARD SIRConsoleResult activate( const SIRConsoleObjectDesc& rDesc, const SIRAutoConsoleRegistration& rRegistration ) noexcept
+	{
+		if ( m_pObject != nullptr ) {
+			return SIRConsoleResult::ConsoleBusy;
+		}
+		if ( rRegistration.pSystem == nullptr || rRegistration.pRegister == nullptr || rRegistration.pUnregister == nullptr ) {
+			return SIRConsoleResult::Invalid;
+		}
+
+		SIRConsoleObject *pObject = constructObject( rDesc, *rRegistration.pSystem );
+		if ( pObject == nullptr ) {
+			return SIRConsoleResult::Invalid;
+		}
+
+		const SIRConsoleResult eResult = rRegistration.pRegister( *rRegistration.pSystem, *pObject );
+		if ( eResult != SIRConsoleResult::Ok ) {
+			destroyObject( *pObject );
+			return eResult;
+		}
+
+		m_registration = rRegistration;
+		m_pObject = pObject;
+		return SIRConsoleResult::Ok;
+	}
+
+	/** Idempotent. The registry must quiesce all consumers before destruction. */
+	void deactivate( void ) noexcept
+	{
+		if ( m_pObject == nullptr ) {
+			return;
+		}
+
+		m_registration.pUnregister( *m_registration.pSystem, *m_pObject );
+		destroyObject( *m_pObject );
+		m_pObject = nullptr;
+		m_registration = {};
+	}
 
 protected:
-	[[nodiscard]] const void *getMainValueAddress( void ) const noexcept
+	explicit SIRAutoConsoleObjectBase( const SIRAutoConsoleObjectDesc& rDesc ) noexcept
+		: m_desc( rDesc ),
+		  m_pNext( s_pFirst )
 	{
-		return m_pMainValue;
+		if ( m_pNext != nullptr ) {
+			m_pNext->m_pPrevious = this;
+		}
+		s_pFirst = this;
 	}
-	[[nodiscard]] const void *getRenderValueAddress( void ) const noexcept
+
+	/** Derived destructors must deactivate before their typed storage is destroyed. */
+	virtual ~SIRAutoConsoleObjectBase( void ) noexcept
 	{
-		return m_pRenderValue;
+		assert( m_pObject == nullptr );
+		if ( m_pPrevious != nullptr ) {
+			m_pPrevious->m_pNext = m_pNext;
+		} else {
+			s_pFirst = m_pNext;
+		}
+		if ( m_pNext != nullptr ) {
+			m_pNext->m_pPrevious = m_pPrevious;
+		}
 	}
-	explicit SIRAutoConsoleObjectBase( const SIRAutoConsoleObjectDesc& rDesc ) noexcept;
-	virtual ~SIRAutoConsoleObjectBase( void ) noexcept;
 
 private:
-	friend class SIRConsoleSystem;
-	virtual size_t getStorageSize( void ) const noexcept = 0;
-	virtual size_t getStorageAlignment( void ) const noexcept = 0;
-	virtual SIRConsoleObject *constructObject( void *pStorage, const SIRConsoleObjectDesc& rDesc, SIRConsoleSystem& rSystem ) noexcept = 0;
-	virtual void *destroyObject( SIRConsoleObject& rObject ) noexcept = 0;
-	void deactivate( bool bKeepState ) noexcept;
+	virtual SIRConsoleObject *constructObject( const SIRConsoleObjectDesc& rDesc, SIRConsoleSystem& rSystem ) noexcept = 0;
+	virtual void destroyObject( SIRConsoleObject& rObject ) noexcept = 0;
 
-	inline static SIRAutoConsoleObjectBase *s_pFirst = nullptr;
+	static inline SIRAutoConsoleObjectBase *s_pFirst = nullptr;
 	SIRAutoConsoleObjectDesc m_desc;
+	SIRAutoConsoleObjectBase *m_pPrevious{};
 	SIRAutoConsoleObjectBase *m_pNext{};
 	SIRConsoleObject *m_pObject{};
-	SIRConsoleSystem *m_pSystem{};
-	const void *m_pMainValue{};
-	const void *m_pRenderValue{};
+	SIRAutoConsoleRegistration m_registration{};
 };
 
-template <typename TObject, typename TInitializer = const void *>
+/**
+ * Generic automatic registration for any concrete console object. The wrapper
+ * owns fixed, aligned storage for TObject and a copy of a trivial initializer.
+ * Construction is deferred until activation; no allocation, string interning,
+ * external getter or subsystem access occurs during static initialization.
+ *
+ * The default factory calls TObject(resolvedDesc, initializer). Supply a
+ * custom factory for multiple constructor arguments, reference bindings,
+ * shadow spans or values requiring an initialized string pool. A factory must
+ * construct exactly one TObject in the supplied storage and return its address,
+ * or return nullptr without constructing anything. Borrowed initializer data
+ * and external bindings must outlive activation and all registered work.
+ */
+template<typename TObject, typename TInitializer = const void *>
 class SIRAutoConsoleObject final : public SIRAutoConsoleObjectBase
 {
 public:
 	static_assert( std::is_base_of_v<SIRConsoleObject, TObject> && !std::is_abstract_v<TObject>, "A concrete console object is required" );
-	static_assert( std::is_trivially_copyable_v<TInitializer> && std::is_nothrow_copy_constructible_v<TInitializer> );
-	static_assert( std::is_nothrow_destructible_v<TObject> );
+	static_assert(
+		std::is_trivially_copyable_v<TInitializer> && std::is_nothrow_copy_constructible_v<TInitializer>,
+		"The initializer must be a trivial, nonthrowing payload"
+	);
+	static_assert( std::is_nothrow_destructible_v<TObject>, "Console object destruction must not throw" );
 
 	using Factory = TObject *( * )( void *, const SIRConsoleObjectDesc&, TInitializer&, SIRConsoleSystem& ) noexcept;
 
 	SIRAutoConsoleObject( const SIRAutoConsoleObjectDesc& rDesc, const TInitializer& rInitializer, Factory pFactory = &construct ) noexcept
-		: SIRAutoConsoleObjectBase( rDesc ), m_initializer( rInitializer ), m_pFactory( pFactory )
+		: SIRAutoConsoleObjectBase( rDesc ),
+		  m_initializer( rInitializer ),
+		  m_pFactory( pFactory )
 	{
 	}
 
@@ -806,94 +1007,58 @@ public:
 		deactivate();
 	}
 
-	[[nodiscard]] TObject *get( void ) noexcept
+	/** Returns nullptr until activation succeeds. */
+	SIR_NODISCARD TObject *get( void ) noexcept
 	{
 		return static_cast<TObject *>( getObject() );
 	}
-	[[nodiscard]] const TObject *get( void ) const noexcept
+
+	SIR_NODISCARD const TObject *get( void ) const noexcept
 	{
 		return static_cast<const TObject *>( getObject() );
 	}
-	[[nodiscard]] TObject *operator->( void ) noexcept
-	{
-		assert( isActive() );
-		return get();
-	}
-	[[nodiscard]] const TObject *operator->( void ) const noexcept
+
+	SIR_NODISCARD TObject *operator->( void ) noexcept
 	{
 		assert( isActive() );
 		return get();
 	}
 
-	template <typename TVariable = TObject>
-	[[nodiscard]] typename TVariable::ValueType getValueOnMainThread( void ) const noexcept
+	SIR_NODISCARD const TObject *operator->( void ) const noexcept
 	{
-		return *std::launder( static_cast<const typename TVariable::ValueType *>( getMainValueAddress() ) );
-	}
-
-	template <typename TVariable = TObject>
-	[[nodiscard]] typename TVariable::ValueType getValueOnRenderThread( void ) const noexcept
-	{
-		return *std::launder( static_cast<const typename TVariable::ValueType *>( getRenderValueAddress() ) );
+		assert( isActive() );
+		return get();
 	}
 
 private:
-	static TObject *construct( void *pStorage, const SIRConsoleObjectDesc& rDesc, TInitializer& rInitializer, SIRConsoleSystem& rSystem ) noexcept
+	static TObject *construct( void *pStorage, const SIRConsoleObjectDesc& rDesc, TInitializer& rInitializer, SIRConsoleSystem& ) noexcept
 	{
-		if constexpr ( std::is_same_v<TObject, SIRConsoleAlias> && std::is_same_v<TInitializer, SIRConsoleAlias::Initializer> ) {
-			return SIRConsoleAlias::constructAutomatic( pStorage, rDesc, rInitializer, rSystem );
-		} else {
-			static_assert( std::is_nothrow_constructible_v<TObject, const SIRConsoleObjectDesc&, TInitializer&>, "Supply a factory for this initializer" );
-			return ::new ( pStorage ) TObject( rDesc, rInitializer );
+		static_assert( std::is_nothrow_constructible_v<TObject, const SIRConsoleObjectDesc&, TInitializer&>, "Supply a factory for this initializer" );
+		return ::new ( pStorage ) TObject( rDesc, rInitializer );
+	}
+
+	SIRConsoleObject *constructObject( const SIRConsoleObjectDesc& rDesc, SIRConsoleSystem& rSystem ) noexcept override
+	{
+		if ( m_pFactory == nullptr ) {
+			return nullptr;
 		}
+		return m_pFactory( m_storage, rDesc, m_initializer, rSystem );
 	}
 
-	size_t getStorageSize( void ) const noexcept override
+	void destroyObject( SIRConsoleObject& rObject ) noexcept override
 	{
-		return sizeof( TObject );
-	}
-	size_t getStorageAlignment( void ) const noexcept override
-	{
-		return alignof( TObject );
-	}
-
-	SIRConsoleObject *constructObject( void *pStorage, const SIRConsoleObjectDesc& rDesc, SIRConsoleSystem& rSystem ) noexcept override
-	{
-		TObject *pObject = m_pFactory ? m_pFactory( pStorage, rDesc, m_initializer, rSystem ) : nullptr;
-		if ( pObject && static_cast<void *>( pObject ) != pStorage ) {
-			abort(); // The factory contract requires construction in the supplied storage.
-		}
-		return pObject;
-	}
-
-	void *destroyObject( SIRConsoleObject& rObject ) noexcept override
-	{
-		TObject *pObject = static_cast<TObject *>( &rObject );
-		void *pStorage = pObject;
-		pObject->~TObject();
-		return pStorage;
+		static_cast<TObject&>( rObject ).~TObject();
 	}
 
 	TInitializer m_initializer;
 	Factory m_pFactory;
+	alignas( TObject ) unsigned char m_storage[sizeof( TObject )];
 };
 
 /** Common declaration aliases; specialized objects use the same generic wrapper. */
-template <typename T>
+template<typename T>
 using SIRAutoConsoleVariable = SIRAutoConsoleObject<SIRConsoleVariable<T>, T>;
 
-template <typename T>
-using SIRAutoConsoleVariableRef = SIRAutoConsoleObject<SIRConsoleVariableRef<T>, typename SIRConsoleVariableRef<T>::Binding>;
-
-template <typename T>
-using SIRAutoConsoleVariableRanged = SIRAutoConsoleObject<SIRConsoleVariableRanged<T>, typename SIRConsoleVariableRanged<T>::Initializer>;
-
-using SIRAutoConsoleVariableBitRef = SIRAutoConsoleObject<SIRConsoleVariableBitRef, SIRConsoleVariableBitRef::Binding>;
-
-template <typename T>
-using SIRAutoConsoleVariableDelegated = SIRAutoConsoleObject<SIRConsoleVariableDelegated<T>, typename SIRConsoleVariableDelegated<T>::Binding>;
-
 using SIRAutoConsoleCommand = SIRAutoConsoleObject<SIRConsoleCommand, SIRConsoleCommand::Binding>;
-using SIRAutoConsoleAlias = SIRAutoConsoleObject<SIRConsoleAlias, SIRConsoleAlias::Initializer>;
 
 #endif // __SIR_CONSOLE_OBJECT_H__

@@ -1,18 +1,23 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_PAGEDARRAY_H__
 #define __SIR_PAGEDARRAY_H__
 
-#include <Core/Containers/Detail/SIRContainerValidation.h>
-#include <Core/Containers/Detail/SIRSequenceOps.h>
-
 #include <Core/SIRPCH.h>
-#include <Core/Memory/Storage/SIRRawStorage.h>
-#include <Core/Containers/Detail/SIRPackedStorageOps.h>
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
-#include <Core/Containers/Views/SIRIndexedContainerIterator.h>
-#include <iterator>
+
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -20,11 +25,24 @@
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <cstdlib>
+
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+
+
+#include <Core/Memory/Storage/SIRRawStorage.h>
+#include <Core/Base/SIRIndexViewOps.h>
+#include <Core/Containers/Views/SIRIndexedContainerIterator.h>
+#include <iterator>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Containers/Sequences/SIRInlineVector.h>
 #include <Core/Containers/Views/SIRReadOnlyVectorView.h>
 #include <utility>
+#include <Core/Containers/Detail/SIRLifetimeOps.h>
+#include <Core/Containers/Detail/SIRSegmentedOps.h>
 
 // Pages never relocate; an append may grow the pointer directory.
 template <typename T, auto nPageElements = 256>
@@ -35,7 +53,7 @@ class SIRPagedArray
 public:
 	using size_type = uint32_t;
 
-	bool empty( void ) const noexcept
+	constexpr bool empty( void ) const noexcept
 	{
 		return size() == 0;
 	}
@@ -49,99 +67,220 @@ public:
 	using iterator = SIRIndexedContainerIterator<SIRPagedArray<T, nPageElements>, false>;
 	using const_iterator = SIRIndexedContainerIterator<SIRPagedArray<T, nPageElements>, true>;
 
-	iterator begin( void ) noexcept
+	using reverse_iterator = std::reverse_iterator<iterator>;
+	using const_reverse_iterator = std::reverse_iterator<const_iterator>;
+
+	explicit SIRPagedArray( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
+		: m_pages( pAllocator ),
+		  m_pAllocator( pAllocator )
+	{
+	}
+
+	~SIRPagedArray() noexcept
+	{
+		clear_and_release();
+	}
+
+	static constexpr bool CAN_FALLIBLE_COPY = SIRLifetimeCopyTraits<T>::CAN_COPY;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRPagedArray, CAN_FALLIBLE_COPY>::Type;
+
+	SIRPagedArray( CopyArgument rOther )
+		: SIRPagedArray( rOther.m_pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRPagedArray( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRPagedArray( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRPagedArray& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRPagedArray *pDestination, const SIRPagedArray& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRPagedArray( rSource.m_pAllocator );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRPagedArray();
+		return false;
+	}
+
+	bool try_copy_from( const SIRPagedArray& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Element does not support recoverable copy" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRPagedArray replacement( m_pAllocator );
+		for ( uint32_t i = 0; i < rOther.size(); ++i ) {
+			const uint32_t iLane = SIRSegmentedOps::block_offset<PAGE_ELEMENTS>( i );
+			if ( iLane == 0 && !replacement.ensure_append_page( i ) ) {
+				return false;
+			}
+			if ( !SIRLifetimeCopyTraits<T>::try_construct( replacement.m_pActivePage + iLane, rOther[i] ) ) {
+				return false;
+			}
+			++replacement.m_nSize;
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRPagedArray( SIRPagedArray&& rOther ) noexcept
+		: SIRPagedArray( rOther.m_pAllocator )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRPagedArray& operator=( SIRPagedArray&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			clear_and_release();
+			m_pages = std::move( rOther.m_pages );
+			m_pAllocator = rOther.m_pAllocator;
+			m_pActivePage = std::exchange( rOther.m_pActivePage, nullptr );
+			m_nSize = std::exchange( rOther.m_nSize, 0u );
+		}
+		return *this;
+	}
+
+
+
+	constexpr iterator begin( void ) noexcept
 	{
 		return { this, 0 };
 	}
 
-	iterator end( void ) noexcept
+	constexpr iterator end( void ) noexcept
 	{
 		return { this, size() };
 	}
 
-	const_iterator begin( void ) const noexcept
+	constexpr const_iterator begin( void ) const noexcept
 	{
 		return { this, 0 };
 	}
 
-	const_iterator end( void ) const noexcept
+	constexpr const_iterator end( void ) const noexcept
 	{
 		return { this, size() };
 	}
 
-	const_iterator cbegin( void ) const noexcept
+	constexpr const_iterator cbegin( void ) const noexcept
 	{
 		return begin();
 	}
 
-	const_iterator cend( void ) const noexcept
+	constexpr const_iterator cend( void ) const noexcept
 	{
 		return end();
 	}
 
-	using reverse_iterator = std::reverse_iterator<iterator>;
-	using const_reverse_iterator = std::reverse_iterator<const_iterator>;
 
-	reverse_iterator rbegin( void ) noexcept
+	constexpr reverse_iterator rbegin( void ) noexcept
 	{
 		return reverse_iterator( end() );
 	}
 
-	reverse_iterator rend( void ) noexcept
+	constexpr reverse_iterator rend( void ) noexcept
 	{
 		return reverse_iterator( begin() );
 	}
 
-	const_reverse_iterator rbegin( void ) const noexcept
+	constexpr const_reverse_iterator rbegin( void ) const noexcept
 	{
 		return const_reverse_iterator( end() );
 	}
 
-	const_reverse_iterator rend( void ) const noexcept
+	constexpr const_reverse_iterator rend( void ) const noexcept
 	{
 		return const_reverse_iterator( begin() );
 	}
 
-	const_reverse_iterator crbegin( void ) const noexcept
+	constexpr const_reverse_iterator crbegin( void ) const noexcept
 	{
 		return rbegin();
 	}
 
-	const_reverse_iterator crend( void ) const noexcept
+	constexpr const_reverse_iterator crend( void ) const noexcept
 	{
 		return rend();
 	}
 
-	T& operator[]( uint32_t iIndex ) noexcept
+	constexpr T& operator[]( uint32_t iIndex )
 	{
-		SIR_ASSERT( iIndex < size() );
+		SIR_ASSERT( ( iIndex < size() ) && "SIRPagedArray::operator[]: iIndex < size()" );
 		return m_pages.data()[SIRSegmentedOps::block_index<PAGE_ELEMENTS>( iIndex )][SIRSegmentedOps::block_offset<PAGE_ELEMENTS>( iIndex )];
 	}
 
-	const T& operator[]( uint32_t iIndex ) const noexcept
+	constexpr T& at( uint32_t iIndex )
 	{
-		SIR_ASSERT( iIndex < size() );
+		if ( !( iIndex < size() ) ) {
+			SIR_ASSERT( iIndex < size() && "SIRPagedArray::at: index out of range" );
+			std::abort();
+		}
+		return ( *this )[iIndex];
+	}
+
+	constexpr const T& operator[]( uint32_t iIndex ) const
+	{
+		SIR_ASSERT( ( iIndex < size() ) && "SIRPagedArray::operator[]: iIndex < size()" );
 		return m_pages.data()[SIRSegmentedOps::block_index<PAGE_ELEMENTS>( iIndex )][SIRSegmentedOps::block_offset<PAGE_ELEMENTS>( iIndex )];
 	}
 
-	T *try_front( void ) noexcept
+	constexpr const T& at( uint32_t iIndex ) const
 	{
-		return try_at( 0 );
+		if ( !( iIndex < size() ) ) {
+			SIR_ASSERT( iIndex < size() && "SIRPagedArray::at: index out of range" );
+			std::abort();
+		}
+		return ( *this )[iIndex];
 	}
 
-	T *try_back( void ) noexcept
+	constexpr bool try_front( T *& rpValue ) noexcept
 	{
-		return empty() ? nullptr : try_at( size() - 1 );
+		return try_at( 0, rpValue );
 	}
 
-	const T *try_front( void ) const noexcept
+	constexpr bool try_back( T *& rpValue ) noexcept
 	{
-		return try_at( 0 );
+		return try_at( empty() ? size() : size() - 1, rpValue );
 	}
 
-	const T *try_back( void ) const noexcept
+	constexpr bool try_front( const T *& rpValue ) const noexcept
 	{
-		return empty() ? nullptr : try_at( size() - 1 );
+		return try_at( 0, rpValue );
+	}
+
+	constexpr bool try_back( const T *& rpValue ) const noexcept
+	{
+		return try_at( empty() ? size() : size() - 1, rpValue );
+	}
+
+	constexpr T& front( void )
+	{
+		return at( 0 );
+	}
+
+	constexpr T& back( void )
+	{
+		return at( empty() ? size() : size() - 1 );
+	}
+
+	constexpr const T& front( void ) const
+	{
+		return at( 0 );
+	}
+
+	constexpr const T& back( void ) const
+	{
+		return at( empty() ? size() : size() - 1 );
 	}
 
 	bool push_back( const T& rValue )
@@ -154,23 +293,7 @@ public:
 		return emplace_back( std::move( rValue ) );
 	}
 
-	explicit SIRPagedArray( const SIRContainerAllocator *pAllocator ) noexcept
-		: m_pages( pAllocator ),
-		  m_pAllocator( pAllocator )
-	{
-	}
-
-	~SIRPagedArray() noexcept
-	{
-		clear_and_release();
-	}
-
-	SIRPagedArray( const SIRPagedArray& ) = delete;
-	SIRPagedArray& operator=( const SIRPagedArray& ) = delete;
-	SIRPagedArray( SIRPagedArray&& ) = delete;
-	SIRPagedArray& operator=( SIRPagedArray&& ) = delete;
-
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize;
 	}
@@ -222,26 +345,25 @@ public:
 		return m_pages.size();
 	}
 
-	T *try_at( uint32_t iIndex ) noexcept
+	constexpr bool try_at( uint32_t iIndex, T *& rpValue ) noexcept
 	{
-		return iIndex < m_nSize ? m_pages[SIRSegmentedOps::block_index<PAGE_ELEMENTS>( iIndex )] + ( SIRSegmentedOps::block_offset<PAGE_ELEMENTS>( iIndex ) )
+		rpValue = iIndex < m_nSize ? m_pages.data()[SIRSegmentedOps::block_index<PAGE_ELEMENTS>( iIndex )] + ( SIRSegmentedOps::block_offset<PAGE_ELEMENTS>( iIndex ) )
 								: nullptr;
+		return rpValue != nullptr;
 	}
 
-	const T *try_at( uint32_t iIndex ) const noexcept
+	constexpr bool try_at( uint32_t iIndex, const T *& rpValue ) const noexcept
 	{
-		return iIndex < m_nSize ? m_pages[SIRSegmentedOps::block_index<PAGE_ELEMENTS>( iIndex )] + ( SIRSegmentedOps::block_offset<PAGE_ELEMENTS>( iIndex ) )
+		rpValue = iIndex < m_nSize ? m_pages.data()[SIRSegmentedOps::block_index<PAGE_ELEMENTS>( iIndex )] + ( SIRSegmentedOps::block_offset<PAGE_ELEMENTS>( iIndex ) )
 								: nullptr;
+		return rpValue != nullptr;
 	}
 
 	SIRContainerFootprint footprint( void ) const noexcept
 	{
 		const SIRContainerFootprint index = m_pages.footprint();
-		return { index.nInlineBytes,
-			index.nLiveDomainBytes + static_cast<uint64_t>( m_pages.size() * PAGE_ELEMENTS * sizeof( T ) ),
-			0,
-			0,
-			static_cast<uint64_t>( m_nSize * sizeof( T ) ) };
+		return {
+			index.nInlineBytes, index.nLiveDomainBytes + uint64_t( m_pages.size() ) * PAGE_ELEMENTS * sizeof( T ), 0, 0, uint64_t( m_nSize ) * sizeof( T ) };
 	}
 
 	template <typename... Args>
@@ -263,26 +385,6 @@ public:
 		return true;
 	}
 
-private:
-#if defined( __GNUC__ ) || defined( __clang__ )
-	__attribute__( ( noinline ) )
-#elif defined( _MSC_VER )
-	__declspec( noinline )
-#endif
-	bool ensure_append_page( uint32_t nSize )
-	{
-		const uint32_t iPage = SIRSegmentedOps::block_index<PAGE_ELEMENTS>( nSize );
-		if ( iPage == m_pages.size() ) {
-			const bool eResult = SIRRawStorage::appendRawBlock<T, PAGE_ELEMENTS>( m_pAllocator, m_pages );
-			if ( !eResult ) {
-				return eResult;
-			}
-		}
-		m_pActivePage = m_pages[iPage];
-		return true;
-	}
-
-public:
 	// Traverse one page at a time to avoid a directory lookup and index
 	// division per element. Callbacks must not mutate the array structure.
 	template <typename Visitor>
@@ -367,6 +469,25 @@ public:
 	}
 
 private:
+#if defined( __GNUC__ ) || defined( __clang__ )
+	__attribute__( ( noinline ) )
+#elif defined( _MSC_VER )
+	__declspec( noinline )
+#endif
+	bool
+	ensure_append_page( uint32_t nSize )
+	{
+		const uint32_t iPage = SIRSegmentedOps::block_index<PAGE_ELEMENTS>( nSize );
+		if ( iPage == m_pages.size() ) {
+			const bool eResult = SIRRawStorage::appendRawBlock<T, PAGE_ELEMENTS>( m_pAllocator, m_pages );
+			if ( !eResult ) {
+				return eResult;
+			}
+		}
+		m_pActivePage = m_pages[iPage];
+		return true;
+	}
+
 	static_assert( PAGE_ELEMENTS > 0, "Page capacity must be positive" );
 	static_assert( PAGE_ELEMENTS <= UINT32_MAX / 2, "Page capacity must be bounded" );
 	T *m_pActivePage = nullptr;

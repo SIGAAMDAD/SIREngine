@@ -1,19 +1,22 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_FLATHASHSET_H__
 #define __SIR_FLATHASHSET_H__
 
-#include <Core/Containers/Detail/SIRBitWords.h>
-
-#include <Core/Containers/Detail/SIRSequenceOps.h>
-
-#include <Core/Memory/Storage/SIRRawStorage.h>
 #include <Core/SIRPCH.h>
-#include <iterator>
-#if defined( _MSC_VER )
-#include <intrin.h>
-#endif
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -21,92 +24,163 @@
 #endif
 // clang-format on
 
+#include <Core/Algorithms/SIRBitWords.h>
+
+
+#include <Core/Memory/Storage/SIRRawStorage.h>
+
+#include <iterator>
+#if defined( _MSC_VER )
+#include <intrin.h>
+#endif
+
+
 #include <Core/Hashing/SIRTypedHash.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 
-#include <Core/Containers/Detail/SIRHashTableOps.h>
 #include <functional>
 #include <new>
 #include <type_traits>
 #include <utility>
+#include <Core/Containers/Detail/SIRLifetimeOps.h>
+#include <Core/Containers/Detail/SIRHashProbe.h>
+#include <Core/Containers/Detail/SIRFlatHashStorage.h>
 
-template <
-	typename K,
+template <typename K,
 	typename Hash = SIRTypedHash<K>,
 	typename Equal = std::equal_to<K>,
 	bool bCompactControl = false,
 	bool bGroupProbe = !bCompactControl,
 	uint32_t nInlineCapacity = 0,
 	SIRHashMixPolicy eMix = SIRHashMixPolicy::WidthAdaptive,
-	SIRHashProbePolicy eProbe = bGroupProbe ? SIRHashProbePolicy::Adaptive : SIRHashProbePolicy::Linear>
-class SIRFlatHashSet : private SIRFlatHashStorage<
-						   SIRFlatHashSet<K, Hash, Equal, bCompactControl, bGroupProbe, nInlineCapacity, eMix, eProbe>,
-						   K,
-						   K,
-						   Hash,
-						   Equal,
-						   bCompactControl,
-						   bGroupProbe,
-						   nInlineCapacity,
-						   eMix,
-						   eProbe>
+	SIRHashProbePolicy eProbe = SIRHashProbePolicy::Linear>
+class SIRFlatHashSet
 {
-private:
-	using Base = SIRFlatHashStorage<
-		SIRFlatHashSet<K, Hash, Equal, bCompactControl, bGroupProbe, nInlineCapacity, eMix, eProbe>,
-		K,
-		K,
-		Hash,
-		Equal,
-		bCompactControl,
-		bGroupProbe,
-		nInlineCapacity,
-		eMix,
-		eProbe>;
-	friend Base;
-	using Base::free_table;
-	using Base::locate;
-	using Base::locate_mixed;
-	using Base::m_equal;
-	using Base::m_hash;
-	using Base::m_nCapacity;
-	using Base::m_nDeleted;
-	using Base::m_nSize;
-	using Base::m_pAllocator;
-	using Base::m_pControl;
-	using Base::m_pEntries;
-	using Base::owns_address;
-	using Base::rehash;
-	using typename Base::GroupMatch;
-	using typename Base::InsertPosition;
-	using typename Base::RehashKey;
+public:
+	using size_type = uint32_t;
+	using reference = const K&;
+	using const_reference = const K&;
+	using pointer = const K *;
+	using const_pointer = const K *;
 
-	void on_table_mutation() noexcept
+	constexpr uint32_t size() const noexcept
 	{
+		return m_table.size();
 	}
 
-	static_assert( eProbe == SIRHashProbePolicy::Linear || bGroupProbe, "Quadratic probing requires byte fingerprints" );
+	constexpr uint32_t capacity() const noexcept
+	{
+		return m_table.capacity();
+	}
 
-public:
-	using Base::capacity;
-	using Base::clear;
-	using Base::contains;
-	using Base::count;
-	using Base::empty;
+	constexpr bool empty() const noexcept
+	{
+		return m_table.empty();
+	}
 
-	using Base::footprint;
+	float load_factor() const noexcept
+	{
+		return m_table.load_factor();
+	}
 
-	using Base::load_factor;
-	using Base::mixed_hash;
-	using Base::reserve;
-	using Base::shrink_to_fit;
-	using Base::size;
-	using typename Base::size_type;
+	bool contains( const K& rKey ) const
+	{
+		return m_table.contains( rKey );
+	}
+
+	size_type count( const K& rKey ) const
+	{
+		return contains( rKey ) ? 1 : 0;
+	}
+
+	size_t mixed_hash( const K& rKey ) const
+	{
+		return m_table.mixed_hash( rKey );
+	}
+
+	void clear() noexcept
+	{
+		m_table.clear();
+	}
+
+	bool reserve( uint32_t nElements )
+	{
+		return m_table.reserve( nElements );
+	}
+
+	bool shrink_to_fit()
+	{
+		return m_table.shrink_to_fit();
+	}
+
+	SIRContainerFootprint footprint() const noexcept
+	{
+		return m_table.footprint();
+	}
 
 	using key_type = K;
 	using value_type = K;
 	using difference_type = ptrdiff_t;
+
+	explicit SIRFlatHashSet( const SIRContainerAllocator *pAllocator = getDefaultAllocator(), Hash hash = Hash(), Equal equal = Equal() )
+		: m_table( pAllocator, std::move( hash ), std::move( equal ) )
+	{
+	}
+
+	static constexpr bool CAN_FALLIBLE_COPY = SIRLifetimeCopyTraits<K>::CAN_COPY && std::is_nothrow_copy_constructible<Hash>::value && std::is_nothrow_copy_constructible<Equal>::value && std::is_nothrow_move_constructible<Hash>::value && std::is_nothrow_move_constructible<Equal>::value && std::is_nothrow_move_assignable<Hash>::value && std::is_nothrow_move_assignable<Equal>::value;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRFlatHashSet, CAN_FALLIBLE_COPY>::Type;
+
+	SIRFlatHashSet( CopyArgument rOther ) : m_table( rOther.m_table ) {}
+	SIRFlatHashSet( CopyArgument rOther, const SIRContainerAllocator *pAllocator ) : m_table( rOther.m_table, pAllocator ) {}
+	SIRFlatHashSet& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	SIRFlatHashSet( SIRFlatHashSet&& rOther ) noexcept( std::is_nothrow_move_constructible<Hash>::value && std::is_nothrow_move_constructible<Equal>::value )
+		: m_table( std::move( rOther.m_table ) )
+	{}
+
+	SIRFlatHashSet& operator=( SIRFlatHashSet&& rOther ) noexcept( std::is_nothrow_move_assignable<Hash>::value && std::is_nothrow_move_assignable<Equal>::value )
+	{
+		if ( this != &rOther ) {
+			m_table = std::move( rOther.m_table );
+		}
+		return *this;
+	}
+
+	~SIRFlatHashSet( void ) noexcept
+	{
+
+	}
+
+	constexpr const SIRContainerAllocator *get_allocator( void ) const noexcept
+	{
+		return m_table.m_pAllocator;
+	}
+
+	bool try_copy_from( const SIRFlatHashSet& rOther ) noexcept
+	{
+		if ( !m_table.try_copy_from( rOther.m_table ) ) {
+			return false;
+		}
+
+		return true;
+	}
+
+	static bool try_clone_construct( SIRFlatHashSet *pDestination, const SIRFlatHashSet& rSource ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Table cannot be cloned" );
+		::new ( static_cast<void *>( pDestination ) ) SIRFlatHashSet( rSource.get_allocator(), rSource.m_table.m_hash, rSource.m_table.m_equal );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRFlatHashSet();
+		return false;
+	}
+
 
 	// Set keys cannot be mutated through an iterator.
 	class const_iterator
@@ -120,6 +194,12 @@ public:
 
 		const_iterator( void ) noexcept = default;
 
+		const_iterator( const const_iterator& ) noexcept = default;
+		const_iterator( const_iterator&& ) noexcept = default;
+		const_iterator& operator=( const const_iterator& ) noexcept = default;
+		const_iterator& operator=( const_iterator&& ) noexcept = default;
+		~const_iterator( void ) = default;
+
 		const_iterator( const SIRFlatHashSet *pOwner, uint32_t iSlot ) noexcept
 			: m_pOwner( pOwner ),
 			  m_iSlot( iSlot )
@@ -127,10 +207,12 @@ public:
 			skip_vacant();
 		}
 
-		reference operator*( void ) const noexcept
+		reference operator*( void ) const
 		{
-			SIR_ASSERT( m_pOwner != nullptr && m_iSlot < m_pOwner->m_nCapacity );
-			return m_pOwner->m_pEntries[m_iSlot];
+			SIR_ASSERT(
+				( m_pOwner != nullptr && m_iSlot < m_pOwner->m_table.m_nCapacity ) &&
+				"SIRFlatHashSet::operator*: m_pOwner != nullptr && m_iSlot < m_pOwner->m_table.m_nCapacity" );
+			return m_pOwner->m_table.m_pEntries[m_iSlot];
 		}
 
 		pointer operator->( void ) const noexcept
@@ -152,12 +234,12 @@ public:
 			return old;
 		}
 
-		bool operator==( const const_iterator& rOther ) const noexcept
+		constexpr bool operator==( const const_iterator& rOther ) const noexcept
 		{
 			return m_pOwner == rOther.m_pOwner && m_iSlot == rOther.m_iSlot;
 		}
 
-		bool operator!=( const const_iterator& rOther ) const noexcept
+		constexpr bool operator!=( const const_iterator& rOther ) const noexcept
 		{
 			return !( *this == rOther );
 		}
@@ -170,7 +252,7 @@ public:
 		void skip_vacant( void ) noexcept
 		{
 			if ( m_pOwner != nullptr ) {
-				SIRHashProbe::skip_vacant<bCompactControl, bGroupProbe>( m_pOwner->m_pControl, m_pOwner->m_nCapacity, m_iSlot, m_mask );
+				SIRHashProbe::skip_vacant<bCompactControl, bGroupProbe>( m_pOwner->m_table.m_pControl, m_pOwner->m_table.m_nCapacity, m_iSlot, m_mask );
 			}
 		}
 	};
@@ -184,7 +266,7 @@ public:
 
 	iterator end( void ) noexcept
 	{
-		return { this, m_nCapacity };
+		return { this, m_table.m_nCapacity };
 	}
 
 	const_iterator begin( void ) const noexcept
@@ -194,7 +276,7 @@ public:
 
 	const_iterator end( void ) const noexcept
 	{
-		return { this, m_nCapacity };
+		return { this, m_table.m_nCapacity };
 	}
 
 	const_iterator cbegin( void ) const noexcept
@@ -207,36 +289,37 @@ public:
 		return end();
 	}
 
-	explicit SIRFlatHashSet( const SIRContainerAllocator *pAllocator, Hash hash = Hash(), Equal equal = Equal() )
-		: Base( pAllocator, std::move( hash ), std::move( equal ) )
+	const_iterator find( const K& rKey ) const
 	{
+		const uint32_t iSlot = m_table.locate( rKey );
+		return iSlot == UINT32_MAX ? end() : const_iterator( this, iSlot );
 	}
-
-	~SIRFlatHashSet() noexcept
-	{
-		clear();
-		free_table( m_pControl, m_nCapacity );
-	}
-
-	SIRFlatHashSet( const SIRFlatHashSet& ) = delete;
-	SIRFlatHashSet& operator=( const SIRFlatHashSet& ) = delete;
-	SIRFlatHashSet( SIRFlatHashSet&& ) = delete;
-	SIRFlatHashSet& operator=( SIRFlatHashSet&& ) = delete;
 
 	// Same-key, same-policy cached mixed hash; independent of capacity.
 	bool contains_mixed( const K& key, size_t nMixed ) const
 	{
-		return m_nCapacity != 0 && locate_mixed( key, nMixed ) != UINT32_MAX;
+		return m_table.m_nCapacity != 0 && m_table.locate_mixed( key, nMixed ) != UINT32_MAX;
 	}
 
-	SIR_FORCEINLINE bool try_insert_mixed( const K& key, size_t nMixed, bool *pInserted = nullptr )
+	SIR_FORCEINLINE bool try_insert_mixed( const K& key, size_t nMixed, bool *pInserted = nullptr ) noexcept
 	{
+		if constexpr ( std::is_same<Equal, std::equal_to<K>>::value ) {
+			static_assert( noexcept( bool( std::declval<const K&>() == std::declval<const K&>() ) ), "Comparison must be nonthrowing" );
+		} else {
+			static_assert( std::is_nothrow_invocable_r<bool, const Equal&, const K&, const K&>::value, "Comparison must be nonthrowing" );
+		}
+		static_assert( std::is_nothrow_move_constructible<K>::value || std::is_nothrow_copy_constructible<K>::value,
+			"Rehash relocation must be nonthrowing" );
+		static_assert( std::is_nothrow_destructible<K>::value,
+			"Destruction must be nonthrowing" );
+		static_assert( std::is_nothrow_copy_constructible<K>::value && std::is_nothrow_move_constructible<K>::value,
+			"Insertion staging must be nonthrowing" );
 		return insert_internal_mixed( key, nMixed, pInserted );
 	}
 
 	bool erase_mixed( const K& key, size_t nMixed )
 	{
-		return erase_at( m_nCapacity == 0 ? UINT32_MAX : this->template locate_mixed<true>( key, nMixed ) );
+		return erase_at( m_table.m_nCapacity == 0 ? UINT32_MAX : m_table.template locate_mixed<true>( key, nMixed ) );
 	}
 
 	// Large byte-control tables can suspend lookup chains after prefetching.
@@ -244,15 +327,13 @@ public:
 	void contains_batch_interleaved( const K *pKeys, bool *pPresent, uint32_t nCount ) const
 	{
 		SIRHashProbe::locate_batch<bCompactControl, bGroupProbe, eMix, eProbe, true>(
-			m_pControl, m_nCapacity, BatchQuery{ { m_pEntries, m_equal, pKeys }, m_hash, pPresent, nCount }
-		);
+			m_table.m_pControl, m_table.m_nCapacity, BatchQuery{ { m_table.m_pEntries, m_table.m_equal, pKeys }, m_table.m_hash, pPresent, nCount } );
 	}
 
 	void contains_batch( const K *pKeys, bool *pPresent, uint32_t nCount ) const
 	{
 		SIRHashProbe::locate_batch<bCompactControl, bGroupProbe, eMix, eProbe, false>(
-			m_pControl, m_nCapacity, BatchQuery{ { m_pEntries, m_equal, pKeys }, m_hash, pPresent, nCount }
-		);
+			m_table.m_pControl, m_table.m_nCapacity, BatchQuery{ { m_table.m_pEntries, m_table.m_equal, pKeys }, m_table.m_hash, pPresent, nCount } );
 	}
 
 	// Disjoint input/output spans, stable hash and equivalence policy.
@@ -260,16 +341,14 @@ public:
 	void contains_batch_coalesced( const K *pKeys, bool *pPresent, uint32_t nCount ) const
 	{
 		SIRHashProbe::locate_coalesced_batch<bCompactControl, bGroupProbe, eMix, eProbe>(
-			m_pControl, m_nCapacity, BatchQuery{ { m_pEntries, m_equal, pKeys }, m_hash, pPresent, nCount }
-		);
+			m_table.m_pControl, m_table.m_nCapacity, BatchQuery{ { m_table.m_pEntries, m_table.m_equal, pKeys }, m_table.m_hash, pPresent, nCount } );
 	}
 
 	// Disjoint key, mixed-hash and result spans; every hash corresponds to its key.
 	void contains_batch_mixed( const K *pKeys, const size_t *pMixed, bool *pPresent, uint32_t nCount ) const
 	{
 		SIRHashProbe::locate_prepared_batch<bCompactControl, bGroupProbe, eProbe>(
-			m_pControl, m_nCapacity, BatchQuery{ { m_pEntries, m_equal, pKeys }, m_hash, pPresent, nCount }, pMixed
-		);
+			m_table.m_pControl, m_table.m_nCapacity, BatchQuery{ { m_table.m_pEntries, m_table.m_equal, pKeys }, m_table.m_hash, pPresent, nCount }, pMixed );
 	}
 
 	// Rebuild at the smallest load-safe capacity, or release an empty table.
@@ -292,31 +371,62 @@ public:
 	// Bounded migration primitive for the incremental storage policy. The
 	// cursor counts inspected physical slots, including tombstones. A failed
 	// destination insertion leaves that source entry live and retryable.
-	bool try_migrate_to( SIRFlatHashSet& rDestination, uint32_t& iCursor, uint32_t nBudget )
+	bool try_migrate_to( SIRFlatHashSet& rDestination, uint32_t& iCursor, uint32_t nBudget ) noexcept
 	{
-		return this->migrate_to( rDestination, iCursor, nBudget );
+		if constexpr ( std::is_same<Equal, std::equal_to<K>>::value ) {
+			static_assert( noexcept( bool( std::declval<const K&>() == std::declval<const K&>() ) ), "Comparison must be nonthrowing" );
+		} else {
+			static_assert( std::is_nothrow_invocable_r<bool, const Equal&, const K&, const K&>::value, "Comparison must be nonthrowing" );
+		}
+		static_assert( std::is_nothrow_move_constructible<K>::value || std::is_nothrow_copy_constructible<K>::value,
+			"Rehash relocation must be nonthrowing" );
+		static_assert( std::is_nothrow_destructible<K>::value,
+			"Destruction must be nonthrowing" );
+		static_assert( !std::is_copy_constructible<K>::value || ( std::is_nothrow_copy_constructible<K>::value && std::is_nothrow_move_constructible<K>::value ),
+			"Aliased migration requires nonthrowing staging" );
+		if ( &rDestination == this || iCursor > m_table.m_nCapacity ) {
+			return false;
+		}
+		const uint32_t iEnd = iCursor + std::min( nBudget, m_table.m_nCapacity - iCursor );
+		while ( iCursor < iEnd ) {
+			iCursor = m_table.next_live_slot( iCursor, iEnd );
+			if ( iCursor == iEnd ) {
+				break;
+			}
+			bool bInserted = false;
+			const bool bResult = rDestination.template migrate_entry<false>( m_table.m_pEntries[iCursor], &bInserted );
+			if ( !bResult || !bInserted ) {
+				return false;
+			}
+			erase_at( iCursor++ );
+		}
+		return true;
 	}
 
 	bool erase( const K& key )
 	{
-		return erase_at( this->template locate<true>( key ) );
+		return erase_at( m_table.template locate<true>( key ) );
 	}
 
 private:
+	using Storage = SIRFlatHashStorage<K, K, Hash, Equal, bCompactControl, bGroupProbe, nInlineCapacity, eMix, eProbe>;
+	using InsertPosition = typename Storage::InsertPosition;
+	using RehashKey = typename Storage::RehashKey;
+	Storage m_table;
+
+	static_assert( eProbe == SIRHashProbePolicy::Linear || bGroupProbe, "Quadratic probing requires byte fingerprints" );
+
 	template <bool Reserved>
 	bool migrate_entry( K& rEntry, bool *pInserted )
 	{
 		return emplace( std::move_if_noexcept( rEntry ), pInserted );
 	}
 
-private:
 	bool erase_at( uint32_t iIndex )
 	{
-		return this->erase_slot( iIndex );
+		return m_table.erase_slot( iIndex );
 	}
 
-public:
-private:
 	static_assert( SIRLifetimeOps<K>::CAN_RELOCATE, "Hash set growth requires copy or nothrow move" );
 	static_assert( std::is_nothrow_invocable_r<size_t, Hash, const K&>::value, "Hash must be noexcept" );
 
@@ -324,7 +434,7 @@ private:
 
 	struct ResultOf
 	{
-		bool operator()( const K& ) const noexcept
+		constexpr bool operator()( const K& ) const noexcept
 		{
 			return true;
 		}
@@ -345,18 +455,18 @@ private:
 			*pInserted = false;
 		}
 		InsertPosition position{ nMixed, UINT32_MAX, UINT32_MAX, SIRHashProbe::control_fingerprint<bCompactControl, bGroupProbe>( nMixed ) };
-		if ( this->probe_position( key, position ) ) {
+		if ( m_table.probe_position( key, position ) ) {
 			return true;
 		}
-		if ( m_nSize == UINT32_MAX ) {
+		if ( m_table.m_nSize == UINT32_MAX ) {
 			return false;
 		}
-		if ( SIRHashProbe::needs_rebuild<bCompactControl>( m_nSize, m_nDeleted, m_nCapacity, position.iDeleted ) ) {
+		if ( SIRHashProbe::needs_rebuild<bCompactControl>( m_table.m_nSize, m_table.m_nDeleted, m_table.m_nCapacity, position.iDeleted ) ) {
 			return grow_and_insert( std::forward<KeyArg>( key ), nMixed, pInserted );
 		}
 		const uint32_t iSlot = position.iDeleted == UINT32_MAX ? position.iBucket : position.iDeleted;
-		new ( m_pEntries + iSlot ) K( std::forward<KeyArg>( key ) );
-		this->publish_slot( position );
+		new ( m_table.m_pEntries + iSlot ) K( std::forward<KeyArg>( key ) );
+		m_table.publish_slot( position );
 		if ( pInserted != nullptr ) {
 			*pInserted = true;
 		}
@@ -367,14 +477,14 @@ private:
 	SIR_NOINLINE bool grow_and_insert( KeyArg&& key, size_t nMixed, bool *pInserted )
 	{
 		uint32_t nNeeded = 0, nCapacity = 0;
-		bool eResult = this->insertion_capacity( nNeeded, nCapacity );
+		bool eResult = m_table.insertion_capacity( nNeeded, nCapacity );
 		if ( !eResult ) {
 			return eResult;
 		}
-		if ( owns_address( &key ) ) {
+		if ( m_table.owns_address( &key ) ) {
 			if constexpr ( std::is_copy_constructible<K>::value ) {
 				K staged( key );
-				eResult = rehash( nCapacity );
+				eResult = m_table.rehash( nCapacity );
 				if ( !eResult ) {
 					return eResult;
 				}
@@ -382,14 +492,14 @@ private:
 			}
 			return false;
 		}
-		eResult = this->rebuild_for_insert( nNeeded, nCapacity );
+		eResult = m_table.rebuild_for_insert( nNeeded, nCapacity );
 		if ( !eResult ) {
 			return eResult;
 		}
-		uint32_t iIndex = static_cast<uint32_t>( nMixed ) & ( m_nCapacity - 1 );
-		iIndex = SIRHashProbe::first_vacancy_for<bCompactControl, bGroupProbe, eProbe>( m_pControl, iIndex, m_nCapacity );
-		new ( m_pEntries + iIndex ) K( std::forward<KeyArg>( key ) );
-		this->publish_slot( InsertPosition{ nMixed, iIndex, UINT32_MAX, SIRHashProbe::control_fingerprint<bCompactControl, bGroupProbe>( nMixed ) } );
+		uint32_t iIndex = static_cast<uint32_t>( nMixed ) & ( m_table.m_nCapacity - 1 );
+		iIndex = SIRHashProbe::first_vacancy_for<bCompactControl, bGroupProbe, eProbe>( m_table.m_pControl, iIndex, m_table.m_nCapacity );
+		new ( m_table.m_pEntries + iIndex ) K( std::forward<KeyArg>( key ) );
+		m_table.publish_slot( InsertPosition{ nMixed, iIndex, UINT32_MAX, SIRHashProbe::control_fingerprint<bCompactControl, bGroupProbe>( nMixed ) } );
 		if ( pInserted != nullptr ) {
 			*pInserted = true;
 		}

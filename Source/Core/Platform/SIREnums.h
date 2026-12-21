@@ -16,7 +16,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_ENUMS_H__
 #define __SIR_ENUMS_H__
 
-#include <Core/SIRPCH.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -33,7 +32,7 @@ struct SIREnabled : std::true_type
 };
 
 // Do not enable these operators for arbitrary enum classes.
-#if SIR_CPP_HAS_CONCEPTS == 1
+#if defined( __cpp_concepts ) && __cpp_concepts >= 201907L
 template <typename T>
 concept bitmask_enum = std::is_enum_v<T> && SIREnabled<T>::value;
 

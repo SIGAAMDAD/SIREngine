@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_DIGEST_OPS_H__
-#define __SIR_DIGEST_OPS_H__
+#ifndef __SIR_DIGESTOPS_H__
+#define __SIR_DIGESTOPS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,8 +24,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Algorithms/SIRMemoryOps.h>
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRByteOps.h>
+#include <Core/Base/SIRBitOps.h>
 
 class SIRDigestOps final
 {
@@ -44,14 +44,14 @@ public:
 		const size_t nPadded = nRemainder < BLOCK - LENGTH ? BLOCK : BLOCK * 2;
 		const uint64_t nLowBits = static_cast<uint64_t>( nBytes ) * 8;
 		if constexpr ( BIG_ENDIAN_LENGTH ) {
-			SIRMemoryOps::writeBig<uint64_t>( rTail + nPadded - 8, nLowBits );
+			SIRByteOps::writeBig<uint64_t>( rTail + nPadded - 8, nLowBits );
 			if constexpr ( LENGTH == 16 ) {
-				SIRMemoryOps::writeBig<uint64_t>( rTail + nPadded - 16, static_cast<uint64_t>( nBytes ) >> 61 );
+				SIRByteOps::writeBig<uint64_t>( rTail + nPadded - 16, static_cast<uint64_t>( nBytes ) >> 61 );
 			}
 		} else {
-			SIRMemoryOps::writeLittle<uint64_t>( rTail + nPadded - LENGTH, nLowBits );
+			SIRByteOps::writeLittle<uint64_t>( rTail + nPadded - LENGTH, nLowBits );
 			if constexpr ( LENGTH == 16 ) {
-				SIRMemoryOps::writeLittle<uint64_t>( rTail + nPadded - 8, static_cast<uint64_t>( nBytes ) >> 61 );
+				SIRByteOps::writeLittle<uint64_t>( rTail + nPadded - 8, static_cast<uint64_t>( nBytes ) >> 61 );
 			}
 		}
 		return nPadded;
@@ -63,7 +63,7 @@ public:
 		static_assert( ( sizeof( T ) == 4 && ROUNDS == 64 ) || ( sizeof( T ) == 8 && ROUNDS == 80 ), "Invalid SHA-2 geometry" );
 		T nW[ROUNDS];
 		for ( uint32_t i = 0; i < 16; ++i ) {
-			nW[i] = SIRMemoryOps::readBig<T>( pBlock + i * sizeof( T ) );
+			nW[i] = SIRByteOps::readBig<T>( pBlock + i * sizeof( T ) );
 		}
 		for ( uint32_t i = 16; i < ROUNDS; ++i ) {
 			const T nX = nW[i - 15];
@@ -112,4 +112,4 @@ public:
 		pState[7] += nH;
 	}
 };
-#endif // __SIR_DIGEST_OPS_H__
+#endif // __SIR_DIGESTOPS_H__

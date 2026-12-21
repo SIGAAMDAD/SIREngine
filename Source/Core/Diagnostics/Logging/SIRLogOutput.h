@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_LOG_OUTPUT_H__
-#define __SIR_LOG_OUTPUT_H__
+#ifndef __SIR_LOGOUTPUT_H__
+#define __SIR_LOGOUTPUT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -31,4 +31,4 @@ class SIRLogOutput final
 public:
 	static SIRLogSinkResult write( FILE *pFile, const SIRLogRecord& record ) noexcept;
 };
-#endif // __SIR_LOG_OUTPUT_H__
+#endif // __SIR_LOGOUTPUT_H__

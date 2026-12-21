@@ -17,7 +17,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Containers/Concurrent/SIRMPMCQueue.h>
 #include <Core/Containers/Concurrent/SIRWorkStealingDeque.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 #include <Core/Memory/SIRMemoryManager.h>
 #include <Core/Platform/Shared/Threading/SIRScopedLock.h>
 #include <Core/Platform/Shared/System/SIRPlatformTime.h>
@@ -51,6 +51,7 @@ struct SIRTaskSlot
 	SIRTaskPriority ePriority;
 	SIRTaskExecutor eExecutor;
 	bool bCancellationRequested;
+	bool bMaySuspend;
 };
 
 struct SIRTaskEdge
@@ -210,6 +211,14 @@ bool SIRTaskScheduler::init( SIRMemoryManager *pMemory, const SIRTaskSchedulerCo
 		return false;
 	}
 
+	if ( !m_ownerEvent.isOpen() && m_ownerEvent.create() != SIRSemaphoreResult::SemaphoreOk ) {
+		return false;
+	}
+	for ( SIRSemaphore& rEvent : m_providerEvents ) {
+		if ( !rEvent.isOpen() && rEvent.create() != SIRSemaphoreResult::SemaphoreOk ) {
+			return false;
+		}
+	}
 	// The backing allocator provides stable, SIR-attributed scheduler metadata.
 	// No allocations are performed from worker or dependency hot paths.
 	void *pSlotMemory =
@@ -320,6 +329,7 @@ bool SIRTaskScheduler::init( SIRMemoryManager *pMemory, const SIRTaskSchedulerCo
 		slot.ePriority = SIRTaskPriority::TaskPriorityNormal;
 		slot.eExecutor = SIRTaskExecutor::TaskExecCpu;
 		slot.bCancellationRequested = false;
+		slot.bMaySuspend = false;
 	}
 	m_nFreeHead = 0;
 	m_bInitialized = true;
@@ -344,7 +354,15 @@ bool SIRTaskScheduler::shutdown( void ) noexcept
 	m_Mutex.lock();
 	// A provider may have queued GPU/physics/audio commands which still refer
 	// to task context and SIR-owned memory. Never invalidate those resources.
-	const bool bProviderActive = m_nPendingProviders != 0 || m_nExecutingProviders != 0;
+	const bool bProviderActive = m_nPendingProviders != 0 || m_nExecutingProviders != 0 || m_nManagedTasks != 0;
+	// External provider owners must stop and join before scheduler destruction.
+	for ( uint32_t i = 0; i < 3; ++i ) {
+		if ( m_bProviderWaiting[i] ) {
+			wakeProviderLocked( i );
+			m_Mutex.unlock();
+			return false;
+		}
+	}
 	if ( bProviderActive || m_nCompiledOutstanding.load() != 0 || m_nTerminalNotifications != 0 ) {
 		m_Mutex.unlock();
 		return false;
@@ -571,6 +589,9 @@ void SIRTaskScheduler::enqueueLocked( uint32_t nSlot ) noexcept
 	const uint32_t nExecutor = static_cast<uint32_t>( slot.eExecutor );
 	const uint32_t nPriority = static_cast<uint32_t>( slot.ePriority );
 	if ( slot.eExecutor == SIRTaskExecutor::TaskExecCpu && enqueueAtomicCPU( nSlot, nPriority ) ) {
+		if ( !m_nWorkerCount ) {
+			notifyOwnerLocked();
+		}
 		return;
 	}
 	// External CPU producers distribute ready work across the worker queues.
@@ -598,6 +619,13 @@ void SIRTaskScheduler::enqueueLocked( uint32_t nSlot ) noexcept
 	queue.m_nCount.fetch_add( 1, std::memory_order_release );
 	if ( slot.eExecutor == SIRTaskExecutor::TaskExecCpu ) {
 		++m_nReadyCpu;
+		if ( !m_nWorkerCount ) {
+			notifyOwnerLocked();
+		}
+	} else if ( slot.eExecutor == SIRTaskExecutor::TaskExecMain ) {
+		notifyOwnerLocked();
+	} else {
+		wakeProviderLocked( nExecutor - static_cast<uint32_t>( SIRTaskExecutor::TaskExecRender ) );
 	}
 }
 
@@ -776,6 +804,9 @@ bool SIRTaskScheduler::submitCompiled( SIRCompiledCPUWork& rWork ) noexcept
 	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	if ( !m_bInitialized || m_bClosing || !publishCompiled( rWork ) ) {
 		return false;
+	}
+	if ( !m_nWorkerCount ) {
+		notifyOwnerLocked();
 	}
 	if ( m_nSleepingWorkers.load( std::memory_order_seq_cst ) ) {
 		m_Ready.notifyOne();
@@ -973,7 +1004,7 @@ bool SIRTaskScheduler::submitAfter( const SIRTaskBatchTask& task, const SIRTaskH
 		const bool bQueuedOrBlocked = eParent == SIRTaskState::TaskBlocked || eParent == SIRTaskState::TaskQueued;
 		if ( eParent == SIRTaskState::TaskFailed || eParent == SIRTaskState::TaskCancelled ) {
 			bFailedPrerequisite = true;
-		} else if ( bQueuedOrBlocked || eParent == SIRTaskState::TaskRunning || eParent == SIRTaskState::TaskAwaitingProvider ) {
+		} else if ( bQueuedOrBlocked || eParent == SIRTaskState::TaskRunning || eParent == SIRTaskState::TaskAwaitingProvider || eParent == SIRTaskState::TaskSuspended ) {
 			++nUnresolved;
 		}
 	}
@@ -1002,6 +1033,8 @@ bool SIRTaskScheduler::submitAfter( const SIRTaskBatchTask& task, const SIRTaskH
 	slot.ePriority = ePriority;
 	slot.eExecutor = eExecutor;
 	slot.bCancellationRequested = bFailedPrerequisite;
+	slot.bMaySuspend = task.m_bMaySuspend;
+	m_nManagedTasks += slot.bMaySuspend;
 	slot.nIncomingHead = SIR_TASK_NONE;
 	slot.nOutgoingHead = SIR_TASK_NONE;
 	slot.nRemaining = bFailedPrerequisite ? 0 : nUnresolved;
@@ -1117,6 +1150,8 @@ bool SIRTaskScheduler::submitBatch( const SIRTaskBatchDesc& batch, SIRTaskHandle
 		slot.nCascadeNext = SIR_TASK_NONE;
 		slot.bCascadeQueued = false;
 		slot.bCancellationRequested = false;
+		slot.bMaySuspend = pTasks[iTask].m_bMaySuspend;
+		m_nManagedTasks += slot.bMaySuspend;
 		slot.nQueueWorker = SIR_TASK_NONE;
 		slot.nPrev = SIR_TASK_NONE;
 		slot.nNext = SIR_TASK_NONE;
@@ -1219,6 +1254,7 @@ void SIRTaskScheduler::cancelTreeLocked( uint32_t nSlot ) noexcept
 			continue;
 		}
 		slot.eState = SIRTaskState::TaskCancelled;
+		notifyOwnerLocked();
 		slot.bCancellationRequested = true;
 		while ( slot.nIncomingHead != SIR_TASK_NONE ) {
 			unlinkEdgeLocked( slot.nIncomingHead );
@@ -1273,6 +1309,40 @@ void SIRTaskScheduler::resolveDependentsLocked( uint32_t nSlot, bool bSucceeded,
 	}
 }
 
+bool SIRTaskScheduler::resumeTask( SIRTaskHandle task ) noexcept
+{
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
+	if ( !isCurrentHandleLocked( task ) || m_bClosing ) {
+		return false;
+	}
+	SIRTaskSlot& rSlot = m_pSlots[task.nSlot];
+	if ( rSlot.eState != SIRTaskState::TaskSuspended ) {
+		return false;
+	}
+	rSlot.eState = SIRTaskState::TaskQueued;
+	enqueueLocked( task.nSlot );
+	if ( rSlot.eExecutor == SIRTaskExecutor::TaskExecCpu && m_nSleepingWorkers ) {
+		m_Ready.notifyOne();
+	}
+	return true;
+}
+
+bool SIRTaskScheduler::completeSuspended( SIRTaskHandle task, SIRTaskResult eResult ) noexcept
+{
+	if ( eResult != SIRTaskResult::TaskResultSuccess && eResult != SIRTaskResult::TaskResultFailure ) {
+		return false;
+	}
+	m_Mutex.lock();
+	if ( !isCurrentHandleLocked( task ) || m_pSlots[task.nSlot].eState != SIRTaskState::TaskSuspended ) {
+		m_Mutex.unlock();
+		return false;
+	}
+	SIRTaskTerminalNotification *pNotification = finishTaskLocked( task.nSlot, eResult );
+	m_Mutex.unlock();
+	deliverTerminal( pNotification );
+	return true;
+}
+
 bool SIRTaskScheduler::cancel( SIRTaskHandle task ) noexcept
 {
 	m_Mutex.lock();
@@ -1291,8 +1361,11 @@ bool SIRTaskScheduler::cancel( SIRTaskHandle task ) noexcept
 				pNotification->m_result = SIRTaskState::TaskCancelled;
 			}
 		}
-	} else if ( eState == SIRTaskState::TaskRunning || eState == SIRTaskState::TaskAwaitingProvider ) {
+	} else if ( eState == SIRTaskState::TaskRunning || eState == SIRTaskState::TaskAwaitingProvider || eState == SIRTaskState::TaskSuspended ) {
 		slot.bCancellationRequested = true;
+		// A suspended owner must clean up readiness/retained backing before
+		// completing the task; cancellation is progress, not terminal state.
+		notifyOwnerLocked();
 	} else {
 		m_Mutex.unlock();
 		return false;
@@ -1354,7 +1427,7 @@ bool SIRTaskScheduler::waitTask( SIRTaskHandle task ) noexcept
 		m_Finished.wait( m_Mutex );
 		--m_nDynamicWaiters;
 	}
-	const bool bTerminal = isCurrentHandleLocked( task );
+	const bool bTerminal = isCurrentHandleLocked( task ) && m_pSlots[task.nSlot].eState != SIRTaskState::TaskSuspended;
 	m_Mutex.unlock();
 	return bTerminal;
 }
@@ -1407,7 +1480,7 @@ bool SIRTaskScheduler::consumeTerminal( SIRTaskHandle task, SIRTaskState *state 
 	return result;
 }
 
-uint32_t SIRTaskScheduler::consumeTerminals( const SIRTaskHandle *tasks, uint32_t count, SIRTaskState *states ) noexcept
+uint32_t SIRTaskScheduler::consumeTerminals( const SIRTaskHandle *tasks, uint32_t count, SIRTaskState *states, bool bObserveSuspended ) noexcept
 {
 	if ( !tasks || !states || !count ) {
 		return 0;
@@ -1418,6 +1491,8 @@ uint32_t SIRTaskScheduler::consumeTerminals( const SIRTaskHandle *tasks, uint32_
 		states[i] = SIRTaskState::TaskInvalid;
 		if ( releaseTaskLocked( tasks[i], &states[i] ) ) {
 			++consumed;
+		} else if ( bObserveSuspended && isCurrentHandleLocked( tasks[i] ) && m_pSlots[tasks[i].nSlot].eState == SIRTaskState::TaskSuspended ) {
+			states[i] = SIRTaskState::TaskSuspended;
 		}
 	}
 	m_Mutex.unlock();
@@ -1462,6 +1537,8 @@ bool SIRTaskScheduler::releaseTaskLocked( SIRTaskHandle task, SIRTaskState *stat
 	}
 	slot.nPrev = SIR_TASK_NONE;
 	--m_nActive;
+	m_nManagedTasks -= slot.bMaySuspend;
+	slot.bMaySuspend = false;
 	if ( m_nDynamicWaiters ) {
 		m_Finished.notifyAll();
 	}
@@ -1471,9 +1548,18 @@ bool SIRTaskScheduler::releaseTaskLocked( SIRTaskHandle task, SIRTaskState *stat
 SIRTaskTerminalNotification *SIRTaskScheduler::finishTaskLocked( uint32_t nSlot, SIRTaskResult eResult, uint32_t *direct ) noexcept
 {
 	SIRTaskSlot& slot = m_pSlots[nSlot];
+	if ( eResult == SIRTaskResult::TaskResultSuspended && slot.bMaySuspend ) {
+		slot.eState = SIRTaskState::TaskSuspended;
+		notifyOwnerLocked();
+		if ( m_nDynamicWaiters ) {
+			m_Finished.notifyAll();
+		}
+		return nullptr;
+	}
 	slot.eState =
 		slot.bCancellationRequested ? SIRTaskState::TaskCancelled : ( eResult == SIRTaskResult::TaskResultSuccess ? SIRTaskState::TaskCompleted : SIRTaskState::TaskFailed );
 	++m_nExecuted;
+	notifyOwnerLocked();
 	resolveDependentsLocked( nSlot, slot.eState == SIRTaskState::TaskCompleted && !m_bClosing, direct );
 	if ( m_nDynamicWaiters ) {
 		m_Finished.notifyAll();
@@ -1523,6 +1609,34 @@ uint32_t SIRTaskScheduler::assistCPU( uint32_t nMaximumTasks ) noexcept
 	return pumpExecutor( SIRTaskExecutor::TaskExecCpu, nMaximumTasks );
 }
 
+uint64_t SIRTaskScheduler::pumpOwner( uint32_t nMaximumPerExecutor, bool bAssistCPU ) noexcept
+{
+	if ( !nMaximumPerExecutor || s_pRunningScheduler == this ) {
+		return 0;
+	}
+	{
+		SIRScopedLock<SIRMutex> lock( m_Mutex );
+		if ( !m_bInitialized || m_bClosing || !SIRThread::isCurrentThread( m_OwnerThread ) ) {
+			return 0;
+		}
+	}
+	uint64_t nExecuted = 0;
+	// Readiness probes are advisory; ingress retains the existing owner wakeup.
+	if ( m_GlobalQueues[static_cast<uint32_t>( SIRTaskExecutor::TaskExecMain )].m_nCount.load( std::memory_order_acquire ) ) {
+		nExecuted += pumpMain( nMaximumPerExecutor );
+	}
+	if ( m_nReadyCpu.load( std::memory_order_acquire ) || m_nCompiledReady.load( std::memory_order_acquire ) ) {
+		nExecuted += bAssistCPU ? assistCPU( nMaximumPerExecutor ) : pumpCPU( nMaximumPerExecutor );
+	}
+	for ( uint32_t i = static_cast<uint32_t>( SIRTaskExecutor::TaskExecRender ); i < static_cast<uint32_t>( SIRTaskExecutor::TaskExecCount ); ++i ) {
+		if ( m_GlobalQueues[i].m_nCount.load( std::memory_order_acquire ) ) {
+			// pumpProvider already enforces the registered thread affinity.
+			nExecuted += pumpProvider( static_cast<SIRTaskExecutor>( i ), nMaximumPerExecutor );
+		}
+	}
+	return nExecuted;
+}
+
 bool SIRTaskScheduler::bindProviderOwner( SIRTaskExecutor eExecutor ) noexcept
 {
 	if ( eExecutor < SIRTaskExecutor::TaskExecRender || eExecutor >= SIRTaskExecutor::TaskExecCount || s_pRunningScheduler == this ) {
@@ -1534,6 +1648,9 @@ bool SIRTaskScheduler::bindProviderOwner( SIRTaskExecutor eExecutor ) noexcept
 	if ( bAllowed ) {
 		m_bProviderBound[nProvider] = true;
 		m_ProviderOwners[nProvider] = SIRThread::currentThreadId();
+		if ( m_ProviderOwners[nProvider].nValue == m_OwnerThread.nValue ) {
+			notifyOwnerLocked();
+		}
 	}
 	m_Mutex.unlock();
 	return bAllowed;
@@ -1825,4 +1942,156 @@ void SIRTaskScheduler::endWorkerProfile( uint32_t nWorker, uint64_t nStart ) noe
 	if ( nStart ) {
 		m_pWorkerContexts[nWorker].m_nBusyNs.fetch_add( SIRPlatformTime::getMonotonicNanoseconds() - nStart, std::memory_order_relaxed );
 	}
+}
+
+void SIRTaskScheduler::wakeProviderLocked( uint32_t iProvider ) noexcept
+{
+	if ( m_bProviderBound[iProvider] && m_ProviderOwners[iProvider].nValue == m_OwnerThread.nValue ) {
+		notifyOwnerLocked();
+	}
+	if ( m_bProviderWaiting[iProvider] && !m_bProviderNotified[iProvider] ) {
+		m_bProviderNotified[iProvider] = m_providerEvents[iProvider].post() == SIRSemaphoreResult::SemaphoreOk;
+	}
+}
+
+bool SIRTaskScheduler::wakeProvider( SIRTaskExecutor eExecutor ) noexcept
+{
+	if ( eExecutor < SIRTaskExecutor::TaskExecRender || eExecutor >= SIRTaskExecutor::TaskExecCount ) {
+		return false;
+	}
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
+	if ( !m_bInitialized || m_bClosing ) {
+		return false;
+	}
+	const uint32_t iProvider = static_cast<uint32_t>( eExecutor ) - static_cast<uint32_t>( SIRTaskExecutor::TaskExecRender );
+	const bool bSharedOwner = m_bProviderBound[iProvider] && m_ProviderOwners[iProvider].nValue == m_OwnerThread.nValue;
+	if ( bSharedOwner ) {
+		notifyOwnerLocked();
+	}
+	if ( !m_bProviderNotified[iProvider] ) {
+		m_bProviderNotified[iProvider] = m_providerEvents[iProvider].post() == SIRSemaphoreResult::SemaphoreOk;
+	}
+	return bSharedOwner || m_bProviderNotified[iProvider];
+}
+
+bool SIRTaskScheduler::waitProviderReady( SIRTaskExecutor eExecutor, uint64_t nTimeoutNs ) noexcept
+{
+	if ( eExecutor < SIRTaskExecutor::TaskExecRender || eExecutor >= SIRTaskExecutor::TaskExecCount || s_pRunningScheduler == this ) {
+		return false;
+	}
+	const uint32_t iExecutor = static_cast<uint32_t>( eExecutor );
+	const uint32_t iProvider = iExecutor - static_cast<uint32_t>( SIRTaskExecutor::TaskExecRender );
+	m_Mutex.lock();
+	if ( !m_bInitialized || m_bClosing || !m_bProviderBound[iProvider] ) {
+		m_Mutex.unlock();
+		return false;
+	}
+	if ( !SIRThread::isCurrentThread( m_ProviderOwners[iProvider] ) || m_bProviderWaiting[iProvider] ) {
+		m_Mutex.unlock();
+		return false;
+	}
+	const bool bReady = m_GlobalQueues[iExecutor].m_nCount.load( std::memory_order_acquire ) != 0;
+	if ( bReady || m_bProviderNotified[iProvider] ) {
+		if ( m_bProviderNotified[iProvider] ) {
+			static_cast<void>( m_providerEvents[iProvider].tryWait() );
+			m_bProviderNotified[iProvider] = false;
+		}
+		m_Mutex.unlock();
+		return bReady;
+	}
+	m_bProviderWaiting[iProvider] = true;
+	m_Mutex.unlock();
+	static_cast<void>( m_providerEvents[iProvider].waitForNanoseconds( nTimeoutNs ) );
+	m_Mutex.lock();
+	// A producer may have signaled just after timeout. Consume any late permit
+	// while the predicate lock excludes producers, before the next wait.
+	static_cast<void>( m_providerEvents[iProvider].tryWait() );
+	m_bProviderWaiting[iProvider] = false;
+	m_bProviderNotified[iProvider] = false;
+	const bool bStillReady = m_bInitialized && !m_bClosing && m_GlobalQueues[iExecutor].m_nCount.load( std::memory_order_acquire ) != 0;
+	m_Mutex.unlock();
+	return bStillReady;
+}
+
+void SIRTaskScheduler::notifyOwnerLocked( void ) noexcept
+{
+	m_nProgress.fetch_add( 1, std::memory_order_release );
+	if ( m_bOwnerWaiting && !m_bOwnerNotified ) {
+		m_bOwnerNotified = m_ownerEvent.post() == SIRSemaphoreResult::SemaphoreOk;
+	}
+}
+
+void SIRTaskScheduler::notifyOwner( void ) noexcept
+{
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
+	if ( m_bInitialized && !m_bClosing ) {
+		notifyOwnerLocked();
+	}
+}
+
+uint64_t SIRTaskScheduler::progressRevision( void ) const noexcept
+{
+	return m_nProgress.load( std::memory_order_acquire );
+}
+
+bool SIRTaskScheduler::hasOwnerWorkLocked( void ) const noexcept
+{
+	if ( m_GlobalQueues[static_cast<uint32_t>( SIRTaskExecutor::TaskExecMain )].m_nCount.load( std::memory_order_acquire ) ) {
+		return true;
+	}
+	if ( !m_nWorkerCount && ( m_nReadyCpu.load( std::memory_order_acquire ) || m_nCompiledReady.load( std::memory_order_acquire ) ) ) {
+		return true;
+	}
+	const uint32_t iFirst = static_cast<uint32_t>( SIRTaskExecutor::TaskExecRender );
+	for ( uint32_t i = iFirst; i < static_cast<uint32_t>( SIRTaskExecutor::TaskExecCount ); ++i ) {
+		const uint32_t iProvider = i - iFirst;
+		if ( m_bProviderBound[iProvider] && m_ProviderOwners[iProvider].nValue == m_OwnerThread.nValue &&
+			 m_GlobalQueues[i].m_nCount.load( std::memory_order_acquire ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool SIRTaskScheduler::waitOwnerProgress( uint64_t nObserved, uint64_t nTimeoutNs ) noexcept
+{
+	if ( s_pRunningScheduler == this ) {
+		return false;
+	}
+	m_Mutex.lock();
+	if ( !m_bInitialized || m_bClosing || !SIRThread::isCurrentThread( m_OwnerThread ) ) {
+		m_Mutex.unlock();
+		return false;
+	}
+	if ( progressRevision() != nObserved || hasOwnerWorkLocked() ) {
+		m_Mutex.unlock();
+		return true;
+	}
+	m_bOwnerWaiting = true;
+	m_Mutex.unlock();
+	static_cast<void>( m_ownerEvent.waitForNanoseconds( nTimeoutNs ) );
+	m_Mutex.lock();
+	static_cast<void>( m_ownerEvent.tryWait() );
+	m_bOwnerWaiting = false;
+	m_bOwnerNotified = false;
+	const bool bChanged = progressRevision() != nObserved || hasOwnerWorkLocked();
+	m_Mutex.unlock();
+	return bChanged;
+}
+
+bool SIRTaskScheduler::isQuiescent( void ) noexcept
+{
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
+	return m_bInitialized && !m_bClosing && !m_nActive && !m_nExecutingProviders && !m_nPendingProviders &&
+		!m_nCompiledOutstanding.load( std::memory_order_acquire ) && !m_nTerminalNotifications;
+}
+
+uint32_t SIRTaskScheduler::taskCapacity( void ) const noexcept
+{
+	return m_nTaskCapacity;
+}
+
+uint32_t SIRTaskScheduler::dependencyCapacity( void ) const noexcept
+{
+	return m_nDependencyCapacity;
 }

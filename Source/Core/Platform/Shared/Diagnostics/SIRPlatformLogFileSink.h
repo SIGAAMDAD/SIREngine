@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORM_LOG_FILE_SINK_H__
-#define __SIR_PLATFORM_LOG_FILE_SINK_H__
+#ifndef __SIR_PLATFORMLOGFILESINK_H__
+#define __SIR_PLATFORMLOGFILESINK_H__
 
 #include <Core/SIRPCH.h>
 
@@ -40,4 +40,4 @@ private:
 	void *m_pFile{};
 };
 
-#endif // __SIR_PLATFORM_LOG_FILE_SINK_H__
+#endif // __SIR_PLATFORMLOGFILESINK_H__

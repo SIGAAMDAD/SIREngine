@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_INPUT_DRIVER_GAME_INPUT_H__
-#define __SIR_NATIVE_INPUT_DRIVER_GAME_INPUT_H__
+#ifndef __SIR_NATIVEINPUTDRIVERGAMEINPUT_H__
+#define __SIR_NATIVEINPUTDRIVERGAMEINPUT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,16 +24,15 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#if defined( __has_include )
-#if __has_include( <GameInput.h> )
-#include <GameInput.h>
-#define SIR_HAS_GAMEINPUT_V1_SDK 1
+#if defined( SIR_WITH_GAMEINPUT ) && SIR_WITH_GAMEINPUT && defined( __has_include )
+	#if __has_include( <GameInput.h> )
+		#include <GameInput.h>
+		#define SIR_HAS_GAMEINPUT_V1_SDK 1
+	#else
+		#define SIR_HAS_GAMEINPUT_V1_SDK 0
+	#endif
 #else
-#define SIR_HAS_GAMEINPUT_V1_SDK 0
-#endif
-#else
-#include <GameInput.h>
-#define SIR_HAS_GAMEINPUT_V1_SDK 1
+	#define SIR_HAS_GAMEINPUT_V1_SDK 0
 #endif
 
 #include <atomic>
@@ -127,4 +126,4 @@ private:
 #endif
 };
 
-#endif // __SIR_NATIVE_INPUT_DRIVER_GAME_INPUT_H__
+#endif // __SIR_NATIVEINPUTDRIVERGAMEINPUT_H__

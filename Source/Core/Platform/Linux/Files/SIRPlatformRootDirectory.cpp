@@ -62,6 +62,16 @@ static void sirRootInfoLinux( const struct stat& rStat, SIRFileInfo *pInfo ) noe
 	pInfo->nModifiedUnixNanoseconds = rStat.st_mtim.tv_sec >= 0 ? static_cast<uint64_t>( rStat.st_mtim.tv_sec ) * 1000000000ull + rStat.st_mtim.tv_nsec : 0;
 	pInfo->bRegularFile = S_ISREG( rStat.st_mode );
 	pInfo->bDirectory = S_ISDIR( rStat.st_mode );
+	pInfo->bSymlink = S_ISLNK( rStat.st_mode );
+}
+
+static uint32_t sirRootParentBytesLinux( SIRStringView path ) noexcept
+{
+	uint32_t nIndex = path.getSize();
+	while ( nIndex && path.at( nIndex - 1 ) != '/' ) {
+		--nIndex;
+	}
+	return nIndex;
 }
 
 SIRFileResult SIRPlatformRootDirectory::openDirectory( SIRStringView path, bool bCreate, SIRPlatformRootDirectory *pDirectory ) const noexcept
@@ -102,8 +112,9 @@ SIRFileResult SIRPlatformRootDirectory::openDirectory( SIRStringView path, bool 
 	return SIRFileResult::FileOk;
 }
 
-SIRFileResult SIRPlatformRootDirectory::openFile( SIRStringView path, uint32_t nFlags, SIRPlatformFile *pFile ) const noexcept
+SIRFileResult SIRPlatformRootDirectory::openFile( SIRStringView path, SIRFileOpenFlag eFlags, SIRPlatformFile *pFile ) const noexcept
 {
+	const uint32_t nFlags = static_cast<uint32_t>( eFlags );
 	if ( !pFile || pFile->isOpen() || !SIRPlatformFile::validFlags( nFlags ) ) {
 		return SIRFileResult::FileInvalidArgument;
 	}
@@ -180,6 +191,277 @@ SIRFileResult SIRPlatformRootDirectory::query( SIRStringView path, SIRFileInfo *
 	return SIRFileResult::FileOk;
 }
 
+static bool sirRootPrivateProjectPathLinux( SIRStringView path ) noexcept
+{
+	if ( path.getSize() < 4 || path.at( 0 ) != '.' || ( path.at( 1 ) != 's' && path.at( 1 ) != 'S' ) ||
+		 ( path.at( 2 ) != 'i' && path.at( 2 ) != 'I' ) || ( path.at( 3 ) != 'r' && path.at( 3 ) != 'R' ) ) {
+		return false;
+	}
+	return path.getSize() == 4 || path.at( 4 ) == '/';
+}
+
+static bool sirRootPrivateOwnerLockLinux( SIRStringView path ) noexcept
+{
+	constexpr char NAME[] = ".owner.lock";
+	if ( path.getSize() != sizeof( NAME ) - 1 ) {
+		return false;
+	}
+	for ( uint32_t i = 0; i < path.getSize(); ++i ) {
+		char c = path.at( i );
+		if ( c >= 'A' && c <= 'Z' ) {
+			c = static_cast<char>( c - 'A' + 'a' );
+		}
+		if ( c != NAME[i] ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+SIRFileResult SIRPlatformRootDirectory::resolveRead(
+	SIRStringView logicalPath,
+	bool bHideProjectPrivate,
+	char *pszResolvedPath,
+	uint32_t nResolvedCapacity,
+	uint32_t *pnResolvedBytes,
+	uint64_t *pnDevice,
+	uint64_t *pnFileId,
+	bool *pbDirectory,
+	bool *pbEncounteredLink,
+	bool bHideOwnerLock
+) const noexcept
+{
+	if ( !isOpen() ) {
+		return SIRFileResult::FileClosed;
+	}
+	if ( !validRelative( logicalPath ) || !pszResolvedPath || !nResolvedCapacity || !pnResolvedBytes || !pnDevice || !pnFileId || !pbDirectory ||
+			 !pbEncounteredLink ) {
+		return SIRFileResult::FileInvalidArgument;
+	}
+	char szCurrent[SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES]{};
+	uint32_t nCurrentBytes = 0;
+	char szPending[SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES * 33]{};
+	uint32_t nPendingBytes = logicalPath.getSize();
+	memcpy( szPending, logicalPath.getData(), nPendingBytes );
+	struct sirRootSeenLink
+	{
+		dev_t nDevice;
+		ino_t nInode;
+	};
+	sirRootSeenLink seen[32]{};
+	uint32_t nSeen = 0;
+	uint32_t nExpansions = 0;
+	uint32_t nSteps = 0;
+	bool bEncounteredLink = false;
+	bool bRequireDirectory = false;
+	for ( ;; ) {
+		if ( ++nSteps > SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES * 33 ) {
+			return SIRFileResult::FileAccessDenied;
+		}
+		while ( nPendingBytes && szPending[0] == '/' ) {
+			memmove( szPending, szPending + 1, --nPendingBytes );
+		}
+		if ( !nPendingBytes ) {
+			SIRPlatformRootDirectory directory;
+			const SIRFileResult eOpen = openDirectory( SIRStringView( szCurrent, nCurrentBytes ), false, &directory );
+			if ( eOpen != SIRFileResult::FileOk ) {
+				return eOpen;
+			}
+			struct stat finalInfo{};
+			if ( ::fstat( directory.m_hNativeDirectory, &finalInfo ) != 0 ) {
+				return SIRPlatformFile::nativeError( errno, true );
+			}
+			if ( nCurrentBytes >= nResolvedCapacity ) {
+				return SIRFileResult::FileInvalidArgument;
+			}
+			memcpy( pszResolvedPath, szCurrent, nCurrentBytes );
+			pszResolvedPath[nCurrentBytes] = '\0';
+			*pnResolvedBytes = nCurrentBytes;
+			*pnDevice = static_cast<uint64_t>( finalInfo.st_dev );
+			*pnFileId = static_cast<uint64_t>( finalInfo.st_ino );
+			*pbDirectory = true;
+			*pbEncounteredLink = bEncounteredLink;
+			return SIRFileResult::FileOk;
+		}
+
+		uint32_t nEnd = 0;
+		while ( nEnd < nPendingBytes && szPending[nEnd] != '/' ) {
+			++nEnd;
+		}
+		uint32_t nRestStart = nEnd;
+		while ( nRestStart < nPendingBytes && szPending[nRestStart] == '/' ) {
+			++nRestStart;
+		}
+		const uint32_t nRestBytes = nPendingBytes - nRestStart;
+		const SIRStringView segment( szPending, nEnd );
+		if ( segment.equals( "." ) ) {
+			memmove( szPending, szPending + nRestStart, nRestBytes );
+			nPendingBytes = nRestBytes;
+			continue;
+		}
+		if ( segment.equals( ".." ) ) {
+			if ( !nCurrentBytes ) {
+				return SIRFileResult::FileAccessDenied;
+			}
+			while ( nCurrentBytes && szCurrent[nCurrentBytes - 1] != '/' ) {
+				--nCurrentBytes;
+			}
+			if ( nCurrentBytes ) {
+				--nCurrentBytes;
+			}
+			szCurrent[nCurrentBytes] = '\0';
+			memmove( szPending, szPending + nRestStart, nRestBytes );
+			nPendingBytes = nRestBytes;
+			continue;
+		}
+
+		char szCandidate[SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES]{};
+		const uint32_t nSeparatorBytes = nCurrentBytes ? 1u : 0u;
+		if ( nCurrentBytes > sizeof( szCandidate ) - 1 || nSeparatorBytes > sizeof( szCandidate ) - 1 - nCurrentBytes ) {
+			return SIRFileResult::FileInvalidArgument;
+		}
+		const uint32_t nCandidatePrefixBytes = nCurrentBytes + nSeparatorBytes;
+		if ( nEnd > sizeof( szCandidate ) - 1 - nCandidatePrefixBytes ) {
+			return SIRFileResult::FileInvalidArgument;
+		}
+		uint32_t nCandidateBytes = nCurrentBytes;
+		if ( nCurrentBytes ) {
+			memcpy( szCandidate, szCurrent, nCurrentBytes );
+			szCandidate[nCandidateBytes++] = '/';
+		}
+		memcpy( szCandidate + nCandidateBytes, szPending, nEnd );
+		nCandidateBytes += nEnd;
+		szCandidate[nCandidateBytes] = '\0';
+		const SIRStringView candidate( szCandidate, nCandidateBytes );
+		if ( !validRelative( candidate ) || ( bHideProjectPrivate && sirRootPrivateProjectPathLinux( candidate ) ) ||
+			 ( bHideOwnerLock && sirRootPrivateOwnerLockLinux( candidate ) ) ) {
+			return SIRFileResult::FileAccessDenied;
+		}
+		SIRPlatformRootDirectory parent;
+		SIRStringView leaf;
+		const SIRFileResult eParent = openParent( candidate, &parent, &leaf );
+		if ( eParent != SIRFileResult::FileOk ) {
+			return eParent;
+		}
+		char szLeaf[SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES];
+		static_cast<void>( SIRPlatformFileSystem::copyNativePath( leaf, szLeaf, sizeof( szLeaf ) ) );
+		struct stat entry{};
+		if ( ::fstatat( parent.m_hNativeDirectory, szLeaf, &entry, AT_SYMLINK_NOFOLLOW ) != 0 ) {
+			return SIRPlatformFile::nativeError( errno, true );
+		}
+		if ( nEnd < nPendingBytes && nRestBytes == 0 ) {
+			bRequireDirectory = true;
+		}
+		if ( S_ISLNK( entry.st_mode ) ) {
+			if ( nExpansions >= 32 ) {
+				return SIRFileResult::FileAccessDenied;
+			}
+			for ( uint32_t i = 0; i < nSeen; ++i ) {
+				if ( seen[i].nDevice == entry.st_dev && seen[i].nInode == entry.st_ino ) {
+					return SIRFileResult::FileAccessDenied;
+				}
+			}
+			seen[nSeen++] = { entry.st_dev, entry.st_ino };
+			char szTarget[SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES]{};
+			const ssize_t nTarget = ::readlinkat( parent.m_hNativeDirectory, szLeaf, szTarget, sizeof( szTarget ) );
+			if ( nTarget <= 0 || static_cast<uint64_t>( nTarget ) >= sizeof( szTarget ) ) {
+				return nTarget < 0 ? SIRPlatformFile::nativeError( errno, true ) : SIRFileResult::FileInvalidArgument;
+			}
+			struct stat after{};
+			if ( ::fstatat( parent.m_hNativeDirectory, szLeaf, &after, AT_SYMLINK_NOFOLLOW ) != 0 || after.st_dev != entry.st_dev ||
+				 after.st_ino != entry.st_ino || !S_ISLNK( after.st_mode ) ) {
+				return SIRFileResult::FileAccessDenied;
+			}
+			if ( szTarget[0] == '/' ) {
+				return SIRFileResult::FileUnsupported;
+			}
+			const uint32_t nNewPending = static_cast<uint32_t>( nTarget ) + ( nRestBytes ? 1u + nRestBytes : 0u );
+			if ( nNewPending >= sizeof( szPending ) ) {
+				return SIRFileResult::FileInvalidArgument;
+			}
+			char szNewPending[sizeof( szPending )]{};
+			memcpy( szNewPending, szTarget, static_cast<uint32_t>( nTarget ) );
+			uint32_t nWritten = static_cast<uint32_t>( nTarget );
+			if ( nRestBytes ) {
+				szNewPending[nWritten++] = '/';
+				memcpy( szNewPending + nWritten, szPending + nRestStart, nRestBytes );
+			}
+			memcpy( szPending, szNewPending, nNewPending );
+			nPendingBytes = nNewPending;
+			++nExpansions;
+			bEncounteredLink = true;
+			continue;
+		}
+
+		if ( nRestBytes ) {
+			if ( !S_ISDIR( entry.st_mode ) ) {
+				return SIRFileResult::FileAccessDenied;
+			}
+			if ( nCandidateBytes >= sizeof( szCurrent ) ) {
+				return SIRFileResult::FileInvalidArgument;
+			}
+			memcpy( szCurrent, szCandidate, nCandidateBytes + 1 );
+			nCurrentBytes = nCandidateBytes;
+			memmove( szPending, szPending + nRestStart, nRestBytes );
+			nPendingBytes = nRestBytes;
+			continue;
+		}
+		if ( ( !S_ISREG( entry.st_mode ) && !S_ISDIR( entry.st_mode ) ) || ( bRequireDirectory && !S_ISDIR( entry.st_mode ) ) ) {
+			return SIRFileResult::FileAccessDenied;
+		}
+		if ( nCandidateBytes >= nResolvedCapacity ) {
+			return SIRFileResult::FileInvalidArgument;
+		}
+		memcpy( pszResolvedPath, szCandidate, nCandidateBytes + 1 );
+		*pnResolvedBytes = nCandidateBytes;
+		*pnDevice = static_cast<uint64_t>( entry.st_dev );
+		*pnFileId = static_cast<uint64_t>( entry.st_ino );
+		*pbDirectory = S_ISDIR( entry.st_mode );
+		*pbEncounteredLink = bEncounteredLink;
+		return SIRFileResult::FileOk;
+	}
+}
+
+SIRFileResult SIRPlatformRootDirectory::openReadResolved(
+	SIRStringView logicalPath,
+	SIRStringView expectedTargetPath,
+	bool bHideProjectPrivate,
+	uint64_t nDevice,
+	uint64_t nFileId,
+	SIRPlatformFile *pFile,
+	bool bHideOwnerLock
+) const noexcept
+{
+	static_cast<void>( logicalPath );
+	static_cast<void>( expectedTargetPath );
+	static_cast<void>( bHideProjectPrivate );
+	static_cast<void>( bHideOwnerLock );
+	static_cast<void>( nDevice );
+	static_cast<void>( nFileId );
+	return pFile && !pFile->isOpen() ? SIRFileResult::FileUnsupported : SIRFileResult::FileInvalidArgument;
+}
+
+SIRFileResult SIRPlatformRootDirectory::enumerateResolved(
+	SIRStringView logicalPath,
+	SIRStringView expectedTargetPath,
+	bool bHideProjectPrivate,
+	uint64_t nDevice,
+	uint64_t nFileId,
+	sirRootVisitor_t pVisitor,
+	void *pContext,
+	bool bHideOwnerLock
+) const noexcept
+{
+	static_cast<void>( logicalPath );
+	static_cast<void>( expectedTargetPath );
+	static_cast<void>( bHideProjectPrivate );
+	static_cast<void>( bHideOwnerLock );
+	static_cast<void>( nDevice );
+	static_cast<void>( nFileId );
+	static_cast<void>( pContext );
+	return pVisitor ? SIRFileResult::FileUnsupported : SIRFileResult::FileInvalidArgument;
+}
+
 SIRFileResult SIRPlatformRootDirectory::enumerate( SIRStringView path, sirRootVisitor_t pVisitor, void *pContext ) const noexcept
 {
 	if ( !pVisitor ) {
@@ -217,7 +499,7 @@ SIRFileResult SIRPlatformRootDirectory::enumerate( SIRStringView path, sirRootVi
 			eResult = SIRPlatformFile::nativeError( errno, true );
 			break;
 		}
-		if ( !S_ISREG( metadata.st_mode ) && !S_ISDIR( metadata.st_mode ) ) {
+		if ( !S_ISREG( metadata.st_mode ) && !S_ISDIR( metadata.st_mode ) && !S_ISLNK( metadata.st_mode ) ) {
 			continue;
 		}
 		SIRFileInfo info{};
@@ -268,6 +550,116 @@ SIRFileResult SIRPlatformRootDirectory::remove( SIRStringView path ) const noexc
 	}
 	return ::unlinkat( parent.m_hNativeDirectory, szLeaf, S_ISDIR( metadata.st_mode ) ? AT_REMOVEDIR : 0 ) == 0 ? SIRFileResult::FileOk
 																												: SIRPlatformFile::nativeError( errno, true );
+}
+
+SIRFileResult SIRPlatformRootDirectory::removeLink( SIRStringView path ) const noexcept
+{
+	if ( !validRelative( path ) ) {
+		return SIRFileResult::FileInvalidArgument;
+	}
+	SIRPlatformRootDirectory parent;
+	SIRStringView leaf;
+	const SIRFileResult eParent = openParent( path, &parent, &leaf );
+	if ( eParent != SIRFileResult::FileOk ) {
+		return eParent;
+	}
+	char szLeaf[SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES];
+	static_cast<void>( SIRPlatformFileSystem::copyNativePath( leaf, szLeaf, sizeof( szLeaf ) ) );
+	struct stat metadata{};
+	if ( ::fstatat( parent.m_hNativeDirectory, szLeaf, &metadata, AT_SYMLINK_NOFOLLOW ) != 0 ) {
+		return SIRPlatformFile::nativeError( errno, true );
+	}
+	if ( !S_ISLNK( metadata.st_mode ) ) {
+		return SIRFileResult::FileInvalidArgument;
+	}
+	return ::unlinkat( parent.m_hNativeDirectory, szLeaf, 0 ) == 0 ? SIRFileResult::FileOk : SIRPlatformFile::nativeError( errno, true );
+}
+
+static bool sirRootNextSegment( SIRStringView path, uint32_t *pOffset, SIRStringView *pSegment ) noexcept
+{
+	if ( *pOffset >= path.getSize() ) {
+		return false;
+	}
+	uint32_t nEnd = *pOffset;
+	while ( nEnd < path.getSize() && path.at( nEnd ) != '/' ) {
+		++nEnd;
+	}
+	*pSegment = path.substr( *pOffset, nEnd - *pOffset );
+	*pOffset = nEnd < path.getSize() ? nEnd + 1 : nEnd;
+	return true;
+}
+
+SIRFileResult SIRPlatformRootDirectory::createLink( SIRStringView linkPath, SIRStringView targetPath ) const noexcept
+{
+	if ( !validRelative( linkPath ) || !validRelative( targetPath ) || !isOpen() ) {
+		return !isOpen() ? SIRFileResult::FileClosed : SIRFileResult::FileInvalidArgument;
+	}
+	SIRFileInfo targetInfo{};
+	const SIRFileResult eTarget = query( targetPath, &targetInfo );
+	if ( eTarget != SIRFileResult::FileOk ) {
+		return eTarget;
+	}
+	if ( targetInfo.bSymlink || ( !targetInfo.bRegularFile && !targetInfo.bDirectory ) ) {
+		return SIRFileResult::FileAccessDenied;
+	}
+
+	const uint32_t nParentBytes = sirRootParentBytesLinux( linkPath );
+	const SIRStringView parent = linkPath.substr( 0, nParentBytes ? nParentBytes - 1 : 0 );
+	uint32_t nParentOffset = 0;
+	uint32_t nTargetOffset = 0;
+	uint32_t nCommonParentOffset = 0;
+	uint32_t nCommonTargetOffset = 0;
+	while ( nParentOffset < parent.getSize() && nTargetOffset < targetPath.getSize() ) {
+		SIRStringView parentSegment, targetSegment;
+		static_cast<void>( sirRootNextSegment( parent, &nParentOffset, &parentSegment ) );
+		static_cast<void>( sirRootNextSegment( targetPath, &nTargetOffset, &targetSegment ) );
+		if ( !parentSegment.equals( targetSegment ) ) {
+			break;
+		}
+		nCommonParentOffset = nParentOffset;
+		nCommonTargetOffset = nTargetOffset;
+	}
+	char szPayload[SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES * 2] = {};
+	uint32_t nPayloadBytes = 0;
+	nParentOffset = nCommonParentOffset;
+	while ( nParentOffset < parent.getSize() ) {
+		SIRStringView unused;
+		static_cast<void>( sirRootNextSegment( parent, &nParentOffset, &unused ) );
+		if ( nPayloadBytes + 3 >= sizeof( szPayload ) ) {
+			return SIRFileResult::FileInvalidArgument;
+		}
+		szPayload[nPayloadBytes++] = '.';
+		szPayload[nPayloadBytes++] = '.';
+		szPayload[nPayloadBytes++] = '/';
+	}
+	if ( nCommonTargetOffset < targetPath.getSize() ) {
+		const uint32_t nRemaining = targetPath.getSize() - nCommonTargetOffset;
+		if ( nPayloadBytes + nRemaining >= sizeof( szPayload ) ) {
+			return SIRFileResult::FileInvalidArgument;
+		}
+		memcpy( szPayload + nPayloadBytes, targetPath.getData() + nCommonTargetOffset, nRemaining );
+		nPayloadBytes += nRemaining;
+	} else if ( nPayloadBytes ) {
+		--nPayloadBytes;
+		szPayload[nPayloadBytes] = '\0';
+	} else {
+		szPayload[nPayloadBytes++] = '.';
+	}
+	if ( nPayloadBytes + 1 > SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES ) {
+		return SIRFileResult::FileInvalidArgument;
+	}
+	SIRPlatformRootDirectory parentDirectory;
+	SIRStringView leaf;
+	const SIRFileResult eParent = openParent( linkPath, &parentDirectory, &leaf );
+	if ( eParent != SIRFileResult::FileOk ) {
+		return eParent;
+	}
+	char szLeaf[SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES];
+	static_cast<void>( SIRPlatformFileSystem::copyNativePath( leaf, szLeaf, sizeof( szLeaf ) ) );
+	if ( ::symlinkat( szPayload, parentDirectory.m_hNativeDirectory, szLeaf ) == 0 ) {
+		return SIRFileResult::FileOk;
+	}
+	return SIRPlatformFile::nativeError( errno, true );
 }
 
 SIRFileResult SIRPlatformRootDirectory::rename( SIRStringView source, SIRStringView destination ) const noexcept

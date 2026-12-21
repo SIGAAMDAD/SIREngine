@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_WINDOW_DRIVER_X11_H__
-#define __SIR_NATIVE_WINDOW_DRIVER_X11_H__
+#ifndef __SIR_NATIVEWINDOWDRIVERX11_H__
+#define __SIR_NATIVEWINDOWDRIVERX11_H__
 
 #include <Core/SIRPCH.h>
 
@@ -96,4 +96,4 @@ private:
 	bool m_bHandlerRegistered = false;
 };
 
-#endif // __SIR_NATIVE_WINDOW_DRIVER_X11_H__
+#endif // __SIR_NATIVEWINDOWDRIVERX11_H__

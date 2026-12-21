@@ -95,7 +95,7 @@ static bool copySourceSurface(
 	const size_t nFetched =
 		meshopt_optimizeVertexFetch( fetched.data(), rIndices.data(), rIndices.size(), rVertices.data(), rVertices.size(), sizeof( SIRMeshSourceVertex ) );
 	fetched.tryResize( static_cast<uint32_t>( nFetched ) );
-	rVertices = std::move( fetched );
+	rVertices = static_cast<SIRVector<SIRMeshSourceVertex>&&>( fetched );
 	return true;
 }
 
@@ -170,7 +170,8 @@ static void measureLODGroup( SIRSpan<const SIRMeshSourceVertex> vertices, SIRSpa
 {
 	float szMin[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
 	float szMax[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
-	for ( const uint32_t iVertex : indices ) {
+	for ( size_t iIVertexIndex = 0; iIVertexIndex < indices.size(); iIVertexIndex++ ) {
+		const uint32_t iVertex = indices[iIVertexIndex];
 		for ( uint32_t iAxis = 0; iAxis < 3; ++iAxis ) {
 			const float fPosition = vertices[iVertex].szPosition[iAxis];
 			szMin[iAxis] = fPosition < szMin[iAxis] ? fPosition : szMin[iAxis];
@@ -237,7 +238,7 @@ static bool appendLOD(
 				break;
 			}
 			reduced.tryResize( static_cast<uint32_t>( nResult ) );
-			current = std::move( reduced );
+			current = static_cast<SIRVector<uint32_t>&&>( reduced );
 			fAccumulatedError += fError;
 			meshopt_optimizeVertexCache( current.data(), current.data(), current.size(), vertices.size() );
 		}
@@ -270,7 +271,8 @@ static bool appendLOD(
 
 static bool buildPreparedSpans( SIRMeshOptScratch& rScratch ) noexcept
 {
-	for ( const SIRMeshOptRange& range : rScratch.vecRanges ) {
+	for ( size_t iRangeIndex = 0; iRangeIndex < rScratch.vecRanges.size(); iRangeIndex++ ) {
+		const SIRMeshOptRange& range = rScratch.vecRanges[iRangeIndex];
 		SIRPreparedMeshlet prepared{};
 		prepared.spVertices = SIRSpan<const SIRMeshSourceVertex>( rScratch.vecVertices.data() + range.iFirstVertex, range.nVertexCount );
 		prepared.spTriangles = SIRSpan<const uint8_t>( rScratch.vecIndices.data() + range.iFirstIndex, range.nIndexCount );
@@ -294,7 +296,8 @@ bool SIRMeshCooker::cookIndexed( SIRSpan<const SIRMeshIndexedSurface> surfaces, 
 	}
 
 	SIRMeshOptScratch scratch( m_pAllocator );
-	for ( const SIRMeshIndexedSurface& source : surfaces ) {
+	for ( size_t iSourceIndex = 0; iSourceIndex < surfaces.size(); iSourceIndex++ ) {
+		const SIRMeshIndexedSurface& source = surfaces[iSourceIndex];
 		scratch.bLightmapped = source.bLightmapped;
 		scratch.bSkinned = source.bSkinned;
 		SIRVector<SIRMeshSourceVertex> vertices( m_pAllocator );
@@ -387,8 +390,10 @@ bool SIRMeshCooker::cookHLOD( SIRSpan<const SIRMeshHLODInstance> instances, cons
 	SIRVector<uint32_t> materials( m_pAllocator );
 	SIRVector<SIRMeshIndexedSurface> surfaces( m_pAllocator );
 
-	for ( const SIRMeshHLODInstance& instance : instances ) {
-		for ( const SIRMeshIndexedSurface& surface : instance.spSurfaces ) {
+	for ( size_t iInstanceIndex = 0; iInstanceIndex < instances.size(); iInstanceIndex++ ) {
+		const SIRMeshHLODInstance& instance = instances[iInstanceIndex];
+		for ( size_t iSurfaceIndex = 0; iSurfaceIndex < instance.spSurfaces.size(); iSurfaceIndex++ ) {
+			const SIRMeshIndexedSurface& surface = instance.spSurfaces[iSurfaceIndex];
 			bool bFound = false;
 			for ( uint32_t iMaterial = 0; iMaterial < materials.size(); ++iMaterial ) {
 				bFound |= materials[iMaterial] == surface.iMaterial;
@@ -405,13 +410,16 @@ bool SIRMeshCooker::cookHLOD( SIRSpan<const SIRMeshHLODInstance> instances, cons
 		range.iFirstVertex = vertices.size();
 		range.iFirstIndex = indices.size();
 
-		for ( const SIRMeshHLODInstance& instance : instances ) {
-			for ( const SIRMeshIndexedSurface& surface : instance.spSurfaces ) {
+		for ( size_t iInstanceIndex = 0; iInstanceIndex < instances.size(); iInstanceIndex++ ) {
+			const SIRMeshHLODInstance& instance = instances[iInstanceIndex];
+			for ( size_t iSurfaceIndex = 0; iSurfaceIndex < instance.spSurfaces.size(); iSurfaceIndex++ ) {
+				const SIRMeshIndexedSurface& surface = instance.spSurfaces[iSurfaceIndex];
 				if ( surface.iMaterial != range.iMaterial ) {
 					continue;
 				}
 				const uint32_t iFirstVertex = vertices.size() - range.iFirstVertex;
-				for ( const SIRMeshSourceVertex& source : surface.spVertices ) {
+				for ( size_t iSourceIndex = 0; iSourceIndex < surface.spVertices.size(); iSourceIndex++ ) {
+					const SIRMeshSourceVertex& source = surface.spVertices[iSourceIndex];
 					SIRMeshSourceVertex transformed = source;
 					transformHLODVertex( transformed, instance.szTransform );
 					if ( vertices.tryPushBack( transformed ) != SIRContainerResult::Ok ) {
@@ -441,7 +449,8 @@ bool SIRMeshCooker::cookHLOD( SIRSpan<const SIRMeshHLODInstance> instances, cons
 		}
 	}
 
-	for ( const SIRHLODSurfaceRange& range : ranges ) {
+	for ( size_t iRangeIndex = 0; iRangeIndex < ranges.size(); iRangeIndex++ ) {
+		const SIRHLODSurfaceRange& range = ranges[iRangeIndex];
 		SIRMeshIndexedSurface surface{};
 		surface.spVertices = SIRSpan<const SIRMeshSourceVertex>( vertices.data() + range.iFirstVertex, range.nVertexCount );
 		surface.spIndices = SIRSpan<const uint32_t>( indices.data() + range.iFirstIndex, range.nIndexCount );
@@ -687,7 +696,7 @@ static bool appendClusterHierarchy( SIRClusterCookState& rState ) noexcept
 		if ( next.size() == rState.vecFrontier.size() ) {
 			break;
 		}
-		rState.vecFrontier = std::move( next );
+		rState.vecFrontier = static_cast<SIRVector<uint32_t>&&>( next );
 	}
 	return true;
 }
@@ -701,7 +710,8 @@ bool SIRMeshCooker::cookClusterLOD( SIRSpan<const SIRMeshIndexedSurface> surface
 	}
 
 	SIRMeshOptScratch scratch( m_pAllocator );
-	for ( const SIRMeshIndexedSurface& source : surfaces ) {
+	for ( size_t iSourceIndex = 0; iSourceIndex < surfaces.size(); iSourceIndex++ ) {
+		const SIRMeshIndexedSurface& source = surfaces[iSourceIndex];
 		scratch.bLightmapped = source.bLightmapped;
 		scratch.bSkinned = source.bSkinned;
 		SIRVector<SIRMeshSourceVertex> vertices( m_pAllocator );

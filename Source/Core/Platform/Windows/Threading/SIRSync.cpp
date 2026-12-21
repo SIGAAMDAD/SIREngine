@@ -15,7 +15,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Platform/Shared/Threading/SIRSync.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 #include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
 #include <Core/Platform/Shared/System/SIRPlatformTime.h>
 #include <Core/Hardware/CPU/SIRCPUInfo.h>

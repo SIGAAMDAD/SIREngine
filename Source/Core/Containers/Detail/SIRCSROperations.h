@@ -13,20 +13,27 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CSR_OPERATIONS_H__
-#define __SIR_CSR_OPERATIONS_H__
+#ifndef __SIR_CSROPERATIONS_H__
+#define __SIR_CSROPERATIONS_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/SIMD/SIRSIMD.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
+#include <Core/SIMD/SIRSIMD.h>
+#include <Core/SIMD/SIRSIMDInline.h>
+
 
 #include <Core/Containers/Sequences/SIRVector.h>
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 #include <Core/Algorithms/SIRAlgorithms.h>
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Containers/Detail/SIRContiguousOps.h>
+#include <Core/Containers/Detail/SIRPackedOps.h>
 
 // Internal row cursor; valid only until the owning graph is edited or rebuilt.
 struct SIRGraphNeighborCursor
@@ -43,15 +50,79 @@ class SIRCSROperations
 public:
 	static constexpr uint32_t INVALID_VERTEX = UINT32_MAX;
 
+	// Each 64-value chunk ends on a word boundary for every supported width.
+	// The destination has been sized by the graph builder; all values fit nBits.
+	static void pack_destinations( SIRSpan<const uint32_t> rEdges, uint32_t nBase, uint32_t nBits, uint64_t *pWords ) noexcept
+	{
+		constexpr uint32_t CHUNK_SIZE = 64;
+		uint64_t szValues[CHUNK_SIZE];
+		const uint32_t nEdges = ( uint32_t )rEdges.size();
+		for ( uint32_t iBase = 0; iBase < nEdges; ) {
+			const uint32_t nCount = std::min( CHUNK_SIZE, nEdges - iBase );
+			for ( uint32_t i = 0; i < nCount; ++i ) {
+				szValues[i] = rEdges[iBase + i] - nBase;
+			}
+			const uint64_t iWord = uint64_t( iBase ) * nBits / 64;
+			( void )SIRPackedOps::pack_validated( szValues, nCount, nBits, pWords + iWord );
+			iBase += nCount;
+		}
+	}
+
+	static constexpr bool contains_packed( const SIRSIMDPackedRange& rRange, uint32_t iVertex ) noexcept
+	{
+		if ( rRange.nCount == 0 ) {
+			return false;
+		}
+		const uint64_t nTotalBits = uint64_t( rRange.nCount ) * rRange.nBits;
+		if ( nTotalBits > 64 ) {
+			return SIRSIMD::getKernels().containsPacked32( rRange, iVertex );
+		}
+		const uint64_t iWord = rRange.iBit >> 6;
+		const uint32_t nShift = uint32_t( rRange.iBit & 63 );
+		uint64_t nWord = rRange.pWords[iWord] >> nShift;
+		if ( nShift + nTotalBits > 64 ) {
+			nWord |= rRange.pWords[iWord + 1] << ( 64 - nShift );
+		}
+		const uint64_t nMask = ( UINT64_C( 1 ) << rRange.nBits ) - 1;
+		for ( uint32_t i = 0; i < rRange.nCount; ++i ) {
+			if ( ( nWord & nMask ) == iVertex ) {
+				return true;
+			}
+			nWord >>= rRange.nBits;
+		}
+		return false;
+	}
+
 	static uint32_t lower_bound( const uint32_t *pValues, uint32_t nSize, uint32_t iVertex ) noexcept
 	{
 		return SIRAlgorithms::lowerBoundOrdered( pValues, nSize, iVertex, std::less<uint32_t>() );
 	}
 
-	// Small rows favor vector membership; sorted large rows narrow to a
-	// bounded SIMD search interval. No read beyond the live row.
+	static SIR_FORCEINLINE constexpr uint32_t find_small( const uint32_t *pValues, uint32_t nSize, uint32_t nKey ) noexcept
+	{
+		uint32_t i = 0;
+		if ( nSize >= 8 ) {
+			for ( ; nSize - i >= 4; i += 4 ) {
+				const uint32_t nMask = SIRSIMDInline::matchU32Mask4( pValues + i, nKey );
+				if ( nMask != 0 ) {
+					return i + SIRBitOps::firstBit32( nMask );
+				}
+			}
+		}
+		for ( ; i < nSize; ++i ) {
+			if ( pValues[i] == nKey ) {
+				return i;
+			}
+		}
+		return nSize;
+	}
+
+	// Short rows bypass backend dispatch; long sorted rows narrow before scanning.
 	static bool contains( const uint32_t *pValues, uint32_t nSize, uint32_t iVertex, bool bSorted ) noexcept
 	{
+		if ( nSize <= 16 || ( !bSorted && nSize <= 32 ) ) {
+			return SIRContiguousOps::contains_small_u32( pValues, nSize, iVertex );
+		}
 		if ( bSorted ) {
 			while ( nSize > 64 ) {
 				const uint32_t nHalf = nSize / 2;
@@ -77,10 +148,10 @@ public:
 		return rVector.resize( nCount );
 	}
 
-	static bool valid_span( const void *pData, size_t nCount ) noexcept
+	static constexpr bool valid_span( const void *pData, size_t nCount ) noexcept
 	{
 		return nCount == 0 || pData != nullptr;
 	}
 };
 
-#endif // __SIR_CSR_OPERATIONS_H__
+#endif // __SIR_CSROPERATIONS_H__

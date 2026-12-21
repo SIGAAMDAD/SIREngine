@@ -1,12 +1,22 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_FIXEDBITSET_H__
 #define __SIR_FIXEDBITSET_H__
 
-#include <Core/Containers/Detail/SIRContainerValidation.h>
 #include <Core/SIRPCH.h>
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -14,7 +24,14 @@
 #endif
 // clang-format on
 
-#include <Core/Containers/Detail/SIRBitWords.h>
+#include <Core/Base/SIRAssertCore.h>
+
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+
+#include <Core/Base/SIRIndexViewOps.h>
+
+
+#include <Core/Algorithms/SIRBitWords.h>
 #include <stdint.h>
 
 template <auto nExtent>
@@ -26,6 +43,13 @@ class SIRFixedBitset
 public:
 	using size_type = uint32_t;
 
+	constexpr SIRFixedBitset( void ) noexcept = default;
+	constexpr SIRFixedBitset( const SIRFixedBitset& rOther ) noexcept = default;
+	constexpr SIRFixedBitset( SIRFixedBitset&& rOther ) noexcept = default;
+	constexpr SIRFixedBitset& operator=( const SIRFixedBitset& rOther ) noexcept = default;
+	constexpr SIRFixedBitset& operator=( SIRFixedBitset&& rOther ) noexcept = default;
+	~SIRFixedBitset( void ) noexcept = default;
+
 	constexpr bool empty( void ) const noexcept
 	{
 		return size() == 0;
@@ -36,23 +60,57 @@ public:
 		return N;
 	}
 
-	bool test( uint32_t iBit ) const noexcept
+	constexpr bool operator[]( uint32_t iBit ) const
 	{
-		SIR_CONTAINER_REQUIRE( iBit < N, false );
-		return SIRBitWords::test_bit( m_szWords, iBit );
+		return test( iBit );
 	}
 
-	bool set( uint32_t iBit, bool bValue ) noexcept
+	constexpr bool set( uint32_t iBit )
 	{
-		SIR_CONTAINER_REQUIRE( !( iBit >= N ), false );
-		SIRBitWords::set_bit( m_szWords, iBit, bValue );
+		return set( iBit, true );
+	}
+
+	constexpr bool test( uint32_t iBit ) const
+	{
+		if ( iBit >= N ) {
+			SIR_ASSERT( iBit < N && "SIRFixedBitset::test: bit index out of range" );
+			return false;
+		}
+		return ( m_szWords[iBit >> 6] & ( UINT64_C( 1 ) << ( iBit & 63u ) ) ) != 0;
+	}
+
+	constexpr bool try_test( uint32_t iBit, bool& rbValue ) const noexcept
+	{
+		if ( iBit >= N ) {
+			rbValue = false;
+			return false;
+		}
+		rbValue = ( m_szWords[iBit >> 6] & ( UINT64_C( 1 ) << ( iBit & 63u ) ) ) != 0;
+		return true;
+	}
+
+	constexpr bool set( uint32_t iBit, bool bValue )
+	{
+		const bool bResult = try_set( iBit, bValue );
+		SIR_ASSERT( bResult && "SIRFixedBitset::set: bit index out of range" );
+		return bResult;
+	}
+
+	constexpr bool try_set( uint32_t iBit, bool bValue = true ) noexcept
+	{
+		if ( iBit >= N ) {
+			return false;
+		}
+		const uint64_t nMask = UINT64_C( 1 ) << ( iBit & 63u );
+		uint64_t& rWord = m_szWords[iBit >> 6];
+		rWord = bValue ? rWord | nMask : rWord & ~nMask;
 		return true;
 	}
 
 	// Use for unpredictable mixed Boolean values; ordinary trySet is unchanged.
 	bool try_set_unpredictable( uint32_t iBit, bool bValue ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( !( iBit >= N ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( iBit >= N ), false );
 		SIRBitWords::set_bit_unpredictable( m_szWords, iBit, bValue );
 		return true;
 	}
@@ -88,27 +146,36 @@ public:
 		return SIRBitWords::all_bits( m_szWords, N );
 	}
 
-	bool contains( uint32_t iBit ) const noexcept
+	constexpr bool contains( uint32_t iBit ) const noexcept
 	{
-		return iBit < N && test( iBit );
+		return iBit < N && ( ( m_szWords[iBit >> 6] & ( UINT64_C( 1 ) << ( iBit & 63u ) ) ) != 0 );
 	}
 
-	bool reset( uint32_t iBit ) noexcept
+	constexpr bool reset( uint32_t iBit )
 	{
 		return set( iBit, false );
 	}
 
-	bool flip( uint32_t iBit ) noexcept
+	constexpr bool flip( uint32_t iBit )
 	{
-		SIR_CONTAINER_REQUIRE( !( iBit >= N ), false );
-		SIRBitWords::flip_bit( m_szWords, iBit );
+		const bool bResult = try_flip( iBit );
+		SIR_ASSERT( bResult && "SIRFixedBitset::flip: bit index out of range" );
+		return bResult;
+	}
+
+	constexpr bool try_flip( uint32_t iBit ) noexcept
+	{
+		if ( iBit >= N ) {
+			return false;
+		}
+		m_szWords[iBit >> 6] ^= UINT64_C( 1 ) << ( iBit & 63u );
 		return true;
 	}
 
 	// Flip [iFirstBit, iFirstBit + nCount); no allocation or per-bit loop.
 	bool try_flip_range( uint32_t iFirstBit, uint32_t nCount ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( !( iFirstBit > N || nCount > N - iFirstBit ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( iFirstBit > N || nCount > N - iFirstBit ), false );
 
 		SIRBitWords::flip_range( m_szWords, iFirstBit, nCount );
 		return true;
@@ -116,7 +183,7 @@ public:
 
 	bool try_set_range( uint32_t iFirstBit, uint32_t nCount, bool bValue = true ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( !( iFirstBit > N || nCount > N - iFirstBit ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( iFirstBit > N || nCount > N - iFirstBit ), false );
 		SIRBitWords::assign_range( m_szWords, iFirstBit, nCount, bValue );
 		return true;
 	}

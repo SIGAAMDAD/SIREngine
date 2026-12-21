@@ -1,44 +1,140 @@
-# LLVM 23.1.5. Only first-party code is qualified under this policy.
+# ==========================================================================
+# SIREngine C++17 Static Analysis Policy
+# LLVM 23.1.5
+#
+# Applies to first-party source code.
+# All enabled diagnostics are treated as errors.
+# ==========================================================================
+
 Checks: >-
   -*,
+
   bugprone-*,
   clang-analyzer-*,
   performance-*,
+  concurrency-*,
+
   misc-const-correctness,
+  misc-misplaced-const,
+  misc-unconventional-assign-operator,
+  misc-no-recursion,
+
   modernize-use-equals-delete,
+  modernize-use-equals-default,
+  modernize-use-nodiscard,
   modernize-use-nullptr,
+  modernize-use-override,
+
   cppcoreguidelines-pro-type-const-cast,
   cppcoreguidelines-pro-type-cstyle-cast,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-pro-type-static-cast-downcast,
+  cppcoreguidelines-special-member-functions,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-slicing,
+  cppcoreguidelines-virtual-class-destructor,
+  cppcoreguidelines-c-copy-assignment-signature,
+  cppcoreguidelines-avoid-goto,
+
+  readability-braces-around-statements,
   readability-function-cognitive-complexity,
   readability-function-size,
   readability-identifier-naming,
+  readability-make-member-function-const,
+  readability-make-member-function-static,
+  readability-non-const-parameter,
+  readability-const-return-type,
+  readability-isolate-declaration,
+  readability-misleading-indentation,
+  readability-redundant-control-flow,
+  readability-redundant-declaration,
+  readability-inconsistent-declaration-parameter-name,
+  readability-duplicate-include,
+  readability-redundant-casting,
+  readability-simplify-boolean-expr,
+  readability-redundant-smartptr-get,
+
+  -readability-avoid-const-params-in-decls,
   -bugprone-reserved-identifier,
   -bugprone-easily-swappable-parameters,
+  -bugprone-setjmp-longjmp,
+  -bugprone-macro-parentheses,
+  -bugprone-invalid-enum-default-initialization,
   -performance-enum-size,
-  -performance-use-std-move,
-  -performance-trivially-destructible
-WarningsAsErrors: >-
-  cppcoreguidelines-pro-type-const-cast,
-  cppcoreguidelines-pro-type-cstyle-cast,
-  readability-identifier-naming,
-  modernize-use-override,
-  modernize-use-equals-delete
+  -performance-use-std-move
+
+WarningsAsErrors: '*'
+
 HeaderFilterRegex: '.*[/\\](Source|Tests|Tools)[/\\].*'
+SystemHeaders: false
 FormatStyle: file
+
 CheckOptions:
+
+  # ========================================================================
+  # Naming conventions
+  # ========================================================================
+
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.ClassPrefix: 'SIR'
-  readability-identifier-naming.StructIgnoredRegexp: ".*"
+  readability-identifier-naming.StructIgnoredRegexp: '.*'
+
   readability-identifier-naming.EnumCase: CamelCase
   readability-identifier-naming.EnumPrefix: 'SIR'
+
   readability-identifier-naming.PrivateMemberPrefix: 'm_'
   readability-identifier-naming.ProtectedMemberPrefix: 'm_'
+
   readability-identifier-naming.TemplateTypeParameterCase: CamelCase
   readability-identifier-naming.TemplateTypeParameterPrefix: 'T'
   readability-identifier-naming.TemplateNonTypeParameterCase: camelBack
-  cppcoreguidelines-pro-type-const-cast.StrictMode: true
-  readability-function-cognitive-complexity.Threshold: 34
-  readability-function-size.ParameterThreshold: 4
+
+  # ========================================================================
+  # Const correctness
+  # ========================================================================
+
   misc-const-correctness.AnalyzeValues: true
-  misc-const-correctness.WarnPointersAsValues: false
-  misc-const-correctness.TransformPointersAsValues: false
+  misc-const-correctness.AnalyzeReferences: true
+  misc-const-correctness.AnalyzePointers: true
+
+  misc-const-correctness.WarnPointersAsValues: true
+  misc-const-correctness.WarnPointersAsPointers: true
+
+  misc-const-correctness.TransformValues: true
+  misc-const-correctness.TransformReferences: true
+  misc-const-correctness.TransformPointersAsValues: true
+  misc-const-correctness.TransformPointersAsPointers: true
+
+  # ========================================================================
+  # Type safety
+  # ========================================================================
+
+  cppcoreguidelines-pro-type-const-cast.StrictMode: true
+
+  # ========================================================================
+  # Object lifetime and Rule of Five
+  # ========================================================================
+
+  cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: false
+  cppcoreguidelines-special-member-functions.AllowMissingMoveFunctions: false
+  cppcoreguidelines-special-member-functions.AllowMissingMoveFunctionsWhenCopyIsDeleted: false
+  cppcoreguidelines-special-member-functions.AllowImplicitlyDeletedCopyOrMove: false
+
+  # ========================================================================
+  # Function complexity and size
+  # ========================================================================
+
+  readability-function-cognitive-complexity.Threshold: 34
+
+  readability-function-size.LineThreshold: 80
+  readability-function-size.StatementThreshold: 80
+  readability-function-size.BranchThreshold: 15
+  readability-function-size.ParameterThreshold: 8
+  readability-function-size.NestingThreshold: 6
+  readability-function-size.VariableThreshold: 20
+
+  # ========================================================================
+  # Control flow
+  # ========================================================================
+
+  readability-braces-around-statements.ShortStatementLines: 0

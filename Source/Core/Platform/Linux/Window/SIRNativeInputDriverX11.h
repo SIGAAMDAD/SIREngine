@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_INPUT_DRIVER_X11_H__
-#define __SIR_NATIVE_INPUT_DRIVER_X11_H__
+#ifndef __SIR_NATIVEINPUTDRIVERX11_H__
+#define __SIR_NATIVEINPUTDRIVERX11_H__
 
 #include <Core/SIRPCH.h>
 
@@ -98,4 +98,4 @@ private:
 	int m_nHeight = 0;
 };
 
-#endif // __SIR_NATIVE_INPUT_DRIVER_X11_H__
+#endif // __SIR_NATIVEINPUTDRIVERX11_H__

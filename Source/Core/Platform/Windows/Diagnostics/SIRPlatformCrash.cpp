@@ -67,7 +67,8 @@ static LONG WINAPI sirCrashFilter( EXCEPTION_POINTERS *pException ) noexcept
 #if defined( _M_X64 ) || defined( __x86_64__ )
 		r.nProgramCounter = context.Rip;
 		r.nStackPointer = context.Rsp;
-		const uint64_t registers[] = { context.Rax,
+		const uint64_t registers[] = {
+			context.Rax,
 			context.Rbx,
 			context.Rcx,
 			context.Rdx,
@@ -84,17 +85,18 @@ static LONG WINAPI sirCrashFilter( EXCEPTION_POINTERS *pException ) noexcept
 			context.R14,
 			context.R15,
 			context.Rip,
-			context.EFlags };
+			context.EFlags
+		};
 #elif defined( _M_IX86 ) || defined( __i386__ )
 		r.nProgramCounter = context.Eip;
 		r.nStackPointer = context.Esp;
-		const uint64_t registers[] = {
-			context.Eax, context.Ebx, context.Ecx, context.Edx, context.Esi, context.Edi, context.Ebp, context.Esp, context.Eip, context.EFlags };
+		const uint64_t registers[] =
+			{ context.Eax, context.Ebx, context.Ecx, context.Edx, context.Esi, context.Edi, context.Ebp, context.Esp, context.Eip, context.EFlags };
 #elif defined( _M_ARM64 )
 		r.nProgramCounter = context.Pc;
 		r.nStackPointer = context.Sp;
-		const uint64_t registers[] = {
-			context.X0, context.X1, context.X2, context.X3, context.X4, context.X5, context.X6, context.X7, context.Fp, context.Lr, context.Sp, context.Pc };
+		const uint64_t registers[] =
+			{ context.X0, context.X1, context.X2, context.X3, context.X4, context.X5, context.X6, context.X7, context.Fp, context.Lr, context.Sp, context.Pc };
 #else
 		const uint64_t registers[] = { 0 };
 #endif
@@ -143,7 +145,9 @@ bool SIRPlatformCrash::install( const SIRCrashConfig& config ) noexcept
 	g_FaultContext.nArchitecture = 3;
 #endif
 	memcpy(
-		g_FaultContext.szBuild, config.BuildIdentity.getData(), std::min( size_t( config.BuildIdentity.getSize() ), sizeof( g_FaultContext.szBuild ) - 1 )
+		g_FaultContext.szBuild,
+		config.BuildIdentity.getData(),
+		std::min( size_t( config.BuildIdentity.getSize() ), sizeof( g_FaultContext.szBuild ) - 1 )
 	);
 	// Enumerate modules at startup, never while the process is crashing.
 	HMODULE modules[256];

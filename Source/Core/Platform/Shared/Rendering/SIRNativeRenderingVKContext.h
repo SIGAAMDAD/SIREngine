@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_RENDERING_VK_CONTEXT_H__
-#define __SIR_NATIVE_RENDERING_VK_CONTEXT_H__
+#ifndef __SIR_NATIVERENDERINGVKCONTEXT_H__
+#define __SIR_NATIVERENDERINGVKCONTEXT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -26,7 +26,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include "SIRNativeRenderingContext.h"
 
-class SIRNativeRenderingVKContext : public SIRNativeRenderingContext
+class SIRNativeRenderingVKContext : public virtual SIRNativeRenderingContext
 {
 public:
 	~SIRNativeRenderingVKContext() noexcept = default;
@@ -34,4 +34,4 @@ public:
 protected:
 };
 
-#endif // __SIR_NATIVE_RENDERING_VK_CONTEXT_H__
+#endif // __SIR_NATIVERENDERINGVKCONTEXT_H__

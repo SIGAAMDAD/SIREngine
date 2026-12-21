@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ASYNC_EVENT_CHANNEL_H__
-#define __SIR_ASYNC_EVENT_CHANNEL_H__
+#ifndef __SIR_ASYNCEVENTCHANNEL_H__
+#define __SIR_ASYNCEVENTCHANNEL_H__
 
 #include <Core/SIRPCH.h>
 
@@ -113,4 +113,4 @@ private:
 	std::atomic<bool> m_bObserved{ false };
 };
 
-#endif // __SIR_ASYNC_EVENT_CHANNEL_H__
+#endif // __SIR_ASYNCEVENTCHANNEL_H__

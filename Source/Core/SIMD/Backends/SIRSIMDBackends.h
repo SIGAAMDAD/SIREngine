@@ -13,13 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIMD_BACKENDS_H__
-#define __SIR_SIMD_BACKENDS_H__
+#ifndef __SIR_SIMDBACKENDS_H__
+#define __SIR_SIMDBACKENDS_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/SIMD/SIRSIMDTypes.h>
 #include <stdint.h>
@@ -101,8 +104,28 @@ public:
 	virtual uint32_t packAligned( const uint32_t *pValues, uint8_t *pBytes, uint32_t nCount, uint32_t nBits ) noexcept = 0;
 	virtual uint32_t packNarrow( const uint64_t *pValues, uint32_t nCount, uint32_t nBits, uint64_t *pWords ) noexcept = 0;
 
+	// Matrix/SIMD math kernels. All float kernels operate on nCount float elements.
+	// mathBinaryFloat: elementwise binary op on pLeft and pRight, writing to pOutput.
+	// Exact in-place aliasing (pOutput == pLeft or pOutput == pRight) is permitted.
+	// Partial overlap beyond exact alias is not guaranteed.
+	virtual void mathBinaryFloat( float *pOutput, const float *pLeft, const float *pRight, uint32_t nCount, SIRSIMDBinaryOp eOp ) noexcept = 0;
+	// mathScalarFloat: elementwise scalar op on pInput with scalar s, writing to pOutput.
+	// Exact in-place aliasing (pOutput == pInput) is permitted.
+	virtual void mathScalarFloat( float *pOutput, const float *pInput, float s, uint32_t nCount, SIRSIMDScalarOp eOp ) noexcept = 0;
+	// mathUnaryFloat: elementwise unary op on pInput, writing to pOutput.
+	// Exact in-place aliasing (pOutput == pInput) is permitted.
+	virtual void mathUnaryFloat( float *pOutput, const float *pInput, uint32_t nCount, SIRSIMDUnaryOp eOp ) noexcept = 0;
+	// mathMultiplyFloat: matrix multiply A (nRowsA x nInner) * B (nInner x nColsB) -> C (nRowsA x nColsB).
+	// All matrices row-major, leading dimension equals column count. Output must not alias inputs.
+	virtual void mathMultiplyFloat( float *pC, const float *pA, const float *pB, uint32_t nRowsA, uint32_t nInner, uint32_t nColsB ) noexcept = 0;
+	// mathEqualFloat: elementwise exact equality of pLeft and pRight over nCount elements.
+	virtual bool mathEqualFloat( const float *pLeft, const float *pRight, uint32_t nCount ) noexcept = 0;
+	// mathTransposeFloat: transpose a row-major nRows x nCols matrix in place or to output.
+	// Output may alias input only for square matrices with exact in-place transpose.
+	virtual void mathTransposeFloat( float *pOutput, const float *pInput, uint32_t nRows, uint32_t nCols ) noexcept = 0;
+
 protected:
 	~SIRSIMDKernelTable() = default;
 };
 
-#endif // __SIR_SIMD_BACKENDS_H__
+#endif // __SIR_SIMDBACKENDS_H__

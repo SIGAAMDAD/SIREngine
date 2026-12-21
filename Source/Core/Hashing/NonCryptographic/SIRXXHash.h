@@ -13,12 +13,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_XX_HASH_H__
-#define __SIR_XX_HASH_H__
+#ifndef __SIR_XXHASH_H__
+#define __SIR_XXHASH_H__
 
-#include <Core/Algorithms/SIRArithmeticOps.h>
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -27,10 +24,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRArithmeticOps.h>
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Base/SIRByteOps.h>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Hashing/SIRConstHash.h>
 #include <Core/Hashing/SIRHash.h>
+#include <Core/SIMD/SIRSIMDHashInline.h>
 #include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -132,13 +135,13 @@ public:
 		uint32_t n2 = pAcc->n[2];
 		uint32_t n3 = pAcc->n[3];
 		do {
-			n0 = round32( n0, SIRMemoryOps::readLittle<uint32_t>( pInput ) );
+			n0 = round32( n0, SIRByteOps::readLittle<uint32_t>( pInput ) );
 			pInput += 4;
-			n1 = round32( n1, SIRMemoryOps::readLittle<uint32_t>( pInput ) );
+			n1 = round32( n1, SIRByteOps::readLittle<uint32_t>( pInput ) );
 			pInput += 4;
-			n2 = round32( n2, SIRMemoryOps::readLittle<uint32_t>( pInput ) );
+			n2 = round32( n2, SIRByteOps::readLittle<uint32_t>( pInput ) );
 			pInput += 4;
-			n3 = round32( n3, SIRMemoryOps::readLittle<uint32_t>( pInput ) );
+			n3 = round32( n3, SIRByteOps::readLittle<uint32_t>( pInput ) );
 			pInput += 4;
 		} while ( pInput < pLimit );
 		pAcc->n[0] = n0;
@@ -158,7 +161,7 @@ public:
 	{
 		nLen &= 15;
 		while ( nLen >= 4 ) {
-			nHash += SIRMemoryOps::readLittle<uint32_t>( pTail ) * PRIME32_3;
+			nHash += SIRByteOps::readLittle<uint32_t>( pTail ) * PRIME32_3;
 			pTail += 4;
 			nHash = SIRBitOps::rotl32( nHash, 17 ) * PRIME32_4;
 			nLen -= 4;
@@ -193,13 +196,13 @@ public:
 		uint64_t n2 = pAcc->n[2];
 		uint64_t n3 = pAcc->n[3];
 		do {
-			n0 = round64( n0, SIRMemoryOps::readLittle<uint64_t>( pInput ) );
+			n0 = round64( n0, SIRByteOps::readLittle<uint64_t>( pInput ) );
 			pInput += 8;
-			n1 = round64( n1, SIRMemoryOps::readLittle<uint64_t>( pInput ) );
+			n1 = round64( n1, SIRByteOps::readLittle<uint64_t>( pInput ) );
 			pInput += 8;
-			n2 = round64( n2, SIRMemoryOps::readLittle<uint64_t>( pInput ) );
+			n2 = round64( n2, SIRByteOps::readLittle<uint64_t>( pInput ) );
 			pInput += 8;
-			n3 = round64( n3, SIRMemoryOps::readLittle<uint64_t>( pInput ) );
+			n3 = round64( n3, SIRByteOps::readLittle<uint64_t>( pInput ) );
 			pInput += 8;
 		} while ( pInput < pLimit );
 		pAcc->n[0] = n0;
@@ -224,14 +227,14 @@ public:
 	{
 		nLen &= 31;
 		while ( nLen >= 8 ) {
-			const uint64_t nKey = round64( 0, SIRMemoryOps::readLittle<uint64_t>( pTail ) );
+			const uint64_t nKey = round64( 0, SIRByteOps::readLittle<uint64_t>( pTail ) );
 			pTail += 8;
 			nHash ^= nKey;
 			nHash = SIRBitOps::rotl64( nHash, 27 ) * PRIME64_1 + PRIME64_4;
 			nLen -= 8;
 		}
 		if ( nLen >= 4 ) {
-			nHash ^= static_cast<uint64_t>( SIRMemoryOps::readLittle<uint32_t>( pTail ) ) * PRIME64_1;
+			nHash ^= static_cast<uint64_t>( SIRByteOps::readLittle<uint32_t>( pTail ) ) * PRIME64_1;
 			pTail += 4;
 			nHash = SIRBitOps::rotl64( nHash, 23 ) * PRIME64_2 + PRIME64_3;
 			nLen -= 4;
@@ -444,10 +447,10 @@ public:
 	{
 		constexpr int nRounds = static_cast<int>( SECRET_DEFAULT_SIZE / 16 );
 		for ( int iRound = 0; iRound < nRounds; ++iRound ) {
-			const uint64_t nLo = SIRMemoryOps::readLittle<uint64_t>( KSECRET + 16 * iRound ) + nSeed;
-			const uint64_t nHi = SIRMemoryOps::readLittle<uint64_t>( KSECRET + 16 * iRound + 8 ) - nSeed;
-			SIRMemoryOps::writeLittle<uint64_t>( pSecret + 16 * iRound, nLo );
-			SIRMemoryOps::writeLittle<uint64_t>( pSecret + 16 * iRound + 8, nHi );
+			const uint64_t nLo = SIRByteOps::readLittle<uint64_t>( KSECRET + 16 * iRound ) + nSeed;
+			const uint64_t nHi = SIRByteOps::readLittle<uint64_t>( KSECRET + 16 * iRound + 8 ) - nSeed;
+			SIRByteOps::writeLittle<uint64_t>( pSecret + 16 * iRound, nLo );
+			SIRByteOps::writeLittle<uint64_t>( pSecret + 16 * iRound + 8, nHi );
 		}
 	}
 
@@ -485,44 +488,34 @@ public:
 
 	static uint64_t mix16B( const uint8_t *pInput, const uint8_t *pSecret, uint64_t nSeed ) noexcept
 	{
-		const uint64_t nInputLo = SIRMemoryOps::readLittle<uint64_t>( pInput );
-		const uint64_t nInputHi = SIRMemoryOps::readLittle<uint64_t>( pInput + 8 );
+		const uint64_t nInputLo = SIRByteOps::readLittle<uint64_t>( pInput );
+		const uint64_t nInputHi = SIRByteOps::readLittle<uint64_t>( pInput + 8 );
 		return SIRArithmeticOps::mul64x64Fold(
-			nInputLo ^ ( SIRMemoryOps::readLittle<uint64_t>( pSecret ) + nSeed ), nInputHi ^ ( SIRMemoryOps::readLittle<uint64_t>( pSecret + 8 ) - nSeed )
-		);
+			nInputLo ^ ( SIRByteOps::readLittle<uint64_t>( pSecret ) + nSeed ), nInputHi ^ ( SIRByteOps::readLittle<uint64_t>( pSecret + 8 ) - nSeed ) );
 	}
 
 	static void scalarRound( uint64_t *pAcc, const uint8_t *pInput, const uint8_t *pSecret, size_t iLane ) noexcept
 	{
-		const uint64_t nDataValue = SIRMemoryOps::readLittle<uint64_t>( pInput + iLane * 8 );
-		const uint64_t nDataKey = nDataValue ^ SIRMemoryOps::readLittle<uint64_t>( pSecret + iLane * 8 );
+		const uint64_t nDataValue = SIRByteOps::readLittle<uint64_t>( pInput + iLane * 8 );
+		const uint64_t nDataKey = nDataValue ^ SIRByteOps::readLittle<uint64_t>( pSecret + iLane * 8 );
 		pAcc[iLane ^ 1] += nDataValue;
 		pAcc[iLane] = mult32to64Add64( nDataKey, nDataKey >> 32, pAcc[iLane] );
 	}
 
 	static void accumulate512( uint64_t *pAcc, const uint8_t *pInput, const uint8_t *pSecret ) noexcept
 	{
-		for ( size_t iLane = 0; iLane < ACC_NB; ++iLane ) {
-			scalarRound( pAcc, pInput, pSecret, iLane );
-		}
+		SIRSIMDHashInline::accumulateXXH3( pAcc, pInput, pSecret );
 	}
 
 	static void scrambleAcc( uint64_t *pAcc, const uint8_t *pSecret ) noexcept
 	{
-		for ( size_t iLane = 0; iLane < ACC_NB; ++iLane ) {
-			uint64_t nAcc64 = pAcc[iLane];
-			nAcc64 = xorshift64( nAcc64, 47 );
-			nAcc64 ^= SIRMemoryOps::readLittle<uint64_t>( pSecret + iLane * 8 );
-			nAcc64 *= PRIME32_1;
-			pAcc[iLane] = nAcc64;
-		}
+		SIRSIMDHashInline::scrambleXXH3( pAcc, pSecret, PRIME32_1 );
 	}
 
 	static uint64_t mix2Accs( const uint64_t *pAcc, const uint8_t *pSecret ) noexcept
 	{
 		return SIRArithmeticOps::mul64x64Fold(
-			pAcc[0] ^ SIRMemoryOps::readLittle<uint64_t>( pSecret ), pAcc[1] ^ SIRMemoryOps::readLittle<uint64_t>( pSecret + 8 )
-		);
+			pAcc[0] ^ SIRByteOps::readLittle<uint64_t>( pSecret ), pAcc[1] ^ SIRByteOps::readLittle<uint64_t>( pSecret + 8 ) );
 	}
 
 	static uint64_t mergeAccs3( const uint64_t *pAcc, const uint8_t *pSecret, uint64_t nStart ) noexcept
@@ -543,7 +536,7 @@ public:
 		for ( size_t iBlock = 0; iBlock < nBlocks; ++iBlock ) {
 			const uint8_t *pBlockInput = pInput + iBlock * nBlockLen;
 			for ( size_t iStripe = 0; iStripe < nStripesPerBlock; ++iStripe ) {
-				accumulate512( pAcc, pBlockInput + iStripe * STRIPE_LEN, pSecret );
+				accumulate512( pAcc, pBlockInput + iStripe * STRIPE_LEN, pSecret + iStripe * SECRET_CONSUME_RATE );
 			}
 			scrambleAcc( pAcc, pSecret + nSecretSize - STRIPE_LEN );
 		}
@@ -551,7 +544,7 @@ public:
 		const size_t nStripes = ( ( nLen - 1 ) - ( nBlockLen * nBlocks ) ) / STRIPE_LEN;
 		const uint8_t *pBlockInput = pInput + nBlocks * nBlockLen;
 		for ( size_t iStripe = 0; iStripe < nStripes; ++iStripe ) {
-			accumulate512( pAcc, pBlockInput + iStripe * STRIPE_LEN, pSecret );
+			accumulate512( pAcc, pBlockInput + iStripe * STRIPE_LEN, pSecret + iStripe * SECRET_CONSUME_RATE );
 		}
 
 		accumulate512( pAcc, pInput + nLen - STRIPE_LEN, pSecret + nSecretSize - STRIPE_LEN - SECRET_LASTACC_START );
@@ -569,7 +562,7 @@ public:
 		const uint8_t nC3 = pInput[nLen - 1];
 		const uint32_t nCombined = ( static_cast<uint32_t>( nC1 ) << 16 ) | ( static_cast<uint32_t>( nC2 ) << 24 ) | ( static_cast<uint32_t>( nC3 ) << 0 ) |
 								   ( static_cast<uint32_t>( nLen ) << 8 );
-		const uint64_t nBitflip = ( SIRMemoryOps::readLittle<uint32_t>( pSecret ) ^ SIRMemoryOps::readLittle<uint32_t>( pSecret + 4 ) ) + nSeed;
+		const uint64_t nBitflip = ( SIRByteOps::readLittle<uint32_t>( pSecret ) ^ SIRByteOps::readLittle<uint32_t>( pSecret + 4 ) ) + nSeed;
 		const uint64_t nKeyed = static_cast<uint64_t>( nCombined ) ^ nBitflip;
 		return avalanche64( nKeyed );
 	}
@@ -577,9 +570,9 @@ public:
 	static uint64_t len4to8_64b( const uint8_t *pInput, size_t nLen, const uint8_t *pSecret, uint64_t nSeed ) noexcept
 	{
 		nSeed ^= static_cast<uint64_t>( SIRBitOps::bswap32( static_cast<uint32_t>( nSeed ) ) ) << 32;
-		const uint32_t nInput1 = SIRMemoryOps::readLittle<uint32_t>( pInput );
-		const uint32_t nInput2 = SIRMemoryOps::readLittle<uint32_t>( pInput + nLen - 4 );
-		const uint64_t nBitflip = ( SIRMemoryOps::readLittle<uint64_t>( pSecret + 8 ) ^ SIRMemoryOps::readLittle<uint64_t>( pSecret + 16 ) ) - nSeed;
+		const uint32_t nInput1 = SIRByteOps::readLittle<uint32_t>( pInput );
+		const uint32_t nInput2 = SIRByteOps::readLittle<uint32_t>( pInput + nLen - 4 );
+		const uint64_t nBitflip = ( SIRByteOps::readLittle<uint64_t>( pSecret + 8 ) ^ SIRByteOps::readLittle<uint64_t>( pSecret + 16 ) ) - nSeed;
 		const uint64_t nInput64 = nInput2 + ( static_cast<uint64_t>( nInput1 ) << 32 );
 		const uint64_t nKeyed = nInput64 ^ nBitflip;
 		return rrmxmx( nKeyed, nLen );
@@ -587,10 +580,10 @@ public:
 
 	static uint64_t len9to16_64b( const uint8_t *pInput, size_t nLen, const uint8_t *pSecret, uint64_t nSeed ) noexcept
 	{
-		const uint64_t nBitflip1 = ( SIRMemoryOps::readLittle<uint64_t>( pSecret + 24 ) ^ SIRMemoryOps::readLittle<uint64_t>( pSecret + 32 ) ) + nSeed;
-		const uint64_t nBitflip2 = ( SIRMemoryOps::readLittle<uint64_t>( pSecret + 40 ) ^ SIRMemoryOps::readLittle<uint64_t>( pSecret + 48 ) ) - nSeed;
-		const uint64_t nInputLo = SIRMemoryOps::readLittle<uint64_t>( pInput ) ^ nBitflip1;
-		const uint64_t nInputHi = SIRMemoryOps::readLittle<uint64_t>( pInput + nLen - 8 ) ^ nBitflip2;
+		const uint64_t nBitflip1 = ( SIRByteOps::readLittle<uint64_t>( pSecret + 24 ) ^ SIRByteOps::readLittle<uint64_t>( pSecret + 32 ) ) + nSeed;
+		const uint64_t nBitflip2 = ( SIRByteOps::readLittle<uint64_t>( pSecret + 40 ) ^ SIRByteOps::readLittle<uint64_t>( pSecret + 48 ) ) - nSeed;
+		const uint64_t nInputLo = SIRByteOps::readLittle<uint64_t>( pInput ) ^ nBitflip1;
+		const uint64_t nInputHi = SIRByteOps::readLittle<uint64_t>( pInput + nLen - 8 ) ^ nBitflip2;
 		const uint64_t nAcc = nLen + SIRBitOps::bswap64( nInputLo ) + nInputHi + SIRArithmeticOps::mul64x64Fold( nInputLo, nInputHi );
 		return avalanche3( nAcc );
 	}
@@ -606,7 +599,7 @@ public:
 		if ( nLen ) {
 			return len1to3_64b( pInput, nLen, pSecret, nSeed );
 		}
-		return avalanche64( nSeed ^ ( SIRMemoryOps::readLittle<uint64_t>( pSecret + 56 ) ^ SIRMemoryOps::readLittle<uint64_t>( pSecret + 64 ) ) );
+		return avalanche64( nSeed ^ ( SIRByteOps::readLittle<uint64_t>( pSecret + 56 ) ^ SIRByteOps::readLittle<uint64_t>( pSecret + 64 ) ) );
 	}
 
 	static uint64_t len17to128_64b( const uint8_t *pInput, size_t nLen, const uint8_t *pSecret, uint64_t nSeed ) noexcept
@@ -691,8 +684,8 @@ public:
 		const uint32_t nCombinedLo = ( static_cast<uint32_t>( nC1 ) << 16 ) | ( static_cast<uint32_t>( nC2 ) << 24 ) | ( static_cast<uint32_t>( nC3 ) << 0 ) |
 									 ( static_cast<uint32_t>( nLen ) << 8 );
 		const uint32_t nCombinedHi = SIRBitOps::rotl32( SIRBitOps::bswap32( nCombinedLo ), 13 );
-		const uint64_t nBitflipLo = ( SIRMemoryOps::readLittle<uint32_t>( pSecret ) ^ SIRMemoryOps::readLittle<uint32_t>( pSecret + 4 ) ) + nSeed;
-		const uint64_t nBitflipHi = ( SIRMemoryOps::readLittle<uint32_t>( pSecret + 8 ) ^ SIRMemoryOps::readLittle<uint32_t>( pSecret + 12 ) ) - nSeed;
+		const uint64_t nBitflipLo = ( SIRByteOps::readLittle<uint32_t>( pSecret ) ^ SIRByteOps::readLittle<uint32_t>( pSecret + 4 ) ) + nSeed;
+		const uint64_t nBitflipHi = ( SIRByteOps::readLittle<uint32_t>( pSecret + 8 ) ^ SIRByteOps::readLittle<uint32_t>( pSecret + 12 ) ) - nSeed;
 		const uint64_t nKeyedLo = static_cast<uint64_t>( nCombinedLo ) ^ nBitflipLo;
 		const uint64_t nKeyedHi = static_cast<uint64_t>( nCombinedHi ) ^ nBitflipHi;
 		SIRSHash128 Result;
@@ -704,10 +697,10 @@ public:
 	static SIRSHash128 len4to8_128b( const uint8_t *pInput, size_t nLen, const uint8_t *pSecret, uint64_t nSeed ) noexcept
 	{
 		nSeed ^= static_cast<uint64_t>( SIRBitOps::bswap32( static_cast<uint32_t>( nSeed ) ) ) << 32;
-		const uint32_t nInputLo = SIRMemoryOps::readLittle<uint32_t>( pInput );
-		const uint32_t nInputHi = SIRMemoryOps::readLittle<uint32_t>( pInput + nLen - 4 );
+		const uint32_t nInputLo = SIRByteOps::readLittle<uint32_t>( pInput );
+		const uint32_t nInputHi = SIRByteOps::readLittle<uint32_t>( pInput + nLen - 4 );
 		const uint64_t nInput64 = nInputLo + ( static_cast<uint64_t>( nInputHi ) << 32 );
-		const uint64_t nBitflip = ( SIRMemoryOps::readLittle<uint64_t>( pSecret + 16 ) ^ SIRMemoryOps::readLittle<uint64_t>( pSecret + 24 ) ) + nSeed;
+		const uint64_t nBitflip = ( SIRByteOps::readLittle<uint64_t>( pSecret + 16 ) ^ SIRByteOps::readLittle<uint64_t>( pSecret + 24 ) ) + nSeed;
 		const uint64_t nKeyed = nInput64 ^ nBitflip;
 
 		SIRSHash128 nM128 = mult64to128( nKeyed, PRIME64_1 + ( nLen << 2 ) );
@@ -723,10 +716,10 @@ public:
 
 	static SIRSHash128 len9to16_128b( const uint8_t *pInput, size_t nLen, const uint8_t *pSecret, uint64_t nSeed ) noexcept
 	{
-		const uint64_t nBitflipLo = ( SIRMemoryOps::readLittle<uint64_t>( pSecret + 32 ) ^ SIRMemoryOps::readLittle<uint64_t>( pSecret + 40 ) ) - nSeed;
-		const uint64_t nBitflipHi = ( SIRMemoryOps::readLittle<uint64_t>( pSecret + 48 ) ^ SIRMemoryOps::readLittle<uint64_t>( pSecret + 56 ) ) + nSeed;
-		const uint64_t nInputLo = SIRMemoryOps::readLittle<uint64_t>( pInput );
-		uint64_t nInputHi = SIRMemoryOps::readLittle<uint64_t>( pInput + nLen - 8 );
+		const uint64_t nBitflipLo = ( SIRByteOps::readLittle<uint64_t>( pSecret + 32 ) ^ SIRByteOps::readLittle<uint64_t>( pSecret + 40 ) ) - nSeed;
+		const uint64_t nBitflipHi = ( SIRByteOps::readLittle<uint64_t>( pSecret + 48 ) ^ SIRByteOps::readLittle<uint64_t>( pSecret + 56 ) ) + nSeed;
+		const uint64_t nInputLo = SIRByteOps::readLittle<uint64_t>( pInput );
+		uint64_t nInputHi = SIRByteOps::readLittle<uint64_t>( pInput + nLen - 8 );
 		SIRSHash128 nM128 = mult64to128( nInputLo ^ nInputHi ^ nBitflipLo, PRIME64_1 );
 		nM128.nLow += static_cast<uint64_t>( nLen - 1 ) << 54;
 		nInputHi ^= nBitflipHi;
@@ -751,8 +744,8 @@ public:
 		if ( nLen ) {
 			return len1to3_128b( pInput, nLen, pSecret, nSeed );
 		}
-		const uint64_t nBitflipLo = SIRMemoryOps::readLittle<uint64_t>( pSecret + 64 ) ^ SIRMemoryOps::readLittle<uint64_t>( pSecret + 72 );
-		const uint64_t nBitflipHi = SIRMemoryOps::readLittle<uint64_t>( pSecret + 80 ) ^ SIRMemoryOps::readLittle<uint64_t>( pSecret + 88 );
+		const uint64_t nBitflipLo = SIRByteOps::readLittle<uint64_t>( pSecret + 64 ) ^ SIRByteOps::readLittle<uint64_t>( pSecret + 72 );
+		const uint64_t nBitflipHi = SIRByteOps::readLittle<uint64_t>( pSecret + 80 ) ^ SIRByteOps::readLittle<uint64_t>( pSecret + 88 );
 		SIRSHash128 Result;
 		Result.nLow = avalanche64( nSeed ^ nBitflipLo );
 		Result.nHigh = avalanche64( nSeed ^ nBitflipHi );
@@ -762,9 +755,9 @@ public:
 	static SIRSHash128 mix32B( SIRSHash128 nAcc, const uint8_t *pInput1, const uint8_t *pInput2, const uint8_t *pSecret, uint64_t nSeed ) noexcept
 	{
 		nAcc.nLow += mix16B( pInput1, pSecret + 0, nSeed );
-		nAcc.nLow ^= SIRMemoryOps::readLittle<uint64_t>( pInput2 ) + SIRMemoryOps::readLittle<uint64_t>( pInput2 + 8 );
+		nAcc.nLow ^= SIRByteOps::readLittle<uint64_t>( pInput2 ) + SIRByteOps::readLittle<uint64_t>( pInput2 + 8 );
 		nAcc.nHigh += mix16B( pInput2, pSecret + 16, nSeed );
-		nAcc.nHigh ^= SIRMemoryOps::readLittle<uint64_t>( pInput1 ) + SIRMemoryOps::readLittle<uint64_t>( pInput1 + 8 );
+		nAcc.nHigh ^= SIRByteOps::readLittle<uint64_t>( pInput1 ) + SIRByteOps::readLittle<uint64_t>( pInput1 + 8 );
 		return nAcc;
 	}
 
@@ -1001,4 +994,4 @@ public:
 	explicit SIRXXH3_128Runtime( void ) noexcept = default;
 };
 
-#endif // __SIR_XX_HASH_H__
+#endif // __SIR_XXHASH_H__

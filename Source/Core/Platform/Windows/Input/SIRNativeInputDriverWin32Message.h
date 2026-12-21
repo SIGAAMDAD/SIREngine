@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_INPUT_DRIVER_WIN32_MESSAGE_H__
-#define __SIR_NATIVE_INPUT_DRIVER_WIN32_MESSAGE_H__
+#ifndef __SIR_NATIVEINPUTDRIVERWIN32MESSAGE_H__
+#define __SIR_NATIVEINPUTDRIVERWIN32MESSAGE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -49,4 +49,4 @@ protected:
 	using SIRNativeInputDriver::SIRNativeInputDriver;
 };
 
-#endif // __SIR_NATIVE_INPUT_DRIVER_WIN32_MESSAGE_H__
+#endif // __SIR_NATIVEINPUTDRIVERWIN32MESSAGE_H__

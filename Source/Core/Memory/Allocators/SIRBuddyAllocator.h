@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_BUDDY_ALLOCATOR_H__
-#define __SIR_BUDDY_ALLOCATOR_H__
+#ifndef __SIR_BUDDYALLOCATOR_H__
+#define __SIR_BUDDYALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -47,6 +47,7 @@ public:
 	bool free( void *pMemory );
 	uint64_t getUsableSize( const void *pMemory ) const;
 	bool trimUnusedPages( void );
+	bool shutdown( void );
 
 	uint64_t getAllocatedBytes( void ) const;
 	uint32_t getAllocationCount( void ) const;
@@ -54,6 +55,11 @@ public:
 	uint64_t getCapacity( void ) const;
 
 private:
+	friend class SIRAllocationRouter;
+	friend class SIRGeneralHeap;
+	friend class SIRCacheAllocator;
+	void freeOwnedLeaf( uint32_t nLeafIndex, uint8_t nOrder );
+	void *allocPreparedCacheBlock( uint64_t nOffset, uint64_t nBlockBytes );
 	static constexpr uint8_t SIR_BUDDY_FULL = 0xff;
 	static constexpr uint8_t SIR_COMMIT_NONE = 0;
 	static constexpr uint8_t SIR_COMMIT_FULL = 1;
@@ -61,6 +67,9 @@ private:
 
 	void linkFree( uint32_t nLeaf, uint8_t nOrder );
 	void unlinkFree( uint32_t nLeaf, uint8_t nOrder );
+	void coalesceEmpty( void );
+	uint32_t m_nDeferredLeaf = UINT32_MAX;
+	uint8_t m_nDeferredOrder = 0;
 	uint8_t readCommitState( uint32_t nNode ) const;
 	void writeCommitState( uint32_t nNode, uint8_t nState );
 	uint8_t effectiveCommitState( uint32_t nNode ) const;
@@ -88,4 +97,4 @@ private:
 	uint8_t m_nRootOrder;
 };
 
-#endif // __SIR_BUDDY_ALLOCATOR_H__
+#endif // __SIR_BUDDYALLOCATOR_H__

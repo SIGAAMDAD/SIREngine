@@ -31,6 +31,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 struct SIRMatrix3x3 : public SIRMatrixBase<SIRMatrix3x3, 3>
 {
 	using SIRMatrixBase<SIRMatrix3x3, 3>::operator*;
+	using SIRMatrixBase<SIRMatrix3x3, 3>::operator+;
+	using SIRMatrixBase<SIRMatrix3x3, 3>::operator-;
+	using SIRMatrixBase<SIRMatrix3x3, 3>::operator==;
+	using SIRMatrixBase<SIRMatrix3x3, 3>::operator!=;
+	using SIRMatrixBase<SIRMatrix3x3, 3>::operator+=;
+	using SIRMatrixBase<SIRMatrix3x3, 3>::operator-=;
+	using SIRMatrixBase<SIRMatrix3x3, 3>::operator*=;
+	using SIRMatrixBase<SIRMatrix3x3, 3>::operator/=;
 	// Row-major storage; row vectors multiply from the left (v * M).
 	float m[3][3];
 
@@ -86,6 +94,88 @@ struct SIRMatrix3x3 : public SIRMatrixBase<SIRMatrix3x3, 3>
 	{
 		const float c = cosf( a ), s = sinf( a );
 		return SIRMatrix3x3( c, s, 0, -s, c, 0, 0, 0, 1 );
+	}
+
+	constexpr SIRMatrix3x3 operator+( const SIRMatrix3x3& b ) const noexcept
+	{
+		SIRMatrix3x3 o( 0 );
+		for ( uint32_t i = 0; i < 3; ++i )
+			for ( uint32_t j = 0; j < 3; ++j )
+				o.m[i][j] = m[i][j] + b.m[i][j];
+		return o;
+	}
+
+	constexpr SIRMatrix3x3 operator-( const SIRMatrix3x3& b ) const noexcept
+	{
+		SIRMatrix3x3 o( 0 );
+		for ( uint32_t i = 0; i < 3; ++i )
+			for ( uint32_t j = 0; j < 3; ++j )
+				o.m[i][j] = m[i][j] - b.m[i][j];
+		return o;
+	}
+
+	constexpr SIRMatrix3x3 operator*( float s ) const noexcept
+	{
+		SIRMatrix3x3 o( 0 );
+		for ( uint32_t i = 0; i < 3; ++i )
+			for ( uint32_t j = 0; j < 3; ++j )
+				o.m[i][j] = m[i][j] * s;
+		return o;
+	}
+
+	constexpr SIRMatrix3x3 operator/( float s ) const noexcept
+	{
+		SIRMatrix3x3 o( 0 );
+		for ( uint32_t i = 0; i < 3; ++i )
+			for ( uint32_t j = 0; j < 3; ++j )
+				o.m[i][j] = m[i][j] / s;
+		return o;
+	}
+
+	constexpr SIRMatrix3x3& operator+=( const SIRMatrix3x3& b ) noexcept
+	{
+		for ( uint32_t i = 0; i < 3; ++i )
+			for ( uint32_t j = 0; j < 3; ++j )
+				m[i][j] += b.m[i][j];
+		return *this;
+	}
+
+	constexpr SIRMatrix3x3& operator-=( const SIRMatrix3x3& b ) noexcept
+	{
+		for ( uint32_t i = 0; i < 3; ++i )
+			for ( uint32_t j = 0; j < 3; ++j )
+				m[i][j] -= b.m[i][j];
+		return *this;
+	}
+
+	constexpr SIRMatrix3x3& operator*=( float s ) noexcept
+	{
+		for ( uint32_t i = 0; i < 3; ++i )
+			for ( uint32_t j = 0; j < 3; ++j )
+				m[i][j] *= s;
+		return *this;
+	}
+
+	constexpr SIRMatrix3x3& operator/=( float s ) noexcept
+	{
+		for ( uint32_t i = 0; i < 3; ++i )
+			for ( uint32_t j = 0; j < 3; ++j )
+				m[i][j] /= s;
+		return *this;
+	}
+
+	constexpr bool operator==( const SIRMatrix3x3& b ) const noexcept
+	{
+		for ( uint32_t i = 0; i < 3; ++i )
+			for ( uint32_t j = 0; j < 3; ++j )
+				if ( m[i][j] != b.m[i][j] )
+					return false;
+		return true;
+	}
+
+	constexpr bool operator!=( const SIRMatrix3x3& b ) const noexcept
+	{
+		return !( *this == b );
 	}
 
 	constexpr SIRMatrix3x3 operator*( const SIRMatrix3x3& b ) const noexcept

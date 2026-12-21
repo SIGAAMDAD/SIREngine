@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_TYPED_HASH_H__
-#define __SIR_TYPED_HASH_H__
+#ifndef __SIR_TYPEDHASH_H__
+#define __SIR_TYPEDHASH_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,9 +24,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Hashing/SIRHashOps.h>
+#include <Core/Base/SIRHashOps.h>
 #include <type_traits>
-#include <Core/Strings/SIRStringView.h>
+#include <Core/Base/SIRStringView.h>
 
 template <typename T>
 struct SIRTypedHash
@@ -120,4 +120,4 @@ public:
 		return static_cast<size_t>( SIRHashOps::multiply( nKey ) >> 32 );
 	}
 };
-#endif // __SIR_TYPED_HASH_H__
+#endif // __SIR_TYPEDHASH_H__

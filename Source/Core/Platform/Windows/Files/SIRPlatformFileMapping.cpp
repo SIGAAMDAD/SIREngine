@@ -51,8 +51,9 @@ SIRPlatformFileMapping::~SIRPlatformFileMapping( void ) noexcept
 
 SIRFileResult SIRPlatformFileMapping::map( const SIRPlatformFile& rFile, uint64_t nOffset, uint64_t nBytes, SIRFileMapMode eMode ) noexcept
 {
-	if ( isMapped() || !rFile.isOpen() || eMode > SIRFileMapMode::FileMapCopyOnWrite || ( rFile.m_nFlags & static_cast<uint32_t>(SIRFileOpenFlag::FileOpenRead) ) == 0 ||
-		 ( eMode == SIRFileMapMode::FileMapReadWrite && ( rFile.m_nFlags & static_cast<uint32_t>(SIRFileOpenFlag::FileOpenWrite) ) == 0 ) ) {
+	if ( isMapped() || !rFile.isOpen() || eMode > SIRFileMapMode::FileMapCopyOnWrite ||
+		 ( rFile.m_nFlags & static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ) ) == 0 ||
+		 ( eMode == SIRFileMapMode::FileMapReadWrite && ( rFile.m_nFlags & static_cast<uint32_t>( SIRFileOpenFlag::FileOpenWrite ) ) == 0 ) ) {
 		return SIRFileResult::FileInvalidArgument;
 	}
 	uint64_t nFileBytes = 0;
@@ -84,20 +85,17 @@ SIRFileResult SIRPlatformFileMapping::map( const SIRPlatformFile& rFile, uint64_
 	}
 
 	const uint64_t nMappedBytes = nDelta + nBytes;
-	const DWORD nProtection = eMode == SIRFileMapMode::FileMapReadOnly
-								  ? PAGE_READONLY
-								  : ( eMode == SIRFileMapMode::FileMapCopyOnWrite ? PAGE_WRITECOPY : PAGE_READWRITE );
-	const DWORD nAccess = eMode == SIRFileMapMode::FileMapReadOnly
-							  ? FILE_MAP_READ
-							  : ( eMode == SIRFileMapMode::FileMapCopyOnWrite ? FILE_MAP_COPY : FILE_MAP_WRITE );
+	const DWORD nProtection =
+		eMode == SIRFileMapMode::FileMapReadOnly ? PAGE_READONLY : ( eMode == SIRFileMapMode::FileMapCopyOnWrite ? PAGE_WRITECOPY : PAGE_READWRITE );
+	const DWORD nAccess =
+		eMode == SIRFileMapMode::FileMapReadOnly ? FILE_MAP_READ : ( eMode == SIRFileMapMode::FileMapCopyOnWrite ? FILE_MAP_COPY : FILE_MAP_WRITE );
 	HANDLE hMapping = CreateFileMappingW( rFile.m_hNativeHandle, nullptr, nProtection, 0, 0, nullptr );
 	if ( hMapping == nullptr ) {
 		return GetLastError() == ERROR_ACCESS_DENIED ? SIRFileResult::FileAccessDenied : SIRFileResult::FileIoError;
 	}
 
 	void *pBase = MapViewOfFile(
-		hMapping, nAccess, static_cast<DWORD>( nAlignedOffset >> 32 ), static_cast<DWORD>( nAlignedOffset ), static_cast<SIZE_T>( nMappedBytes )
-	);
+		hMapping, nAccess, static_cast<DWORD>( nAlignedOffset >> 32 ), static_cast<DWORD>( nAlignedOffset ), static_cast<SIZE_T>( nMappedBytes ) );
 	if ( pBase == nullptr ) {
 		const DWORD nError = GetLastError();
 		CloseHandle( hMapping );

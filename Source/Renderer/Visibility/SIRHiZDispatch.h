@@ -39,6 +39,7 @@ struct SIRHiZShaderParameters
 	uint32_t nReserved0;
 	uint32_t nReserved1;
 };
+
 struct SIRHiZDispatch
 {
 	SIRHiZShaderParameters parameters;
@@ -48,26 +49,28 @@ struct SIRHiZDispatch
 	uint32_t nWorkgroupsY;
 	bool bCopyDepth;
 };
+
 struct SIRHiZDepthInput
 {
 	sirGraphicsTextureDesc_t texture;
 	sirGraphicsRect_t viewport;
 	SIRVisibilityDepthConvention eConvention;
 };
+
 struct SIRHiZDispatchPlan
 {
 	sirGraphicsTextureDesc_t pyramid;
 	uint32_t nPassCount;
 	SIRHiZDispatch szPasses[32];
 };
+
 // Produces the R32F texture descriptor and deterministic per-mip dispatches.
 // Does not create GPU resources or submit commands. A caller must bind each
 // source/destination mip separately and synchronize writes before later reads.
 // Multisampled depth returns UNSUPPORTED until the device supplies an explicit
 // reverse-Z conservative resolve (min across samples) into a single-sample
 // view. Invalid input leaves the caller's plan untouched.
-SIRGraphicsResult sirHiZPlanDispatches( const SIRHiZLayout& layout, const SIRHiZDepthInput& depth,
-                                          SIRHiZDispatchPlan *pPlan ) noexcept;
+SIRGraphicsResult sirHiZPlanDispatches( const SIRHiZLayout& layout, const SIRHiZDepthInput& depth, SIRHiZDispatchPlan *pPlan ) noexcept;
 
 static_assert( sizeof( SIRHiZShaderParameters ) == 32, "Hi-Z HLSL b0 layout changed" );
 static_assert( offsetof( SIRHiZShaderParameters, nSourceOriginX ) == 16, "Hi-Z shader origin offset changed" );

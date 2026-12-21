@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_EVENT_PUBLISHER_WIN32_H__
-#define __SIR_NATIVE_EVENT_PUBLISHER_WIN32_H__
+#ifndef __SIR_NATIVEEVENTPUBLISHERWIN32_H__
+#define __SIR_NATIVEEVENTPUBLISHERWIN32_H__
 
 #include <Core/SIRPCH.h>
 
@@ -54,4 +54,4 @@ private:
 	uint32_t m_nDroppedEventCount = 0;
 };
 
-#endif // __SIR_NATIVE_EVENT_PUBLISHER_WIN32_H__
+#endif // __SIR_NATIVEEVENTPUBLISHERWIN32_H__

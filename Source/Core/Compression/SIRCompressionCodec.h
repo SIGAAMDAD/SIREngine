@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_COMPRESSION_CODEC_H__
-#define __SIR_COMPRESSION_CODEC_H__
+#ifndef __SIR_COMPRESSIONCODEC_H__
+#define __SIR_COMPRESSIONCODEC_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 
 enum class SIRCompressionType : uint8_t
 {
@@ -88,4 +88,4 @@ protected:
 	}
 };
 
-#endif // __SIR_COMPRESSION_CODEC_H__
+#endif // __SIR_COMPRESSIONCODEC_H__

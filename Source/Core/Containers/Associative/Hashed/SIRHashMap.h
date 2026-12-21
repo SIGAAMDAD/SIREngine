@@ -1,5 +1,17 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_HASHMAP_H__
 #define __SIR_HASHMAP_H__
@@ -15,20 +27,10 @@
 #include <Core/Hashing/SIRTypedHash.h>
 
 #include <Core/Containers/Associative/Hashed/SIRFlatHashMap.h>
+#include <Core/Containers/Detail/SIRHashProbe.h>
 
 // The ordinary hash map explicitly selects the flat, relocation-capable backend.
-template <
-	typename K,
-	typename V,
-	typename Hash = SIRTypedHash<K>,
-	typename Equal = std::equal_to<K>,
-	uint32_t nInlineCapacity = 0,
-	SIRHashMixPolicy eMix = SIRHashMixPolicy::WidthAdaptive,
-	SIRHashProbePolicy eProbe = SIRHashProbePolicy::Adaptive>
-class SIRHashMap : public SIRFlatHashMap<K, V, Hash, Equal, false, true, nInlineCapacity, eMix, eProbe>
-{
-public:
-	using SIRFlatHashMap<K, V, Hash, Equal, false, true, nInlineCapacity, eMix, eProbe>::SIRFlatHashMap;
-};
+template <typename K, typename V, typename Hash = SIRTypedHash<K>, typename Equal = std::equal_to<K>>
+using SIRHashMap = SIRFlatHashMap<K, V, Hash, Equal, false, true, 0, SIRHashMixPolicy::WidthAdaptive, SIRHashProbePolicy::Linear>;
 
 #endif // __SIR_HASHMAP_H__

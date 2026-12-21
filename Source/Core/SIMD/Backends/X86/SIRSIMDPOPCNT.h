@@ -13,13 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIMD_POPCNT_H__
-#define __SIR_SIMD_POPCNT_H__
+#ifndef __SIR_SIMDPOPCNT_H__
+#define __SIR_SIMDPOPCNT_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/SIMD/Backends/Scalar/SIRSIMDScalar.h>
 
@@ -36,4 +39,4 @@ public:
 	uint64_t countIntersectionAndNot( const uint64_t *pLeft, const uint64_t *pRight, const uint64_t *pExcluded, uint32_t nWords ) noexcept override;
 };
 
-#endif // __SIR_SIMD_POPCNT_H__
+#endif // __SIR_SIMDPOPCNT_H__

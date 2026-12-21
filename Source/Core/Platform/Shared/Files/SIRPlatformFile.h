@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORM_FILE_H__
-#define __SIR_PLATFORM_FILE_H__
+#ifndef __SIR_PLATFORMFILE_H__
+#define __SIR_PLATFORMFILE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,7 +29,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #error "SIRPlatformFile currently supports Windows and Linux only"
 #endif
 
-#include <Core/Strings/SIRStringView.h>
+#include <Core/Base/SIRStringView.h>
 
 enum class SIRFileResult : uint8_t
 {
@@ -42,7 +42,8 @@ enum class SIRFileResult : uint8_t
 	FileAlreadyExists = 6,
 	FileAccessDenied = 7,
 	FileNoSpace = 8,
-	FileIoError = 9
+	FileIoError = 9,
+	FileUnsupported = 10
 };
 
 enum class SIRFileOpenFlag : uint32_t
@@ -57,6 +58,11 @@ enum class SIRFileOpenFlag : uint32_t
 	FileOpenRandom = 1u << 7
 };
 
+constexpr SIRFileOpenFlag operator|( SIRFileOpenFlag lhs, SIRFileOpenFlag rhs ) noexcept
+{
+	return static_cast<SIRFileOpenFlag>( static_cast<uint32_t>( lhs ) | static_cast<uint32_t>( rhs ) );
+}
+
 enum class SIRFileSeekOrigin : uint8_t
 {
 	FileSeekBegin = 0,
@@ -70,6 +76,8 @@ struct SIRFileInfo
 	uint64_t nModifiedUnixNanoseconds;
 	bool bRegularFile;
 	bool bDirectory;
+	// True when metadata describes a link itself (never its target).
+	bool bSymlink = false;
 };
 
 // Unbuffered replacement for stdio file operations. UTF-8 paths on all targets.
@@ -114,12 +122,19 @@ public:
 public:
 	// Get native handle for async I/O operations
 #if SIR_PLATFORM_WIN32
-	HANDLE getNativeHandle( void ) const noexcept { return m_hNativeHandle; }
+	HANDLE getNativeHandle( void ) const noexcept
+	{
+		return m_hNativeHandle;
+	}
 #elif PlatformLinux
-	int getNativeHandle( void ) const noexcept { return m_hNativeHandle; }
+	int getNativeHandle( void ) const noexcept
+	{
+		return m_hNativeHandle;
+	}
 #endif
 
 private:
+	friend class SIRFileLock;
 	friend class SIRPlatformFileMapping;
 	friend class SIRPlatformRootDirectory;
 	friend class SIRPlatformFileSystem;
@@ -134,4 +149,4 @@ private:
 	uint32_t m_nFlags;
 };
 
-#endif // __SIR_PLATFORM_FILE_H__
+#endif // __SIR_PLATFORMFILE_H__

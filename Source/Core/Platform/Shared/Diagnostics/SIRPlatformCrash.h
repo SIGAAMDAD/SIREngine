@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORM_CRASH_H__
-#define __SIR_PLATFORM_CRASH_H__
+#ifndef __SIR_PLATFORMCRASH_H__
+#define __SIR_PLATFORMCRASH_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,6 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Diagnostics/Crash/SIRCrashContext.h>
+
 class SIRPlatformCrash final
 {
 public:
@@ -35,4 +36,4 @@ public:
 	static bool writeContext( const SIRCrashContext& context ) noexcept;
 	static void writeDump() noexcept;
 };
-#endif // __SIR_PLATFORM_CRASH_H__
+#endif // __SIR_PLATFORMCRASH_H__

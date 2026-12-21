@@ -31,7 +31,8 @@ enum class SIRWindowPlatform : uint8_t
 	Win32,
 	X11,
 	Wayland,
-	Headless
+	Headless,
+	Sdl
 };
 
 enum class SIRWindowResult : uint8_t

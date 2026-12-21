@@ -16,7 +16,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Memory/Allocators/SIRReclaimableSizeClassAllocator.h>
 #include <Core/Memory/SIRMemoryManager.h>
 #include <Core/Memory/SIRMemorySegment.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 #include <new>
 
 SIRReclaimableSizeClassAllocator::SIRReclaimableSizeClassAllocator( void )
@@ -26,6 +26,7 @@ SIRReclaimableSizeClassAllocator::SIRReclaimableSizeClassAllocator( void )
 	  m_nClassCount( 0 ),
 	  m_nInitialized( 0 ),
 	  m_nAlignment( 16 ),
+	  m_nControllerBytes( 0 ),
 	  m_nLiveRequestedBytes( 0 ),
 	  m_bFine( false ),
 	  m_bAdaptive( false )
@@ -45,24 +46,22 @@ bool SIRReclaimableSizeClassAllocator::initClassGeometry( SIRMemorySegment *cons
 	return initGeometry( ppSegments, pSlabBytes, bFine, 0, nAlignment );
 }
 
-bool SIRReclaimableSizeClassAllocator::initGeometry(
-	SIRMemorySegment *const *ppSegments,
+bool SIRReclaimableSizeClassAllocator::initGeometry( SIRMemorySegment *const *ppSegments,
 	const uint32_t *pSlabBytes,
 	bool bFine,
 	uint64_t nSlabBytes,
-	uint32_t nAlignment
-)
+	uint32_t nAlignment )
 {
 	if ( m_pSlabs != nullptr || ppSegments == nullptr || !SIR_IS_POWER_OF_TWO( nAlignment ) || nAlignment > 32 ) {
 		return false;
 	}
-	const uint32_t nCount = bFine ? SIRSizeClassAllocator::SIR_FINE_SIZE_CLASS_COUNT : SIRSizeClassAllocator::SIR_SIZE_CLASS_COUNT;
+	const uint32_t nCount = bFine ? SIRFixedSlotStorage::FINE_CLASS_COUNT : SIRFixedSlotStorage::COARSE_CLASS_COUNT;
 	SIRMemoryManager *pManager = SIRMemoryManager::getExclusiveSegmentManager( ppSegments, nCount );
 	if ( !pManager ) {
 		return false;
 	}
 	for ( uint32_t i = 0; i < nCount; ++i ) {
-		const uint32_t nClassBytes = bFine ? SIRSizeClassAllocator::getFineClassBytes( i ) : SIRSizeClassAllocator::getClassBytes( i );
+		const uint32_t nClassBytes = bFine ? SIRFixedSlotStorage::fineBytes( i ) : SIRFixedSlotStorage::coarseBytes( i );
 		const uint64_t nGeometry = pSlabBytes != nullptr ? pSlabBytes[i] : nSlabBytes;
 		const uint64_t nPageBytes = ppSegments[i]->getPageSize();
 		if ( nPageBytes == 0 || nGeometry < nPageBytes || nGeometry > UINT32_MAX ) {
@@ -73,20 +72,17 @@ bool SIRReclaimableSizeClassAllocator::initGeometry(
 			return false;
 		}
 	}
-	// Three arrays, all permanent manager metadata. Provision once, discard the
-	// unpublished manager if an error occurs after this point.
-	m_pSlabs = ( ( SIRSlabAllocator * )( pManager->allocateMetadata(
-		static_cast<uint64_t>( nCount ) * sizeof( SIRSlabAllocator ), alignof( SIRSlabAllocator ), ppSegments[0]->getDomain()
-	) ) );
-	m_ppSegments = ( ( SIRMemorySegment ** )( pManager->allocateMetadata(
-		static_cast<uint64_t>( nCount ) * sizeof( SIRMemorySegment * ), alignof( SIRMemorySegment * ), ppSegments[0]->getDomain()
-	) ) );
-	m_pClassState = ( ( SIRClassState * )( pManager->allocateMetadata(
-		static_cast<uint64_t>( nCount ) * sizeof( SIRClassState ), alignof( SIRClassState ), ppSegments[0]->getDomain()
-	) ) );
-	if ( m_pSlabs == nullptr || m_ppSegments == nullptr || m_pClassState == nullptr ) {
+	const uint64_t nSegmentOffset = SIR_ALIGN_UP( uint64_t( nCount ) * sizeof( SIRSlabAllocator ), alignof( SIRMemorySegment * ) );
+	const uint64_t nStateOffset = SIR_ALIGN_UP( nSegmentOffset + uint64_t( nCount ) * sizeof( SIRMemorySegment * ), alignof( SIRClassState ) );
+	const uint64_t nBytes = nStateOffset + uint64_t( nCount ) * sizeof( SIRClassState );
+	uint8_t *pMemory = static_cast<uint8_t *>( pManager->allocateRecyclableMetadata( nBytes, ppSegments[0]->getDomain() ) );
+	if ( pMemory == nullptr ) {
 		return false;
 	}
+	m_pSlabs = reinterpret_cast<SIRSlabAllocator *>( pMemory );
+	m_ppSegments = reinterpret_cast<SIRMemorySegment **>( pMemory + nSegmentOffset );
+	m_pClassState = reinterpret_cast<SIRClassState *>( pMemory + nStateOffset );
+	m_nControllerBytes = nBytes;
 	m_nClassCount = nCount;
 	m_nAlignment = nAlignment;
 	m_bFine = bFine;
@@ -94,9 +90,11 @@ bool SIRReclaimableSizeClassAllocator::initGeometry(
 		new ( m_pSlabs + i ) SIRSlabAllocator();
 		m_ppSegments[i] = ppSegments[i];
 		m_pClassState[i] = { 0, 0, 0 };
-		const uint32_t nClassBytes = bFine ? SIRSizeClassAllocator::getFineClassBytes( i ) : SIRSizeClassAllocator::getClassBytes( i );
+		const uint32_t nClassBytes = bFine ? SIRFixedSlotStorage::fineBytes( i ) : SIRFixedSlotStorage::coarseBytes( i );
 		const uint64_t nGeometry = pSlabBytes != nullptr ? pSlabBytes[i] : nSlabBytes;
 		if ( !m_pSlabs[i].init( ppSegments[i], nClassBytes, nAlignment, nGeometry ) ) {
+			m_pSlabs[i].~SIRSlabAllocator();
+			shutdown();
 			return false;
 		}
 		++m_nInitialized;
@@ -144,11 +142,16 @@ bool SIRReclaimableSizeClassAllocator::advanceRetentionEpoch( void )
 			state.nWarmSlabs = 2;
 			state.nQuietEpochs = 0;
 		} else if ( nRefills == 0 ) {
-			if ( ++state.nQuietEpochs >= 3 ) {
-				state.nWarmSlabs = 0;
+			if ( state.nQuietEpochs < 8 ) {
+				++state.nQuietEpochs;
+			}
+			if ( state.nQuietEpochs == 8 && state.nWarmSlabs > 1 ) {
+				state.nWarmSlabs = 1;
 			}
 		} else {
-			state.nWarmSlabs = 1;
+			if ( state.nWarmSlabs == 0 ) {
+				state.nWarmSlabs = 1;
+			}
 			state.nQuietEpochs = 0;
 		}
 	}
@@ -194,6 +197,12 @@ bool SIRReclaimableSizeClassAllocator::shutdown( void )
 		}
 		m_pSlabs[i].~SIRSlabAllocator();
 	}
+	SIRMemorySegment *pSegment = m_ppSegments[0];
+	if ( !pSegment->getManager()->releaseRecyclableMetadata( m_pSlabs, m_nControllerBytes, pSegment->getDomain() ) ) {
+		return false;
+	}
+	m_nControllerBytes = 0;
+	m_bAdaptive = false;
 	m_pSlabs = nullptr;
 	m_ppSegments = nullptr;
 	m_pClassState = nullptr;

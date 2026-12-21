@@ -15,6 +15,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Platform/Shared/Files/SIRFileLock.h>
 
+SIRFileLock::SIRFileLock( void ) noexcept
+	: m_hHandle( INVALID_HANDLE_VALUE )
+{
+}
+
 SIRFileLock::SIRFileLock( const char *pszLockPath ) noexcept
 	: m_hHandle( INVALID_HANDLE_VALUE )
 {
@@ -49,14 +54,42 @@ SIRFileLock::SIRFileLock( const char *pszLockPath ) noexcept
 
 SIRFileLock::~SIRFileLock( void ) noexcept
 {
+	unlock();
+}
+
+void SIRFileLock::unlock( void ) noexcept
+{
 	if ( m_hHandle != INVALID_HANDLE_VALUE ) {
 		OVERLAPPED overlapped{};
 		static_cast<void>( UnlockFileEx( m_hHandle, 0, 1, 0, &overlapped ) );
 		static_cast<void>( CloseHandle( m_hHandle ) );
+		m_hHandle = INVALID_HANDLE_VALUE;
 	}
 }
 
 bool SIRFileLock::isLocked( void ) const noexcept
 {
 	return m_hHandle != INVALID_HANDLE_VALUE;
+}
+
+SIRFileResult SIRFileLock::tryLock( const SIRPlatformRootDirectory& rRoot, SIRStringView path ) noexcept
+{
+	if ( isLocked() ) {
+		return SIRFileResult::FileAlreadyExists;
+	}
+	SIRPlatformFile file;
+	const uint32_t nFlags = static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ) | static_cast<uint32_t>( SIRFileOpenFlag::FileOpenWrite ) |
+							static_cast<uint32_t>( SIRFileOpenFlag::FileOpenCreate );
+	const SIRFileResult eOpen = rRoot.openFile( path, static_cast<SIRFileOpenFlag>( nFlags ), &file );
+	if ( eOpen != SIRFileResult::FileOk ) {
+		return eOpen;
+	}
+	OVERLAPPED overlapped{};
+	if ( LockFileEx( file.m_hNativeHandle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &overlapped ) == FALSE ) {
+		const DWORD nError = GetLastError();
+		return nError == ERROR_LOCK_VIOLATION ? SIRFileResult::FileAlreadyExists : SIRPlatformFile::nativeError( nError );
+	}
+	m_hHandle = file.m_hNativeHandle;
+	file.m_hNativeHandle = INVALID_HANDLE_VALUE;
+	return SIRFileResult::FileOk;
 }

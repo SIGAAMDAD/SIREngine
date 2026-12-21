@@ -13,7 +13,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Algorithms/SIRArithmeticOps.h>
+#include <Core/Base/SIRArithmeticOps.h>
 #include <Core/Platform/Shared/Files/SIRPlatformFileSystem.h>
 #include <Core/Platform/Shared/Files/SIRPlatformFile.h>
 

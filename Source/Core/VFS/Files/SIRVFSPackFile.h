@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VFS_PACK_FILE_H__
-#define __SIR_VFS_PACK_FILE_H__
+#ifndef __SIR_VFSPACKFILE_H__
+#define __SIR_VFSPACKFILE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -64,4 +64,4 @@ private:
 	bool m_bOpen;
 };
 
-#endif // __SIR_VFS_PACK_FILE_H__
+#endif // __SIR_VFSPACKFILE_H__

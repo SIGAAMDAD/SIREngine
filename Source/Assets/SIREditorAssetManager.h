@@ -26,94 +26,73 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include "SIRAssetTypes.h"
 #include "SIRAssetRegistry.h"
+#include "SIREditorAssetHandlerRegistry.h"
 #include <Core/Containers/Associative/Hashed/SIRHashMap.h>
+#include <Core/Containers/Sequences/SIRVector.h>
 #include <Core/Strings/SIRString.h>
 #include <Core/Strings/SIRStringView.h>
-#include <memory>
-
-class SIREditorAssetImporter;
-class SIREditorAssetExporter;
-class SIREditorShaderImporter;
-class SIREditorShaderExporter;
-class SIREditorMeshImporter;
-class SIREditorMeshExporter;
-class SIREditorMaterialImporter;
-class SIREditorMaterialExporter;
-class SIREditorTextureImporter;
-class SIREditorTextureExporter;
-class SIREditorAnimationImporter;
-class SIREditorAnimationExporter;
-class SIREditorSkeletonImporter;
-class SIREditorSkeletonExporter;
-class SIREditorAudioImporter;
-class SIREditorAudioExporter;
-class SIREditorFontImporter;
-class SIREditorFontExporter;
-class SIREditorScriptImporter;
-class SIREditorScriptExporter;
-class SIREditorSceneImporter;
-class SIREditorSceneExporter;
+#include <Core/Memory/Pointers/SIRUniquePtr.h>
 
 struct SIREditorImportDispatchEntry
 {
 	SIRAssetType eType;
-	SIREditorAssetImporter* pImporter;
+	SIREditorAssetImporter *pImporter;
 };
 
 struct SIREditorExportDispatchEntry
 {
 	SIRAssetType eType;
 	SIRString extension;
-	SIREditorAssetExporter* pExporter;
+	SIREditorAssetExporter *pExporter;
 };
 
 class SIREditorAssetManager
 {
 public:
-	SIREditorAssetManager( void );
-	~SIREditorAssetManager( void );
-	SIRAssetResult initialize( void );
-	void shutdown( void );
+	explicit SIREditorAssetManager( void ) noexcept;
+	SIREditorAssetManager( const SIREditorAssetManager& ) = delete;
+	SIREditorAssetManager( SIREditorAssetManager&& ) noexcept = delete;
+	~SIREditorAssetManager() noexcept;
 
-	void registerImporter( SIREditorAssetImporter& rImporter );
-	void registerExporter( SIREditorAssetExporter& rExporter );
+	SIREditorAssetManager& operator=( const SIREditorAssetManager& ) = delete;
+	SIREditorAssetManager& operator=( SIREditorAssetManager&& ) noexcept = delete;
+
+	SIRAssetResult initialize( void ) noexcept;
+	void shutdown( void ) noexcept;
+
+	SIRAssetResult registerImporter( SIRUniquePtr<SIREditorAssetImporter> pImporter ) noexcept;
+	SIRAssetResult registerExporter( SIRUniquePtr<SIREditorAssetExporter> pExporter ) noexcept;
+
+	template <typename TImporter>
+	SIRAssetResult registerImporter( void ) noexcept
+	{
+		return registerImporter( SIREditorAssetHandlerRegistry::createImporter<TImporter>() );
+	}
+
+	template <typename TExporter>
+	SIRAssetResult registerExporter( void ) noexcept
+	{
+		return registerExporter( SIREditorAssetHandlerRegistry::createExporter<TExporter>() );
+	}
+
 	SIRAssetResult importAsset( const SIRStringView& rPath, SIRAssetGUID& rGUID );
 	SIRAssetResult reimportAsset( SIRAssetGUID guid );
 	SIRAssetResult exportAsset( SIRAssetGUID guid, const SIRStringView& rDestination );
 	SIRAssetResult moveAsset( SIRAssetGUID guid, const SIRStringView& rDestination );
 	SIRAssetResult duplicateAsset( SIRAssetGUID guid, const SIRStringView& rDestination, SIRAssetGUID& rNewGUID );
 	SIRAssetResult deleteAsset( SIRAssetGUID guid );
-	const SIRAssetRegistry& getRegistry( void ) const noexcept;
+	[[nodiscard]] const SIRAssetRegistry& getRegistry( void ) const noexcept;
 
 private:
-	void registerDefaultHandlers( void );
-	void buildDispatchMaps( void );
+	void registerImporterReference( SIREditorAssetImporter& rImporter );
+	void registerExporterReference( SIREditorAssetExporter& rExporter );
 
 	SIRAssetRegistry m_Registry;
 	SIRHashMap<SIRString, SIREditorImportDispatchEntry> m_ImportDispatch;
 	SIRHashMap<SIRString, SIREditorExportDispatchEntry> m_ExportDispatch;
-
-	// Owned handler instances
-	std::unique_ptr<SIREditorShaderImporter> m_ShaderImporter;
-	std::unique_ptr<SIREditorShaderExporter> m_ShaderExporter;
-	std::unique_ptr<SIREditorMeshImporter> m_MeshImporter;
-	std::unique_ptr<SIREditorMeshExporter> m_MeshExporter;
-	std::unique_ptr<SIREditorMaterialImporter> m_MaterialImporter;
-	std::unique_ptr<SIREditorMaterialExporter> m_MaterialExporter;
-	std::unique_ptr<SIREditorTextureImporter> m_TextureImporter;
-	std::unique_ptr<SIREditorTextureExporter> m_TextureExporter;
-	std::unique_ptr<SIREditorAnimationImporter> m_AnimationImporter;
-	std::unique_ptr<SIREditorAnimationExporter> m_AnimationExporter;
-	std::unique_ptr<SIREditorSkeletonImporter> m_SkeletonImporter;
-	std::unique_ptr<SIREditorSkeletonExporter> m_SkeletonExporter;
-	std::unique_ptr<SIREditorAudioImporter> m_AudioImporter;
-	std::unique_ptr<SIREditorAudioExporter> m_AudioExporter;
-	std::unique_ptr<SIREditorFontImporter> m_FontImporter;
-	std::unique_ptr<SIREditorFontExporter> m_FontExporter;
-	std::unique_ptr<SIREditorScriptImporter> m_ScriptImporter;
-	std::unique_ptr<SIREditorScriptExporter> m_ScriptExporter;
-	std::unique_ptr<SIREditorSceneImporter> m_SceneImporter;
-	std::unique_ptr<SIREditorSceneExporter> m_SceneExporter;
+	SIRVector<SIRUniquePtr<SIREditorAssetImporter>> m_Importers;
+	SIRVector<SIRUniquePtr<SIREditorAssetExporter>> m_Exporters;
+	bool m_bInitialized{ false };
 };
 
 #endif // __SIR_EDITOR_ASSET_MANAGER_H__

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_MEMORY_PRESSURE_COORDINATOR_H__
-#define __SIR_MEMORY_PRESSURE_COORDINATOR_H__
+#ifndef __SIR_MEMORYPRESSURECOORDINATOR_H__
+#define __SIR_MEMORYPRESSURECOORDINATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -60,6 +60,21 @@ struct SIRReclaimOwnerConfig
 	uint32_t nMaximumVictims;
 };
 
+enum class SIRBudgetPressureLevel : uint8_t
+{
+	Low,
+	Moderate,
+	High,
+	Severe,
+	Critical
+};
+
+struct SIRBudgetPressure
+{
+	uint64_t nHeadroomBytes;
+	SIRBudgetPressureLevel eLevel;
+};
+
 struct SIRPressureStats
 {
 	uint64_t nRequestedBytes;
@@ -96,6 +111,10 @@ public:
 	bool init( SIRMemoryManager *pManager, uint32_t nOwnerCapacity );
 	bool registerOwner( const SIRReclaimOwnerConfig& config, uint32_t *pIndex );
 	bool requestReclaim( uint64_t nTargetBytes );
+	// Cold observation of global and selected domain headroom; reserved
+	// commitment credits count as unavailable to new commitments.
+	bool queryBudgetPressure( uint32_t nDomain, SIRBudgetPressure& rPressure ) const;
+	static SIRBudgetPressure classifyBudget( uint64_t nLimit, uint64_t nCommitted, uint64_t nCredits ) noexcept;
 	uint64_t serviceOwner( uint32_t nIndex );
 	uint32_t findNextPendingOwner( uint32_t nMaxPriority = UINT32_MAX ) const;
 	SIRPressureStats getStats( void ) const;
@@ -116,4 +135,4 @@ private:
 	mutable SIRMutex m_RequestMutex;
 };
 
-#endif // __SIR_MEMORY_PRESSURE_COORDINATOR_H__
+#endif // __SIR_MEMORYPRESSURECOORDINATOR_H__

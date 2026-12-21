@@ -42,6 +42,7 @@ public:
 	SIRAssetResult exportAsset( const SIREditorAssetInfo& rAsset, const SIRStringView& rDestination ) override;
 
 private:
+	static SIRString readString( uint8_t *& pData, uint8_t *pEnd );
 	static const SIRStringView s_SupportedExtensions[3];
 };
 

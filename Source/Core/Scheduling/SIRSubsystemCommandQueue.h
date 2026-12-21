@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SUBSYSTEM_COMMAND_QUEUE_H__
-#define __SIR_SUBSYSTEM_COMMAND_QUEUE_H__
+#ifndef __SIR_SUBSYSTEMCOMMANDQUEUE_H__
+#define __SIR_SUBSYSTEMCOMMANDQUEUE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,6 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Platform/Shared/Threading/SIRSync.h>
+#include <Core/Base/SIRSpan.h>
 #include <stdint.h>
 #include <type_traits>
 
@@ -45,9 +46,7 @@ template <typename T, uint32_t Capacity>
 class SIRSubsystemCommandQueue
 {
 public:
-	SIRSubsystemCommandQueue( void ) noexcept
-		: m_nCount( 0 ),
-		  m_nNextSequence( 1 )
+	SIRSubsystemCommandQueue( void ) noexcept : m_nCount( 0 ), m_nNextSequence( 1 )
 	{
 		static_assert( Capacity > 0, "command capacity must be nonzero" );
 		static_assert( std::is_trivially_copyable<T>::value, "commands must be trivially copyable" );
@@ -73,6 +72,30 @@ public:
 		entry.nSequence = m_nNextSequence;
 		++m_nNextSequence;
 		++m_nCount;
+		m_Mutex.unlock();
+		return true;
+	}
+
+	// Caller-provided sequence values are ignored; the receiving queue owns
+	// ingress order. Failure leaves all entries and sequence numbers unchanged.
+	bool tryEnqueueBatch( SIRSpan<const SIRSubsystemCommand<T>> rCommands ) noexcept
+	{
+		if ( rCommands.empty() ) {
+			return true;
+		}
+		if ( !rCommands.data() ) {
+			return false;
+		}
+		m_Mutex.lock();
+		if ( rCommands.size() > Capacity - m_nCount || rCommands.size() > UINT64_MAX - m_nNextSequence ) {
+			m_Mutex.unlock();
+			return false;
+		}
+		for ( const SIRSubsystemCommand<T>& rCommand : rCommands ) {
+			SIRSubsystemCommand<T>& rEntry = m_szEntries[m_nCount++];
+			rEntry = rCommand;
+			rEntry.nSequence = m_nNextSequence++;
+		}
 		m_Mutex.unlock();
 		return true;
 	}
@@ -118,4 +141,4 @@ private:
 	uint64_t m_nNextSequence;
 };
 
-#endif // __SIR_SUBSYSTEM_COMMAND_QUEUE_H__
+#endif // __SIR_SUBSYSTEMCOMMANDQUEUE_H__

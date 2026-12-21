@@ -23,13 +23,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 static SIRVFSResult pathFileResult( SIRFileResult eResult ) noexcept
 {
 	switch ( eResult ) {
-	case SIRFileResult::FileOk: return SIRVFSResult::VfsOk;
-	case SIRFileResult::FileNotFound: return SIRVFSResult::VfsNotFound;
-	case SIRFileResult::FileAccessDenied: return SIRVFSResult::VfsForbidden;
-	case SIRFileResult::FileNoSpace: return SIRVFSResult::VfsNoCapacity;
-	case SIRFileResult::FileAlreadyExists: return SIRVFSResult::VfsBusy;
-	case SIRFileResult::FileInvalidArgument: return SIRVFSResult::VfsInvalidArgument;
-	default: return SIRVFSResult::VfsIoError;
+	case SIRFileResult::FileOk:
+		return SIRVFSResult::VfsOk;
+	case SIRFileResult::FileNotFound:
+		return SIRVFSResult::VfsNotFound;
+	case SIRFileResult::FileAccessDenied:
+		return SIRVFSResult::VfsForbidden;
+	case SIRFileResult::FileNoSpace:
+		return SIRVFSResult::VfsNoCapacity;
+	case SIRFileResult::FileAlreadyExists:
+		return SIRVFSResult::VfsBusy;
+	case SIRFileResult::FileInvalidArgument:
+		return SIRVFSResult::VfsInvalidArgument;
+	default:
+		return SIRVFSResult::VfsIoError;
 	}
 }
 
@@ -47,7 +54,7 @@ static bool cleanupSessionEntry( SIRStringView name, const SIRFileInfo *pInfo, v
 {
 	SIRSessionCleanup& rContext = *static_cast<SIRSessionCleanup *>( pContext );
 	SIRVFSPath path = rContext.Path;
-	if ( path.tryAppend( name ) != SIRVFSPathResult::VfsPathOk ) {
+	if ( path.tryAppend( name ) != SIRVFSPathResult::Ok ) {
 		rContext.eResult = SIRFileResult::FileInvalidArgument;
 		return false;
 	}
@@ -70,7 +77,7 @@ static bool cleanupSessionEntry( SIRStringView name, const SIRFileInfo *pInfo, v
 static SIRFileResult cleanupSession( const SIRPlatformRootDirectory& rRoot, SIRStringView session ) noexcept
 {
 	SIRSessionCleanup context{ &rRoot, {}, SIRFileResult::FileOk, 0 };
-	if ( context.Path.tryAssignRoot( "temp" ) != SIRVFSPathResult::VfsPathOk || context.Path.tryAppend( session ) != SIRVFSPathResult::VfsPathOk ) {
+	if ( context.Path.tryAssignRoot( "temp" ) != SIRVFSPathResult::Ok || context.Path.tryAppend( session ) != SIRVFSPathResult::Ok ) {
 		return SIRFileResult::FileInvalidArgument;
 	}
 	const SIRFileResult eEnumerate = rRoot.enumerate( session, cleanupSessionEntry, &context );
@@ -178,7 +185,8 @@ SIRVFSResult SIRProjectPaths::initialize( SIRVirtualFileSystem& rVFS, const SIRP
 	if ( m_pVFS || rConfig.nFirstSourceId == 0 || rConfig.nFirstSourceId > UINT64_MAX - 7 ) {
 		return SIRVFSResult::VfsInvalidArgument;
 	}
-	if ( !isAbsoluteRoot( rConfig.User ) || ( rVFS.isEditor() ? !isAbsoluteRoot( rConfig.Project ) : ( !isAbsoluteRoot( rConfig.Cache ) || !isAbsoluteRoot( rConfig.Temp ) ) ) ) {
+	if ( !isAbsoluteRoot( rConfig.User ) ||
+		 ( rVFS.isEditor() ? !isAbsoluteRoot( rConfig.Project ) : ( !isAbsoluteRoot( rConfig.Cache ) || !isAbsoluteRoot( rConfig.Temp ) ) ) ) {
 		return SIRVFSResult::VfsInvalidArgument;
 	}
 	SIRPlatformRootDirectory project;
@@ -217,14 +225,14 @@ SIRVFSResult SIRProjectPaths::initialize( SIRVirtualFileSystem& rVFS, const SIRP
 	for ( uint32_t i = 0; i < 128; ++i ) {
 		char szSession[64];
 		const uint64_t nSequence = s_nSequence.fetch_add( 1, std::memory_order_relaxed );
-		const int nLength = snprintf( szSession, sizeof( szSession ), "session-%016llx-%016llx", (unsigned long long)nTime, (unsigned long long)nSequence );
-		if ( nLength <= 0 || nLength >= (int)sizeof( szSession ) ) {
+		const int nLength = snprintf( szSession, sizeof( szSession ), "session-%016llx-%016llx", ( unsigned long long )nTime, ( unsigned long long )nSequence );
+		if ( nLength <= 0 || nLength >= ( int )sizeof( szSession ) ) {
 			eFile = SIRFileResult::FileInvalidArgument;
 			break;
 		}
-		eFile = m_TempParent.createDirectory( { szSession, (uint32_t)nLength }, false );
+		eFile = m_TempParent.createDirectory( { szSession, ( uint32_t )nLength }, false );
 		if ( eFile == SIRFileResult::FileOk ) {
-			static_cast<void>( m_Session.tryAssign( { szSession, (uint32_t)nLength } ) );
+			static_cast<void>( m_Session.tryAssign( SIRStringView( szSession, ( uint32_t )nLength ) ) );
 			SIRPlatformRootDirectory session;
 			eFile = m_TempParent.openDirectory( m_Session.getView(), false, &session );
 			if ( eFile == SIRFileResult::FileOk ) {
@@ -313,5 +321,5 @@ SIRVFSPathResult SIRProjectPaths::getRoot( SIRStringView name, SIRVFSPath& rPath
 			return rPath.tryAssignRoot( name );
 		}
 	}
-	return SIRVFSPathResult::VfsPathInvalidNamespace;
+	return SIRVFSPathResult::InvalidNamespace;
 }

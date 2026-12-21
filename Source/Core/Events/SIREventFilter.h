@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EVENT_FILTER_H__
-#define __SIR_EVENT_FILTER_H__
+#ifndef __SIR_EVENTFILTER_H__
+#define __SIR_EVENTFILTER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -72,4 +72,4 @@ private:
 	uint32_t m_nDelivered;
 };
 
-#endif // __SIR_EVENT_FILTER_H__
+#endif // __SIR_EVENTFILTER_H__

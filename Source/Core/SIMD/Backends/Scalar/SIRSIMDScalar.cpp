@@ -1,9 +1,22 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#include <Core/SIMD/SIRSIMDInline.h>
 #include <Core/SIMD/Backends/SIRSIMDBackends.h>
-#include <Core/Hashing/SIRCRC.h>
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRCRCKernels.h>
+#include <Core/Base/SIRBitOps.h>
 #include <limits>
 #include <Core/SIMD/Backends/Scalar/SIRSIMDScalar.h>
 #include <Core/SIMD/Backends/Scalar/SIRSIMDScalarOps.h>
@@ -285,20 +298,13 @@ uint64_t SIRSIMDScalar::countIntersectionAndNot( const uint64_t *pWords, const u
 
 uint32_t SIRSIMDScalar::unpackVarint32( uint64_t nPacked ) noexcept
 {
-	return static_cast<uint32_t>(
-		( nPacked & 127u ) | ( ( nPacked >> 1 ) & UINT64_C( 0x3f80 ) ) | ( ( nPacked >> 2 ) & UINT64_C( 0x1fc000 ) ) |
-		( ( nPacked >> 3 ) & UINT64_C( 0xfe00000 ) ) | ( ( nPacked >> 4 ) & UINT64_C( 0xf0000000 ) )
-	);
+	return SIRSIMDInline::unpackVarint32( nPacked );
 }
 
 uint64_t SIRSIMDScalar::extractBits( uint64_t nValue, uint64_t nMask ) noexcept
 {
 	if ( nMask == UINT64_C( 0x3f3f3f3f3f3f3f3f ) ) {
-		uint64_t nPacked = 0;
-		for ( uint32_t i = 0; i < 8; ++i ) {
-			nPacked |= ( ( nValue >> ( i * 8 ) ) & 63u ) << ( i * 6 );
-		}
-		return nPacked;
+		return SIRSIMDInline::packCodes( nValue );
 	}
 	uint64_t nResult = 0, nBit = 1;
 	while ( nMask != 0 ) {
@@ -484,11 +490,7 @@ bool SIRSIMDScalar::anyMasked32( const SIRSIMDKeyRange& rRange, uint32_t nOffset
 uint64_t SIRSIMDScalar::depositBits( uint64_t nValue, uint64_t nMask ) noexcept
 {
 	if ( nMask == UINT64_C( 0x3f3f3f3f3f3f3f3f ) ) {
-		uint64_t nUnpacked = 0;
-		for ( uint32_t i = 0; i < 8; ++i ) {
-			nUnpacked |= ( ( nValue >> ( i * 6 ) ) & 63u ) << ( i * 8 );
-		}
-		return nUnpacked;
+		return SIRSIMDInline::unpackCodes( nValue );
 	}
 	uint64_t nResult = 0;
 	while ( nMask != 0 ) {
@@ -500,4 +502,87 @@ uint64_t SIRSIMDScalar::depositBits( uint64_t nValue, uint64_t nMask ) noexcept
 		nMask &= nMask - 1;
 	}
 	return nResult;
+}
+
+void SIRSIMDScalar::mathBinaryFloat( float *pOutput, const float *pLeft, const float *pRight, uint32_t nCount, SIRSIMDBinaryOp eOp ) noexcept
+{
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		switch ( eOp ) {
+		case SIRSIMDBinaryOp::Add:
+			pOutput[i] = pLeft[i] + pRight[i];
+			break;
+		case SIRSIMDBinaryOp::Subtract:
+			pOutput[i] = pLeft[i] - pRight[i];
+			break;
+		case SIRSIMDBinaryOp::Multiply:
+			pOutput[i] = pLeft[i] * pRight[i];
+			break;
+		case SIRSIMDBinaryOp::Divide:
+			pOutput[i] = pLeft[i] / pRight[i];
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+void SIRSIMDScalar::mathScalarFloat( float *pOutput, const float *pInput, float s, uint32_t nCount, SIRSIMDScalarOp eOp ) noexcept
+{
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		switch ( eOp ) {
+		case SIRSIMDScalarOp::Multiply:
+			pOutput[i] = pInput[i] * s;
+			break;
+		case SIRSIMDScalarOp::Divide:
+			pOutput[i] = pInput[i] / s;
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+void SIRSIMDScalar::mathUnaryFloat( float *pOutput, const float *pInput, uint32_t nCount, SIRSIMDUnaryOp eOp ) noexcept
+{
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		switch ( eOp ) {
+		case SIRSIMDUnaryOp::Negate:
+			pOutput[i] = -pInput[i];
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+void SIRSIMDScalar::mathMultiplyFloat( float *pC, const float *pA, const float *pB, uint32_t nRowsA, uint32_t nInner, uint32_t nColsB ) noexcept
+{
+	for ( uint32_t r = 0; r < nRowsA; ++r ) {
+		for ( uint32_t c = 0; c < nColsB; ++c ) {
+			float acc = 0.0f;
+			for ( uint32_t k = 0; k < nInner; ++k ) {
+				acc += pA[r * nInner + k] * pB[k * nColsB + c];
+			}
+			pC[r * nColsB + c] = acc;
+		}
+	}
+}
+
+bool SIRSIMDScalar::mathEqualFloat( const float *pLeft, const float *pRight, uint32_t nCount ) noexcept
+{
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		if ( pLeft[i] != pRight[i] ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+void SIRSIMDScalar::mathTransposeFloat( float *pOutput, const float *pInput, uint32_t nRows, uint32_t nCols ) noexcept
+{
+	for ( uint32_t r = 0; r < nRows; ++r ) {
+		for ( uint32_t c = 0; c < nCols; ++c ) {
+			pOutput[c * nRows + r] = pInput[r * nCols + c];
+		}
+	}
 }

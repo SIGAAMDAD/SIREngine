@@ -1,47 +1,54 @@
-#include <Core/SIRApplication.h>
+#include <Core/Platform/Shared/SIRApplication.h>
+
+class SIRApplicationTestHost final : public SIRApplication
+{
+public:
+	explicit SIRApplicationTestHost( const SIRApplicationProfile& profile ) noexcept
+		: SIRApplication( profile )
+	{
+	}
+
+	uint32_t getPumpCount( void ) const noexcept
+	{
+		return m_nPumpCount;
+	}
+
+protected:
+	bool initializePlatform( void ) noexcept override
+	{
+		return true;
+	}
+
+	void shutdownPlatform( void ) noexcept override
+	{
+	}
+
+	void pump( void ) noexcept override
+	{
+		++m_nPumpCount;
+		requestExit( -1 );
+	}
+
+	void wait( uint32_t nMilliseconds ) noexcept override
+	{
+		static_cast<void>( nMilliseconds );
+	}
+
+private:
+	uint32_t m_nPumpCount = 0;
+};
 
 int main( void )
 {
-	SIRApplication application;
-
-	if ( application.getState() != AppUninitialized || application.getTickCount() != 0 || application.getFrameDeltaSeconds() != 0.0f ||
-	     application.getElapsedSeconds() != 0.0 || application.tick() ) {
+	SIRApplicationProfile profile{};
+	profile.Memory = { 32ULL << 20U, 24ULL << 20U, 1ULL << 20U, 16 };
+	profile.bHeadless = true;
+	SIRApplicationTestHost application( profile );
+	if ( !application.initialize() ) {
 		return 1;
 	}
-
-	if ( !application.initialize() || application.getState() != AppReady ) {
+	if ( application.run() != -1 || application.getPumpCount() != 1 ) {
 		return 2;
 	}
-
-	if ( application.initialize() ) {
-		return 3;
-	}
-
-	for ( uint32_t iTick = 1; iTick <= 32; ++iTick ) {
-		if ( !application.tick() || application.getTickCount() != iTick ) {
-			return 4;
-		}
-	}
-
-	if ( !application.tick( 0.125f ) || application.getFrameDeltaSeconds() != 0.125f || application.getElapsedSeconds() != 0.125 ) {
-		return 8;
-	}
-
-	const double dElapsedBeforeTimedTick = application.getElapsedSeconds();
-	if ( !application.tickTimed() || application.getFrameDeltaSeconds() < 0.0f ||
-	     application.getElapsedSeconds() < dElapsedBeforeTimedTick || application.getTickCount() != 34 ) {
-		return 9;
-	}
-
-	application.shutdown();
-	if ( application.getState() != AppStopped || application.tick() ) {
-		return 5;
-	}
-
-	if ( application.initialize() ) {
-		return 6;
-	}
-
-	application.shutdown();
-	return application.getTickCount() == 34 && !application.tickTimed() ? 0 : 7;
+	return 0;
 }

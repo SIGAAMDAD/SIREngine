@@ -1,10 +1,21 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_QUEUE_H__
 #define __SIR_QUEUE_H__
 
-#include <Core/Containers/Detail/SIRContainerValidation.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -12,6 +23,9 @@
 	#pragma once
 #endif
 // clang-format on
+
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+
 
 #include <Core/Containers/Adaptors/SIRRingBuffer.h>
 #include <utility>
@@ -23,31 +37,60 @@ class SIRQueue
 public:
 	using size_type = uint32_t;
 
-	bool empty( void ) const noexcept
+	constexpr bool empty( void ) const noexcept
 	{
 		return size() == 0;
 	}
 
 	using value_type = T;
 
-	bool full( void ) const noexcept
+	explicit SIRQueue( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
+		: m_ring( pAllocator )
+	{
+	}
+
+	SIRQueue( const SIRQueue& rOther ) = default;
+	SIRQueue( const SIRQueue& rOther, const SIRContainerAllocator *pAllocator )
+		: m_ring( rOther.m_ring, pAllocator )
+	{
+	}
+	SIRQueue( SIRQueue&& rOther ) noexcept = default;
+	SIRQueue& operator=( const SIRQueue& rOther ) = default;
+	SIRQueue& operator=( SIRQueue&& rOther ) noexcept = default;
+	~SIRQueue( void ) noexcept = default;
+
+	static constexpr bool CAN_FALLIBLE_COPY = SIRRingBuffer<T>::CAN_FALLIBLE_COPY;
+
+	bool try_copy_from( const SIRQueue& rOther ) noexcept
+	{
+		return m_ring.try_copy_from( rOther.m_ring );
+	}
+
+	static bool try_clone_construct( SIRQueue *pDestination, const SIRQueue& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRQueue( rSource.m_ring.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRQueue();
+		return false;
+	}
+
+
+
+	constexpr bool full( void ) const noexcept
 	{
 		return m_ring.full();
 	}
 
-	T *back( void ) noexcept
+	constexpr T *back( void ) noexcept
 	{
 		return m_ring.back();
 	}
 
-	const T *back( void ) const noexcept
+	constexpr const T *back( void ) const noexcept
 	{
 		return m_ring.back();
-	}
-
-	explicit SIRQueue( const SIRContainerAllocator *pAllocator ) noexcept
-		: m_ring( pAllocator )
-	{
 	}
 
 	bool initialize( uint32_t nCapacity ) noexcept
@@ -55,22 +98,22 @@ public:
 		return m_ring.initialize( nCapacity );
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_ring.size();
 	}
 
-	uint32_t capacity( void ) const noexcept
+	constexpr uint32_t capacity( void ) const noexcept
 	{
 		return m_ring.capacity();
 	}
 
-	const T *front( void ) const noexcept
+	constexpr const T *front( void ) const noexcept
 	{
 		return m_ring.front();
 	}
 
-	T *front( void ) noexcept
+	constexpr T *front( void ) noexcept
 	{
 		return m_ring.front();
 	}
@@ -136,22 +179,24 @@ public:
 	}
 
 	// Non-owning peek; nullptr signifies an empty adapter.
-	T *try_peek( void ) noexcept
+	constexpr bool try_peek( T *& rpValue ) noexcept
 	{
-		return front();
+		rpValue = front();
+		return rpValue != nullptr;
 	}
 
-	const T *try_peek( void ) const noexcept
+	constexpr bool try_peek( const T *& rpValue ) const noexcept
 	{
-		return front();
+		rpValue = front();
+		return rpValue != nullptr;
 	}
 
 	bool try_pop_value( T *pOutput ) noexcept
 	{
 		static_assert( std::is_nothrow_move_assignable<T>::value, "Pop into value requires noexcept move assignment" );
-		SIR_CONTAINER_REQUIRE( !( pOutput == nullptr ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( pOutput == nullptr ), false );
 		T *pValue = front();
-		SIR_CONTAINER_REQUIRE( !( pValue == nullptr ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( pValue == nullptr ), false );
 		*pOutput = std::move( *pValue );
 		return pop();
 	}

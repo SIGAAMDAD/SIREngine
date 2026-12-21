@@ -15,7 +15,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Memory/Shared/SIRSharedMemoryPool.h>
 #include <Core/Memory/SIRMemorySegment.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 
 SIRSharedMemoryPool::SIRSharedMemoryPool( void )
 	: m_pSegment( nullptr ),
@@ -32,9 +32,26 @@ bool SIRSharedMemoryPool::init( SIRMemorySegment *pSegment )
 	if ( pSegment->getReservedBytes() > UINTPTR_MAX || pSegment->getPageSize() > UINTPTR_MAX ) {
 		return false;
 	}
+	if ( !pSegment->tryClaimAllocator( this ) ) {
+		return false;
+	}
 	m_pSegment = pSegment;
 	m_nPageBytes = static_cast<uintptr_t>( pSegment->getPageSize() );
 	m_nCapacity = static_cast<uintptr_t>( pSegment->getReservedBytes() );
+	return true;
+}
+
+bool SIRSharedMemoryPool::shutdown( void )
+{
+	if ( m_pSegment == nullptr || m_nCursor != 0 || m_pSegment->getCommittedBytes() != 0 ) {
+		return false;
+	}
+	if ( !m_pSegment->releaseAllocator( this ) ) {
+		return false;
+	}
+	m_pSegment = nullptr;
+	m_nPageBytes = 0;
+	m_nCapacity = 0;
 	return true;
 }
 

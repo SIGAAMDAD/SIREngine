@@ -1,13 +1,36 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIR_FROZEN_INTEGER_MAP_H__
-#define __SIR_FROZEN_INTEGER_MAP_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-#include <Core/Algorithms/SIRBitOps.h>
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_FROZENINTEGERMAP_H__
+#define __SIR_FROZENINTEGERMAP_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+#include <cstdlib>
+#include <Core/Base/SIRAssertCore.h>
+
+#include <Core/Base/SIRBitOps.h>
 #include <Core/Algorithms/SIRAlgorithms.h>
 #include <Core/SIMD/SIRSIMD.h>
-#include <Core/SIRPCH.h>
+
 #include <Core/Containers/Associative/Hashed/SIRDirectIntegerMap.h>
 #include <Core/Containers/Sequences/SIRVector.h>
 #include <Core/Containers/Sequences/SIRVectorAppendWriter.h>
@@ -25,9 +48,15 @@ template <typename Key, bool bAccelerateSparse>
 class SIRFrozenIntegerMapSparseStorage
 {
 protected:
-	explicit SIRFrozenIntegerMapSparseStorage( const SIRContainerAllocator * ) noexcept
+	explicit constexpr SIRFrozenIntegerMapSparseStorage( const SIRContainerAllocator * ) noexcept
 	{
 	}
+	constexpr SIRFrozenIntegerMapSparseStorage( const SIRFrozenIntegerMapSparseStorage& ) noexcept = default;
+	constexpr SIRFrozenIntegerMapSparseStorage( SIRFrozenIntegerMapSparseStorage&& ) noexcept = default;
+	constexpr SIRFrozenIntegerMapSparseStorage& operator=( const SIRFrozenIntegerMapSparseStorage& ) noexcept = default;
+	constexpr SIRFrozenIntegerMapSparseStorage& operator=( SIRFrozenIntegerMapSparseStorage&& ) noexcept = default;
+	~SIRFrozenIntegerMapSparseStorage( void ) = default;
+
 };
 
 template <typename Key>
@@ -38,6 +67,15 @@ protected:
 		: m_directory( pAllocator )
 	{
 	}
+
+
+
+
+	SIRFrozenIntegerMapSparseStorage( const SIRFrozenIntegerMapSparseStorage& ) = default;
+	SIRFrozenIntegerMapSparseStorage( SIRFrozenIntegerMapSparseStorage&& ) = default;
+	SIRFrozenIntegerMapSparseStorage& operator=( const SIRFrozenIntegerMapSparseStorage& ) = default;
+	SIRFrozenIntegerMapSparseStorage& operator=( SIRFrozenIntegerMapSparseStorage&& ) = default;
+	~SIRFrozenIntegerMapSparseStorage( void ) = default;
 
 	SIRVector<uint32_t> m_directory;
 	uint32_t m_nSparseInverse = 0;
@@ -51,11 +89,9 @@ template <typename Key, typename V, bool bAccelerateSparse = false>
 class SIRFrozenIntegerMap : private SIRFrozenIntegerMapSparseStorage<Key, bAccelerateSparse>
 {
 	static_assert( std::is_integral<Key>::value && std::is_unsigned<Key>::value, "SIRFrozenIntegerMap keys must be unsigned integers" );
-	static_assert(
-		std::is_nothrow_copy_constructible<V>::value && std::is_nothrow_move_constructible<V>::value && std::is_nothrow_copy_assignable<V>::value &&
-			std::is_nothrow_move_assignable<V>::value,
-		"Frozen values require nonthrowing copy/move"
-	);
+	static_assert( std::is_nothrow_copy_constructible<V>::value && std::is_nothrow_move_constructible<V>::value && std::is_nothrow_copy_assignable<V>::value &&
+					   std::is_nothrow_move_assignable<V>::value,
+		"Frozen values require nonthrowing copy/move" );
 
 public:
 	struct Entry
@@ -66,13 +102,13 @@ public:
 
 	struct EntryLess
 	{
-		bool operator()( const Entry& rLeft, const Entry& rRight ) const noexcept
+		constexpr bool operator()( const Entry& rLeft, const Entry& rRight ) const noexcept
 		{
 			return rLeft.key < rRight.key;
 		}
 	};
 
-	explicit SIRFrozenIntegerMap( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRFrozenIntegerMap( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: SIRFrozenIntegerMapSparseStorage<Key, bAccelerateSparse>( pAllocator ),
 		  m_pAllocator( pAllocator ),
 		  m_direct( pAllocator ),
@@ -80,6 +116,98 @@ public:
 		  m_values( pAllocator )
 	{
 	}
+
+	static constexpr bool CAN_FALLIBLE_COPY = SIRLifetimeCopyTraits<V>::CAN_COPY;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRFrozenIntegerMap, CAN_FALLIBLE_COPY>::Type;
+
+	SIRFrozenIntegerMap( CopyArgument rOther )
+		: SIRFrozenIntegerMap( rOther.m_pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRFrozenIntegerMap( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRFrozenIntegerMap( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRFrozenIntegerMap& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRFrozenIntegerMap *pDestination, const SIRFrozenIntegerMap& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRFrozenIntegerMap( rSource.m_pAllocator );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRFrozenIntegerMap();
+		return false;
+	}
+
+	bool try_copy_from( const SIRFrozenIntegerMap& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRFrozenIntegerMap replacement( m_pAllocator );
+		if ( !replacement.m_direct.try_copy_from( rOther.m_direct ) ) {
+			return false;
+		}
+		if ( !replacement.m_keys.try_copy_from( rOther.m_keys ) ) {
+			return false;
+		}
+		if ( !replacement.m_values.try_copy_from( rOther.m_values ) ) {
+			return false;
+		}
+		replacement.m_bDense = rOther.m_bDense;
+		replacement.m_nSize = rOther.m_nSize;
+		if constexpr ( bAccelerateSparse ) {
+			if ( !replacement.m_directory.try_copy_from( rOther.m_directory ) ) {
+				return false;
+			}
+			replacement.m_nSparseInverse = rOther.m_nSparseInverse;
+			replacement.m_nSparseFirst = rOther.m_nSparseFirst;
+			replacement.m_nSparseShift = rOther.m_nSparseShift;
+			replacement.m_nDirectoryShift = rOther.m_nDirectoryShift;
+			replacement.m_nDirectoryLast = rOther.m_nDirectoryLast;
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRFrozenIntegerMap( SIRFrozenIntegerMap&& rOther ) noexcept
+		: SIRFrozenIntegerMap( rOther.m_pAllocator )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRFrozenIntegerMap& operator=( SIRFrozenIntegerMap&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_direct = std::move( rOther.m_direct );
+			m_keys = std::move( rOther.m_keys );
+			m_values = std::move( rOther.m_values );
+			m_bDense = std::exchange( rOther.m_bDense, false );
+			m_nSize = std::exchange( rOther.m_nSize, 0u );
+			m_pAllocator = rOther.m_pAllocator;
+			if constexpr ( bAccelerateSparse ) {
+				this->m_directory = std::move( rOther.m_directory );
+				this->m_nSparseInverse = std::exchange( rOther.m_nSparseInverse, 0 );
+				this->m_nSparseFirst = std::exchange( rOther.m_nSparseFirst, 0 );
+				this->m_nSparseShift = std::exchange( rOther.m_nSparseShift, 0 );
+				this->m_nDirectoryShift = std::exchange( rOther.m_nDirectoryShift, 0 );
+				this->m_nDirectoryLast = std::exchange( rOther.m_nDirectoryLast, 0 );
+			}
+		}
+		return *this;
+	}
+
+	~SIRFrozenIntegerMap( void ) noexcept = default;
+
 
 	bool try_build( const Entry *pEntries, uint32_t nCount ) noexcept
 	{
@@ -279,17 +407,43 @@ public:
 		}
 	}
 
-	uint32_t size( void ) const noexcept
+	uint32_t count( Key nKey ) const noexcept
+	{
+		return contains( nKey ) ? 1u : 0u;
+	}
+
+	V get_or( Key nKey, const V& rFallback ) const
+	{
+		const V *pValue = find( nKey );
+		return pValue != nullptr ? *pValue : rFallback;
+	}
+
+	const V& at( Key nKey ) const
+	{
+		const V *pValue = find( nKey );
+		if ( pValue == nullptr ) {
+			SIR_ASSERT( pValue != nullptr && "SIRFrozenIntegerMap::at: key not found" );
+			std::abort();
+		}
+		return *pValue;
+	}
+
+	const V& operator[]( Key nKey ) const
+	{
+		return at( nKey );
+	}
+
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize;
 	}
 
-	bool empty( void ) const noexcept
+	constexpr bool empty( void ) const noexcept
 	{
 		return m_nSize == 0;
 	}
 
-	bool uses_direct_index( void ) const noexcept
+	constexpr bool uses_direct_index( void ) const noexcept
 	{
 		return m_bDense;
 	}
@@ -351,4 +505,4 @@ private:
 	bool m_bDense = false;
 	uint32_t m_nSize = 0;
 };
-#endif // __SIR_FROZEN_INTEGER_MAP_H__
+#endif // __SIR_FROZENINTEGERMAP_H__

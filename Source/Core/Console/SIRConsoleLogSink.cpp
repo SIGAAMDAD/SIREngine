@@ -15,108 +15,47 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Console/SIRConsoleLogSink.h>
 
-static uint32_t ringAdvance( uint32_t iPosition, uint32_t nBytes, uint32_t nCapacity ) noexcept
+bool SIRConsoleLogSink::initialize( uint32_t nCapacity, SIRStringPool& rBlobPool ) noexcept
 {
-	const uint32_t nRemaining = 2U * nCapacity - iPosition;
-	return nBytes >= nRemaining ? nBytes - nRemaining : iPosition + nBytes;
-}
-
-static uint32_t ringOffset( uint32_t iPosition, uint32_t nCapacity ) noexcept
-{
-	return iPosition >= nCapacity ? iPosition - nCapacity : iPosition;
-}
-
-static uint32_t ringUsed( uint32_t iRead, uint32_t iWrite, uint32_t nCapacity ) noexcept
-{
-	return iWrite >= iRead ? iWrite - iRead : 2U * nCapacity - ( iRead - iWrite );
-}
-
-bool SIRConsoleLogSink::initialize( uint32_t nCapacity, const SIRContainerAllocator *pAllocator, uint32_t nTextBytes ) noexcept
-{
-	shutdown();
-	const uint32_t nCount = nCapacity > s_nMaxRecords ? s_nMaxRecords : nCapacity;
-	if ( !nCount || nTextBytes > UINT32_MAX / 2U ) {
+	if ( !rBlobPool.isInitialized() || rBlobPool.getScope() != SIRStringPoolScope::ScopedBlob || nCapacity == 0 ) {
 		return false;
 	}
-	const uint32_t nTextCapacity = nTextBytes ? nTextBytes : nCount * 256U;
-	m_Records = SIRVector<PackedRecord>( pAllocator );
-	m_Text = SIRVector<char>( pAllocator );
-	if ( !m_Records.resize( nCount ) || !m_Text.resize( nTextCapacity ) ) {
-		shutdown();
-		return false;
-	}
-	m_nCapacity = nCount;
-	return true;
-}
-
-void SIRConsoleLogSink::shutdown( void ) noexcept
-{
 	reset();
-	m_nCapacity = 0;
-	m_Records = SIRVector<PackedRecord>( nullptr );
-	m_Text = SIRVector<char>( nullptr );
-}
-
-uint32_t SIRConsoleLogSink::writeText( uint32_t iPosition, SIRStringView text ) noexcept
-{
-	if ( text.empty() ) {
-		return iPosition;
-	}
-	const uint32_t iOffset = ringOffset( iPosition, m_Text.size() );
-	const uint32_t nRemaining = m_Text.size() - iOffset;
-	const uint32_t nFirst = text.size() < nRemaining ? text.size() : nRemaining;
-	memcpy( m_Text.data() + iOffset, text.data(), nFirst );
-	if ( nFirst < text.size() ) {
-		memcpy( m_Text.data(), text.data() + nFirst, text.size() - nFirst );
-	}
-	return ringAdvance( iPosition, text.size(), m_Text.size() );
-}
-
-uint32_t SIRConsoleLogSink::readText( uint32_t iPosition, char *pOutput, uint32_t nBytes ) const noexcept
-{
-	if ( !nBytes ) {
-		return iPosition;
-	}
-	const uint32_t iOffset = ringOffset( iPosition, m_Text.size() );
-	const uint32_t nRemaining = m_Text.size() - iOffset;
-	const uint32_t nFirst = nBytes < nRemaining ? nBytes : nRemaining;
-	memcpy( pOutput, m_Text.data() + iOffset, nFirst );
-	if ( nFirst < nBytes ) {
-		memcpy( pOutput + nFirst, m_Text.data(), nBytes - nFirst );
-	}
-	return ringAdvance( iPosition, nBytes, m_Text.size() );
+	m_pBlobPool = &rBlobPool;
+	m_nCapacity = nCapacity > s_nMaxRecords ? s_nMaxRecords : nCapacity;
+	return true;
 }
 
 SIRLogSinkResult SIRConsoleLogSink::write( const SIRLogRecord& record ) noexcept
 {
-	const uint32_t iWrite = m_nWrite.load( std::memory_order_relaxed );
-	const uint32_t iRead = m_nRead.load( std::memory_order_acquire );
-	if ( !m_nCapacity || ringUsed( iRead, iWrite, m_nCapacity ) >= m_nCapacity ) {
+	const uint32_t nWrite = m_nWrite.load( std::memory_order_relaxed );
+	const uint32_t nRead = m_nRead.load( std::memory_order_acquire );
+	if ( m_nCapacity == 0 || nWrite - nRead >= m_nCapacity ) {
 		return SIRLogSinkResult::LogSinkFull;
 	}
-	const SIRStringView message = record.Message.substr( 0, 512 );
-	const SIRStringView source = record.Source.substr( 0, 256 );
-	const SIRStringView function = record.Function.substr( 0, 128 );
-	const uint32_t nBytes = message.size() + source.size() + function.size();
-	const uint32_t iTextRead = m_iTextRead.load( std::memory_order_acquire );
-	if ( nBytes > m_Text.size() - ringUsed( iTextRead, m_iTextWrite, m_Text.size() ) ) {
-		return SIRLogSinkResult::LogSinkFull;
+	SIRConsoleLogRecord candidate;
+	SIR_CHECK( candidate.message.tryBindPool( *m_pBlobPool ) );
+	SIR_CHECK( candidate.source.tryBindPool( *m_pBlobPool ) );
+	SIR_CHECK( candidate.function.tryBindPool( *m_pBlobPool ) );
+	candidate.metadata = record;
+	candidate.metadata.Message = {};
+	candidate.metadata.Source = {};
+	candidate.metadata.Function = {};
+	const uint32_t nBytes = std::min( record.Message.getSize(), candidate.message.getCapacity() );
+	if ( !candidate.source.tryAssign( record.Source.substr( 0, candidate.source.getCapacity() ) ) ||
+		 !candidate.function.tryAssign( record.Function.substr( 0, candidate.function.getCapacity() ) ) ||
+		 !candidate.message.tryAssign( record.Message.substr( 0, nBytes ) ) ) {
+		return SIRLogSinkResult::LogSinkError;
 	}
-	PackedRecord& rDestination = m_Records[ringOffset( iWrite, m_nCapacity )];
-	rDestination.metadata = record;
-	rDestination.metadata.Message = {};
-	rDestination.metadata.Source = {};
-	rDestination.metadata.Function = {};
-	rDestination.nMessageBytes = static_cast<uint16_t>( message.size() );
-	rDestination.nSourceBytes = static_cast<uint16_t>( source.size() );
-	rDestination.nFunctionBytes = static_cast<uint16_t>( function.size() );
-	if ( message.size() != record.Message.size() ) {
-		rDestination.metadata.nFlags |= static_cast<uint8_t>( SIRLogRecordFlag::LogTruncated );
+	if ( nBytes != record.Message.getSize() ) {
+		candidate.metadata.nFlags |= static_cast<uint8_t>( SIRLogRecordFlag::LogTruncated );
 	}
-	m_iTextWrite = writeText( m_iTextWrite, message );
-	m_iTextWrite = writeText( m_iTextWrite, source );
-	m_iTextWrite = writeText( m_iTextWrite, function );
-	m_nWrite.store( ringAdvance( iWrite, 1, m_nCapacity ), std::memory_order_release );
+	SIRConsoleLogRecord& rDestination = m_Records[nWrite % m_nCapacity];
+	SIR_CHECK( rDestination.message.tryBindPool( *m_pBlobPool ) );
+	SIR_CHECK( rDestination.source.tryBindPool( *m_pBlobPool ) );
+	SIR_CHECK( rDestination.function.tryBindPool( *m_pBlobPool ) );
+	rDestination = std::move( candidate );
+	m_nWrite.store( nWrite + 1, std::memory_order_release );
 	return SIRLogSinkResult::LogSinkOk;
 }
 
@@ -127,36 +66,35 @@ SIRLogSinkResult SIRConsoleLogSink::flush( void ) noexcept
 
 uint32_t SIRConsoleLogSink::drain( SIRConsoleLogRecord *pRecords, uint32_t nCapacity ) noexcept
 {
-	if ( !pRecords || !m_nCapacity ) {
+	if ( pRecords == nullptr )
 		return 0;
+	const uint32_t nRead = m_nRead.load( std::memory_order_relaxed );
+	const uint32_t nWrite = m_nWrite.load( std::memory_order_acquire );
+	const uint32_t nCount = ( nWrite - nRead ) < nCapacity ? ( nWrite - nRead ) : nCapacity;
+	uint32_t nDrained = 0;
+	for ( ; nDrained < nCount; ++nDrained ) {
+		SIRConsoleLogRecord& rRecord = pRecords[nDrained];
+		if ( !rRecord.message.empty() || !rRecord.source.empty() || !rRecord.function.empty() ) {
+			break;
+		}
+		SIR_CHECK( rRecord.message.tryBindPool( *m_pBlobPool ) );
+		SIR_CHECK( rRecord.source.tryBindPool( *m_pBlobPool ) );
+		SIR_CHECK( rRecord.function.tryBindPool( *m_pBlobPool ) );
+		rRecord = std::move( m_Records[( nRead + nDrained ) % m_nCapacity] );
 	}
-	uint32_t iRead = m_nRead.load( std::memory_order_relaxed );
-	const uint32_t iWrite = m_nWrite.load( std::memory_order_acquire );
-	const uint32_t nAvailable = ringUsed( iRead, iWrite, m_nCapacity );
-	const uint32_t nCount = nAvailable < nCapacity ? nAvailable : nCapacity;
-	uint32_t iTextRead = m_iTextRead.load( std::memory_order_relaxed );
-	for ( uint32_t i = 0; i < nCount; ++i ) {
-		const PackedRecord& rSource = m_Records[ringOffset( iRead, m_nCapacity )];
-		SIRConsoleLogRecord& rDestination = pRecords[i];
-		rDestination.metadata = rSource.metadata;
-		rDestination.message.resize( rSource.nMessageBytes );
-		rDestination.source.resize( rSource.nSourceBytes );
-		rDestination.function.resize( rSource.nFunctionBytes );
-		iTextRead = readText( iTextRead, rDestination.message.data(), rSource.nMessageBytes );
-		iTextRead = readText( iTextRead, rDestination.source.data(), rSource.nSourceBytes );
-		iTextRead = readText( iTextRead, rDestination.function.data(), rSource.nFunctionBytes );
-		iRead = ringAdvance( iRead, 1, m_nCapacity );
-	}
-	// Both text and metadata are consumed before either range is reused.
-	m_iTextRead.store( iTextRead, std::memory_order_release );
-	m_nRead.store( iRead, std::memory_order_release );
-	return nCount;
+	m_nRead.store( nRead + nDrained, std::memory_order_release );
+	return nDrained;
 }
 
 void SIRConsoleLogSink::reset( void ) noexcept
 {
+	for ( uint32_t iRecord = 0; iRecord < m_nCapacity; ++iRecord ) {
+		m_Records[iRecord].message.clear();
+		m_Records[iRecord].source.clear();
+		m_Records[iRecord].function.clear();
+	}
+	m_nCapacity = 0;
+	m_pBlobPool = nullptr;
 	m_nRead.store( 0, std::memory_order_relaxed );
 	m_nWrite.store( 0, std::memory_order_relaxed );
-	m_iTextRead.store( 0, std::memory_order_relaxed );
-	m_iTextWrite = 0;
 }

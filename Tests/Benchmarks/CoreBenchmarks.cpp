@@ -1,32 +1,25 @@
-#include <Core/SIRApplication.h>
+#include <Core/Scheduling/SIRPublishedState.h>
 #include <benchmark/benchmark.h>
 
-static void SIRBenchmarkApplicationTick( benchmark::SIRState& benchmarkState )
+struct SIRBenchmarkSnapshot
 {
-	SIRApplication application;
-	if ( !application.initialize() ) {
-		benchmarkState.SkipWithError( "SIRApplication initialization failed" );
-		return;
-	}
+	uint64_t nFrame;
+};
 
+static void SIRBenchmarkPublishedStateWrite( benchmark::State& benchmarkState )
+{
+	SIRPublishedState<SIRBenchmarkSnapshot, 3> publishedState;
 	for ( auto _ : benchmarkState ) {
-		( void )_;
-		benchmark::DoNotOptimize( application.tick() );
+		static_cast<void>( _ );
+		SIRBenchmarkSnapshot *pSnapshot = nullptr;
+		if ( !publishedState.beginWrite( &pSnapshot ) ) {
+			benchmarkState.SkipWithError( "SIRPublishedState write reservation failed" );
+			return;
+		}
+		++pSnapshot->nFrame;
+		benchmark::DoNotOptimize( publishedState.commitWrite() );
 	}
-
-	benchmark::DoNotOptimize( application.getTickCount() );
+	benchmark::DoNotOptimize( publishedState.getRevision() );
 }
 
-static void SIRBenchmarkApplicationLifecycle( benchmark::SIRState& benchmarkState )
-{
-	for ( auto _ : benchmarkState ) {
-		( void )_;
-		SIRApplication application;
-		benchmark::DoNotOptimize( application.initialize() );
-		application.shutdown();
-		benchmark::ClobberMemory();
-	}
-}
-
-BENCHMARK( SIRBenchmarkApplicationTick );
-BENCHMARK( SIRBenchmarkApplicationLifecycle );
+BENCHMARK( SIRBenchmarkPublishedStateWrite );

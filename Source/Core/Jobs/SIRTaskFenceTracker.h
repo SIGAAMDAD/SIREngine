@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_TASK_FENCE_TRACKER_H__
-#define __SIR_TASK_FENCE_TRACKER_H__
+#ifndef __SIR_TASKFENCETRACKER_H__
+#define __SIR_TASKFENCETRACKER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Jobs/SIRTaskTypes.h>
-#include <thread>
+#include <Core/Platform/Shared/Threading/SIRThread.h>
 
 class SIRMemoryManager;
 class SIRTaskScheduler;
@@ -55,6 +55,8 @@ public:
 	bool shutdown( void ) noexcept;
 	bool hasCapacity( void ) const noexcept;
 	uint32_t getPendingCount( void ) const noexcept;
+	// Actual observed native progress only. Device-loss cleanup never advances it.
+	bool getObservedCompletion( uint64_t& rnValue ) const noexcept;
 
 	// Register while the callback is RUNNING (before issuing native work), or
 	// after it returns PENDING. Values must be nondecreasing and above the last
@@ -68,7 +70,8 @@ public:
 	// tasks runnable only after pfnFinalize has returned true.
 	bool advanceCompleted( uint64_t nCompletedFence, SIRTaskResult eResult, uint32_t *pnAcknowledged ) noexcept;
 	// SIRDevice-loss path. Valid only AFTER all native work has been quiesced;
-	// invokes finalizers before failing remaining deferred tasks.
+	// invokes finalizers before failing remaining deferred tasks. The tracker
+	// stops accepting new work; a retry uses failQuiesced again.
 	bool failQuiesced( uint32_t *pnAcknowledged ) noexcept;
 
 private:
@@ -77,7 +80,7 @@ private:
 
 	SIRTaskScheduler *m_pScheduler;
 	SIRTaskFenceRecord *m_pRecords;
-	std::thread::id m_OwnerThread;
+	SIRThreadId m_OwnerThread;
 	SIRTaskExecutor m_eProvider;
 	uint64_t m_nLastTrackedFence;
 	uint64_t m_nCompletedFence;
@@ -85,8 +88,9 @@ private:
 	uint32_t m_nHead;
 	uint32_t m_nPending;
 	bool m_bDraining;
+	bool m_bQuiesced = false;
 	bool m_bInitialized;
 	bool m_bEverInitialized;
 };
 
-#endif // __SIR_TASK_FENCE_TRACKER_H__
+#endif // __SIR_TASKFENCETRACKER_H__

@@ -1,13 +1,33 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIRRADIXTRIE_H__
-#define __SIRRADIXTRIE_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_RADIXTRIE_H__
+#define __SIR_RADIXTRIE_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include <Core/Containers/Detail/SIRContainerValidation.h>
 #include <Core/Algorithms/SIRMemoryOps.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 #include <Core/Containers/Sequences/SIRVector.h>
 #include <Core/Memory/Storage/SIRRawStorage.h>
 #include <string.h>
@@ -15,6 +35,8 @@
 #include <type_traits>
 #include <utility>
 #include <Core/SIMD/SIRSIMD.h>
+#include <Core/SIMD/SIRSIMDInline.h>
+#include <Core/Base/SIRBitOps.h>
 #include <stdint.h>
 
 // Path-compressed byte-key radix trie. Each edge stores a nonempty byte run;
@@ -78,22 +100,23 @@ public:
 
 		// Inline labels cover the first sixteen edges. Larger nodes use one
 		// direct byte-to-slot table; no additional mid-tier allocation.
-		void try_build_lookup( void ) noexcept
+		bool try_build_lookup( void ) noexcept
 		{
 			const uint32_t nCount = edges.size();
 			if ( m_pLookup != nullptr || nCount <= sizeof( m_szFirst ) ) {
-				return;
+				return true;
 			}
 			void *pMemory = nullptr;
 			if ( SIRRawStorage::tryAllocate( edges.get_allocator(), LOOKUP_BYTES, alignof( uint8_t ), &pMemory ) != true ) {
-				return;
+				return false;
 			}
 			uint8_t *pNew = static_cast<uint8_t *>( pMemory );
 			memset( pNew, 0, LOOKUP_BYTES );
 			for ( uint32_t iEdge = 0; iEdge < nCount; ++iEdge ) {
-				pNew[edges[iEdge].nFirst] = static_cast<uint8_t>( iEdge + 1 );
+				pNew[edges.data()[iEdge].nFirst] = static_cast<uint8_t>( iEdge + 1 );
 			}
 			m_pLookup = pNew;
+			return true;
 		}
 
 		void record_edge( uint8_t nFirst, uint32_t iIndex ) noexcept
@@ -103,7 +126,7 @@ public:
 				return;
 			}
 			if ( m_pLookup == nullptr ) {
-				try_build_lookup();
+				( void )try_build_lookup();
 			} else {
 				m_pLookup[nFirst] = static_cast<uint8_t>( iIndex + 1 );
 			}
@@ -123,7 +146,8 @@ public:
 				return m_szFirst[0] == nFirst ? 0 : UINT32_MAX;
 			}
 			if ( nCount <= sizeof( m_szFirst ) ) {
-				return SIRSIMD::getKernels().findByte( m_szFirst, nCount, nFirst );
+				const uint32_t nMask = SIRSIMDInline::matchMask( m_szFirst, sizeof( m_szFirst ), nFirst ) & ( ( 1u << nCount ) - 1u );
+				return nMask != 0 ? SIRBitOps::firstBit32( nMask ) : UINT32_MAX;
 			}
 			for ( uint32_t iEdge = 0; iEdge < nCount; ++iEdge ) {
 				if ( edges[iEdge].nFirst == nFirst ) {
@@ -148,7 +172,7 @@ public:
 		}
 	};
 
-	explicit SIRRadixTrie( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRRadixTrie( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_pAllocator( pAllocator ),
 		  m_edgePool( pAllocator ),
 		  m_nodes( pAllocator ),
@@ -158,9 +182,148 @@ public:
 		static_assert( std::is_nothrow_move_constructible<T>::value, "Radix trie nodes require noexcept moves" );
 	}
 
-	uint32_t size( void ) const noexcept
+	static constexpr bool CAN_FALLIBLE_COPY = SIRLifetimeCopyTraits<T>::CAN_COPY && std::is_nothrow_move_constructible<T>::value;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRRadixTrie, CAN_FALLIBLE_COPY>::Type;
+
+	SIRRadixTrie( CopyArgument rOther )
+		: SIRRadixTrie( rOther.m_pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRRadixTrie( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRRadixTrie( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRRadixTrie& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRRadixTrie *pDestination, const SIRRadixTrie& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRRadixTrie( rSource.m_pAllocator );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRRadixTrie();
+		return false;
+	}
+
+	bool try_copy_from( const SIRRadixTrie& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Trie cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRRadixTrie replacement( m_pAllocator );
+		if ( !replacement.m_labels.try_copy_from( rOther.m_labels ) || !replacement.m_nodes.reserve( rOther.m_nodes.size() ) || !replacement.m_leafValues.reserve( rOther.m_leafValues.size() ) ) {
+			return false;
+		}
+		for ( const Node& rNode : rOther.m_nodes ) {
+			if ( !replacement.m_nodes.emplace_back( &replacement.m_edgePool.m_allocator ) ) {
+				return false;
+			}
+			Node& rNew = replacement.m_nodes.back();
+			if ( !rNew.edges.try_copy_from( rNode.edges ) || !clone_optional( rNew.value, rNode.value ) ) {
+				return false;
+			}
+			for ( uint32_t i = 0; i < rNew.edges.size(); ++i ) {
+				rNew.record_edge( rNew.edges[i].nFirst, i );
+			}
+		}
+		for ( const std::optional<T>& rValue : rOther.m_leafValues ) {
+			if ( !replacement.m_leafValues.emplace_back() || !clone_optional( replacement.m_leafValues.back(), rValue ) ) {
+				return false;
+			}
+		}
+		replacement.m_nSize = rOther.m_nSize;
+		*this = std::move( replacement );
+		return true;
+	}
+
+	SIRRadixTrie( SIRRadixTrie&& rOther ) noexcept
+		: SIRRadixTrie( rOther.m_pAllocator )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRRadixTrie& operator=( SIRRadixTrie&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			clear();
+			m_edgePool.transfer_from( rOther.m_edgePool );
+			m_pAllocator = rOther.m_pAllocator;
+			m_nodes = std::move( rOther.m_nodes );
+			m_leafValues = std::move( rOther.m_leafValues );
+			m_labels = std::move( rOther.m_labels );
+			m_nSize = std::exchange( rOther.m_nSize, 0u );
+			// Edge arrays refer to the embedded allocator, not to the old owner.
+			for ( Node& rNode : m_nodes ) {
+				rNode.edges.rebind_transferred_pool( &rOther.m_edgePool.m_allocator, &m_edgePool.m_allocator );
+			}
+		}
+		return *this;
+	}
+
+	~SIRRadixTrie( void ) noexcept = default;
+
+private:
+	static bool clone_optional( std::optional<T>& rDestination, const std::optional<T>& rSource ) noexcept
+	{
+		if ( !rSource ) {
+			return true;
+		}
+		alignas( T ) unsigned char szValue[sizeof( T )];
+		T *pValue = reinterpret_cast<T *>( szValue );
+		if ( !SIRLifetimeCopyTraits<T>::try_construct( pValue, *rSource ) ) {
+			return false;
+		}
+		rDestination.emplace( std::move( *pValue ) );
+		pValue->~T();
+		return true;
+	}
+
+public:
+
+
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize;
+	}
+
+	constexpr bool empty( void ) const noexcept
+	{
+		return m_nSize == 0;
+	}
+
+	bool contains( const void *pKey, size_t nBytes ) const noexcept
+	{
+		return find( pKey, nBytes ) != nullptr;
+	}
+
+	uint32_t count( const void *pKey, size_t nBytes ) const noexcept
+	{
+		return contains( pKey, nBytes ) ? 1u : 0u;
+	}
+
+	T get_or( const void *pKey, size_t nBytes, const T& rFallback ) const
+	{
+		const T *pValue = find( pKey, nBytes );
+		return pValue != nullptr ? *pValue : rFallback;
+	}
+
+	bool insert_or_assign( const void *pKey, size_t nBytes, const T& rValue )
+	{
+		T *pValue = find( pKey, nBytes );
+		if ( pValue != nullptr ) {
+			*pValue = rValue;
+			return true;
+		}
+		return insert( pKey, nBytes, rValue );
 	}
 
 	bool insert( const void *pKey, size_t nBytes, const T& value )
@@ -179,7 +342,7 @@ public:
 		uint32_t iNode = 0;
 		size_t iOffset = 0;
 		while ( iOffset < nBytes ) {
-			uint32_t iEdge = find_edge( m_nodes[iNode], pData[iOffset] );
+			uint32_t iEdge = m_nodes[iNode].find_edge( pData[iOffset] );
 			if ( iEdge == UINT32_MAX ) {
 				return add_edge( iNode, pData + iOffset, nBytes - iOffset, value );
 			}
@@ -211,7 +374,8 @@ public:
 
 	const T *find( const void *pKey, size_t nBytes ) const noexcept
 	{
-		return const_cast<SIRRadixTrie *>( this )->find( pKey, nBytes );
+		const std::optional<T> *pValue = find_value( pKey, nBytes );
+		return pValue != nullptr && *pValue ? &**pValue : nullptr;
 	}
 
 	bool erase( const void *pKey, size_t nBytes ) noexcept
@@ -237,8 +401,10 @@ public:
 	// The callback must not mutate the trie while enumeration is active.
 	// Returning a non-OK result aborts enumeration without mutating the trie.
 	template <typename Visitor>
-	bool try_for_each_key( Visitor& rVisitor )
+	bool try_for_each_key( Visitor& rVisitor ) noexcept
 	{
+		static_assert( std::is_nothrow_invocable_r<bool, Visitor&, uint8_t *, uint32_t, T *>::value,
+			"Trie visitor must be nonthrowing" );
 		if ( m_nodes.empty() ) {
 			return true;
 		}
@@ -340,11 +506,6 @@ private:
 		return m_leafValues.reserve( nGrowth < LEAF_TAG ? nGrowth : LEAF_TAG - 1 );
 	}
 
-	static uint32_t find_edge( const Node& node, uint8_t nFirst ) noexcept
-	{
-		return node.find_edge( nFirst );
-	}
-
 	static Edge make_edge( uint32_t iLabel, uint32_t nLength, uint32_t iChild, const uint8_t *pLabel ) noexcept
 	{
 		Edge edge{ iLabel, nLength, iChild, pLabel[0] };
@@ -386,8 +547,14 @@ private:
 		if ( nLimit == 0 ) {
 			return 0;
 		}
-		const uint8_t *pPrefix = nLimit <= 4 ? rEdge.szPrefix : m_labels.data() + rEdge.iLabel + 1;
-		return 1 + SIRSIMD::getKernels().matchingBytes( pPrefix, pData + 1, nLimit - 1 );
+		if ( nLimit <= 4 ) {
+			size_t i = 1;
+			while ( i < nLimit && rEdge.szPrefix[i - 1] == pData[i] ) {
+				++i;
+			}
+			return i;
+		}
+		return 1 + SIRSIMD::getKernels().matchingBytes( m_labels.data() + rEdge.iLabel + 1, pData + 1, nLimit - 1 );
 	}
 
 	bool reserve_nodes( uint32_t nAdditional )
@@ -418,7 +585,35 @@ private:
 		size_t iOffset = 0;
 		while ( iOffset < nBytes ) {
 			const Node& rNode = pNodes[iNode];
-			const uint32_t iEdge = find_edge( rNode, pData[iOffset] );
+			const uint32_t iEdge = rNode.find_edge( pData[iOffset] );
+			if ( iEdge == UINT32_MAX ) {
+				return nullptr;
+			}
+			const Edge& rEdge = rNode.edges.data()[iEdge];
+			if ( rEdge.nLength != 1 && !matches_edge( rEdge, pData + iOffset, nBytes - iOffset ) ) {
+				return nullptr;
+			}
+			iOffset += rEdge.nLength;
+			iNode = rEdge.iChild;
+			if ( is_leaf( iNode ) ) {
+				return iOffset == nBytes ? m_leafValues.data() + ( iNode & ~LEAF_TAG ) : nullptr;
+			}
+		}
+		return &pNodes[iNode].value;
+	}
+
+	SIR_FORCEINLINE const std::optional<T> *find_value( const void *pKey, size_t nBytes ) const noexcept
+	{
+		if ( m_nodes.empty() || ( pKey == nullptr && nBytes != 0 ) ) {
+			return nullptr;
+		}
+		const uint8_t *pData = static_cast<const uint8_t *>( pKey );
+		const Node *pNodes = m_nodes.data();
+		uint32_t iNode = 0;
+		size_t iOffset = 0;
+		while ( iOffset < nBytes ) {
+			const Node& rNode = pNodes[iNode];
+			const uint32_t iEdge = rNode.find_edge( pData[iOffset] );
 			if ( iEdge == UINT32_MAX ) {
 				return nullptr;
 			}
@@ -460,10 +655,10 @@ private:
 			return eResult;
 		}
 		eResult = m_leafValues.emplace_back( std::move( leaf ) );
-		SIR_ASSERT( eResult );
+		SIR_ASSERT( ( eResult ) && "SIRRadixTrie::add_edge: eResult" );
 		Node& rNewParent = m_nodes[iParent];
 		eResult = rNewParent.edges.push_back( edge );
-		SIR_ASSERT( eResult );
+		SIR_ASSERT( ( eResult ) && "SIRRadixTrie::add_edge: eResult" );
 		( void )eResult;
 		rNewParent.record_edge( edge.nFirst, rNewParent.edges.size() - 1 );
 		++m_nSize;
@@ -493,7 +688,7 @@ private:
 			return eResult;
 		}
 		eResult = middle.edges.push_back( edge );
-		SIR_ASSERT( eResult );
+		SIR_ASSERT( ( eResult ) && "SIRRadixTrie::extend_leaf: eResult" );
 		middle.record_edge( edge.nFirst, 0 );
 		std::optional<T>& rOldValue = node_value( iOldLeaf );
 		if ( rOldValue ) {
@@ -502,7 +697,7 @@ private:
 		rOldValue.reset();
 		rOldValue.emplace( std::move( *newValue ) );
 		eResult = m_nodes.emplace_back( std::move( middle ) );
-		SIR_ASSERT( eResult );
+		SIR_ASSERT( ( eResult ) && "SIRRadixTrie::extend_leaf: eResult" );
 		( void )eResult;
 		m_nodes[iParent].edges[iEdge].iChild = iMiddle;
 		++m_nSize;
@@ -540,7 +735,7 @@ private:
 		const uint32_t iSuffix = original.iLabel + static_cast<uint32_t>( nMatch );
 		const Edge oldSuffix = make_edge( iSuffix, original.nLength - static_cast<uint32_t>( nMatch ), original.iChild, m_labels.data() + iSuffix );
 		eResult = middle.edges.push_back( oldSuffix );
-		SIR_ASSERT( eResult );
+		SIR_ASSERT( ( eResult ) && "SIRRadixTrie::split_edge: eResult" );
 		middle.record_edge( oldSuffix.nFirst, 0 );
 		if ( nRemaining != 0 ) {
 			const Edge newSuffix = make_edge( m_labels.size(), static_cast<uint32_t>( nRemaining ), LEAF_TAG | m_leafValues.size(), pRemaining );
@@ -549,14 +744,14 @@ private:
 				return eResult;
 			}
 			eResult = middle.edges.push_back( newSuffix );
-			SIR_ASSERT( eResult );
+			SIR_ASSERT( ( eResult ) && "SIRRadixTrie::split_edge: eResult" );
 			middle.record_edge( newSuffix.nFirst, 1 );
 		}
 		eResult = m_nodes.emplace_back( std::move( middle ) );
-		SIR_ASSERT( eResult );
+		SIR_ASSERT( ( eResult ) && "SIRRadixTrie::split_edge: eResult" );
 		if ( nRemaining != 0 ) {
 			eResult = m_leafValues.emplace_back( std::move( leaf ) );
-			SIR_ASSERT( eResult );
+			SIR_ASSERT( ( eResult ) && "SIRRadixTrie::split_edge: eResult" );
 		}
 		( void )eResult;
 		Edge& rParentEdge = m_nodes[iParent].edges[iEdge];
@@ -594,13 +789,32 @@ private:
 			{
 			}
 
+			Bucket( const Bucket& ) = delete;
+			Bucket& operator=( const Bucket& ) = delete;
+			Bucket( Bucket&& ) = delete;
+			Bucket& operator=( Bucket&& ) = delete;
+
 			~Bucket( void ) noexcept
+			{
+				clear();
+			}
+
+			void transfer_from( Bucket& rOther ) noexcept
+			{
+				clear();
+				pUpstream = rOther.pUpstream;
+				pFirst = std::exchange( rOther.pFirst, nullptr );
+				pFree = std::exchange( rOther.pFree, nullptr );
+			}
+
+			void clear( void ) noexcept
 			{
 				while ( pFirst != nullptr ) {
 					Block *pNext = pFirst->pNext;
 					SIRRawStorage::deallocate( pUpstream, pFirst, sizeof( Block ), alignof( Block ) );
 					pFirst = pNext;
 				}
+				pFree = nullptr;
 			}
 
 			void *acquire( void ) noexcept
@@ -696,6 +910,24 @@ private:
 	public:
 		SIRContainerAllocator m_allocator;
 
+		EdgePool( const EdgePool& ) = delete;
+		EdgePool& operator=( const EdgePool& ) = delete;
+		EdgePool( EdgePool&& ) = delete;
+		EdgePool& operator=( EdgePool&& ) = delete;
+		~EdgePool( void ) noexcept = default;
+
+		void transfer_from( EdgePool& rOther ) noexcept
+		{
+			m_One.transfer_from( rOther.m_One );
+			m_Two.transfer_from( rOther.m_Two );
+			m_Four.transfer_from( rOther.m_Four );
+			m_Eight.transfer_from( rOther.m_Eight );
+			m_Sixteen.transfer_from( rOther.m_Sixteen );
+			m_pUpstream = rOther.m_pUpstream;
+			m_allocator = rOther.m_allocator;
+			m_allocator.pContext = this;
+		}
+
 		explicit EdgePool( const SIRContainerAllocator *pAllocator ) noexcept
 			: m_pUpstream( pAllocator ),
 			  m_One( pAllocator ),
@@ -715,4 +947,4 @@ private:
 	SIRVector<uint8_t> m_labels;
 	uint32_t m_nSize = 0;
 };
-#endif // __SIRRADIXTRIE_H__
+#endif // __SIR_RADIXTRIE_H__

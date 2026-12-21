@@ -15,25 +15,27 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/VFS/SIRVFSPathView.h>
 
-#include <Core/Hashing/SIRHashOps.h>
+#include <Core/Base/SIRHashOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
 
 SIRVFSPathView::SIRVFSPathView( const SIRVFSPath& rPath ) noexcept
-	: m_Path( rPath.getView() ), m_nNamespaceBytes( rPath.getNamespace().size() )
+	: m_Path( rPath.getView() ),
+	  m_nNamespaceBytes( rPath.getNamespace().size() )
 {
 }
 
 SIRStringView SIRVFSPathView::getFilename( void ) const noexcept
 {
 	const SIRStringView relative = getRelativePath();
-	const uint32_t iSlash = relative.rfind( '/' );
-	return iSlash == SIRStringView::npos ? relative : relative.substr( iSlash + 1 );
+	const uint32_t iSlash = SIRStringOps::findLastByte( relative, '/' );
+	return iSlash == UINT32_MAX ? relative : relative.substr( iSlash + 1 );
 }
 
 SIRStringView SIRVFSPathView::getExtension( void ) const noexcept
 {
 	const SIRStringView name = getFilename();
-	const uint32_t iDot = name.rfind( '.' );
-	return iDot == SIRStringView::npos || iDot == 0 ? SIRStringView{} : name.substr( iDot );
+	const uint32_t iDot = SIRStringOps::findLastByte( name, '.' );
+	return iDot == UINT32_MAX || iDot == 0 ? SIRStringView{} : name.substr( iDot );
 }
 
 SIRStringView SIRVFSPathView::getStem( void ) const noexcept
@@ -52,7 +54,7 @@ SIRVFSResult internPath( SIRStringPool& rPool, const SIRVFSPath& rPath, SIRVFSPa
 	if ( !rPath.isValid() ) {
 		return SIRVFSResult::VfsInvalidArgument;
 	}
-	const SIRStringAtom atom = rPool.intern( rPath.c_str(), rPath.size() );
+	const SIRStringAtom atom = rPool.intern( rPath.getView().getData(), rPath.getView().getSize() );
 	if ( !atom.isValid() ) {
 		return SIRVFSResult::VfsNoCapacity;
 	}
@@ -69,9 +71,9 @@ SIRVFSResult acquirePath( SIRStringPool& rPool, SIRVFSPathID id, SIRStringLease&
 	if ( eResult != SIRStringStatus::StringOk ) {
 		return SIRVFSResult::VfsStaleHandle;
 	}
-	const SIRStringView path = rLease.getView();
-	const uint32_t iNamespace = path.find( ':' );
-	if ( iNamespace == SIRStringView::npos || iNamespace + 3 > path.size() ) {
+	const SIRStringView path( rLease.data(), rLease.bytes() );
+	const uint32_t iNamespace = SIRStringOps::findByte( path, ':' );
+	if ( iNamespace == UINT32_MAX || iNamespace + 3 > path.size() ) {
 		rLease.release();
 		return SIRVFSResult::VfsIoError;
 	}

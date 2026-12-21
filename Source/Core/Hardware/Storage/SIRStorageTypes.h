@@ -25,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Platform/Shared/Files/SIRPlatformStorageQuery.h>
-#include <Core/Strings/SIRStringView.h>
+#include <Core/Base/SIRStringView.h>
 
 enum class SIRStorageTransport : uint8_t
 {

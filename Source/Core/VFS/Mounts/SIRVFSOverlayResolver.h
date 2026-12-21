@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VFS_OVERLAY_RESOLVER_H__
-#define __SIR_VFS_OVERLAY_RESOLVER_H__
+#ifndef __SIR_VFSOVERLAYRESOLVER_H__
+#define __SIR_VFSOVERLAYRESOLVER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -62,4 +62,4 @@ private:
 	SIRVFSMountTable& m_Table;
 };
 
-#endif // __SIR_VFS_OVERLAY_RESOLVER_H__
+#endif // __SIR_VFSOVERLAYRESOLVER_H__

@@ -15,52 +15,52 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Strings/Editing/SIRRopeString.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Base/SIRAssertCore.h>
+#include <Core/Algorithms/SIRStringOps.h>
 
-SIRRopeString::SIRRopeString( SIRRopeNode *pNodes, uint32_t nCapacity ) noexcept
+SIRRopeEditor::SIRRopeEditor( SIRRopeNode *pNodes, uint32_t nCapacity ) noexcept
 	: m_pNodes( pNodes ),
 	  m_nCapacity( pNodes == nullptr || nCapacity > UINT32_MAX / sizeof( SIRRopeNode ) ? 0 : nCapacity )
 {
 	clear();
 }
 
-uint32_t SIRRopeString::getByteLength( void ) const noexcept
+uint32_t SIRRopeEditor::getByteLength( void ) const noexcept
 {
 	return bytes( m_iRoot );
 }
 
-uint32_t SIRRopeString::getFreeNodeCount( void ) const noexcept
+uint32_t SIRRopeEditor::getFreeNodeCount( void ) const noexcept
 {
 	return m_nFree;
 }
 
-uint32_t SIRRopeString::getHeight( void ) const noexcept
+uint32_t SIRRopeEditor::getHeight( void ) const noexcept
 {
 	return height( m_iRoot );
 }
 
-SIRRopeNode& SIRRopeString::node( uint32_t iNode ) noexcept
+SIRRopeNode& SIRRopeEditor::node( uint32_t iNode ) noexcept
 {
 	return m_pNodes[iNode - 1];
 }
 
-const SIRRopeNode& SIRRopeString::node( uint32_t iNode ) const noexcept
+const SIRRopeNode& SIRRopeEditor::node( uint32_t iNode ) const noexcept
 {
 	return m_pNodes[iNode - 1];
 }
 
-uint32_t SIRRopeString::bytes( uint32_t iNode ) const noexcept
+uint32_t SIRRopeEditor::bytes( uint32_t iNode ) const noexcept
 {
 	return iNode == 0 ? 0 : node( iNode ).nSubtreeBytes;
 }
 
-uint32_t SIRRopeString::height( uint32_t iNode ) const noexcept
+uint32_t SIRRopeEditor::height( uint32_t iNode ) const noexcept
 {
 	return iNode == 0 ? 0 : node( iNode ).nHeight;
 }
 
-uint32_t SIRRopeString::allocate( SIRStringView view ) noexcept
+uint32_t SIRRopeEditor::allocate( SIRStringView view ) noexcept
 {
 	// Public edit operations preflight all nodes before entering the mutation phase.
 	SIR_ASSERT( m_nFree != 0 );
@@ -73,7 +73,7 @@ uint32_t SIRRopeString::allocate( SIRStringView view ) noexcept
 	return iNode;
 }
 
-void SIRRopeString::update( uint32_t iRoot ) noexcept
+void SIRRopeEditor::update( uint32_t iRoot ) noexcept
 {
 	SIRRopeNode& root = node( iRoot );
 	root.nSubtreeBytes = bytes( root.iLeft ) + root.view.getSize() + bytes( root.iRight );
@@ -82,7 +82,7 @@ void SIRRopeString::update( uint32_t iRoot ) noexcept
 	root.nHeight = 1 + ( nLeftHeight > nRightHeight ? nLeftHeight : nRightHeight );
 }
 
-uint32_t SIRRopeString::rotateLeft( uint32_t iRoot ) noexcept
+uint32_t SIRRopeEditor::rotateLeft( uint32_t iRoot ) noexcept
 {
 	const uint32_t iRight = node( iRoot ).iRight;
 	node( iRoot ).iRight = node( iRight ).iLeft;
@@ -92,7 +92,7 @@ uint32_t SIRRopeString::rotateLeft( uint32_t iRoot ) noexcept
 	return iRight;
 }
 
-uint32_t SIRRopeString::rotateRight( uint32_t iRoot ) noexcept
+uint32_t SIRRopeEditor::rotateRight( uint32_t iRoot ) noexcept
 {
 	const uint32_t iLeft = node( iRoot ).iLeft;
 	node( iRoot ).iLeft = node( iLeft ).iRight;
@@ -102,7 +102,7 @@ uint32_t SIRRopeString::rotateRight( uint32_t iRoot ) noexcept
 	return iLeft;
 }
 
-uint32_t SIRRopeString::rebalance( uint32_t iRoot ) noexcept
+uint32_t SIRRopeEditor::rebalance( uint32_t iRoot ) noexcept
 {
 	update( iRoot );
 	const uint32_t iLeft = node( iRoot ).iLeft;
@@ -122,7 +122,7 @@ uint32_t SIRRopeString::rebalance( uint32_t iRoot ) noexcept
 	return iRoot;
 }
 
-uint32_t SIRRopeString::join( uint32_t iLeft, uint32_t iMiddle, uint32_t iRight ) noexcept
+uint32_t SIRRopeEditor::join( uint32_t iLeft, uint32_t iMiddle, uint32_t iRight ) noexcept
 {
 	if ( height( iLeft ) > height( iRight ) + 1 ) {
 		node( iLeft ).iRight = join( node( iLeft ).iRight, iMiddle, iRight );
@@ -138,7 +138,7 @@ uint32_t SIRRopeString::join( uint32_t iLeft, uint32_t iMiddle, uint32_t iRight 
 	return iMiddle;
 }
 
-uint32_t SIRRopeString::detachFirst( uint32_t iRoot, uint32_t& iFirst ) noexcept
+uint32_t SIRRopeEditor::detachFirst( uint32_t iRoot, uint32_t& iFirst ) noexcept
 {
 	if ( node( iRoot ).iLeft == 0 ) {
 		iFirst = iRoot;
@@ -148,7 +148,7 @@ uint32_t SIRRopeString::detachFirst( uint32_t iRoot, uint32_t& iFirst ) noexcept
 	return rebalance( iRoot );
 }
 
-uint32_t SIRRopeString::merge( uint32_t iLeft, uint32_t iRight ) noexcept
+uint32_t SIRRopeEditor::merge( uint32_t iLeft, uint32_t iRight ) noexcept
 {
 	if ( iLeft == 0 ) {
 		return iRight;
@@ -161,7 +161,7 @@ uint32_t SIRRopeString::merge( uint32_t iLeft, uint32_t iRight ) noexcept
 	return join( iLeft, iMiddle, iRemainder );
 }
 
-void SIRRopeString::split( uint32_t iRoot, uint32_t iPosition, uint32_t& iLeft, uint32_t& iRight ) noexcept
+void SIRRopeEditor::split( uint32_t iRoot, uint32_t iPosition, uint32_t& iLeft, uint32_t& iRight ) noexcept
 {
 	if ( iRoot == 0 ) {
 		iLeft = 0;
@@ -196,7 +196,7 @@ void SIRRopeString::split( uint32_t iRoot, uint32_t iPosition, uint32_t& iLeft, 
 	}
 }
 
-bool SIRRopeString::isBoundary( uint32_t iPosition ) const noexcept
+bool SIRRopeEditor::isBoundary( uint32_t iPosition ) const noexcept
 {
 	uint32_t iNode = m_iRoot;
 	while ( iNode != 0 ) {
@@ -218,7 +218,7 @@ bool SIRRopeString::isBoundary( uint32_t iPosition ) const noexcept
 	return iPosition == 0;
 }
 
-bool SIRRopeString::tryGetByte( uint32_t iByte, char& nByte ) const noexcept
+bool SIRRopeEditor::tryGetByte( uint32_t iByte, char& nByte ) const noexcept
 {
 	if ( iByte >= getByteLength() ) {
 		return false;
@@ -242,7 +242,7 @@ bool SIRRopeString::tryGetByte( uint32_t iByte, char& nByte ) const noexcept
 	return false;
 }
 
-bool SIRRopeString::tryInsert( uint32_t iPosition, SIRStringView view ) noexcept
+bool SIRRopeEditor::tryInsert( uint32_t iPosition, SIRStringView view ) noexcept
 {
 	if ( !SIRStringOps::isValid( view ) || iPosition > getByteLength() ) {
 		return false;
@@ -256,6 +256,13 @@ bool SIRRopeString::tryInsert( uint32_t iPosition, SIRStringView view ) noexcept
 	if ( view.getSize() > UINT32_MAX - getByteLength() ) {
 		return false;
 	}
+	if ( m_iRoot == 0 ) {
+		if ( m_nFree == 0 ) {
+			return false;
+		}
+		m_iRoot = allocate( view );
+		return true;
+	}
 	const uint32_t nRequired = isBoundary( iPosition ) ? 1 : 2;
 	if ( m_nFree < nRequired ) {
 		return false;
@@ -267,7 +274,7 @@ bool SIRRopeString::tryInsert( uint32_t iPosition, SIRStringView view ) noexcept
 	return true;
 }
 
-bool SIRRopeString::tryErase( uint32_t iPosition, uint32_t nBytes ) noexcept
+bool SIRRopeEditor::tryErase( uint32_t iPosition, uint32_t nBytes ) noexcept
 {
 	if ( iPosition > getByteLength() ) {
 		return false;
@@ -293,7 +300,7 @@ bool SIRRopeString::tryErase( uint32_t iPosition, uint32_t nBytes ) noexcept
 	return true;
 }
 
-void SIRRopeString::releaseTree( uint32_t iRoot ) noexcept
+void SIRRopeEditor::releaseTree( uint32_t iRoot ) noexcept
 {
 	if ( iRoot == 0 ) {
 		return;
@@ -306,7 +313,7 @@ void SIRRopeString::releaseTree( uint32_t iRoot ) noexcept
 	++m_nFree;
 }
 
-bool SIRRopeString::overlapsTree( uint32_t iRoot, SIRStringView output ) const noexcept
+bool SIRRopeEditor::overlapsTree( uint32_t iRoot, SIRStringView output ) const noexcept
 {
 	if ( iRoot == 0 ) {
 		return false;
@@ -315,7 +322,7 @@ bool SIRRopeString::overlapsTree( uint32_t iRoot, SIRStringView output ) const n
 	return SIRStringOps::overlaps( output, current.view ) || overlapsTree( current.iLeft, output ) || overlapsTree( current.iRight, output );
 }
 
-void SIRRopeString::copyTree( uint32_t iRoot, char *pOutput, uint32_t& iOutput ) const noexcept
+void SIRRopeEditor::copyTree( uint32_t iRoot, char *pOutput, uint32_t& iOutput ) const noexcept
 {
 	if ( iRoot == 0 ) {
 		return;
@@ -327,12 +334,11 @@ void SIRRopeString::copyTree( uint32_t iRoot, char *pOutput, uint32_t& iOutput )
 	copyTree( current.iRight, pOutput, iOutput );
 }
 
-bool SIRRopeString::tryCopyTo( char *pszOutput, uint32_t nCapacity ) const noexcept
+bool SIRRopeEditor::tryCopyTo( char *pszOutput, uint32_t nCapacity ) const noexcept
 {
 	const uint32_t nLength = getByteLength();
 	const bool eResult = SIRStringOps::validateCopyOutput(
-		pszOutput, nCapacity, nLength, { reinterpret_cast<const char *>( m_pNodes ), static_cast<uint32_t>( m_nCapacity * sizeof( SIRRopeNode ) ) }
-	);
+		pszOutput, nCapacity, nLength, { reinterpret_cast<const char *>( m_pNodes ), static_cast<uint32_t>( m_nCapacity * sizeof( SIRRopeNode ) ) } );
 	if ( !eResult ) {
 		return eResult;
 	}
@@ -345,7 +351,7 @@ bool SIRRopeString::tryCopyTo( char *pszOutput, uint32_t nCapacity ) const noexc
 	return true;
 }
 
-void SIRRopeString::clear( void ) noexcept
+void SIRRopeEditor::clear( void ) noexcept
 {
 	m_iRoot = 0;
 	m_iFree = 0;
@@ -353,7 +359,7 @@ void SIRRopeString::clear( void ) noexcept
 	m_nFree = m_nCapacity;
 }
 
-bool SIRRopeString::extendLast( uint32_t iRoot, SIRStringView backing, uint32_t iOffset, uint32_t nBytes ) noexcept
+bool SIRRopeEditor::extendLast( uint32_t iRoot, SIRStringView backing, uint32_t iOffset, uint32_t nBytes ) noexcept
 {
 	SIRRopeNode& current = node( iRoot );
 	if ( current.iRight != 0 ) {
@@ -370,7 +376,7 @@ bool SIRRopeString::extendLast( uint32_t iRoot, SIRStringView backing, uint32_t 
 	return true;
 }
 
-bool SIRRopeString::tryAppendContiguous( SIRStringView backing, uint32_t iOffset, uint32_t nBytes ) noexcept
+bool SIRRopeEditor::tryAppendContiguous( SIRStringView backing, uint32_t iOffset, uint32_t nBytes ) noexcept
 {
 	if ( !SIRStringOps::isValid( backing ) || iOffset > backing.getSize() || nBytes > backing.getSize() - iOffset ) {
 		return false;
@@ -389,4 +395,44 @@ bool SIRRopeString::tryAppendContiguous( SIRStringView backing, uint32_t iOffset
 		return true;
 	}
 	return tryInsert( getByteLength(), view );
+}
+
+SIRRopeString::SIRRopeString( void ) noexcept
+	: SIRString( max_size(), getDefaultAllocator(), SIRStringEncoding::Raw, 64, true, 4096 )
+{
+}
+
+SIRRopeString::SIRRopeString( SIRStringPool& rPool, uint32_t nNodes ) noexcept
+	: SIRString( max_size(), getDefaultAllocator(), SIRStringEncoding::Raw, 64, true, nNodes )
+{
+	SIR_CHECK( nNodes && tryBindPool( rPool ) );
+}
+
+uint32_t SIRRopeString::getHeight( void ) const noexcept
+{
+	uint32_t nCount = SIRSegmentedText::count( getEncodedExternal(), size() );
+	uint32_t nHeight = 0;
+	while ( nCount ) {
+		++nHeight;
+		nCount >>= 1;
+	}
+	return nHeight;
+}
+
+uint32_t SIRRopeString::getFreeNodeCount( void ) const noexcept
+{
+	return getSegmentLimit() - SIRSegmentedText::count( getEncodedExternal(), size() );
+}
+
+bool SIRRopeString::tryAppendContiguous( SIRStringView backing, uint32_t iOffset, uint32_t nBytes ) noexcept
+{
+	SIRStringView view;
+	return backing.try_substr( iOffset, nBytes, view ) && view.size() == nBytes && tryAppend( view );
+}
+
+#include <Core/Strings/Editing/SIRStringEditPublication.h>
+
+bool SIRRopeEditor::tryPublish( SIRStringPool& rPool, SIRString& rOutput ) const noexcept
+{
+	return SIRPublishScopedText( *this, rPool, rOutput );
 }

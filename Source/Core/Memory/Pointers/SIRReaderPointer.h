@@ -13,13 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_READER_POINTER_H__
-#define __SIR_READER_POINTER_H__
+#ifndef __SIR_READERPOINTER_H__
+#define __SIR_READERPOINTER_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
+#include <Core/Base/SIRAssertCore.h>
+#include <utility>
 
 // Shared move-only ownership of an acquired reader record. Release remains
 // specific to the publication protocol (hazard address or reader epoch).
@@ -27,27 +33,67 @@ template <typename T, typename Record, typename Policy>
 class SIRReaderPointer
 {
 public:
+	using element_type = T;
+	using pointer = T *;
 	SIRReaderPointer( const SIRReaderPointer& ) = delete;
 	SIRReaderPointer& operator=( const SIRReaderPointer& ) = delete;
 
-	T *get() const noexcept
+	constexpr T *get() const noexcept
 	{
 		return m_pObject;
 	}
 
-	T *operator->() const noexcept
+	constexpr T *operator->() const
 	{
+		SIR_CHECK( m_pObject != nullptr && "SIRReaderPointer: null protected object" );
 		return m_pObject;
 	}
 
-	void reset() noexcept
+	void reset() noexcept;
+
+	constexpr explicit operator bool( void ) const noexcept
 	{
-		if ( m_pRecord != nullptr ) {
-			Policy::releaseRecord( m_pRecord );
-		}
-		m_pRecord = nullptr;
-		m_pObject = nullptr;
+		return m_pObject != nullptr;
 	}
+
+	constexpr bool is_valid( void ) const noexcept
+	{
+		return m_pObject != nullptr;
+	}
+
+	constexpr bool operator==( std::nullptr_t ) const noexcept
+	{
+		return !is_valid();
+	}
+
+	constexpr bool operator!=( std::nullptr_t ) const noexcept
+	{
+		return is_valid();
+	}
+
+	constexpr bool owns_guard( void ) const noexcept
+	{
+		return m_pRecord != nullptr;
+	}
+
+	constexpr bool try_get( T *& rpObject ) const noexcept
+	{
+		rpObject = m_pObject;
+		return rpObject != nullptr;
+	}
+
+	constexpr T& value( void ) const
+	{
+		SIR_CHECK( m_pObject != nullptr && "SIRReaderPointer: null protected object" );
+		return *m_pObject;
+	}
+
+	constexpr T& operator*( void ) const
+	{
+		return value();
+	}
+
+	constexpr void swap( SIRReaderPointer& rOther ) noexcept;
 
 protected:
 	Record *m_pRecord = nullptr;
@@ -55,14 +101,14 @@ protected:
 
 private:
 	friend Policy;
-	SIRReaderPointer() noexcept = default;
+	constexpr SIRReaderPointer() noexcept = default;
 
 	~SIRReaderPointer() noexcept
 	{
 		reset();
 	}
 
-	SIRReaderPointer( SIRReaderPointer&& rOther ) noexcept
+	constexpr SIRReaderPointer( SIRReaderPointer&& rOther ) noexcept
 		: m_pRecord( rOther.m_pRecord ),
 		  m_pObject( rOther.m_pObject )
 	{
@@ -70,17 +116,41 @@ private:
 		rOther.m_pObject = nullptr;
 	}
 
-	SIRReaderPointer& operator=( SIRReaderPointer&& rOther ) noexcept
-	{
-		if ( this != &rOther ) {
-			reset();
-			m_pRecord = rOther.m_pRecord;
-			m_pObject = rOther.m_pObject;
-			rOther.m_pRecord = nullptr;
-			rOther.m_pObject = nullptr;
-		}
-		return *this;
-	}
+	SIRReaderPointer& operator=( SIRReaderPointer&& rOther ) noexcept;
 };
 
-#endif // __SIR_READER_POINTER_H__
+template <typename T, typename Record, typename Policy>
+inline void SIRReaderPointer<T, Record, Policy>::reset() noexcept
+{
+	if ( m_pRecord != nullptr ) {
+		Policy::releaseRecord( m_pRecord );
+	}
+	m_pRecord = nullptr;
+	m_pObject = nullptr;
+}
+
+template <typename T, typename Record, typename Policy>
+constexpr void SIRReaderPointer<T, Record, Policy>::swap( SIRReaderPointer& rOther ) noexcept
+{
+	Record *pRecord = m_pRecord;
+	T *pObject = m_pObject;
+	m_pRecord = rOther.m_pRecord;
+	m_pObject = rOther.m_pObject;
+	rOther.m_pRecord = pRecord;
+	rOther.m_pObject = pObject;
+}
+
+template <typename T, typename Record, typename Policy>
+inline SIRReaderPointer<T, Record, Policy>& SIRReaderPointer<T, Record, Policy>::operator=( SIRReaderPointer&& rOther ) noexcept
+{
+	if ( this != &rOther ) {
+		reset();
+		m_pRecord = rOther.m_pRecord;
+		m_pObject = rOther.m_pObject;
+		rOther.m_pRecord = nullptr;
+		rOther.m_pObject = nullptr;
+	}
+	return *this;
+}
+
+#endif // __SIR_READERPOINTER_H__

@@ -20,6 +20,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <sys/file.h>
 #include <unistd.h>
 
+SIRFileLock::SIRFileLock( void ) noexcept
+	: m_hHandle( -1 )
+{
+}
+
 SIRFileLock::SIRFileLock( const char *pszLockPath ) noexcept
 	: m_hHandle( -1 )
 {
@@ -44,13 +49,42 @@ SIRFileLock::SIRFileLock( const char *pszLockPath ) noexcept
 
 SIRFileLock::~SIRFileLock( void ) noexcept
 {
+	unlock();
+}
+
+void SIRFileLock::unlock( void ) noexcept
+{
 	if ( m_hHandle >= 0 ) {
 		static_cast<void>( flock( m_hHandle, LOCK_UN ) );
 		static_cast<void>( ::close( m_hHandle ) );
+		m_hHandle = -1;
 	}
 }
 
 bool SIRFileLock::isLocked( void ) const noexcept
 {
 	return m_hHandle >= 0;
+}
+
+SIRFileResult SIRFileLock::tryLock( const SIRPlatformRootDirectory& rRoot, SIRStringView path ) noexcept
+{
+	if ( isLocked() ) {
+		return SIRFileResult::FileAlreadyExists;
+	}
+	SIRPlatformFile file;
+	const SIRFileOpenFlag eFlags = SIRFileOpenFlag::FileOpenRead | SIRFileOpenFlag::FileOpenWrite | SIRFileOpenFlag::FileOpenCreate;
+	const SIRFileResult eOpen = rRoot.openFile( path, eFlags, &file );
+	if ( eOpen != SIRFileResult::FileOk ) {
+		return eOpen;
+	}
+	while ( flock( file.m_hNativeHandle, LOCK_EX | LOCK_NB ) != 0 ) {
+		const int nError = errno;
+		if ( nError == EINTR ) {
+			continue;
+		}
+		return nError == EWOULDBLOCK ? SIRFileResult::FileAlreadyExists : SIRPlatformFile::nativeError( nError );
+	}
+	m_hHandle = file.m_hNativeHandle;
+	file.m_hNativeHandle = -1;
+	return SIRFileResult::FileOk;
 }

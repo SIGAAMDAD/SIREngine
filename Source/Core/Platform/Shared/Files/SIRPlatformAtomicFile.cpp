@@ -14,7 +14,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Platform/Shared/Files/SIRPlatformFileSystem.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
 #include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/Platform/Shared/Files/SIRPlatformRootDirectory.h>
 #include <Core/Platform/Shared/Files/SIRPlatformStorageQuery.h>
@@ -97,33 +97,27 @@ SIRPlatformAtomicResult SIRPlatformFileSystem::writeAtomically( const SIRFileSys
 	if ( !validPaths( request.pszDestination, request.pszTemporary ) ) {
 		return SIRPlatformAtomicResult::AtomicSaveInvalidPath;
 	}
-	return writeAtomicTransaction(
-		{ nullptr, SIRStringView::fromCString( request.pszDestination ), SIRStringView::fromCString( request.pszTemporary ) },
+	return writeAtomicTransaction( { nullptr, SIRStringView::fromCString( request.pszDestination ), SIRStringView::fromCString( request.pszTemporary ) },
 		SIRSpan<const uint8_t>( reinterpret_cast<const uint8_t *>( request.pBytes ), request.nBytes ),
-		SIRSpan<const uint8_t>( reinterpret_cast<const uint8_t *>( request.pExpectedBytes ), request.nExpectedBytes )
-	);
+		SIRSpan<const uint8_t>( reinterpret_cast<const uint8_t *>( request.pExpectedBytes ), request.nExpectedBytes ) );
 }
 
-SIRPlatformAtomicResult SIRPlatformFileSystem::writeAtomically(
-	SIRStringView destination,
+SIRPlatformAtomicResult SIRPlatformFileSystem::writeAtomically( SIRStringView destination,
 	SIRStringView temporary,
 	SIRSpan<const uint8_t> bytes,
-	SIRSpan<const uint8_t> expected
-) noexcept
+	SIRSpan<const uint8_t> expected ) noexcept
 {
 	char szDestination[SIR_FILESYSTEM_MAX_PATH_BYTES];
 	char szTemporary[SIR_FILESYSTEM_MAX_PATH_BYTES];
 	if ( !copyNativePath( destination, szDestination, sizeof( szDestination ) ) || !copyNativePath( temporary, szTemporary, sizeof( szTemporary ) ) ) {
 		return SIRPlatformAtomicResult::AtomicSaveInvalidPath;
 	}
-	return writeAtomically(
-		{ szDestination,
-			szTemporary,
-			reinterpret_cast<const char *>( bytes.data() ),
-			bytes.size(),
-			reinterpret_cast<const char *>( expected.data() ),
-			expected.size() }
-	);
+	return writeAtomically( { szDestination,
+		szTemporary,
+		reinterpret_cast<const char *>( bytes.data() ),
+		bytes.size(),
+		reinterpret_cast<const char *>( expected.data() ),
+		expected.size() } );
 }
 
 bool SIRPlatformFileSystem::copyNativePath( SIRStringView path, char *pStorage, uint32_t nCapacity ) noexcept
@@ -230,11 +224,9 @@ SIRPlatformAtomicResult SIRPlatformFileSystem::checkAtomicExpected( const SIRAto
 	return file.close() == SIRFileResult::FileOk ? SIRPlatformAtomicResult::AtomicSaveOk : SIRPlatformAtomicResult::AtomicSaveIoError;
 }
 
-SIRPlatformAtomicResult SIRPlatformFileSystem::writeAtomicTransaction(
-	const SIRAtomicFilePaths& rPaths,
+SIRPlatformAtomicResult SIRPlatformFileSystem::writeAtomicTransaction( const SIRAtomicFilePaths& rPaths,
 	SIRSpan<const uint8_t> bytes,
-	SIRSpan<const uint8_t> expected
-) noexcept
+	SIRSpan<const uint8_t> expected ) noexcept
 {
 	const SIRPlatformRootDirectory *pRoot = rPaths.pRoot;
 	if ( pRoot ) {

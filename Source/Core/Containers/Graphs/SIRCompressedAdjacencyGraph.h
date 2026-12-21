@@ -13,29 +13,104 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_COMPRESSED_ADJACENCY_GRAPH_H__
-#define __SIR_COMPRESSED_ADJACENCY_GRAPH_H__
+#ifndef __SIR_COMPRESSEDADJACENCYGRAPH_H__
+#define __SIR_COMPRESSEDADJACENCYGRAPH_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/Containers/Graphs/SIRCSRGraph.h>
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRBitOps.h>
 
 // Cooked graphs with <= 65536 vertices. Sparse rows preserve exact order;
 // sorted unique rows may use indexed nonempty 64-bit words. No empty-word scans.
 class SIRCompressedAdjacencyGraph
 {
 public:
-	explicit SIRCompressedAdjacencyGraph( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRCompressedAdjacencyGraph( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Rows( pAllocator ),
 		  m_Indices( pAllocator ),
 		  m_Blocks( pAllocator )
 	{
 	}
+
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRCompressedAdjacencyGraph, CAN_FALLIBLE_COPY>::Type;
+
+	SIRCompressedAdjacencyGraph( CopyArgument rOther )
+		: SIRCompressedAdjacencyGraph( rOther.m_Rows.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRCompressedAdjacencyGraph( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRCompressedAdjacencyGraph( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRCompressedAdjacencyGraph& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRCompressedAdjacencyGraph *pDestination, const SIRCompressedAdjacencyGraph& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRCompressedAdjacencyGraph( rSource.m_Rows.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRCompressedAdjacencyGraph();
+		return false;
+	}
+
+	bool try_copy_from( const SIRCompressedAdjacencyGraph& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRCompressedAdjacencyGraph replacement( m_Rows.get_allocator() );
+		if ( !replacement.m_Rows.try_copy_from( rOther.m_Rows ) ) {
+			return false;
+		}
+		if ( !replacement.m_Indices.try_copy_from( rOther.m_Indices ) ) {
+			return false;
+		}
+		if ( !replacement.m_Blocks.try_copy_from( rOther.m_Blocks ) ) {
+			return false;
+		}
+		replacement.m_nEdges = rOther.m_nEdges;
+		replacement.m_bSorted = rOther.m_bSorted;
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRCompressedAdjacencyGraph( SIRCompressedAdjacencyGraph&& rOther ) noexcept
+		: SIRCompressedAdjacencyGraph( rOther.m_Rows.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRCompressedAdjacencyGraph& operator=( SIRCompressedAdjacencyGraph&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_Rows = std::move( rOther.m_Rows );
+			m_Indices = std::move( rOther.m_Indices );
+			m_Blocks = std::move( rOther.m_Blocks );
+			m_nEdges = std::exchange( rOther.m_nEdges, uint64_t( 0 ) );
+			m_bSorted = std::exchange( rOther.m_bSorted, false );
+		}
+		return *this;
+	}
+
+	~SIRCompressedAdjacencyGraph( void ) noexcept = default;
+
 
 	template <typename Offset>
 	bool try_build( const SIRCSRGraph<Offset>& rGraph ) noexcept
@@ -95,12 +170,17 @@ public:
 		return true;
 	}
 
+	bool empty( void ) const noexcept
+	{
+		return vertex_count() == 0;
+	}
+
 	uint32_t vertex_count( void ) const noexcept
 	{
 		return m_Rows.size();
 	}
 
-	uint64_t edge_count( void ) const noexcept
+	constexpr uint64_t edge_count( void ) const noexcept
 	{
 		return m_nEdges;
 	}
@@ -211,4 +291,4 @@ private:
 	bool m_bSorted = false;
 };
 
-#endif // __SIR_COMPRESSED_ADJACENCY_GRAPH_H__
+#endif // __SIR_COMPRESSEDADJACENCYGRAPH_H__

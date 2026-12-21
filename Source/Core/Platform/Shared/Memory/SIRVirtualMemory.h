@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VIRTUAL_MEMORY_H__
-#define __SIR_VIRTUAL_MEMORY_H__
+#ifndef __SIR_VIRTUALMEMORY_H__
+#define __SIR_VIRTUALMEMORY_H__
 
 #include <Core/SIRPCH.h>
 
@@ -60,4 +60,4 @@ public:
 	static bool freePages( void *pAddress, size_t nBytes ) noexcept;
 };
 
-#endif // __SIR_VIRTUAL_MEMORY_H__
+#endif // __SIR_VIRTUALMEMORY_H__

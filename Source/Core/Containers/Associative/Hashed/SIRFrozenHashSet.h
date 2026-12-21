@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FROZEN_HASH_SET_H__
-#define __SIR_FROZEN_HASH_SET_H__
+#ifndef __SIR_FROZENHASHSET_H__
+#define __SIR_FROZENHASHSET_H__
 
 #include <Core/SIRPCH.h>
 
@@ -45,6 +45,12 @@ template <typename Key, size_t N, typename Policy = SIRPerfectHashPolicy<Key>, b
 class SIRFrozenHashSet final
 {
 public:
+	constexpr SIRFrozenHashSet( const SIRFrozenHashSet& rOther ) noexcept = default;
+	constexpr SIRFrozenHashSet( SIRFrozenHashSet&& rOther ) noexcept = default;
+	SIRFrozenHashSet& operator=( const SIRFrozenHashSet& rOther ) = delete;
+	SIRFrozenHashSet& operator=( SIRFrozenHashSet&& rOther ) = delete;
+	~SIRFrozenHashSet( void ) noexcept = default;
+
 	using key_type = Key;
 	using value_type = Key;
 	using input_type = SIRFrozenHashInput<Key, N>;
@@ -72,42 +78,67 @@ public:
 	{
 		return m_Ops.find_entry( rKey );
 	}
+
 	constexpr bool contains( const Key& rKey ) const noexcept
 	{
 		return m_Ops.index_of( rKey ) != INVALID_INDEX;
 	}
+
 	constexpr size_t index_of( const Key& rKey ) const noexcept
 	{
 		return m_Ops.index_of( rKey );
 	}
+
+	constexpr size_t count( const Key& rKey ) const noexcept
+	{
+		return contains( rKey ) ? 1u : 0u;
+	}
+
 	constexpr size_t size( void ) const noexcept
 	{
 		return N;
 	}
+
 	constexpr bool empty( void ) const noexcept
 	{
 		return N == 0;
 	}
+
 	constexpr const Key *data( void ) const noexcept
 	{
 		return m_Ops.data();
 	}
+
 	constexpr const_iterator begin( void ) const noexcept
 	{
 		return data();
 	}
+
 	constexpr const_iterator end( void ) const noexcept
 	{
 		return m_Ops.end();
 	}
+
+	constexpr const_iterator cbegin( void ) const noexcept
+	{
+		return begin();
+	}
+
+	constexpr const_iterator cend( void ) const noexcept
+	{
+		return end();
+	}
+
 	constexpr SIRPerfectHashStrategy strategy( void ) const noexcept
 	{
 		return m_Ops.strategy();
 	}
+
 	constexpr size_t metadata_bytes( void ) const noexcept
 	{
 		return m_Ops.metadata_bytes();
 	}
+
 	static constexpr size_t descriptor_bytes( void ) noexcept
 	{
 		return Ops::descriptor_bytes();
@@ -121,13 +152,15 @@ private:
 			return rKey;
 		}
 	};
+
 	using Ops = SIRFrozenHashTableOps<Key, Key, N, Policy, KeyAccess, COMPACT>;
 
 	constexpr explicit SIRFrozenHashSet( const Ops& rOps ) noexcept
 		: m_Ops( rOps )
 	{
 	}
+
 	Ops m_Ops;
 };
 
-#endif // __SIR_FROZEN_HASH_SET_H__
+#endif // __SIR_FROZENHASHSET_H__

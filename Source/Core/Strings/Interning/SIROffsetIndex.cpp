@@ -15,7 +15,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Strings/Interning/SIROffsetIndex.h>
 #include <Core/SIMD/SIRSIMD.h>
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRBitOps.h>
 
 bool SIROffsetIndex::tryGetLayout( uint32_t nCount, uint32_t nMaximum, SIROffsetIndexLayout& layout ) noexcept
 {

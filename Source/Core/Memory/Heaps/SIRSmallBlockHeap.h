@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SMALL_BLOCK_HEAP_H__
-#define __SIR_SMALL_BLOCK_HEAP_H__
+#ifndef __SIR_SMALLBLOCKHEAP_H__
+#define __SIR_SMALLBLOCKHEAP_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,6 +24,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
+#include <Core/Base/SIRBitOps.h>
+
+
 #include <Core/Memory/SIRMemorySegment.h>
 #include <Core/Memory/Allocators/SIRFixedSlotStorage.h>
 #include <cstring>
@@ -32,18 +35,29 @@ struct SIRSmallBlockHeapConfig
 {
 	uint32_t nSlabBytes = 64u << 10;
 	bool bFineClasses = false;
+	// Opt-in headerless classes above 2 KiB, capped by slab capacity.
+	bool bMediumClasses = false;
+	// Commit a page at a time initially, increasing the quantum as a slab fills.
+	bool bAdaptiveCommit = false;
 };
 
 // Owner-exclusive fixed slots. Empty slabs are reassigned between classes.
 class SIRSmallBlockHeap
 {
 public:
+	// Automatic reservation is bounded and never commits storage at initialization.
+	static constexpr uint32_t AUTO_RESERVE = UINT32_MAX;
 	static constexpr uint32_t MAX_BLOCK_BYTES = SIRFixedSlotStorage::MAX_BLOCK_BYTES;
-	static constexpr uint32_t CLASS_COUNT = SIRFixedSlotStorage::FINE_CLASS_COUNT;
+	static constexpr uint32_t MEDIUM_CLASS_COUNT = 16;
+	static constexpr uint32_t MAX_MEDIUM_BYTES = 32768;
+	static constexpr uint32_t CLASS_COUNT = SIRFixedSlotStorage::FINE_CLASS_COUNT + MEDIUM_CLASS_COUNT;
+	// Shared with the offline trace planner; zero means use the extent path.
+	static uint32_t getConfiguredSlotBytes( const SIRSmallBlockHeapConfig& rConfig, uint32_t nBytes, uint32_t nAlignment ) noexcept;
 	SIRSmallBlockHeap( void ) = default;
 	SIRSmallBlockHeap( const SIRSmallBlockHeap& ) = delete;
 	SIRSmallBlockHeap& operator=( const SIRSmallBlockHeap& ) = delete;
 	uint32_t init( SIRMemorySegment *pSegment, uint32_t nReserveBytes, const SIRSmallBlockHeapConfig& config = {} );
+	bool shutdown( void );
 	void *alloc( uint32_t nBytes, uint32_t nAlignment, uint32_t *pSlotBytes );
 	bool owns( const void *pMemory ) const noexcept;
 	uint32_t free( void *pMemory ) noexcept;
@@ -62,18 +76,34 @@ public:
 	void rebuildFreeLists( void ) noexcept;
 
 private:
+	friend class SIRBoundaryHeapOps;
+	friend class SIRHandleHeap;
+	friend class SIRMediumPageAllocator;
+	uint32_t initEmbedded( SIRMemorySegment *pSegment, uint32_t nReserveBytes, const SIRSmallBlockHeapConfig& config = {} );
+	uint32_t freeOwnedOffset( uint32_t nOffset ) noexcept;
+	uint32_t yieldCapacity( uint64_t nRequiredEnd, uint32_t nAlignment );
+	uint32_t reclaimCapacity( uint32_t nParentEnd, uint32_t nAlignment );
+	uint32_t capacityBoundary( void ) const noexcept;
+	uint32_t m_nLoanedSlabs = 0;
+	uint32_t m_nLoanedBytes = 0;
+	uint32_t m_nAutomaticPrefix = 0;
+	SIRSmallBlockHeapConfig m_AutomaticConfig{};
+	bool m_bStandaloneOwner = false;
 	static constexpr uint32_t NONE = UINT32_MAX;
 	static constexpr uint32_t MAX_SLAB_BYTES = 64u << 10;
 	static constexpr uint32_t COMMIT_INCREMENT = 16u << 10;
+	static constexpr uint16_t INVALID_CLASS = UINT16_MAX;
+	static constexpr uint32_t BITMAP_ORDERS = 7;
 
 	struct alignas( 32 ) Slab
 	{
-		uint32_t iClass;
+		uint32_t nBitmapOffset;
 		uint32_t iNext;
 		uint32_t iPrevious;
 		uint32_t iFreeHead;
 		uint32_t nCommitted;
-		uint32_t nReciprocal;
+		uint16_t nReciprocal;
+		uint16_t iClass;
 		uint16_t nHighWater;
 		uint16_t nAvailable;
 		uint16_t nStride;
@@ -84,12 +114,17 @@ private:
 
 	uint64_t *liveBits( uint32_t iSlab ) const noexcept
 	{
-		return m_pLive + ( iSlab << m_nBitmapShift );
+		return m_pLive + m_pSlabs[iSlab].nBitmapOffset;
 	}
 
 	uint32_t slotBytes( uint32_t iClass ) const noexcept
 	{
-		return m_bFineClasses ? SIRFixedSlotStorage::fineBytes( iClass ) : SIRFixedSlotStorage::coarseBytes( iClass );
+		const uint32_t nBase = m_bFineClasses ? SIRFixedSlotStorage::FINE_CLASS_COUNT : SIRFixedSlotStorage::COARSE_CLASS_COUNT;
+		if ( iClass < nBase ) {
+			return m_bFineClasses ? SIRFixedSlotStorage::fineBytes( iClass ) : SIRFixedSlotStorage::coarseBytes( iClass );
+		}
+		const uint32_t iMedium = iClass - nBase;
+		return ( 5u + ( iMedium & 3u ) ) << ( 9u + ( iMedium >> 2 ) );
 	}
 
 	static uint32_t slotIndex( uint32_t nOffset, const Slab& slab ) noexcept
@@ -99,7 +134,10 @@ private:
 	}
 
 	uint32_t classFor( uint32_t nBytes, uint32_t nAlignment ) const noexcept;
-	bool initializeMetadata( uint32_t iSlab );
+	bool initializeMetadata( uint32_t nBitmapWords );
+	static uint32_t bitmapOrder( uint32_t nCapacity ) noexcept;
+	uint32_t acquireBitmap( uint32_t nCapacity );
+	void releaseBitmap( uint32_t iBitmap, uint32_t nCapacity ) noexcept;
 	uint32_t acquireSlab( uint32_t iClass );
 	bool grow( uint32_t iSlab, uint32_t nRequired );
 	void *allocBackedPartial( uint32_t iClass, uint32_t iRejected, uint32_t *pSlotBytes ) noexcept;
@@ -107,9 +145,15 @@ private:
 	void unlinkPartial( uint32_t iSlab ) noexcept;
 	void releaseSlab( uint32_t iSlab ) noexcept;
 
-	bool hasWarmEmpty( void ) const noexcept
+	uint32_t findWarmEmpty( void ) const noexcept
 	{
-		return m_iWarmEmpty != NONE && m_pSlabs[m_iWarmEmpty].iClass != NONE && m_pSlabs[m_iWarmEmpty].nAvailable == m_pSlabs[m_iWarmEmpty].nCapacity;
+		return m_nWarmMask != 0 ? m_szWarmEmpty[SIRBitOps::firstBit( m_nWarmMask )] : NONE;
+	}
+
+	void clearWarm( uint32_t iClass ) noexcept
+	{
+		m_szWarmEmpty[iClass] = NONE;
+		m_nWarmMask &= ~( uint64_t( 1 ) << iClass );
 	}
 
 	uint8_t *slabBase( uint32_t iSlab ) const noexcept
@@ -131,8 +175,12 @@ private:
 	uint32_t m_nSlabCount = 0;
 	uint32_t m_nBitmapWords = 0;
 	uint32_t m_nBitmapShift = 0;
+	uint32_t m_nBitmapUsedWords = 0;
+	uint32_t m_szBitmapFree[BITMAP_ORDERS]{};
+	bool m_bAdaptiveCommit = false;
 	uint32_t m_nClassCount = SIRFixedSlotStorage::COARSE_CLASS_COUNT;
 	bool m_bFineClasses = false;
+	uint32_t m_nMaximumSlotBytes = MAX_BLOCK_BYTES;
 	uint16_t m_szReciprocals[CLASS_COUNT]{};
 	uint16_t m_szClassCapacities[CLASS_COUNT]{};
 	uint32_t m_nInitialized = 0;
@@ -143,22 +191,55 @@ private:
 	uint32_t m_nPageBytes = 0;
 	uint32_t m_nCommitted = 0;
 	uint32_t m_iEmpty = NONE;
-	uint32_t m_iWarmEmpty = NONE;
+	uint32_t m_szWarmEmpty[CLASS_COUNT]{};
+	uint64_t m_nWarmMask = 0;
 	uint32_t m_szPartial[CLASS_COUNT]{};
 };
 
+inline uint32_t SIRSmallBlockHeap::getConfiguredSlotBytes( const SIRSmallBlockHeapConfig& rConfig, uint32_t nBytes, uint32_t nAlignment ) noexcept
+{
+	if ( nBytes == 0 || nAlignment - 1 >= MAX_BLOCK_BYTES || ( nAlignment & ( nAlignment - 1 ) ) != 0 ) {
+		return 0;
+	}
+	const uint32_t nMaximum = rConfig.bMediumClasses ? ( rConfig.nSlabBytes < MAX_MEDIUM_BYTES ? rConfig.nSlabBytes : MAX_MEDIUM_BYTES ) : MAX_BLOCK_BYTES;
+	if ( nBytes > nMaximum ) {
+		return 0;
+	}
+	if ( nBytes <= MAX_BLOCK_BYTES && !rConfig.bFineClasses ) {
+		return SIRFixedSlotStorage::coarseBytes( SIRFixedSlotStorage::coarseClass( nBytes > nAlignment ? nBytes : nAlignment ) );
+	}
+	const uint32_t nRounded = ( nBytes + nAlignment - 1 ) & ~( nAlignment - 1 );
+	if ( nRounded <= MAX_BLOCK_BYTES ) {
+		return SIRFixedSlotStorage::fineBytes( SIRFixedSlotStorage::fineClass( nRounded ) );
+	}
+	if ( nRounded > nMaximum ) {
+		return 0;
+	}
+	const uint32_t nExponent = SIRBitOps::lastBit32( nRounded - 1 );
+	return ( 5u + ( ( ( nRounded - 1 ) >> ( nExponent - 2 ) ) & 3u ) ) << ( nExponent - 2 );
+}
+
 inline uint32_t SIRSmallBlockHeap::classFor( uint32_t nBytes, uint32_t nAlignment ) const noexcept
 {
-	if ( !m_bFineClasses ) {
+	if ( nBytes <= MAX_BLOCK_BYTES && !m_bFineClasses ) {
 		return SIRFixedSlotStorage::coarseClass( nBytes > nAlignment ? nBytes : nAlignment );
 	}
 	const uint32_t nRounded = ( nBytes + nAlignment - 1 ) & ~( nAlignment - 1 );
-	return SIRFixedSlotStorage::fineClass( nRounded );
+	if ( nRounded <= MAX_BLOCK_BYTES ) {
+		return SIRFixedSlotStorage::fineClass( nRounded );
+	}
+	if ( nRounded > m_nMaximumSlotBytes ) {
+		return NONE;
+	}
+	const uint32_t nBase = m_bFineClasses ? SIRFixedSlotStorage::FINE_CLASS_COUNT : SIRFixedSlotStorage::COARSE_CLASS_COUNT;
+	const uint32_t nExponent = SIRBitOps::lastBit32( nRounded - 1 );
+	return nBase + ( nExponent - 11 ) * 4 + ( ( ( nRounded - 1 ) >> ( nExponent - 2 ) ) & 3u );
 }
 
 inline bool SIRSmallBlockHeap::owns( const void *pMemory ) const noexcept
 {
-	return uintptr_t( pMemory ) - uintptr_t( m_pBase ) < m_nDataBytes;
+	const uintptr_t nOffset = uintptr_t( pMemory ) - uintptr_t( m_pBase );
+	return nOffset >= m_nLoanedBytes && nOffset < m_nDataBytes;
 }
 
 inline void SIRSmallBlockHeap::linkPartial( uint32_t iSlab ) noexcept
@@ -188,7 +269,7 @@ inline void SIRSmallBlockHeap::unlinkPartial( uint32_t iSlab ) noexcept
 
 inline void *SIRSmallBlockHeap::alloc( uint32_t nBytes, uint32_t nAlignment, uint32_t *pSlotBytes )
 {
-	if ( nBytes - 1 >= MAX_BLOCK_BYTES || m_nSlabCount == 0 || pSlotBytes == nullptr ) {
+	if ( nBytes - 1 >= m_nMaximumSlotBytes || m_nSlabCount == 0 || pSlotBytes == nullptr ) {
 		return nullptr;
 	}
 	if ( nAlignment - 1 >= MAX_BLOCK_BYTES || ( nAlignment & ( nAlignment - 1 ) ) != 0 ) {
@@ -225,6 +306,9 @@ inline void *SIRSmallBlockHeap::alloc( uint32_t nBytes, uint32_t nAlignment, uin
 		pMemory = slabBase( iSlab ) + ( iSlot * nSlotBytes );
 		++slab.nHighWater;
 	}
+	if ( m_szWarmEmpty[iClass] == iSlab ) {
+		clearWarm( iClass );
+	}
 	SIRFixedSlotStorage::markLive( liveBits( iSlab ), iSlot );
 	if ( --slab.nAvailable == 0 ) {
 		unlinkPartial( iSlab );
@@ -236,16 +320,21 @@ inline void *SIRSmallBlockHeap::alloc( uint32_t nBytes, uint32_t nAlignment, uin
 inline uint32_t SIRSmallBlockHeap::free( void *pMemory ) noexcept
 {
 	const uintptr_t nOffset = uintptr_t( pMemory ) - uintptr_t( m_pBase );
-	if ( nOffset >= m_nDataBytes ) {
+	if ( nOffset < m_nLoanedBytes || nOffset >= m_nDataBytes ) {
 		return 0;
 	}
-	const uint32_t iSlab = uint32_t( nOffset ) >> m_nSlabShift;
-	if ( iSlab >= m_nInitialized ) {
+	return freeOwnedOffset( static_cast<uint32_t>( nOffset ) );
+}
+
+inline uint32_t SIRSmallBlockHeap::freeOwnedOffset( uint32_t nOffset ) noexcept
+{
+	const uint32_t iSlab = nOffset >> m_nSlabShift;
+	if ( iSlab < m_nLoanedSlabs || iSlab >= m_nInitialized ) {
 		return 0;
 	}
 	Slab& slab = m_pSlabs[iSlab];
 	const uint32_t iClass = slab.iClass;
-	if ( iClass == NONE ) {
+	if ( iClass == INVALID_CLASS ) {
 		return 0;
 	}
 	const uint32_t nLocal = uint32_t( nOffset ) & ( m_nSlabBytes - 1 );
@@ -261,18 +350,19 @@ inline uint32_t SIRSmallBlockHeap::free( void *pMemory ) noexcept
 		linkPartial( iSlab );
 	}
 	if ( ++slab.nAvailable == slab.nCapacity ) {
-		if ( m_iWarmEmpty != iSlab && hasWarmEmpty() ) {
+		if ( m_szWarmEmpty[iClass] != NONE && m_szWarmEmpty[iClass] != iSlab ) {
 			unlinkPartial( iSlab );
 			releaseSlab( iSlab );
 		} else {
 			// Empty slab remains transferable, but the same class can reuse it directly.
-			m_iWarmEmpty = iSlab;
+			m_szWarmEmpty[iClass] = iSlab;
+			m_nWarmMask |= uint64_t( 1 ) << iClass;
 			slab.nHighWater = 0;
 			slab.iFreeHead = NONE;
 		}
 	} else {
-		SIRFixedSlotStorage::push( slab.iFreeHead, pMemory, iSlot );
+		SIRFixedSlotStorage::push( slab.iFreeHead, m_pBase + nOffset, iSlot );
 	}
 	return nSlotBytes;
 }
-#endif // __SIR_SMALL_BLOCK_HEAP_H__
+#endif // __SIR_SMALLBLOCKHEAP_H__

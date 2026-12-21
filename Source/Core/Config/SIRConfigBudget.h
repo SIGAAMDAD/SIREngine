@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONFIG_BUDGET_H__
-#define __SIR_CONFIG_BUDGET_H__
+#ifndef __SIR_CONFIGBUDGET_H__
+#define __SIR_CONFIGBUDGET_H__
 
 #include <Core/SIRPCH.h>
 
@@ -56,4 +56,4 @@ private:
 	uint64_t m_nRejected;
 };
 
-#endif // __SIR_CONFIG_BUDGET_H__
+#endif // __SIR_CONFIGBUDGET_H__

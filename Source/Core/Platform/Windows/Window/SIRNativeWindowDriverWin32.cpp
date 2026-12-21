@@ -206,8 +206,7 @@ SIRWindowResult SIRNativeWindowDriverWin32::createWindowNative( const SIRNativeW
 	wchar_t szTitle[128] = {};
 	if ( nTitleLength != 0 &&
 		 MultiByteToWideChar(
-			 CP_UTF8, MB_ERR_INVALID_CHARS, config.szName.cStr(), static_cast<int>( nTitleLength ), szTitle, static_cast<int>( _countof( szTitle ) )
-		 ) == 0 ) {
+			 CP_UTF8, MB_ERR_INVALID_CHARS, config.szName.cStr(), static_cast<int>( nTitleLength ), szTitle, static_cast<int>( _countof( szTitle ) ) ) == 0 ) {
 		return SIRWindowResult::InvalidArgument;
 	}
 
@@ -219,8 +218,7 @@ SIRWindowResult SIRNativeWindowDriverWin32::createWindowNative( const SIRNativeW
 	if ( ++m_nWindowGeneration == 0 ) {
 		++m_nWindowGeneration;
 	}
-	const HWND hWindow = CreateWindowExW(
-		0,
+	const HWND hWindow = CreateWindowExW( 0,
 		s_szWindowClass,
 		szTitle,
 		WS_OVERLAPPEDWINDOW,
@@ -231,8 +229,7 @@ SIRWindowResult SIRNativeWindowDriverWin32::createWindowNative( const SIRNativeW
 		nullptr,
 		nullptr,
 		m_hInstance,
-		this
-	);
+		this );
 	if ( hWindow == nullptr ) {
 		return SIRWindowResult::NativeFailure;
 	}
@@ -240,15 +237,13 @@ SIRWindowResult SIRNativeWindowDriverWin32::createWindowNative( const SIRNativeW
 	// The window position/size supplied by the caller is honored by moving and
 	// sizing after creation, since CW_USEDEFAULT was used to let the window
 	// manager place the frame initially.
-	if ( !SetWindowPos(
-			 hWindow,
+	if ( !SetWindowPos( hWindow,
 			 nullptr,
 			 static_cast<int>( config.nPositionX ),
 			 static_cast<int>( config.nPositionY ),
 			 static_cast<int>( frame.right - frame.left ),
 			 static_cast<int>( frame.bottom - frame.top ),
-			 SWP_NOZORDER | SWP_NOACTIVATE
-		 ) ) {
+			 SWP_NOZORDER | SWP_NOACTIVATE ) ) {
 		static_cast<void>( DestroyWindow( hWindow ) );
 		return SIRWindowResult::NativeFailure;
 	}
@@ -300,8 +295,7 @@ SIRWindowResult SIRNativeWindowDriverWin32::setPosition( uint32_t nPositionX, ui
 		return SIRWindowResult::InvalidArgument;
 	}
 	if ( !SetWindowPos(
-			 m_hWindow, nullptr, static_cast<int>( nPositionX ), static_cast<int>( nPositionY ), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
-		 ) ) {
+			 m_hWindow, nullptr, static_cast<int>( nPositionX ), static_cast<int>( nPositionY ), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE ) ) {
 		return SIRWindowResult::NativeFailure;
 	}
 
@@ -377,8 +371,7 @@ SIRWindowResult SIRNativeWindowDriverWin32::processWindowMessage( HWND hWindow, 
 		return handleWindowSizeChanged( nWindowId, wParam, lParam );
 	case WM_MOVE:
 		eResult = queueWindowEvent(
-			SIREventType::WindowMoved, nWindowId, static_cast<int32_t>( GET_X_LPARAM( lParam ) ), static_cast<int32_t>( GET_Y_LPARAM( lParam ) )
-		);
+			SIREventType::WindowMoved, nWindowId, static_cast<int32_t>( GET_X_LPARAM( lParam ) ), static_cast<int32_t>( GET_Y_LPARAM( lParam ) ) );
 		m_nWindowX = static_cast<int32_t>( GET_X_LPARAM( lParam ) );
 		m_nWindowY = static_cast<int32_t>( GET_Y_LPARAM( lParam ) );
 		break;
@@ -397,12 +390,10 @@ SIRWindowResult SIRNativeWindowDriverWin32::processWindowMessage( HWND hWindow, 
 	case WM_DISPLAYCHANGE: {
 		RECT client{};
 		if ( GetClientRect( hWindow, &client ) ) {
-			eResult = queueWindowEvent(
-				SIREventType::WindowDisplayChanged,
+			eResult = queueWindowEvent( SIREventType::WindowDisplayChanged,
 				nWindowId,
 				static_cast<int32_t>( client.right - client.left ),
-				static_cast<int32_t>( client.bottom - client.top )
-			);
+				static_cast<int32_t>( client.bottom - client.top ) );
 		}
 		break;
 	}

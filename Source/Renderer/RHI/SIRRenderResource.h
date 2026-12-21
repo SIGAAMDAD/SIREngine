@@ -18,11 +18,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/SIRPCH.h>
 
-// clang-format off
-#ifndef SIR_PRAGMA_ONCE_SUPPORTED
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
-// clang-format on
 
 #include "SIRRenderDevice.h"
 
@@ -80,13 +78,13 @@ public:
 	SIRRenderResource& operator=( const SIRRenderResource& ) noexcept = delete;
 	SIRRenderResource& operator=( SIRRenderResource&& ) noexcept = delete;
 
-	template <typename TDevice>
-	TDevice& getDevice( void ) noexcept;
+	template<typename TDevice>
+	SIR_NODISCARD TDevice& getDevice( void ) noexcept;
 
-	template <typename TDevice>
-	const TDevice& getDevice( void ) const noexcept;
+	template<typename TDevice>
+	SIR_NODISCARD const TDevice& getDevice( void ) const noexcept;
 
-	constexpr uint64_t getDeviceGeneration( void ) const noexcept;
+	SIR_NODISCARD constexpr uint64_t getDeviceGeneration( void ) const noexcept;
 
 protected:
 	explicit SIRRenderResource( const SIRSharedPtr<SIRRenderDevice>& pDevice ) noexcept
@@ -95,20 +93,15 @@ protected:
 	}
 
 	const SIRSharedPtr<SIRRenderDevice> m_pDevice;
-
-	/**
-	 * The generation of this resource's rendering device context.
-	 */
-	uint64_t m_nDeviceGeneration;
 };
 
-template <typename TDevice>
+template<typename TDevice>
 SIR_FORCEINLINE TDevice& SIRRenderResource::getDevice( void ) noexcept
 {
 	return static_cast<TDevice&>( *m_pDevice.get() );
 }
 
-template <typename TDevice>
+template<typename TDevice>
 SIR_FORCEINLINE const TDevice& SIRRenderResource::getDevice( void ) const noexcept
 {
 	return static_cast<const TDevice&>( *m_pDevice.get() );
@@ -116,7 +109,7 @@ SIR_FORCEINLINE const TDevice& SIRRenderResource::getDevice( void ) const noexce
 
 SIR_FORCEINLINE constexpr uint64_t SIRRenderResource::getDeviceGeneration( void ) const noexcept
 {
-	return m_nDeviceGeneration;
+	return m_pDevice->getDeviceGeneration();
 }
 
 #endif // __SIR_RENDER_RESOURCE_H__

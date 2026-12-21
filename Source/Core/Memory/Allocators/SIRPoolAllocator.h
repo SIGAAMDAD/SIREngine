@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_POOL_ALLOCATOR_H__
-#define __SIR_POOL_ALLOCATOR_H__
+#ifndef __SIR_POOLALLOCATOR_H__
+#define __SIR_POOLALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -56,6 +56,7 @@ public:
 	}
 
 private:
+	friend class SIRAllocationRouter;
 	template <bool AllowCommit>
 	void *allocImpl( void )
 	{
@@ -222,6 +223,11 @@ public:
 			   m_nSlotStride % nAlignment == 0;
 	}
 
+	constexpr SIRMemorySegment *getSegment( void ) const noexcept
+	{
+		return m_pSegment;
+	}
+
 	uint32_t getObjectBytes( void ) const;
 	uint32_t getSlotStride( void ) const;
 	uint32_t getCapacitySlots( void ) const;
@@ -294,4 +300,4 @@ private:
 	uint32_t m_nMagazine[SIR_POOL_MAGAZINE_CAPACITY];
 };
 
-#endif // __SIR_POOL_ALLOCATOR_H__
+#endif // __SIR_POOLALLOCATOR_H__

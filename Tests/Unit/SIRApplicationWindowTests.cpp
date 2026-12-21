@@ -1,158 +1,51 @@
-#include <Core/SIRApplication.h>
-#include <Core/Input/SIRInputService.h>
-#include <Core/Input/SIRInputBackend.h>
-#include <stdio.h>
+#include <Core/Platform/Shared/SIRApplication.h>
 
-class SIRWindowAppTestInput final : public SIRInputBackend
+class SIRApplicationPumpTestHost final : public SIRApplication
 {
 public:
-	sirInputBackendId_t id( void ) const noexcept override;
-	void sample( SIRInputService& input ) noexcept override;
-	void resynchronize( SIRInputService& input ) noexcept override;
-	bool vibrate( SIRInputDeviceId device, uint16_t nStrong, uint16_t nWeak ) noexcept override;
-	void stop( SIRInputService& input ) noexcept override;
-	uint32_t m_nSamples = 0;
+	explicit SIRApplicationPumpTestHost( const SIRApplicationProfile& profile ) noexcept
+		: SIRApplication( profile )
+	{
+	}
+
+	uint32_t getPumpCount( void ) const noexcept
+	{
+		return m_nPumpCount;
+	}
+
+protected:
+	bool initializePlatform( void ) noexcept override
+	{
+		return true;
+	}
+
+	void shutdownPlatform( void ) noexcept override
+	{
+	}
+
+	void pump( void ) noexcept override
+	{
+		++m_nPumpCount;
+		requestExit( 0 );
+	}
+
+	void wait( uint32_t nMilliseconds ) noexcept override
+	{
+		static_cast<void>( nMilliseconds );
+	}
+
+private:
+	uint32_t m_nPumpCount = 0;
 };
-
-sirInputBackendId_t SIRWindowAppTestInput::id( void ) const noexcept
-{
-	return InputTest;
-}
-
-void SIRWindowAppTestInput::sample( SIRInputService& input ) noexcept
-{
-	( void )input;
-	++m_nSamples;
-}
-
-void SIRWindowAppTestInput::resynchronize( SIRInputService& input ) noexcept
-{
-	( void )input;
-}
-
-bool SIRWindowAppTestInput::vibrate( SIRInputDeviceId device, uint16_t nStrong, uint16_t nWeak ) noexcept
-{
-	( void )device;
-	( void )nStrong;
-	( void )nWeak;
-	return false;
-}
-
-void SIRWindowAppTestInput::stop( SIRInputService& input ) noexcept
-{
-	( void )input;
-}
-
-class SIRWindowAppTestSystem final : public SIREngineSystem
-{
-public:
-	sirSystemResult_t initialize( void ) noexcept override;
-	sirSystemResult_t shutdown( void ) noexcept override;
-	void update( float fDeltaSeconds ) noexcept override;
-	uint32_t m_nUpdates = 0;
-};
-
-sirSystemResult_t SIRWindowAppTestSystem::initialize( void ) noexcept
-{
-	return SystemOk;
-}
-
-sirSystemResult_t SIRWindowAppTestSystem::shutdown( void ) noexcept
-{
-	return SystemOk;
-}
-
-void SIRWindowAppTestSystem::update( float fDeltaSeconds ) noexcept
-{
-	( void )fDeltaSeconds;
-	++m_nUpdates;
-}
-
-struct SIRWindowPumpTestContext
-{
-	SIRApplication *pApplication;
-	SIRInputService *pInput;
-	uint32_t nPumps;
-	uint32_t nStopAt;
-	bool bInputCollecting;
-	bool bReentrantRejected;
-	bool bShutdownBusy;
-	bool bError;
-};
-static sirAppWindowPumpResult_t sirWindowTestPump( void *pContext )
-{
-	SIRWindowPumpTestContext *pPump = ( SIRWindowPumpTestContext * )pContext;
-	++pPump->nPumps;
-	if ( pPump->pInput != nullptr ) {
-		SIRInputDeviceId hDevice = {};
-		pPump->bInputCollecting = pPump->pInput->connect( { 101, 101, InputTest, InputKeyboard }, &hDevice );
-		pPump->pInput = nullptr;
-	}
-	pPump->bReentrantRejected = !pPump->pApplication->tick() && pPump->bReentrantRejected;
-	pPump->bShutdownBusy = pPump->pApplication->shutdown() == SystemBusy && pPump->bShutdownBusy;
-	if ( pPump->bError ) {
-		return AppWindowError;
-	}
-	return pPump->nPumps >= pPump->nStopAt ? AppWindowStop : AppWindowContinue;
-}
-
-static bool sirTestNoInputWindowLifecycle( void )
-{
-	SIRApplication application;
-	SIRWindowAppTestSystem system;
-	SIRWindowPumpTestContext context = { &application, nullptr, 0, 3, true, true, true, false };
-	if ( !application.registerSystem( &system ) || !application.attachWindowPump( sirWindowTestPump, &context ) ||
-	     application.attachWindowPump( sirWindowTestPump, &context ) || !application.initialize() ) {
-		return false;
-	}
-	if ( application.run() != AppRunStopped || application.getWindowPumpResult() != AppWindowStop ||
-	     application.getTickCount() != 3 || system.m_nUpdates != 2 || context.nPumps != 3 || !context.bReentrantRejected ||
-	     !context.bShutdownBusy || application.shutdown() != SystemOk ) {
-		return false;
-	}
-	return true;
-}
-
-static bool sirTestInputWindowOrdering( void )
-{
-	SIRApplication application;
-	SIRInputService input;
-	SIRWindowAppTestInput backend;
-	SIRWindowPumpTestContext context = { &application, &input, 0, 2, false, true, true, false };
-	if ( !input.attach( backend ) || !application.attachInput( input ) || !application.attachWindowPump( sirWindowTestPump, &context ) ||
-	     !application.initialize() ) {
-		return false;
-	}
-	if ( application.run() != AppRunStopped || !context.bInputCollecting || backend.m_nSamples != 2 ||
-	     application.getInputFrame() == nullptr || application.getInputFrame()->nTick != 2 || application.shutdown() != SystemOk ) {
-		return false;
-	}
-	return true;
-}
-
-static bool sirTestWindowFailure( void )
-{
-	SIRApplication application;
-	SIRWindowPumpTestContext context = { &application, nullptr, 0, 100, true, true, true, true };
-	if ( application.run( 4 ) != AppRunError || !application.attachWindowPump( sirWindowTestPump, &context ) ||
-	     !application.initialize() ) {
-		return false;
-	}
-	if ( application.run( 4 ) != AppRunError || application.getWindowPumpResult() != AppWindowError ||
-	     application.getTickCount() != 1 || application.shutdown() != SystemOk ) {
-		return false;
-	}
-	SIRApplication headless;
-	return headless.initialize() && headless.run( 0 ) == AppRunError && headless.run( 4 ) == AppRunOk &&
-	       headless.getTickCount() == 4 && headless.shutdown() == SystemOk;
-}
 
 int main( void )
 {
-	if ( !sirTestNoInputWindowLifecycle() || !sirTestInputWindowOrdering() || !sirTestWindowFailure() ) {
-		fputs( "SIRApplicationWindowTests Failed\n", stderr );
+	SIRApplicationProfile profile{};
+	profile.Memory = { 32ULL << 20U, 24ULL << 20U, 1ULL << 20U, 16 };
+	profile.bHeadless = true;
+	SIRApplicationPumpTestHost application( profile );
+	if ( !application.initialize() ) {
 		return 1;
 	}
-	puts( "SIRApplicationWindowTests PASS" );
-	return 0;
+	return application.run() == 0 && application.getPumpCount() == 1 ? 0 : 2;
 }

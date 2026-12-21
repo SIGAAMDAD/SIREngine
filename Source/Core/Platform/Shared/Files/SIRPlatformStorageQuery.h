@@ -17,7 +17,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define __SIR_PLATFORM_STORAGE_QUERY_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Strings/SIRStringView.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -25,13 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#if SIR_PLATFORM_WIN32
-#elif !PlatformLinux
-#error "SIRPlatformStorageQuery currently supports Windows and Linux only"
-#endif
-
-#if defined( SIR_PRAGMA_ONCE_SUPPORTED ) && SIR_PRAGMA_ONCE_SUPPORTED
-#endif
+#include <Core/Base/SIRStringView.h>
 
 enum class SIRPlatformStorageResult : uint8_t
 {
@@ -76,33 +69,33 @@ enum class SIRStorageAdvice : uint8_t
 
 enum class SIRStorageField : uint32_t
 {
-	StorageFileSystemDevice = 1U << 0,
-	StorageMountId = 1U << 1,
-	StorageFileSystemType = 1U << 2,
-	StorageAllocationUnit = 1U << 3,
-	StorageTotalBytes = 1U << 4,
-	StorageFreeBytes = 1U << 5,
-	StorageAvailableBytes = 1U << 6,
-	StorageReadOnly = 1U << 7,
-	StorageObservationTime = 1U << 8,
-	StorageMedium = 1U << 9,
-	StorageBus = 1U << 10,
-	StorageSchedulingDomain = 1U << 11,
-	StorageLogicalSectorSize = 1U << 12,
-	StoragePhysicalSectorSize = 1U << 13,
-	StorageOptimalTransferSize = 1U << 14,
-	StorageMaximumTransferSize = 1U << 15
+	StorageFileSystemDevice = 1U << 0U,
+	StorageMountId = 1U << 1U,
+	StorageFileSystemType = 1U << 2U,
+	StorageAllocationUnit = 1U << 3U,
+	StorageTotalBytes = 1U << 4U,
+	StorageFreeBytes = 1U << 5U,
+	StorageAvailableBytes = 1U << 6U,
+	StorageReadOnly = 1U << 7U,
+	StorageObservationTime = 1U << 8U,
+	StorageMedium = 1U << 9U,
+	StorageBus = 1U << 10U,
+	StorageSchedulingDomain = 1U << 11U,
+	StorageLogicalSectorSize = 1U << 12U,
+	StoragePhysicalSectorSize = 1U << 13U,
+	StorageOptimalTransferSize = 1U << 14U,
+	StorageMaximumTransferSize = 1U << 15U
 };
 
 enum class SIRStorageSource : uint32_t
 {
-	StorageSourceAdvisoryPath = 1U << 0,
-	StorageSourceOpenHandle = 1U << 1
+	StorageSourceAdvisoryPath = 1U << 0U,
+	StorageSourceOpenHandle = 1U << 1U
 };
 
 enum class SIRStorageVolumeAttribute : uint32_t
 {
-	StorageVolumeReadOnly = 1U << 0
+	StorageVolumeReadOnly = 1U << 0U
 };
 
 // SIRDevice major/minor identify a Linux filesystem, not a physical disk.
@@ -134,13 +127,13 @@ struct SIRPlatformStorageObservation
 class SIRPlatformStorageQuery final
 {
 public:
-	explicit SIRPlatformStorageQuery( void ) = delete;
-	explicit SIRPlatformStorageQuery( const SIRPlatformStorageQuery& ) = delete;
-	explicit SIRPlatformStorageQuery( SIRPlatformStorageQuery&& ) = delete;
-	~SIRPlatformStorageQuery() = delete;
+	explicit SIRPlatformStorageQuery( void ) noexcept = delete;
+	explicit SIRPlatformStorageQuery( const SIRPlatformStorageQuery& ) noexcept = delete;
+	explicit SIRPlatformStorageQuery( SIRPlatformStorageQuery&& ) noexcept = delete;
+	~SIRPlatformStorageQuery() noexcept = delete;
 
-	SIRPlatformStorageQuery& operator=( const SIRPlatformStorageQuery& ) = delete;
-	SIRPlatformStorageQuery& operator=( SIRPlatformStorageQuery&& ) = delete;
+	SIRPlatformStorageQuery& operator=( const SIRPlatformStorageQuery& ) noexcept = delete;
+	SIRPlatformStorageQuery& operator=( SIRPlatformStorageQuery&& ) noexcept = delete;
 
 	// Cold, read-only observation of an existing path. A later open may resolve to another volume.
 	[[nodiscard]] static SIRPlatformStorageResult queryPath( const char *pszUtf8Path, SIRPlatformStorageObservation *pObservation ) noexcept;
@@ -150,7 +143,7 @@ public:
 	// The caller must keep it open and prevent concurrent replacement.
 #if SIR_PLATFORM_WIN32
 	[[nodiscard]] static SIRPlatformStorageResult queryNativeFile( HANDLE hFile, SIRPlatformStorageObservation *pObservation ) noexcept;
-#elif PlatformLinux
+#elif SIR_PLATFORM_LINUX
 	[[nodiscard]] static SIRPlatformStorageResult queryNativeFile( int nFile, SIRPlatformStorageObservation *pObservation ) noexcept;
 #endif
 };

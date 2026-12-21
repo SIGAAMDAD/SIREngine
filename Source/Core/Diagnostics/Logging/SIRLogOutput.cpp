@@ -22,8 +22,7 @@ SIRLogSinkResult SIRLogOutput::write( FILE *pFile, const SIRLogRecord& record ) 
 		return SIRLogSinkResult::LogSinkInvalid;
 	}
 	char szPrefix[512];
-	const SIRStringFormatResult result = SIRStringFormatter::write(
-		szPrefix,
+	const SIRStringFormatResult result = SIRStringFormatter::write( szPrefix,
 		FMT_STRING( "[{}.{:03}][tid={}][{}][{}][{}:{}] " ),
 		record.nTimestampNs / UINT64_C( 1000000000 ),
 		( record.nTimestampNs / UINT64_C( 1000000 ) ) % 1000,
@@ -31,8 +30,7 @@ SIRLogSinkResult SIRLogOutput::write( FILE *pFile, const SIRLogRecord& record ) 
 		record.Category,
 		sirLogSeverityName( record.eSeverity ),
 		record.Source,
-		record.nSourceLine
-	);
+		record.nSourceLine );
 	if ( result.bFailed || fwrite( szPrefix, 1, result.nBytes, pFile ) != result.nBytes ) {
 		return SIRLogSinkResult::LogSinkError;
 	}

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_OBJECT_REGISTRY_H__
-#define __SIR_OBJECT_REGISTRY_H__
+#ifndef __SIR_OBJECTREGISTRY_H__
+#define __SIR_OBJECTREGISTRY_H__
 
 #include <Core/SIRPCH.h>
 
@@ -85,12 +85,10 @@ private:
 	bool m_bSealed = false;
 
 public:
-	SIRObjectResult initialize(
-		SIRObjectTypeDescriptor *pTypes,
+	SIRObjectResult initialize( SIRObjectTypeDescriptor *pTypes,
 		uint32_t nTypeCapacity,
 		SIRObjectPropertyDescriptor *pProperties,
-		uint32_t nPropertyCapacity
-	) noexcept;
+		uint32_t nPropertyCapacity ) noexcept;
 	void shutdown( void ) noexcept;
 	SIRObjectResult registerType( const SIRObjectTypeDescriptor& type ) noexcept;
 	SIRObjectResult registerProperty( const SIRObjectPropertyDescriptor& property ) noexcept;
@@ -136,4 +134,4 @@ public:
 	uint32_t getCount( void ) const noexcept;
 };
 
-#endif // __SIR_OBJECT_REGISTRY_H__
+#endif // __SIR_OBJECTREGISTRY_H__

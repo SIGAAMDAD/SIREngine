@@ -16,7 +16,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_MATRIX2X2_H__
 #define __SIR_MATRIX2X2_H__
 
-#include <Core/Math/Matrices/SIRMatrixBase.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -25,10 +24,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
+#include <Core/Math/Matrices/SIRMatrixBase.h>
 #include "Core/Math/Vectors/SIRVec2.h"
 
 struct SIRMatrix2x2 : public SIRMatrixBase<SIRMatrix2x2, 2>
 {
+	using SIRMatrixBase<SIRMatrix2x2, 2>::operator*;
+	using SIRMatrixBase<SIRMatrix2x2, 2>::operator+;
+	using SIRMatrixBase<SIRMatrix2x2, 2>::operator-;
+	using SIRMatrixBase<SIRMatrix2x2, 2>::operator==;
+	using SIRMatrixBase<SIRMatrix2x2, 2>::operator!=;
+	using SIRMatrixBase<SIRMatrix2x2, 2>::operator+=;
+	using SIRMatrixBase<SIRMatrix2x2, 2>::operator-=;
+	using SIRMatrixBase<SIRMatrix2x2, 2>::operator*=;
+	using SIRMatrixBase<SIRMatrix2x2, 2>::operator/=;
 	// Row-major storage; row vectors multiply from the left (v * M).
 	float m[2][2];
 
@@ -78,6 +87,57 @@ struct SIRMatrix2x2 : public SIRMatrixBase<SIRMatrix2x2, 2>
 		return SIRMatrix2x2( m[0][0] * s, m[0][1] * s, m[1][0] * s, m[1][1] * s );
 	}
 
+	constexpr SIRMatrix2x2 operator/( float s ) const noexcept
+	{
+		return SIRMatrix2x2( m[0][0] / s, m[0][1] / s, m[1][0] / s, m[1][1] / s );
+	}
+
+	constexpr SIRMatrix2x2& operator+=( const SIRMatrix2x2& b ) noexcept
+	{
+		m[0][0] += b.m[0][0];
+		m[0][1] += b.m[0][1];
+		m[1][0] += b.m[1][0];
+		m[1][1] += b.m[1][1];
+		return *this;
+	}
+
+	constexpr SIRMatrix2x2& operator-=( const SIRMatrix2x2& b ) noexcept
+	{
+		m[0][0] -= b.m[0][0];
+		m[0][1] -= b.m[0][1];
+		m[1][0] -= b.m[1][0];
+		m[1][1] -= b.m[1][1];
+		return *this;
+	}
+
+	constexpr SIRMatrix2x2& operator*=( float s ) noexcept
+	{
+		m[0][0] *= s;
+		m[0][1] *= s;
+		m[1][0] *= s;
+		m[1][1] *= s;
+		return *this;
+	}
+
+	constexpr SIRMatrix2x2& operator/=( float s ) noexcept
+	{
+		m[0][0] /= s;
+		m[0][1] /= s;
+		m[1][0] /= s;
+		m[1][1] /= s;
+		return *this;
+	}
+
+	constexpr bool operator==( const SIRMatrix2x2& b ) const noexcept
+	{
+		return m[0][0] == b.m[0][0] && m[0][1] == b.m[0][1] && m[1][0] == b.m[1][0] && m[1][1] == b.m[1][1];
+	}
+
+	constexpr bool operator!=( const SIRMatrix2x2& b ) const noexcept
+	{
+		return !( *this == b );
+	}
+
 	constexpr SIRMatrix2x2 transposed() const noexcept
 	{
 		return SIRMatrix2x2( m[0][0], m[1][0], m[0][1], m[1][1] );
@@ -114,11 +174,13 @@ struct SIRMatrix2x2 : public SIRMatrixBase<SIRMatrix2x2, 2>
 	}
 };
 
-constexpr SIRVec2 operator*(const SIRVec2& rV,const SIRMatrix2x2& rM) noexcept
+constexpr SIRVec2 operator*( const SIRVec2& rV, const SIRMatrix2x2& rM ) noexcept
 {
 	SIRVec2 out;
-	for (uint32_t j=0;j<2;++j) {
-		for (uint32_t i=0;i<2;++i) { out[j]+=rV[i]*rM.m[i][j]; }
+	for ( uint32_t j = 0; j < 2; ++j ) {
+		for ( uint32_t i = 0; i < 2; ++i ) {
+			out[j] += rV[i] * rM.m[i][j];
+		}
 	}
 	return out;
 }

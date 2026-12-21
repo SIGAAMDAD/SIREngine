@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SPSC_EVENT_RING_H__
-#define __SIR_SPSC_EVENT_RING_H__
+#ifndef __SIR_SPSCEVENTRING_H__
+#define __SIR_SPSCEVENTRING_H__
 
 #include <Core/SIRPCH.h>
 
@@ -29,7 +29,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <stdint.h>
 #include <string.h>
 #include <type_traits>
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 
 template <typename TPayload>
 struct SIREventReadSpan
@@ -258,6 +258,12 @@ public:
 		return nTail - nHead;
 	}
 
+	// Producer-side observation only. A read lease or drain callback keeps the
+	// consumer cursor unchanged until all borrowed payload use is complete.
+	[[nodiscard]] uint64_t getPublishedSequence( void ) const noexcept;
+	[[nodiscard]] uint64_t getConsumedSequence( void ) const noexcept;
+	[[nodiscard]] bool hasWriteCapacity( void ) const noexcept;
+
 private:
 	uint32_t enqueueBatchUnchecked( const TPayload *pPayloads, uint32_t nCount ) noexcept
 	{
@@ -304,4 +310,22 @@ private:
 	}
 };
 
-#endif // __SIR_SPSC_EVENT_RING_H__
+template <typename TPayload, uint32_t Capacity>
+SIR_FORCEINLINE uint64_t SIRSPSCEventRing<TPayload, Capacity>::getPublishedSequence( void ) const noexcept
+{
+	return m_Producer.nTail.load( std::memory_order_relaxed );
+}
+
+template <typename TPayload, uint32_t Capacity>
+SIR_FORCEINLINE uint64_t SIRSPSCEventRing<TPayload, Capacity>::getConsumedSequence( void ) const noexcept
+{
+	return m_Consumer.nHead.load( std::memory_order_acquire );
+}
+
+template <typename TPayload, uint32_t Capacity>
+SIR_FORCEINLINE bool SIRSPSCEventRing<TPayload, Capacity>::hasWriteCapacity( void ) const noexcept
+{
+	return !isStopped() && getPublishedSequence() - getConsumedSequence() < capacity();
+}
+
+#endif // __SIR_SPSCEVENTRING_H__

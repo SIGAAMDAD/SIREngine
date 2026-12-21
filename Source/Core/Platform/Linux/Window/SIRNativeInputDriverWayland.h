@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_INPUT_DRIVER_WAYLAND_H__
-#define __SIR_NATIVE_INPUT_DRIVER_WAYLAND_H__
+#ifndef __SIR_NATIVEINPUTDRIVERWAYLAND_H__
+#define __SIR_NATIVEINPUTDRIVERWAYLAND_H__
 
 #include <Core/SIRPCH.h>
 
@@ -76,15 +76,13 @@ private:
 	static void keyboardEnter( void *pData, wl_keyboard *pKeyboard, uint32_t nSerial, wl_surface *pSurface, wl_array *pKeys ) noexcept;
 	static void keyboardLeave( void *pData, wl_keyboard *pKeyboard, uint32_t nSerial, wl_surface *pSurface ) noexcept;
 	static void keyboardKey( void *pData, wl_keyboard *pKeyboard, uint32_t nSerial, uint32_t nTime, uint32_t nKey, uint32_t nState ) noexcept;
-	static void keyboardModifiers(
-		void *pData,
+	static void keyboardModifiers( void *pData,
 		wl_keyboard *pKeyboard,
 		uint32_t nSerial,
 		uint32_t nDepressed,
 		uint32_t nLatched,
 		uint32_t nLocked,
-		uint32_t nGroup
-	) noexcept;
+		uint32_t nGroup ) noexcept;
 	static void keyboardRepeatInfo( void *pData, wl_keyboard *pKeyboard, int32_t nRate, int32_t nDelay ) noexcept;
 	static void pointerEnter( void *pData, wl_pointer *pPointer, uint32_t nSerial, wl_surface *pSurface, int32_t nX, int32_t nY ) noexcept;
 	static void pointerLeave( void *pData, wl_pointer *pPointer, uint32_t nSerial, wl_surface *pSurface ) noexcept;
@@ -95,16 +93,14 @@ private:
 	static void pointerAxisSource( void *pData, wl_pointer *pPointer, uint32_t nSource ) noexcept;
 	static void pointerAxisStop( void *pData, wl_pointer *pPointer, uint32_t nTime, uint32_t nAxis ) noexcept;
 	static void pointerAxisDiscrete( void *pData, wl_pointer *pPointer, uint32_t nAxis, int32_t nDiscrete ) noexcept;
-	static void touchDown(
-		void *pData,
+	static void touchDown( void *pData,
 		wl_touch *pTouch,
 		uint32_t nSerial,
 		uint32_t nTime,
 		wl_surface *pSurface,
 		int32_t nId,
 		int32_t nX,
-		int32_t nY
-	) noexcept;
+		int32_t nY ) noexcept;
 	static void touchUp( void *pData, wl_touch *pTouch, uint32_t nSerial, uint32_t nTime, int32_t nId ) noexcept;
 	static void touchMotion( void *pData, wl_touch *pTouch, uint32_t nTime, int32_t nId, int32_t nX, int32_t nY ) noexcept;
 	static void touchFrame( void *pData, wl_touch *pTouch ) noexcept;
@@ -173,4 +169,4 @@ private:
 	bool m_bHavePointer = false;
 };
 
-#endif // __SIR_NATIVE_INPUT_DRIVER_WAYLAND_H__
+#endif // __SIR_NATIVEINPUTDRIVERWAYLAND_H__

@@ -123,13 +123,13 @@ void SIRWindowsXInputBackend::sample( SIRInputService& service ) noexcept
 		}
 		const SHORT nLX = state.Gamepad.sThumbLX, nLY = state.Gamepad.sThumbLY;
 		const SHORT nRX = state.Gamepad.sThumbRX, nRY = state.Gamepad.sThumbRY;
-		const int32_t axes[SIRInputAxisCode::SIR_INPUT_AXIS_COUNT] = { nLX == -32768 ? -32767 : nLX,
+		const int32_t axes[static_cast<uint16_t>( SIRInputAxisCode::Count )] = { nLX == -32768 ? -32767 : nLX,
 			nLY == -32768 ? -32767 : nLY,
 			nRX == -32768 ? -32767 : nRX,
 			nRY == -32768 ? -32767 : nRY,
 			static_cast<int32_t>( state.Gamepad.bLeftTrigger ) * 32767 / 255,
 			static_cast<int32_t>( state.Gamepad.bRightTrigger ) * 32767 / 255 };
-		for ( uint16_t i = 0; i < SIRInputAxisCode::SIR_INPUT_AXIS_COUNT; ++i ) {
+		for ( uint16_t i = 0; i < static_cast<uint16_t>( SIRInputAxisCode::Count ); ++i ) {
 			changes[nCount++] = { SIRInputSignal::SIR_INPUT_AXIS, i, axes[i] };
 		}
 		if ( service.emitControls( id(), slot.id, changes, nCount ) ) {

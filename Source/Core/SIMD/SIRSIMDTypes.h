@@ -1,8 +1,28 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIR_SIMD_TYPES_H__
-#define __SIR_SIMD_TYPES_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_SIMDTYPES_H__
+#define __SIR_SIMDTYPES_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
 
 #include <stdint.h>
 
@@ -45,7 +65,66 @@ enum class SIRSIMDKernel : uint8_t
 	LowerAscii,
 	UpperAscii,
 
+	// Matrix/SIMD math kernels.
+	MathBinaryFloat,
+	MathScalarFloat,
+	MathUnaryFloat,
+	MathMultiplyFloat,
+	MathEqualFloat,
+	MathTransposeFloat,
+
 	Count
+};
+
+// Binary float elementwise operation selector for mathBinaryFloat.
+enum class SIRSIMDBinaryOp : uint8_t
+{
+	Add,
+	Subtract,
+	Multiply,
+	Divide,
+	Count
+};
+
+// Unary float operation selector for mathUnaryFloat.
+enum class SIRSIMDUnaryOp : uint8_t
+{
+	Negate,
+	Count
+};
+
+// Scalar float operation selector for mathScalarFloat.
+enum class SIRSIMDScalarOp : uint8_t
+{
+	Multiply,
+	Divide,
+	Count
+};
+
+enum class SIRSIMDByteClass : uint8_t
+{
+	AsciiWhitespace,
+	DecimalDigit,
+	UpperAscii,
+	LowerAscii,
+	Identifier,
+	PathSeparator,
+	Utf8Continuation,
+	Ascii,
+	Structural,
+	Escape
+};
+
+struct SIRSIMDTextCounts
+{
+	uint32_t nNewlines;
+	uint32_t nUtf8Starts;
+};
+
+struct SIRSIMDByteSelection
+{
+	uint32_t iByte;
+	uint32_t nMatches;
 };
 
 // ANDNOT computes left & ~right. Exact source/destination aliases are allowed.
@@ -105,4 +184,4 @@ struct SIRSIMDPackedRange
 	uint32_t nBits;
 };
 
-#endif
+#endif // __SIR_SIMDTYPES_H__

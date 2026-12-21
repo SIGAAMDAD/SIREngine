@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VFS_PACK_SOURCE_H__
-#define __SIR_VFS_PACK_SOURCE_H__
+#ifndef __SIR_VFSPACKSOURCE_H__
+#define __SIR_VFSPACKSOURCE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -48,12 +48,10 @@ public:
 	SIRVFSResult close( void ) noexcept;
 
 	[[nodiscard]] bool supportsFileStorage( const SIRPoolAllocator& rPool ) const noexcept override;
-	[[nodiscard]] SIRFileResult open(
-		const SIRVFSPath& rCanonicalPath,
+	[[nodiscard]] SIRFileResult open( const SIRVFSPath& rCanonicalPath,
 		uint32_t nGrantedFlags,
 		SIRSpan<uint8_t> storage,
-		SIRVFSFile **ppFile
-	) noexcept override;
+		SIRVFSFile **ppFile ) noexcept override;
 	[[nodiscard]] SIRFileResult query( const SIRVFSPath& rCanonicalPath, SIRVFSFileInfo *pInfo ) noexcept override;
 	[[nodiscard]] SIRFileResult enumerate( const SIRVFSPath& rCanonicalDirectory, sirVFSVisitor_t pfnVisitor, void *pContext ) noexcept override;
 
@@ -71,4 +69,4 @@ private:
 	bool m_bRetired;
 };
 
-#endif // __SIR_VFS_PACK_SOURCE_H__
+#endif // __SIR_VFSPACKSOURCE_H__

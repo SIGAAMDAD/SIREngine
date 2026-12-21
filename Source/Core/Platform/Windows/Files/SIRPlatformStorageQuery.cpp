@@ -73,8 +73,7 @@ SIRPlatformStorageResult SIRPlatformStorageQuery::queryPath( const char *pszUtf8
 		return SIRWindowsStorageObservation::reportError( GetLastError(), pObservation );
 	}
 	const HANDLE hFile = CreateFileW(
-		szPath, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr
-	);
+		szPath, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr );
 	if ( hFile == INVALID_HANDLE_VALUE ) {
 		return SIRWindowsStorageObservation::reportError( GetLastError(), pObservation );
 	}
@@ -192,7 +191,8 @@ void SIRWindowsStorageObservation::queryAlignment( HANDLE hFile, SIRPlatformStor
 	if ( DeviceIoControl( hFile, IOCTL_STORAGE_QUERY_PROPERTY, &query, sizeof( query ), &alignment, sizeof( alignment ), &bytesReturned, nullptr ) ) {
 		pObservation->nLogicalSectorSize = alignment.BytesPerLogicalSector;
 		pObservation->nPhysicalSectorSize = alignment.BytesPerPhysicalSector;
-		pObservation->nValidFields |= static_cast<uint32_t>( SIRStorageField::StorageLogicalSectorSize ) | static_cast<uint32_t>( SIRStorageField::StoragePhysicalSectorSize );
+		pObservation->nValidFields |=
+			static_cast<uint32_t>( SIRStorageField::StorageLogicalSectorSize ) | static_cast<uint32_t>( SIRStorageField::StoragePhysicalSectorSize );
 
 		// Optimal transfer size is typically the physical sector size or a multiple
 		pObservation->nOptimalTransferSize = alignment.BytesPerPhysicalSector;
@@ -228,8 +228,7 @@ SIRPlatformStorageResult SIRPlatformStorageQuery::queryNativeFile( HANDLE hFile,
 	wchar_t szType[32]{};
 	DWORD nFlags{};
 	if ( !GetVolumeInformationByHandleW(
-			 hFile, nullptr, 0, nullptr, nullptr, &nFlags, szType, static_cast<DWORD>( sizeof( szType ) / sizeof( szType[0] ) )
-		 ) ) {
+			 hFile, nullptr, 0, nullptr, nullptr, &nFlags, szType, static_cast<DWORD>( sizeof( szType ) / sizeof( szType[0] ) ) ) ) {
 		return SIRWindowsStorageObservation::reportError( GetLastError(), pObservation );
 	}
 	pObservation->nSourceFlags = static_cast<uint32_t>( SIRStorageSource::StorageSourceOpenHandle );
@@ -237,16 +236,14 @@ SIRPlatformStorageResult SIRPlatformStorageQuery::queryNativeFile( HANDLE hFile,
 	if ( ( nFlags & FILE_READ_ONLY_VOLUME ) != 0 ) {
 		pObservation->nVolumeAttributes |= static_cast<uint32_t>( SIRStorageVolumeAttribute::StorageVolumeReadOnly );
 	}
-	if ( szType[0] != L'\0' && WideCharToMultiByte(
-								   CP_UTF8,
+	if ( szType[0] != L'\0' && WideCharToMultiByte( CP_UTF8,
 								   WC_ERR_INVALID_CHARS,
 								   szType,
 								   -1,
 								   pObservation->szFileSystemType,
 								   static_cast<int32_t>( sizeof( pObservation->szFileSystemType ) ),
 								   nullptr,
-								   nullptr
-							   ) != 0 ) {
+								   nullptr ) != 0 ) {
 		pObservation->nValidFields |= static_cast<uint32_t>( SIRStorageField::StorageFileSystemType );
 	}
 

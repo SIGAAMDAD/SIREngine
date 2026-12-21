@@ -14,6 +14,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/VFS/SIRVFSDirectorySource.h>
+#include <Core/VFS/SIRVFSNativeFile.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,7 +52,7 @@ static SIRVFSMountDescriptor sirVFSDirectoryDescriptor( uint64_t nSourceId, uint
 	descriptor.nSourceId = nSourceId;
 	descriptor.nSourceRevision = nSourceRevision;
 	descriptor.nOwnerScope = 77;
-	descriptor.nAllowedOps = VfsAccessRead;
+	descriptor.nAllowedOps = static_cast<uint32_t>( SIRVFSAccess::VfsAccessRead ) | static_cast<uint32_t>( SIRVFSAccess::VfsAccessEnumerate );
 	descriptor.eKind = VfsBackendDirectory;
 	descriptor.bTrusted = true;
 	return descriptor;
@@ -63,6 +64,13 @@ static void sirVFSDirectoryWriteFixture( const char *pszFilename )
 	sirVFSDirectoryRequire( pFile != nullptr, "fixture fopen" );
 	sirVFSDirectoryRequire( fwrite( "DIRECTORY", 1, 9, pFile ) == 9, "fixture fwrite" );
 	sirVFSDirectoryRequire( fclose( pFile ) == 0, "fixture fclose" );
+}
+
+static bool sirVFSDirectoryFindObject( SIRStringView name, const SIRVFSFileInfo *, void *pContext ) noexcept
+{
+	bool *pFound = static_cast<bool *>( pContext );
+	*pFound = *pFound || name.equals( "object.bin" );
+	return true;
 }
 
 int main( void )
@@ -80,14 +88,30 @@ int main( void )
 #endif
 	char szNested[896] = {};
 	char szFilename[896] = {};
+	char szFileLink[896] = {};
+	char szDirectoryLink[896] = {};
+	char szBrokenLink[896] = {};
 	snprintf( szNested, sizeof( szNested ), "%s/assets", szBase );
 	snprintf( szFilename, sizeof( szFilename ), "%s/assets/object.bin", szBase );
+	snprintf( szFileLink, sizeof( szFileLink ), "%s/assets/link.bin", szBase );
+	snprintf( szDirectoryLink, sizeof( szDirectoryLink ), "%s/assets-link", szBase );
+	snprintf( szBrokenLink, sizeof( szBrokenLink ), "%s/assets/broken-link", szBase );
 #if defined( _WIN32 )
 	sirVFSDirectoryRequire( CreateDirectoryA( szNested, nullptr ), "windows assets mkdir" );
 #else
 	sirVFSDirectoryRequire( mkdir( szNested, 0700 ) == 0, "assets mkdir" );
 #endif
 	sirVFSDirectoryWriteFixture( szFilename );
+#if defined( _WIN32 )
+	const bool bFileLink = CreateSymbolicLinkA( szFileLink, "object.bin", SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE ) != 0;
+	const bool bDirectoryLink =
+	    CreateSymbolicLinkA( szDirectoryLink, "assets", SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE ) != 0;
+	const bool bBrokenLink = CreateSymbolicLinkA( szBrokenLink, "missing.bin", SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE ) != 0;
+#else
+	const bool bFileLink = symlink( "object.bin", szFileLink ) == 0;
+	const bool bDirectoryLink = symlink( "assets", szDirectoryLink ) == 0;
+	const bool bBrokenLink = symlink( "missing.bin", szBrokenLink ) == 0;
+#endif
 
 	SIRVFSMountTable mounts( 2, 12 );
 	const SIRVFSMountDescriptor descriptor = sirVFSDirectoryDescriptor( 123, 7 );
@@ -124,6 +148,104 @@ int main( void )
 	sirVFSDirectoryRequire( source.bind( mounts, candidates.szCandidates[0].lease, szBase ) == VfsOk,
 	                        "bind root to authenticated mount generation" );
 	sirVFSDirectoryRequire( mounts.release( candidates.szCandidates[0].lease ) == VfsOk, "release lookup lease" );
+	if ( bFileLink ) {
+		SIRVFSPath linkPath;
+		sirVFSDirectoryRequire( linkPath.tryAssign( "game:/assets/link.bin" ) == SIRVFSPathResult::VfsPathOk, "canonical link path" );
+		SIRVFSLinkResolution resolution{};
+		const SIRVFSResult eResolveLink = source.resolveLink( linkPath, &resolution );
+#if defined( _WIN32 )
+		sirVFSDirectoryRequire( eResolveLink == SIRVFSResult::VfsUnsupported, "Windows rooted resolution stays unsupported" );
+#else
+		sirVFSDirectoryRequire( eResolveLink == SIRVFSResult::VfsOk && resolution.bValid && !resolution.bDirectory,
+		                        "resolve internal file link with source identity" );
+		sirVFSDirectoryRequire( resolution.ResolvedPath.getNamespace().equals( "game" ) &&
+								resolution.ResolvedPath.getRelativePath().equals( "assets/object.bin" ) && resolution.nSourceSlot == mount.nSlot &&
+								resolution.nSourceGeneration == mount.nGeneration && resolution.nSourceLifetimeId != 0,
+								"resolution carries logical target and source generation" );
+		SIRVFSDirectorySource siblingSource;
+		SIRVFSCandidateList siblingCandidates{};
+		sirVFSDirectoryRequire( mounts.acquireCandidates( path, VfsAccessRead, &siblingCandidates ) == VfsOk && siblingCandidates.nCount == 1,
+		                        "acquire sibling source lease" );
+		sirVFSDirectoryRequire( siblingSource.bind( mounts, siblingCandidates.szCandidates[0].lease, szBase ) == VfsOk,
+		                        "bind sibling source with same mount generation" );
+		sirVFSDirectoryRequire( mounts.release( siblingCandidates.szCandidates[0].lease ) == VfsOk, "release sibling source lookup lease" );
+		SIRVFSLinkResolution siblingResolution{};
+		sirVFSDirectoryRequire( siblingSource.resolveLink( linkPath, &siblingResolution ) == VfsOk &&
+								siblingResolution.nSourceSlot == resolution.nSourceSlot && siblingResolution.nSourceGeneration == resolution.nSourceGeneration &&
+								siblingResolution.nSourceLifetimeId != resolution.nSourceLifetimeId,
+								"source lifetime identity distinguishes equal mount generations" );
+		sirVFSDirectoryRequire( siblingSource.close() == VfsOk, "close sibling directory source" );
+		alignas( SIRVFSNativeFile ) uint8_t storageBytes[sizeof( SIRVFSNativeFile )]{};
+		SIRVFSFile *pResolved = nullptr;
+		sirVFSDirectoryRequire( source.openResolved( siblingResolution, static_cast<uint32_t>( SIRVFSAccess::VfsAccessRead ),
+									  SIRSpan<uint8_t>( storageBytes, sizeof( storageBytes ) ), &pResolved ) == SIRVFSResult::VfsStaleHandle && !pResolved,
+								"reject receipt minted by a different source instance" );
+		SIRVFSLinkResolution staleResolution = resolution;
+		++staleResolution.nSourceGeneration;
+		sirVFSDirectoryRequire( source.openResolved( staleResolution, static_cast<uint32_t>( SIRVFSAccess::VfsAccessRead ),
+									  SIRSpan<uint8_t>( storageBytes, sizeof( storageBytes ) ), &pResolved ) == SIRVFSResult::VfsStaleHandle && !pResolved,
+						"reject resolution from a different source generation" );
+		sirVFSDirectoryRequire( source.openResolved( resolution, static_cast<uint32_t>( SIRVFSAccess::VfsAccessRead ),
+									  SIRSpan<uint8_t>( storageBytes, sizeof( storageBytes ) ), &pResolved ) == SIRVFSResult::VfsUnsupported && !pResolved,
+								"resolved file activation is unavailable without pinned identity" );
+#endif
+	}
+	if ( bDirectoryLink ) {
+		SIRVFSPath linkPath;
+		sirVFSDirectoryRequire( linkPath.tryAssign( "game:/assets-link" ) == SIRVFSPathResult::VfsPathOk, "canonical directory link path" );
+		SIRVFSLinkResolution resolution{};
+		const SIRVFSResult eResolveLink = source.resolveLink( linkPath, &resolution );
+#if defined( _WIN32 )
+		sirVFSDirectoryRequire( eResolveLink == SIRVFSResult::VfsUnsupported, "Windows directory resolution stays unsupported" );
+#else
+		sirVFSDirectoryRequire( eResolveLink == SIRVFSResult::VfsOk && resolution.bValid && resolution.bDirectory,
+		                        "resolve internal directory link" );
+		SIRVFSDirectorySource siblingSource;
+		SIRVFSCandidateList siblingCandidates{};
+		sirVFSDirectoryRequire( mounts.acquireCandidates( path, VfsAccessRead, &siblingCandidates ) == VfsOk && siblingCandidates.nCount == 1,
+		                        "acquire sibling directory source lease" );
+		sirVFSDirectoryRequire( siblingSource.bind( mounts, siblingCandidates.szCandidates[0].lease, szBase ) == VfsOk,
+		                        "bind sibling directory source" );
+		sirVFSDirectoryRequire( mounts.release( siblingCandidates.szCandidates[0].lease ) == VfsOk, "release sibling directory lookup lease" );
+		SIRVFSLinkResolution siblingResolution{};
+		sirVFSDirectoryRequire( siblingSource.resolveLink( linkPath, &siblingResolution ) == VfsOk && siblingResolution.bDirectory,
+		                        "resolve directory link from sibling source" );
+		sirVFSDirectoryRequire( siblingSource.close() == VfsOk, "close sibling directory source" );
+		bool siblingFound = false;
+		sirVFSDirectoryRequire( source.enumerateResolved( siblingResolution, sirVFSDirectoryFindObject, &siblingFound ) == SIRVFSResult::VfsStaleHandle &&
+								!siblingFound,
+					"reject directory receipt minted by another source instance" );
+		bool foundObject = false;
+		sirVFSDirectoryRequire( source.enumerateResolved( resolution, sirVFSDirectoryFindObject, &foundObject ) == SIRVFSResult::VfsUnsupported && !foundObject,
+								"resolved directory activation is unavailable without pinned identity" );
+#endif
+	}
+	if ( bBrokenLink ) {
+		SIRVFSPath brokenPath;
+		sirVFSDirectoryRequire( brokenPath.tryAssign( "game:/assets/broken-link" ) == SIRVFSPathResult::VfsPathOk, "canonical broken link path" );
+		SIRVFSLinkResolution unchanged{};
+		sirVFSDirectoryRequire( unchanged.LogicalPath.tryAssign( "game:/assets/object.bin" ) == SIRVFSPathResult::VfsPathOk, "sentinel logical path" );
+		sirVFSDirectoryRequire( unchanged.ResolvedPath.tryAssign( "game:/assets/object.bin" ) == SIRVFSPathResult::VfsPathOk, "sentinel resolved path" );
+		unchanged.nSourceSlot = 23;
+		unchanged.nSourceGeneration = 29;
+		unchanged.nSourceLifetimeId = 41;
+		unchanged.nTargetDevice = 31;
+		unchanged.nTargetFileId = 37;
+		unchanged.bDirectory = true;
+		unchanged.bValid = true;
+		const SIRVFSResult eBroken = source.resolveLink( brokenPath, &unchanged );
+#if defined( _WIN32 )
+		sirVFSDirectoryRequire( eBroken == SIRVFSResult::VfsUnsupported, "Windows broken-link resolution remains unsupported" );
+#else
+		sirVFSDirectoryRequire( eBroken == SIRVFSResult::VfsNotFound, "broken link resolves to not found" );
+#endif
+		sirVFSDirectoryRequire( unchanged.LogicalPath.getView().equals( "game://assets/object.bin" ) &&
+								unchanged.ResolvedPath.getView().equals( "game://assets/object.bin" ) && unchanged.nSourceSlot == 23 &&
+								unchanged.nSourceGeneration == 29 && unchanged.nSourceLifetimeId == 41 && unchanged.nTargetDevice == 31 &&
+								unchanged.nTargetFileId == 37 && unchanged.bDirectory &&
+								unchanged.bValid,
+								"failed resolution leaves receipt unchanged" );
+	}
 	sirVFSDirectoryRequire( borrowed.sourceMount.nSlot == mount.nSlot && borrowed.sourceMount.nGeneration == mount.nGeneration,
 	                        "borrow carries authenticated mount identity" );
 	sirVFSDirectoryRequire( source.isOpen(), "root opened" );
@@ -240,10 +362,22 @@ int main( void )
 	sirVFSDirectoryRequire( pinMounts.unmount( replacement ) == VfsOk, "replacement cleanup" );
 
 #if defined( _WIN32 )
+	if ( bFileLink ) {
+		DeleteFileA( szFileLink );
+	}
+	if ( bDirectoryLink ) {
+		RemoveDirectoryA( szDirectoryLink );
+	}
+	if ( bBrokenLink ) {
+		DeleteFileA( szBrokenLink );
+	}
 	DeleteFileA( szFilename );
 	RemoveDirectoryA( szNested );
 	RemoveDirectoryA( szBase );
 #else
+	unlink( szFileLink );
+	unlink( szDirectoryLink );
+	unlink( szBrokenLink );
 	unlink( szFilename );
 	rmdir( szNested );
 	rmdir( szBase );

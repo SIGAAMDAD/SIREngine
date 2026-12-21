@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RESOURCE_HANDLE_H__
-#define __SIR_RESOURCE_HANDLE_H__
+#ifndef __SIR_RESOURCEHANDLE_H__
+#define __SIR_RESOURCEHANDLE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,28 +24,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <cstdint>
-#include <limits>
-
-// Lightweight generational resource identifier. A handle identifies a logical
-// resource independent of its physical backing storage or current version slot.
+// Non-owning identity. A generation is never reused within one graph lifetime.
 struct SIRResourceHandle
 {
-	uint32_t nSlot = UINT32_MAX;
-	uint32_t nGeneration = 0;
-	uint32_t nType = 0;
-	explicit operator bool( void ) const noexcept
-	{
-		return nSlot != UINT32_MAX && nGeneration != 0;
-	}
-};
-inline bool operator==( SIRResourceHandle a, SIRResourceHandle b ) noexcept
-{
-	return a.nSlot == b.nSlot && a.nGeneration == b.nGeneration && a.nType == b.nType;
-}
-inline bool operator!=( SIRResourceHandle a, SIRResourceHandle b ) noexcept
-{
-	return !( a == b );
-}
+	uint32_t m_iIndex = UINT32_MAX;
+	uint32_t m_nGeneration = 0;
 
-#endif // __SIR_RESOURCE_HANDLE_H__
+	constexpr explicit operator bool() const noexcept { return m_iIndex != UINT32_MAX && m_nGeneration != 0; }
+	constexpr bool operator==( SIRResourceHandle other ) const noexcept
+	{
+		return m_iIndex == other.m_iIndex && m_nGeneration == other.m_nGeneration;
+	}
+	constexpr bool operator!=( SIRResourceHandle other ) const noexcept { return !( *this == other ); }
+};
+
+#endif // __SIR_RESOURCEHANDLE_H__

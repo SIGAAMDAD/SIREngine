@@ -13,32 +13,106 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_BIT_MATRIX_GRAPH_H__
-#define __SIR_BIT_MATRIX_GRAPH_H__
+#ifndef __SIR_BITMATRIXGRAPH_H__
+#define __SIR_BITMATRIXGRAPH_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Base/SIRAssertCore.h>
+
 
 #include <Core/Containers/Detail/SIRCSROperations.h>
-#include <Core/Containers/Detail/SIRBitWords.h>
+#include <Core/Algorithms/SIRBitWords.h>
 
 // Word-aligned rows; boolean topology and constant-time membership.
 class SIRBitMatrixGraph
 {
 public:
-	explicit SIRBitMatrixGraph( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRBitMatrixGraph( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Words( pAllocator ),
 		  m_Summary( pAllocator )
 	{
 	}
 
-	SIRBitMatrixGraph( const SIRBitMatrixGraph& ) = delete;
-	SIRBitMatrixGraph& operator=( const SIRBitMatrixGraph& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRBitMatrixGraph, CAN_FALLIBLE_COPY>::Type;
+
+	SIRBitMatrixGraph( CopyArgument rOther )
+		: SIRBitMatrixGraph( rOther.m_Words.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRBitMatrixGraph( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRBitMatrixGraph( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRBitMatrixGraph& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRBitMatrixGraph *pDestination, const SIRBitMatrixGraph& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRBitMatrixGraph( rSource.m_Words.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRBitMatrixGraph();
+		return false;
+	}
+
+	bool try_copy_from( const SIRBitMatrixGraph& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRBitMatrixGraph replacement( m_Words.get_allocator() );
+		if ( !replacement.m_Words.try_copy_from( rOther.m_Words ) ) {
+			return false;
+		}
+		if ( !replacement.m_Summary.try_copy_from( rOther.m_Summary ) ) {
+			return false;
+		}
+		replacement.m_nSummaryStride = rOther.m_nSummaryStride;
+		replacement.m_nVertices = rOther.m_nVertices;
+		replacement.m_nStride = rOther.m_nStride;
+		replacement.m_nEdges = rOther.m_nEdges;
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRBitMatrixGraph( SIRBitMatrixGraph&& rOther ) noexcept
+		: SIRBitMatrixGraph( rOther.m_Words.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRBitMatrixGraph& operator=( SIRBitMatrixGraph&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_Words = std::move( rOther.m_Words );
+			m_Summary = std::move( rOther.m_Summary );
+			m_nSummaryStride = std::exchange( rOther.m_nSummaryStride, 0u );
+			m_nVertices = std::exchange( rOther.m_nVertices, 0u );
+			m_nStride = std::exchange( rOther.m_nStride, 0u );
+			m_nEdges = std::exchange( rOther.m_nEdges, uint64_t( 0 ) );
+		}
+		return *this;
+	}
+
+	~SIRBitMatrixGraph( void ) noexcept = default;
+
 
 	bool initialize( uint32_t nVertices, bool bSummary = true ) noexcept
 	{
@@ -67,19 +141,24 @@ public:
 		return true;
 	}
 
-	uint32_t vertex_count( void ) const noexcept
+	constexpr bool empty( void ) const noexcept
+	{
+		return vertex_count() == 0;
+	}
+
+	constexpr uint32_t vertex_count( void ) const noexcept
 	{
 		return m_nVertices;
 	}
 
-	uint64_t edge_count( void ) const noexcept
+	constexpr uint64_t edge_count( void ) const noexcept
 	{
 		return m_nEdges;
 	}
 
 	bool try_set_edge( uint32_t iSource, uint32_t iDestination, bool bValue ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( iSource < m_nVertices && iDestination < m_nVertices, false );
+		SIR_CONTAINER_TRY_REQUIRE( iSource < m_nVertices && iDestination < m_nVertices, false );
 		uint64_t& nWord = m_Words[iSource * m_nStride + iDestination / 64];
 		const uint64_t nMask = uint64_t( 1 ) << ( iDestination & 63 );
 		const bool bOld = ( nWord & nMask ) != 0;
@@ -163,9 +242,9 @@ public:
 	}
 
 	template <typename Visitor>
-	void for_each_neighbor_summarized( uint32_t iVertex, Visitor& rVisitor ) const noexcept
+	void for_each_neighbor_summarized( uint32_t iVertex, Visitor& rVisitor ) const
 	{
-		SIR_ASSERT( iVertex < m_nVertices );
+		SIR_ASSERT( ( iVertex < m_nVertices ) && "SIRBitMatrixGraph::for_each_neighbor_summarized: iVertex < m_nVertices" );
 		if ( m_nSummaryStride == 0 ) {
 			for_each_neighbor( iVertex, rVisitor );
 			return;
@@ -195,4 +274,4 @@ private:
 	uint64_t m_nEdges = 0;
 };
 
-#endif // __SIR_BIT_MATRIX_GRAPH_H__
+#endif // __SIR_BITMATRIXGRAPH_H__

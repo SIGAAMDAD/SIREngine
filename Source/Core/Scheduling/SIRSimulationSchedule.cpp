@@ -16,17 +16,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Scheduling/SIRSimulationSchedule.h>
 #include <Core/Jobs/SIRTaskScheduler.h>
 
-SIRSimulationSchedule::SIRSimulationSchedule( void ) noexcept
-	: m_Graph(),
-	  m_pScheduler( nullptr ),
-	  m_bInitialized( false ),
-	  m_bActive( false )
+SIRSimulationSchedule::SIRSimulationSchedule( void ) noexcept : m_Graph(), m_pScheduler( nullptr ), m_bInitialized( false ), m_bActive( false )
 {
 }
 
 bool SIRSimulationSchedule::init( SIRMemoryManager *pMemory, SIRTaskScheduler *pScheduler, const SIRTaskGraphConfig& config ) noexcept
 {
-	if ( m_bInitialized || pMemory == nullptr || pScheduler == nullptr || !m_Graph.init( pMemory, config ) ) {
+	if ( m_bInitialized || pMemory == nullptr || pScheduler == nullptr ) {
+		return false;
+	}
+	if ( !m_Graph.init( pMemory, config ) ) {
 		return false;
 	}
 	m_pScheduler = pScheduler;
@@ -36,18 +35,22 @@ bool SIRSimulationSchedule::init( SIRMemoryManager *pMemory, SIRTaskScheduler *p
 
 bool SIRSimulationSchedule::appendPass( SIRTaskGraph& rGraph, const SIRSimulationPassDesc& rPass, uint32_t& rIndex ) noexcept
 {
-	return rGraph.addPass(rPass.pass, rPass.pAccesses, rPass.nAccesses, &rIndex);
+	return rGraph.addPass( rPass.pass, rPass.pAccesses, rPass.nAccesses, &rIndex );
 }
 
 // The standalone simulation path owns the submitted graph until finish releases
 // its terminal handles. Declaration indices must match graph pass indices so
 // explicit edges retain their meaning. Failed compilation or admission rolls
 // back the unsubmitted graph rather than leaving a partially active schedule.
-bool SIRSimulationSchedule::begin( const SIRSimulationPassDesc *pPasses, uint32_t nPasses, const SIRTaskGraphEdge *pEdges, uint32_t nEdges ) noexcept
+bool SIRSimulationSchedule::compile( const SIRSimulationPassDesc *pPasses, uint32_t nPasses, const SIRTaskGraphEdge *pEdges, uint32_t nEdges ) noexcept
 {
-	if ( !m_bInitialized || m_bActive || nPasses == 0 || pPasses == nullptr || ( nEdges != 0 && pEdges == nullptr ) ) {
+	if ( !m_bInitialized || m_bActive || nPasses == 0 ) {
 		return false;
 	}
+	if ( pPasses == nullptr || ( nEdges != 0 && pEdges == nullptr ) ) {
+		return false;
+	}
+	m_bCompiled = false;
 	if ( !m_Graph.reset() ) {
 		return false;
 	}
@@ -66,12 +69,26 @@ bool SIRSimulationSchedule::begin( const SIRSimulationPassDesc *pPasses, uint32_
 			return false;
 		}
 	}
-	if ( m_Graph.compile() != SIRTaskGraphStatus::TaskGraphOk || !m_Graph.submit( m_pScheduler ) ) {
+	if ( m_Graph.compile() != SIRTaskGraphStatus::TaskGraphOk ) {
 		m_Graph.reset();
+		return false;
+	}
+	m_bCompiled = true;
+	return true;
+}
+
+bool SIRSimulationSchedule::begin( void ) noexcept
+{
+	if ( !m_bCompiled || m_bActive || !m_Graph.submit( m_pScheduler ) ) {
 		return false;
 	}
 	m_bActive = true;
 	return true;
+}
+
+bool SIRSimulationSchedule::begin( const SIRSimulationPassDesc *pPasses, uint32_t nPasses, const SIRTaskGraphEdge *pEdges, uint32_t nEdges ) noexcept
+{
+	return compile( pPasses, nPasses, pEdges, nEdges ) && begin();
 }
 
 bool SIRSimulationSchedule::poll( SIRTaskGraphExecutionSummary *pSummary ) noexcept
@@ -81,7 +98,7 @@ bool SIRSimulationSchedule::poll( SIRTaskGraphExecutionSummary *pSummary ) noexc
 
 bool SIRSimulationSchedule::finish( void ) noexcept
 {
-	if ( !m_bActive || !m_Graph.releaseSubmitted() || !m_Graph.reset() ) {
+	if ( !m_bActive || !m_Graph.releaseSubmitted() ) {
 		return false;
 	}
 	m_bActive = false;
@@ -101,6 +118,11 @@ uint32_t SIRSimulationSchedule::pumpMain( uint32_t nMaximum ) noexcept
 uint32_t SIRSimulationSchedule::pumpCPU( uint32_t nMaximum ) noexcept
 {
 	return m_bActive ? m_pScheduler->pumpCPU( nMaximum ) : 0;
+}
+
+uint64_t SIRSimulationSchedule::pumpOwner( uint32_t nMaximumPerExecutor, bool bAssistCPU ) noexcept
+{
+	return m_bActive ? m_pScheduler->pumpOwner( nMaximumPerExecutor, bAssistCPU ) : 0;
 }
 
 bool SIRSimulationSchedule::isActive( void ) const noexcept

@@ -20,12 +20,18 @@ void SIRError::report( const SIRErrorContext& context ) noexcept
 {
 	if ( context.eDisposition == SIRErrorDisposition::Fatal ) {
 		SIR_LOG_FATAL(
-			LogDiagnostics, "{}: error {} (native {}) on {}: {}", context.Subsystem, context.nErrorCode, context.nNativeCode, context.Resource, context.Message
+			LogDiagnostics,
+			"{}: error {} (native {}) on {}: {}",
+			context.Subsystem,
+			context.nErrorCode,
+			context.nNativeCode,
+			context.Resource,
+			context.Message
 		);
 	}
 	const SIRLogSeverity eSeverity = context.eDisposition == SIRErrorDisposition::Recovered || context.eDisposition == SIRErrorDisposition::Retry
-										 ? SIRLogSeverity::LogWarning
-										 : SIRLogSeverity::LogError;
+		? SIRLogSeverity::LogWarning
+		: SIRLogSeverity::LogError;
 	if ( !LogDiagnostics.isSuppressed( eSeverity ) ) {
 		SIRLogger::log(
 			LogDiagnostics,

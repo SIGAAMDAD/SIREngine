@@ -14,6 +14,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include "SIRAssetRegistry.h"
+#include "Core/Platform/Shared/Files/SIRPlatformFile.h"
+#include "Core/VFS/Mounts/SIRVFSMountTable.h"
+#include "SIRAssetTypes.h"
 #include <Core/Strings/SIRStringView.h>
 #include <Core/Strings/SIRStringOps.h>
 #include <Core/Containers/Sequences/SIRVector.h>
@@ -75,11 +78,71 @@ void SIRAssetRegistry::shutdown( void )
 	m_Assets.clear();
 }
 
+SIRAssetResult SIRAssetRegistry::loadAsset( SIRVirtualFileSystem *pVFS, SIRVFSFile *pFile, SIREditorAssetInfo *pAssetInfo ) noexcept
+{
+	uint64_t guidVal = 0;
+	SIRFileResult eResult;
+	uint64_t nBytesRead = 0;
+
+	eResult = pFile->read( &guidVal, sizeof( guidVal ), &nBytesRead );
+
+	if ( eResult != SIRFileResult::FileOk || nBytesRead != sizeof( guidVal ) ) {
+		SIR_ASSERT( pVFS->close( &pFile ) == SIRVFSResult::VfsOk );
+		return rebuildCache();
+	}
+	pAssetInfo->asset.guid = SIRAssetGUID( guidVal );
+
+	uint16_t typeVal = 0;
+	eResult = pFile->read( &typeVal, sizeof( typeVal ), &nBytesRead );
+	if ( eResult != SIRFileResult::FileOk || nBytesRead != sizeof( typeVal ) ) {
+		SIR_ASSERT( pVFS->close( &pFile ) == SIRVFSResult::VfsOk );
+		return rebuildCache();
+	}
+	pAssetInfo->asset.eType = SIRAssetType( typeVal );
+
+	eResult = pFile->read( &pAssetInfo->asset.nRevision, sizeof( pAssetInfo->asset.nRevision ), &nBytesRead );
+	if ( eResult != SIRFileResult::FileOk || nBytesRead != sizeof( pAssetInfo->asset.nRevision ) ) {
+		SIR_ASSERT( pVFS->close( &pFile ) == SIRVFSResult::VfsOk );
+		return rebuildCache();
+	}
+
+	uint32_t sourceLen = 0;
+	eResult = pFile->read( &sourceLen, sizeof( sourceLen ), &nBytesRead );
+	if ( eResult != SIRFileResult::FileOk || nBytesRead != sizeof( sourceLen ) ) {
+		SIR_ASSERT( pVFS->close( &pFile ) == SIRVFSResult::VfsOk );
+		return rebuildCache();
+	}
+
+	pAssetInfo->sourcePath.resize( sourceLen );
+	eResult = pFile->read( pAssetInfo->sourcePath.data(), sourceLen, &nBytesRead );
+	if ( eResult != SIRFileResult::FileOk || nBytesRead != sourceLen ) {
+		SIR_ASSERT( pVFS->close( &pFile ) == SIRVFSResult::VfsOk );
+		return rebuildCache();
+	}
+
+	uint32_t importedLen = 0;
+	eResult = pFile->read( &importedLen, sizeof( importedLen ), &nBytesRead );
+	if ( eResult != SIRFileResult::FileOk || nBytesRead != sizeof( importedLen ) ) {
+		SIR_ASSERT( pVFS->close( &pFile ) == SIRVFSResult::VfsOk );
+		return rebuildCache();
+	}
+
+	pAssetInfo->importedPath.resize( importedLen );
+	eResult = pFile->read( pAssetInfo->importedPath.data(), importedLen, &nBytesRead );
+	if ( eResult != SIRFileResult::FileOk || nBytesRead != importedLen ) {
+		SIR_ASSERT( pVFS->close( &pFile ) == SIRVFSResult::VfsOk );
+		return rebuildCache();
+	}
+
+	return SIRAssetResult::Success;
+}
+
 SIRAssetResult SIRAssetRegistry::loadCache( void )
 {
 	SIRVirtualFileSystem *pVFS = SIRVirtualFileSystem::getSingleton();
-	if ( pVFS == nullptr )
+	if ( pVFS == nullptr ) {
 		return rebuildCache();
+	}
 
 	SIRVFSPath cachePath = getCachePath();
 	SIRVFSFile *pFile = nullptr;
@@ -92,12 +155,12 @@ SIRAssetResult SIRAssetRegistry::loadCache( void )
 	uint64_t bytesRead = 0;
 	SIRFileResult readResult = pFile->read( &header, sizeof( header ), &bytesRead );
 	if ( readResult != SIRFileResult::FileOk || bytesRead != sizeof( header ) ) {
-		pVFS->close( &pFile );
+		SIR_ASSERT( pVFS->close( &pFile ) == SIRVFSResult::VfsOk );
 		return rebuildCache();
 	}
 
-	if ( std::memcmp( header.szMagic, SIR_ASSET_CACHE_MAGIC, 8 ) != 0 || header.nVersion != SIR_ASSET_CACHE_VERSION ) {
-		pVFS->close( &pFile );
+	if ( memcmp( header.szMagic, SIR_ASSET_CACHE_MAGIC, 8 ) != 0 || header.nVersion != SIR_ASSET_CACHE_VERSION ) {
+		SIR_ASSERT( pVFS->close( &pFile ) == SIRVFSResult::VfsOk );
 		return rebuildCache();
 	}
 
@@ -106,63 +169,17 @@ SIRAssetResult SIRAssetRegistry::loadCache( void )
 	m_PathLookup.reserve( header.nAssetCount );
 
 	for ( uint32_t i = 0; i < header.nAssetCount; ++i ) {
-		SIREditorAssetInfo info;
+		SIREditorAssetInfo info{};
 
-		uint64_t guidVal = 0;
-		readResult = pFile->read( &guidVal, sizeof( guidVal ), &bytesRead );
-		if ( readResult != SIRFileResult::FileOk || bytesRead != sizeof( guidVal ) ) {
-			pVFS->close( &pFile );
-			return rebuildCache();
-		}
-		info.asset.guid = SIRAssetGUID( guidVal );
-
-		uint16_t typeVal = 0;
-		readResult = pFile->read( &typeVal, sizeof( typeVal ), &bytesRead );
-		if ( readResult != SIRFileResult::FileOk || bytesRead != sizeof( typeVal ) ) {
-			pVFS->close( &pFile );
-			return rebuildCache();
-		}
-		info.asset.eType = SIRAssetType( typeVal );
-
-		readResult = pFile->read( &info.asset.nRevision, sizeof( info.asset.nRevision ), &bytesRead );
-		if ( readResult != SIRFileResult::FileOk || bytesRead != sizeof( info.asset.nRevision ) ) {
-			pVFS->close( &pFile );
-			return rebuildCache();
+		const SIRAssetResult eAssetResult = loadAsset( pVFS, pFile, &info );
+		if ( eAssetResult != SIRAssetResult::Success ) {
+			return eAssetResult;
 		}
 
-		uint32_t sourceLen = 0;
-		readResult = pFile->read( &sourceLen, sizeof( sourceLen ), &bytesRead );
-		if ( readResult != SIRFileResult::FileOk || bytesRead != sizeof( sourceLen ) ) {
-			pVFS->close( &pFile );
-			return rebuildCache();
-		}
-
-		info.sourcePath.resize( sourceLen );
-		readResult = pFile->read( info.sourcePath.data(), sourceLen, &bytesRead );
-		if ( readResult != SIRFileResult::FileOk || bytesRead != sourceLen ) {
-			pVFS->close( &pFile );
-			return rebuildCache();
-		}
-
-		uint32_t importedLen = 0;
-		readResult = pFile->read( &importedLen, sizeof( importedLen ), &bytesRead );
-		if ( readResult != SIRFileResult::FileOk || bytesRead != sizeof( importedLen ) ) {
-			pVFS->close( &pFile );
-			return rebuildCache();
-		}
-
-		info.importedPath.resize( importedLen );
-		readResult = pFile->read( info.importedPath.data(), importedLen, &bytesRead );
-		if ( readResult != SIRFileResult::FileOk || bytesRead != importedLen ) {
-			pVFS->close( &pFile );
-			return rebuildCache();
-		}
-
-		uint32_t index = static_cast<uint32_t>( m_Assets.size() );
-		m_Assets.push_back( std::move( info ) );
+		m_Assets.emplace_back( info );
 		const SIREditorAssetInfo& ref = m_Assets.back();
-		m_GUIDLookup.insert( ref.asset.guid, index );
-		m_PathLookup.insert( ref.sourcePath, index );
+		m_GUIDLookup.emplace( ref.asset.guid, m_Assets.size() );
+		m_PathLookup.emplace( ref.sourcePath, m_Assets.size() );
 	}
 
 	pVFS->close( &pFile );
@@ -191,7 +208,7 @@ SIRAssetResult SIRAssetRegistry::saveCache( void )
 	}
 
 	SIRAssetCacheHeader header;
-	std::memcpy( header.szMagic, SIR_ASSET_CACHE_MAGIC, 8 );
+	memcpy( header.szMagic, SIR_ASSET_CACHE_MAGIC, 8 );
 	header.nVersion = SIR_ASSET_CACHE_VERSION;
 	header.nAssetCount = static_cast<uint32_t>( m_Assets.size() );
 
@@ -202,7 +219,8 @@ SIRAssetResult SIRAssetRegistry::saveCache( void )
 		return SIRAssetResult::WriteFailed;
 	}
 
-	for ( const auto& info : m_Assets ) {
+	for ( uint32_t i = 0; i < m_Assets.size(); i++ ) {
+		const SIREditorAssetInfo& info = m_Assets[i];
 		uint64_t guidVal = static_cast<uint64_t>( info.asset.guid );
 		writeResult = pFile->write( &guidVal, sizeof( guidVal ), &bytesWritten );
 		if ( writeResult != SIRFileResult::FileOk || bytesWritten != sizeof( guidVal ) ) {
@@ -295,7 +313,8 @@ static SIRAssetResult readMetaFile( SIRVirtualFileSystem *pVFS, const SIRVFSPath
 		return SIRAssetResult::CorruptedData;
 
 	uint64_t guidVal = 0;
-	for ( char c : guidStr ) {
+	for ( size_t i = 0; i < guidStr.size(); i++ ) {
+		const char c = guidStr[i];
 		guidVal <<= 4;
 		if ( c >= '0' && c <= '9' )
 			guidVal |= c - '0';
@@ -344,6 +363,41 @@ static SIRAssetResult readMetaFile( SIRVirtualFileSystem *pVFS, const SIRVFSPath
 	return SIRAssetResult::Success;
 }
 
+bool SIRAssetRegistry::enumerateMetaFile( SIRStringView name, const SIRVFSFileInfo *pInfo, void *pContext )
+{
+	SIRAssetRegistry *pRegistry = static_cast<SIRAssetRegistry *>( pContext );
+	if ( !pInfo->bRegularFile ) {
+		return true;
+	}
+
+	SIRStringView ext = SIRStringOps::getExtension( name );
+	if ( ext.size() < 5 || ext.substr( 0, 5 ) != SIR_ASSET_META_EXTENSION ) {
+		return true;
+	}
+
+	SIRString sourcePath( name.getData(), name.getSize() - 5 );
+	SIRVFSPath metaPath;
+	SIRVFSPathResult metaResult = metaPath.tryAssign( SIRStringOps::format( "project://{}.meta", sourcePath ) );
+	if ( metaResult != SIRVFSPathResult::PathOk ) {
+		return true;
+	}
+
+	SIREditorAssetInfo info;
+	SIRAssetResult readResult = readMetaFile( SIRVirtualFileSystem::getSingleton(), metaPath, info );
+	if ( readResult != SIRAssetResult::Success ) {
+		return true;
+	}
+
+	info.sourcePath = sourcePath;
+	SIRString normalizedPath = SIRStringOps::normalizePath( sourcePath );
+	uint32_t index = static_cast<uint32_t>( pRegistry->m_Assets.size() );
+	pRegistry->m_Assets.push_back( static_cast<SIREditorAssetInfo&&>( info ) );
+	const SIREditorAssetInfo& ref = pRegistry->m_Assets.back();
+	pRegistry->m_GUIDLookup.insert( ref.asset.guid, index );
+	pRegistry->m_PathLookup.insert( normalizedPath, index );
+	return true;
+}
+
 SIRAssetResult SIRAssetRegistry::rebuildCache( void )
 {
 	m_GUIDLookup.clear();
@@ -351,45 +405,18 @@ SIRAssetResult SIRAssetRegistry::rebuildCache( void )
 	m_Assets.clear();
 
 	SIRVirtualFileSystem *pVFS = SIRVirtualFileSystem::getSingleton();
-	if ( pVFS == nullptr )
+	if ( pVFS == nullptr ) {
 		return SIRAssetResult::NotInitialized;
+	}
 
 	// Enumerate project:// for .meta files
 	SIRVFSPath projectRoot;
 	SIRVFSPathResult result = projectRoot.tryAssignRoot( "project" );
-	if ( result != SIRVFSPathResult::VfsPathOk )
+	if ( result != SIRVFSPathResult::Ok ) {
 		return SIRAssetResult::InvalidPath;
+	}
 
-	SIRFileResult enumResult = pVFS->enumerate( projectRoot, []( SIRStringView name, const SIRVFSFileInfo *pInfo, void *pContext ) -> bool {
-		SIRAssetRegistry *pRegistry = static_cast<SIRAssetRegistry *>( pContext );
-		if ( !pInfo->bRegularFile )
-			return true;
-
-		SIRStringView ext = SIRStringOps::getExtension( name );
-		if ( ext.size() < 5 || ext.substr( 0, 5 ) != SIR_ASSET_META_EXTENSION )
-			return true;
-
-		SIRString sourcePath( name.getData(), name.getSize() - 5 );
-		SIRVFSPath metaPath;
-		SIRVFSPathResult metaResult = metaPath.tryAssign( SIRStringOps::format( "project://{}.meta", sourcePath ) );
-		if ( metaResult != SIRVFSPathResult::VfsPathOk )
-			return true;
-
-		SIREditorAssetInfo info;
-		SIRAssetResult readResult = readMetaFile( SIRVirtualFileSystem::getSingleton(), metaPath, info );
-		if ( readResult != SIRAssetResult::Success )
-			return true;
-
-		info.sourcePath = sourcePath;
-		SIRString normalizedPath = SIRStringOps::normalizePath( sourcePath );
-		uint32_t index = static_cast<uint32_t>( pRegistry->m_Assets.size() );
-		pRegistry->m_Assets.push_back( std::move( info ) );
-		const SIREditorAssetInfo& ref = pRegistry->m_Assets.back();
-		pRegistry->m_GUIDLookup.insert( ref.asset.guid, index );
-		pRegistry->m_PathLookup.insert( normalizedPath, index );
-
-		return true;
-	}, this );
+	SIRFileResult enumResult = pVFS->enumerate( projectRoot, &SIRAssetRegistry::enumerateMetaFile, this );
 
 	if ( enumResult != SIRFileResult::FileOk )
 		return SIRAssetResult::ReadFailed;
@@ -402,12 +429,14 @@ static SIRString normalizePath( const SIRStringView& path )
 	// Normalize path separators and remove redundant components
 	SIRString normalized( path.getData(), path.getSize() );
 	// Replace backslashes with forward slashes
-	for ( char& c : normalized ) {
+	for ( size_t i = 0; i < normalized.size(); i++ ) {
+		char& c = normalized[i];
 		if ( c == '\\' )
 			c = '/';
 	}
 	// Convert to lowercase for case-insensitive lookup
-	for ( char& c : normalized ) {
+	for ( size_t i = 0; i < normalized.size(); i++ ) {
+		char& c = normalized[i];
 		if ( c >= 'A' && c <= 'Z' )
 			c = c - 'A' + 'a';
 	}
@@ -418,7 +447,7 @@ static SIRAssetResult writeMetaFileAtomic( SIRVirtualFileSystem *pVFS, const SIR
 {
 	SIRVFSPath tempPath;
 	SIRVFSPathResult tempResult = tempPath.tryAssign( SIRStringOps::format( "{}.tmp", metaPath.getView() ) );
-	if ( tempResult != SIRVFSPathResult::VfsPathOk )
+	if ( tempResult != SIRVFSPathResult::PathOk )
 		return SIRAssetResult::InvalidPath;
 
 	SIRVFSAtomicWriteRequest request{};
@@ -438,9 +467,9 @@ SIRAssetResult SIRAssetRegistry::registerAsset( const SIRStringView& rPath, SIRA
 	SIRString normalized = normalizePath( rPath );
 
 	// Check if already registered
-	auto itPath = m_PathLookup.find( normalized );
-	if ( itPath != m_PathLookup.end() ) {
-		const SIREditorAssetInfo *existing = &m_Assets[*itPath];
+	const uint32_t *pExistingIndex = m_PathLookup.find( normalized );
+	if ( pExistingIndex != nullptr ) {
+		const SIREditorAssetInfo *existing = &m_Assets[*pExistingIndex];
 		if ( existing->asset.eType == eType ) {
 			rGUID = existing->asset.guid;
 			return SIRAssetResult::Success;
@@ -454,7 +483,7 @@ SIRAssetResult SIRAssetRegistry::registerAsset( const SIRStringView& rPath, SIRA
 
 	// Generate unique GUID
 	SIRAssetGUID guid = generateGUID();
-	while ( m_GUIDLookup.find( guid ) != m_GUIDLookup.end() ) {
+	while ( m_GUIDLookup.find( guid ) != nullptr ) {
 		guid = generateGUID();
 	}
 
@@ -466,7 +495,7 @@ SIRAssetResult SIRAssetRegistry::registerAsset( const SIRStringView& rPath, SIRA
 	info.importedPath.clear();
 
 	uint32_t index = static_cast<uint32_t>( m_Assets.size() );
-	m_Assets.push_back( std::move( info ) );
+	m_Assets.push_back( static_cast<SIREditorAssetInfo&&>( info ) );
 	const SIREditorAssetInfo& ref = m_Assets.back();
 	m_GUIDLookup.insert( ref.asset.guid, index );
 	m_PathLookup.insert( normalized, index );
@@ -496,11 +525,11 @@ SIRAssetResult SIRAssetRegistry::unregisterAsset( SIRAssetGUID guid )
 	if ( pVFS == nullptr )
 		return SIRAssetResult::NotInitialized;
 
-	auto itGuid = m_GUIDLookup.find( guid );
-	if ( itGuid == m_GUIDLookup.end() )
+	uint32_t *pIndex = m_GUIDLookup.find( guid );
+	if ( pIndex == nullptr )
 		return SIRAssetResult::NotFound;
 
-	uint32_t index = *itGuid;
+	uint32_t index = *pIndex;
 	const SIREditorAssetInfo& info = m_Assets[index];
 
 	// Remove metadata file
@@ -516,7 +545,7 @@ SIRAssetResult SIRAssetRegistry::unregisterAsset( SIRAssetGUID guid )
 	// Remove from vector (swap with last)
 	uint32_t lastIndex = static_cast<uint32_t>( m_Assets.size() ) - 1;
 	if ( index != lastIndex ) {
-		m_Assets[index] = std::move( m_Assets[lastIndex] );
+		m_Assets[index] = static_cast<SIREditorAssetInfo&&>( m_Assets[lastIndex] );
 		const SIREditorAssetInfo& moved = m_Assets[index];
 		m_GUIDLookup[moved.asset.guid] = index;
 		m_PathLookup[moved.sourcePath] = index;
@@ -532,8 +561,8 @@ SIRAssetResult SIRAssetRegistry::updateAssetPath( SIRAssetGUID guid, const SIRSt
 	if ( pVFS == nullptr )
 		return SIRAssetResult::NotInitialized;
 
-	auto itGuid = m_GUIDLookup.find( guid );
-	if ( itGuid == m_GUIDLookup.end() )
+	uint32_t *pIndex = m_GUIDLookup.find( guid );
+	if ( pIndex == nullptr )
 		return SIRAssetResult::InvalidGUID;
 
 	if ( rPath.empty() )
@@ -542,11 +571,11 @@ SIRAssetResult SIRAssetRegistry::updateAssetPath( SIRAssetGUID guid, const SIRSt
 	SIRString normalized = normalizePath( rPath );
 
 	// Check for path collision
-	auto itPath = m_PathLookup.find( normalized );
-	if ( itPath != m_PathLookup.end() && *itPath != *itGuid )
+	const uint32_t *pPathIndex = m_PathLookup.find( normalized );
+	if ( pPathIndex != nullptr && *pPathIndex != *pIndex )
 		return SIRAssetResult::PathCollision;
 
-	uint32_t index = *itGuid;
+	uint32_t index = *pIndex;
 	SIREditorAssetInfo& info = m_Assets[index];
 
 	SIRString oldSourcePath = info.sourcePath;
@@ -572,11 +601,11 @@ SIRAssetResult SIRAssetRegistry::commitImport( SIRAssetGUID guid, const SIRStrin
 	if ( pVFS == nullptr )
 		return SIRAssetResult::NotInitialized;
 
-	auto itGuid = m_GUIDLookup.find( guid );
-	if ( itGuid == m_GUIDLookup.end() )
+	uint32_t *pIndex = m_GUIDLookup.find( guid );
+	if ( pIndex == nullptr )
 		return SIRAssetResult::InvalidGUID;
 
-	uint32_t index = *itGuid;
+	uint32_t index = *pIndex;
 	SIREditorAssetInfo& info = m_Assets[index];
 
 	if ( info.asset.nRevision != nExpectedRevision )
@@ -604,36 +633,36 @@ SIRAssetResult SIRAssetRegistry::commitImport( SIRAssetGUID guid, const SIRStrin
 
 const SIREditorAssetInfo *SIRAssetRegistry::findAsset( SIRAssetGUID guid ) const noexcept
 {
-	auto it = m_GUIDLookup.find( guid );
-	if ( it == m_GUIDLookup.end() )
+	const uint32_t *pIndex = m_GUIDLookup.find( guid );
+	if ( pIndex == nullptr )
 		return nullptr;
-	return &m_Assets[*it];
+	return &m_Assets[*pIndex];
 }
 
 const SIREditorAssetInfo *SIRAssetRegistry::findAsset( const SIRStringView& rPath ) const noexcept
 {
 	SIRString normalized = normalizePath( rPath );
-	auto it = m_PathLookup.find( normalized );
-	if ( it == m_PathLookup.end() )
+	const uint32_t *pIndex = m_PathLookup.find( normalized );
+	if ( pIndex == nullptr )
 		return nullptr;
-	return &m_Assets[*it];
+	return &m_Assets[*pIndex];
 }
 
 SIRAssetGUID SIRAssetRegistry::getGUID( const SIRStringView& rPath ) const noexcept
 {
 	SIRString normalized = normalizePath( rPath );
-	auto it = m_PathLookup.find( normalized );
-	if ( it == m_PathLookup.end() )
+	const uint32_t *pIndex = m_PathLookup.find( normalized );
+	if ( pIndex == nullptr )
 		return SIRAssetGUID::Invalid;
-	return m_Assets[*it].asset.guid;
+	return m_Assets[*pIndex].asset.guid;
 }
 
 SIRStringView SIRAssetRegistry::getPath( SIRAssetGUID guid ) const noexcept
 {
-	auto it = m_GUIDLookup.find( guid );
-	if ( it == m_GUIDLookup.end() )
+	const uint32_t *pIndex = m_GUIDLookup.find( guid );
+	if ( pIndex == nullptr )
 		return SIRStringView();
-	return m_Assets[*it].sourcePath;
+	return m_Assets[*pIndex].sourcePath;
 }
 
 uint32_t SIRAssetRegistry::getAssetCount( void ) const noexcept

@@ -16,10 +16,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_RENDER_PIPELINE_CACHE_H__
 #define __SIR_RENDER_PIPELINE_CACHE_H__
 
+#include "Core/Platform/SIRCompiler.h"
 #include <Core/SIRPCH.h>
 
 // clang-format off
-#ifndef SIR_PRAGMA_ONCE_SUPPORTED
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
@@ -27,9 +28,26 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include "RHI/SIRRenderBuffer.h"
 #include "RHI/SIRRenderRenderPass.h"
 #include "RHI/SIRRenderRenderPassAttachment.h"
+#include <Core/Containers/Associative/Hashed/SIRHashMap.h>
+#include <Core/Strings/Interning/SIRStringPool.h>
 
 /**
- * A method of caching shared pipeline resources for reuse and temporary aliasing.
+ * @brief A baked runtime only representation of a pipeline state variant.
+ */
+struct SIRRenderCookedPipelineState
+{
+	SIRRenderRasterizerState rasterizer;
+	SIRRenderDepthStencilState depthStencil;
+	SIRRenderInputAssemblyState inputAssembly;
+	SIRRenderBlendState blend;
+	SIRRenderMultisampleState multisample;
+
+	SIRRenderShaderStage eStageMask;
+};
+
+/**
+ * @brief A method of caching shared pipeline resources for reuse and temporary aliasing. Contains
+ * A hashed resource cache for renderpasses, renderpass attachments, and pipeline state objects.
  */
 class SIRRenderPipelineCache
 {
@@ -37,13 +55,20 @@ public:
 	explicit SIRRenderPipelineCache( void ) noexcept;
 	SIRRenderPipelineCache( const SIRRenderPipelineCache& ) noexcept = delete;
 	SIRRenderPipelineCache( SIRRenderPipelineCache&& ) noexcept = delete;
-	~SIRRenderPipelineCache() noexcept;
+	~SIRRenderPipelineCache() noexcept = default;
 
 	SIRRenderPipelineCache& operator=( const SIRRenderPipelineCache& ) noexcept = delete;
 	SIRRenderPipelineCache& operator=( SIRRenderPipelineCache&& ) noexcept = delete;
 
+#if SIR_EDITOR
+	/**
+	 * @brief
+	 */
+	SIR_NODISCARD bool cookPipelineCache( void ) const noexcept;
+#endif
+
 private:
-	SIRHashMap
+	SIRHashMap<SIRStringAtom, SIRRenderCookedPipelineState> m_PipelineCache;
 };
 
 #endif // __SIR_RENDER_PIPELINE_CACHE_H__

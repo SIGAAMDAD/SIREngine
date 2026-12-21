@@ -1,8 +1,20 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIR_FROZEN_PAGE_TABLE_H__
-#define __SIR_FROZEN_PAGE_TABLE_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_FROZENPAGETABLE_H__
+#define __SIR_FROZENPAGETABLE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -23,7 +35,7 @@ public:
 	static_assert( SIRPageTableOps::is_page_integer<KeyType>() && SIRPageTableOps::is_page_integer<PageType>(), "Unsigned IDs required" );
 	static constexpr PageType INVALID_PAGE = PageType( -1 );
 
-	explicit SIRFrozenPageTable( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRFrozenPageTable( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_pAllocator( pAllocator ),
 		  m_index( pAllocator ),
 		  m_pages( pAllocator ),
@@ -31,8 +43,83 @@ public:
 	{
 	}
 
-	SIRFrozenPageTable( const SIRFrozenPageTable& ) = delete;
-	SIRFrozenPageTable& operator=( const SIRFrozenPageTable& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRFrozenPageTable, CAN_FALLIBLE_COPY>::Type;
+
+	SIRFrozenPageTable( CopyArgument rOther )
+		: SIRFrozenPageTable( rOther.m_pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRFrozenPageTable( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRFrozenPageTable( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRFrozenPageTable& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRFrozenPageTable *pDestination, const SIRFrozenPageTable& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRFrozenPageTable( rSource.m_pAllocator );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRFrozenPageTable();
+		return false;
+	}
+
+	bool try_copy_from( const SIRFrozenPageTable& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRFrozenPageTable replacement( m_pAllocator );
+		if ( !replacement.m_index.try_copy_from( rOther.m_index ) ) {
+			return false;
+		}
+		if ( !replacement.m_pages.try_copy_from( rOther.m_pages ) ) {
+			return false;
+		}
+		if ( !replacement.m_ordinals.try_copy_from( rOther.m_ordinals ) ) {
+			return false;
+		}
+		replacement.m_iBase = rOther.m_iBase;
+		replacement.m_nKeys = rOther.m_nKeys;
+		replacement.m_nSize = rOther.m_nSize;
+		replacement.m_bDense = rOther.m_bDense;
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRFrozenPageTable( SIRFrozenPageTable&& rOther ) noexcept
+		: SIRFrozenPageTable( rOther.m_pAllocator )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRFrozenPageTable& operator=( SIRFrozenPageTable&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_index = std::move( rOther.m_index );
+			m_pages = std::move( rOther.m_pages );
+			m_ordinals = std::move( rOther.m_ordinals );
+			m_iBase = std::exchange( rOther.m_iBase, KeyType( 0 ) );
+			m_nKeys = std::exchange( rOther.m_nKeys, 0u );
+			m_nSize = std::exchange( rOther.m_nSize, 0u );
+			m_bDense = std::exchange( rOther.m_bDense, false );
+			m_pAllocator = rOther.m_pAllocator;
+		}
+		return *this;
+	}
+
+	~SIRFrozenPageTable( void ) noexcept = default;
+
 
 	bool try_build( const SIRSpan<const KeyType>& rKeys, const SIRSpan<const PageType>& rValues ) noexcept
 	{
@@ -72,8 +159,8 @@ public:
 					nMapped += uint32_t( rValues[i] != INVALID_PAGE );
 				}
 			} else {
-				SIRPageTableOps::ExactVector<uint8_t> seen( m_pAllocator );
-				eResult = seen.resize( nCount );
+				SIRPageTableOps::ExactVector<uint64_t> seen( m_pAllocator );
+				eResult = seen.resize( ( nCount + 63u ) / 64u );
 				if ( !eResult ) {
 					return eResult;
 				}
@@ -83,10 +170,12 @@ public:
 				}
 				for ( uint32_t i = 0; i < nCount; ++i ) {
 					const uint32_t iSlot = uint32_t( KeyType( rKeys[i] - iBase ) );
-					if ( seen[iSlot] ) {
+					uint64_t& rWord = seen[iSlot / 64u];
+					const uint64_t nBit = uint64_t( 1 ) << ( iSlot & 63u );
+					if ( rWord & nBit ) {
 						return false;
 					}
-					seen[iSlot] = 1;
+					rWord |= nBit;
 					ordinals[i] = iSlot;
 					pages[iSlot] = rValues[i];
 					nMapped += uint32_t( rValues[i] != INVALID_PAGE );
@@ -136,6 +225,11 @@ public:
 		}
 		const uint32_t iSlot = m_ordinals.size() ? m_ordinals.data()[iOrdinal] : iOrdinal;
 		return m_bDense ? m_pages.data()[iSlot] : m_index.resolve_ordinal( iSlot );
+	}
+
+	SIR_FORCEINLINE PageType operator[]( KeyType iKey ) const noexcept
+	{
+		return resolve( iKey );
 	}
 
 	SIR_FORCEINLINE PageType resolve( KeyType iKey ) const noexcept
@@ -199,17 +293,17 @@ public:
 		return m_bDense ? SIRPageTableOps::resolve_batch( *this, rKeys, rValues ) : m_index.resolve_batch( rKeys, rValues );
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_bDense ? m_nSize : m_index.size();
 	}
 
-	uint32_t key_count( void ) const noexcept
+	constexpr uint32_t key_count( void ) const noexcept
 	{
 		return m_nKeys;
 	}
 
-	bool uses_direct_index( void ) const noexcept
+	constexpr bool uses_direct_index( void ) const noexcept
 	{
 		return m_bDense;
 	}
@@ -218,8 +312,7 @@ public:
 	{
 		return SIRPageTableOps::footprint(
 			m_index.footprint().nLiveDomainBytes + uint64_t( m_pages.capacity() ) * sizeof( PageType ) + uint64_t( m_ordinals.capacity() ) * sizeof( uint32_t ),
-			uint64_t( m_nKeys ) * sizeof( PageType )
-		);
+			uint64_t( m_nKeys ) * sizeof( PageType ) );
 	}
 
 	void clear( void ) noexcept
@@ -242,4 +335,4 @@ private:
 	uint32_t m_nSize = 0;
 	bool m_bDense = false;
 };
-#endif // __SIR_FROZEN_PAGE_TABLE_H__
+#endif // __SIR_FROZENPAGETABLE_H__

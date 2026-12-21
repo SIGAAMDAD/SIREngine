@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_COOKED_STRING_INDEX_H__
-#define __SIR_COOKED_STRING_INDEX_H__
+#ifndef __SIR_COOKEDSTRINGINDEX_H__
+#define __SIR_COOKEDSTRINGINDEX_H__
 
 #include <Core/SIRPCH.h>
 
@@ -58,12 +58,10 @@ public:
 	SIRCookedStringIndex& operator=( const SIRCookedStringIndex& ) = delete;
 	SIRCookedStringIndex& operator=( SIRCookedStringIndex&& ) = delete;
 
-	[[nodiscard]] static bool tryBuild(
-		const SIRStringView *pKeys,
+	[[nodiscard]] static bool tryBuild( const SIRStringView *pKeys,
 		const SIRCookedStringIndexStorage& storage,
 		const SIRCookedStringIndexScratch& scratch,
-		uint64_t nSeed
-	) noexcept;
+		uint64_t nSeed ) noexcept;
 	[[nodiscard]] static uint32_t find( SIRStringView key, const SIRStringView *pKeys, const SIRCookedStringIndexStorage& storage, uint64_t nSeed ) noexcept;
 
 	// Optional SIRS frozen region: SMP1 magic, key count, bucket count, seed,
@@ -76,6 +74,18 @@ public:
 
 	static constexpr uint32_t INVALID_ORDINAL = UINT32_MAX;
 
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] static bool try_build( const SIRStringView *pKeys, const SIRCookedStringIndexStorage& storage, const SIRCookedStringIndexScratch& scratch, uint64_t nSeed ) noexcept
+	{
+		return tryBuild( pKeys, storage, scratch, nSeed );
+	}
+
+	[[nodiscard]] static bool try_serialize( const SIRCookedStringIndexStorage& storage, uint64_t nSeed, uint8_t *pBytes, uint32_t nCapacity ) noexcept
+	{
+		return trySerialize( storage, nSeed, pBytes, nCapacity );
+	}
+
 private:
 	[[nodiscard]] static uint32_t read32( const char *pBytes ) noexcept;
 
@@ -84,15 +94,13 @@ private:
 
 	[[nodiscard]] static uint32_t bucket( SIRStringView key, uint32_t nBuckets, uint64_t nSeed ) noexcept;
 	[[nodiscard]] static uint32_t slot( SIRStringView key, uint32_t nKeys, uint32_t nDisplacement, uint64_t nSeed ) noexcept;
-	[[nodiscard]] static bool tryPlace(
-		const SIRStringView *pKeys,
+	[[nodiscard]] static bool tryPlace( const SIRStringView *pKeys,
 		const SIRCookedStringIndexStorage& storage,
 		const SIRCookedStringIndexScratch& scratch,
-		uint64_t nSeed
-	) noexcept;
+		uint64_t nSeed ) noexcept;
 
 	static constexpr uint32_t DIRECT = 0x80000000u;
 	static constexpr uint32_t MAX_DISPLACEMENT = 65535;
 };
 
-#endif // __SIR_COOKED_STRING_INDEX_H__
+#endif // __SIR_COOKEDSTRINGINDEX_H__

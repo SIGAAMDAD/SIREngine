@@ -28,9 +28,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #if SIR_PLATFORM_WIN32
 #elif PlatformLinux
-#include <pthread.h>
+	#include <pthread.h>
 #else
-#error "SIRThread currently supports Windows and Linux only"
+	#error "SIRThread currently supports Windows and Linux only"
 #endif
 
 struct SIRThreadId
@@ -64,6 +64,17 @@ public:
 	static bool isCurrentThread( SIRThreadId hThread ) noexcept;
 
 private:
+	friend class SIRCrashHandler;
+
+	struct LifecycleHooks
+	{
+		bool ( *pfnEnter )( void ) noexcept;
+		void ( *pfnExit )( void ) noexcept;
+	};
+
+	// A hook table has process lifetime; each worker snapshots one coherent pair.
+	static inline std::atomic<const LifecycleHooks *> s_pLifecycleHooks{ nullptr };
+
 #if SIR_PLATFORM_WIN32
 	static DWORD WINAPI threadEntry( LPVOID pUserData );
 	HANDLE m_hThread;
@@ -72,7 +83,7 @@ private:
 	static void *threadEntry( void *pUserData );
 	pthread_t m_hThread;
 #else
-#error "SIRThread currently supports Windows and Linux only"
+	#error "SIRThread currently supports Windows and Linux only"
 #endif
 	threadFunction_t m_pFunction;
 	void *m_pUserData;

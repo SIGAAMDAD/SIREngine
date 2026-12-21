@@ -1,15 +1,32 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
-#ifndef __SIR_COMPRESSED_RADIX_STORAGE_H__
-#define __SIR_COMPRESSED_RADIX_STORAGE_H__
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/Algorithms/SIRMemoryOps.h>
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_COMPRESSEDRADIXSTORAGE_H__
+#define __SIR_COMPRESSEDRADIXSTORAGE_H__
+
 #include <Core/SIRPCH.h>
+
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
+
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Algorithms/SIRMemoryOps.h>
+
 #include <Core/Containers/PageTables/SIRPageTableOps.h>
 #include <Core/Containers/PageTables/SIRPageTablePrefixOps.h>
 #include <Core/Containers/Detail/SIRContainerCount.h>
@@ -24,6 +41,11 @@ template <typename Key, typename Page, uint32_t Bits, bool InlineSingleton, uint
 class SIRCompressedRadixStorage
 {
 public:
+	constexpr const SIRContainerAllocator *get_allocator( void ) const noexcept
+	{
+		return m_pAllocator;
+	}
+
 	static_assert( Bits >= 1 && Bits <= 12 && Bits < sizeof( Key ) * 8, "Unsupported leaf width" );
 	static constexpr uint32_t FANOUT = 1u << Bits;
 	static constexpr uint32_t MASK = FANOUT - 1;
@@ -37,6 +59,99 @@ public:
 		  m_cache( pAllocator )
 	{
 	}
+
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRCompressedRadixStorage, CAN_FALLIBLE_COPY>::Type;
+
+	SIRCompressedRadixStorage( CopyArgument rOther )
+		: SIRCompressedRadixStorage( rOther.m_pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRCompressedRadixStorage( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRCompressedRadixStorage( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRCompressedRadixStorage& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRCompressedRadixStorage *pDestination, const SIRCompressedRadixStorage& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRCompressedRadixStorage( rSource.m_pAllocator );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRCompressedRadixStorage();
+		return false;
+	}
+
+	bool try_copy_from( const SIRCompressedRadixStorage& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRCompressedRadixStorage replacement( m_pAllocator );
+		if ( !replacement.m_nodes.try_copy_from( rOther.m_nodes ) ) {
+			return false;
+		}
+		if ( !replacement.m_leaves.try_copy_from( rOther.m_leaves ) ) {
+			return false;
+		}
+		if ( !replacement.m_pages.try_copy_from( rOther.m_pages ) ) {
+			return false;
+		}
+		if ( !replacement.m_cache.try_copy_from( rOther.m_cache ) ) {
+			return false;
+		}
+		replacement.m_nMask = rOther.m_nMask;
+		replacement.m_nOverflow = rOther.m_nOverflow;
+		replacement.m_iRoot = rOther.m_iRoot;
+		replacement.m_nNodes = rOther.m_nNodes;
+		replacement.m_nLeaves = rOther.m_nLeaves;
+		replacement.m_nDenseUsed = rOther.m_nDenseUsed;
+		replacement.m_nCapacity = rOther.m_nCapacity;
+		replacement.m_nDenseCapacity = rOther.m_nDenseCapacity;
+		replacement.m_nSize = rOther.m_nSize;
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRCompressedRadixStorage( SIRCompressedRadixStorage&& rOther ) noexcept
+		: SIRCompressedRadixStorage( rOther.m_pAllocator )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRCompressedRadixStorage& operator=( SIRCompressedRadixStorage&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_nodes = std::move( rOther.m_nodes );
+			m_leaves = std::move( rOther.m_leaves );
+			m_pages = std::move( rOther.m_pages );
+			m_cache = std::move( rOther.m_cache );
+			m_nMask = std::exchange( rOther.m_nMask, 0u );
+			m_nOverflow = std::exchange( rOther.m_nOverflow, 0u );
+			m_iRoot = std::exchange( rOther.m_iRoot, 0u );
+			m_nNodes = std::exchange( rOther.m_nNodes, 0u );
+			m_nLeaves = std::exchange( rOther.m_nLeaves, 0u );
+			m_nDenseUsed = std::exchange( rOther.m_nDenseUsed, 0u );
+			m_nCapacity = std::exchange( rOther.m_nCapacity, 0u );
+			m_nDenseCapacity = std::exchange( rOther.m_nDenseCapacity, 0u );
+			m_pAllocator = rOther.m_pAllocator;
+			m_nSize = rOther.m_nSize;
+			rOther.m_nSize.clear();
+		}
+		return *this;
+	}
+
+	~SIRCompressedRadixStorage( void ) noexcept = default;
+
 
 	bool initialize( uint32_t nLeaves, uint32_t nDense ) noexcept
 	{
@@ -270,18 +385,16 @@ public:
 		return true;
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize.size();
 	}
 
 	SIRContainerFootprint footprint( void ) const noexcept
 	{
-		return SIRPageTableOps::footprint(
-			uint64_t( m_nodes.capacity() ) * sizeof( Node ) + uint64_t( m_leaves.capacity() ) * sizeof( Leaf ) +
-				uint64_t( m_pages.capacity() ) * sizeof( Page ) + uint64_t( m_cache.capacity() ) * sizeof( uint64_t ),
-			uint64_t( m_nSize.size() ) * sizeof( Page )
-		);
+		return SIRPageTableOps::footprint( uint64_t( m_nodes.capacity() ) * sizeof( Node ) + uint64_t( m_leaves.capacity() ) * sizeof( Leaf ) +
+											   uint64_t( m_pages.capacity() ) * sizeof( Page ) + uint64_t( m_cache.capacity() ) * sizeof( uint64_t ),
+			uint64_t( m_nSize.size() ) * sizeof( Page ) );
 	}
 
 	void clear( void ) noexcept
@@ -329,7 +442,7 @@ private:
 		return iNode & ~LEAF_TAG;
 	}
 
-	SIR_NOINLINE uint32_t resolve_overflow( uint64_t nPrefix ) const noexcept
+	SIR_FORCEINLINE uint32_t resolve_overflow( uint64_t nPrefix ) const noexcept
 	{
 		const uint32_t iLeaf = walk( nPrefix );
 		return iLeaf && m_leaves.data()[iLeaf].nPrefix == nPrefix ? iLeaf : 0;
@@ -385,4 +498,4 @@ private:
 	uint32_t m_nMask = 0, m_nOverflow = 0, m_iRoot = 0, m_nNodes = 0, m_nLeaves = 0, m_nDenseUsed = 0, m_nCapacity = 0, m_nDenseCapacity = 0;
 	SIRContainerCount<CountShards> m_nSize;
 };
-#endif // __SIR_COMPRESSED_RADIX_STORAGE_H__
+#endif // __SIR_COMPRESSEDRADIXSTORAGE_H__

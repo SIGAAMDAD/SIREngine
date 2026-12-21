@@ -102,8 +102,7 @@ bool SIRMemoryPressureCoordinator::registerOwner( const SIRReclaimOwnerConfig& c
 		}
 	}
 	SIRMemorySegment **ppCopy = ( ( SIRMemorySegment ** )( m_pManager->allocateMetadata(
-		static_cast<uint64_t>( config.nSegmentCount ) * sizeof( SIRMemorySegment * ), alignof( SIRMemorySegment * )
-	) ) );
+		static_cast<uint64_t>( config.nSegmentCount ) * sizeof( SIRMemorySegment * ), alignof( SIRMemorySegment * ) ) ) );
 	if ( ppCopy == nullptr ) {
 		return false;
 	}
@@ -301,5 +300,37 @@ bool SIRMemoryPressureCoordinator::shutdown( void )
 	m_pManager = nullptr;
 	m_nOwnerCapacity = 0;
 	m_nOwnerCount.store( 0, std::memory_order_relaxed );
+	return true;
+}
+
+SIRBudgetPressure SIRMemoryPressureCoordinator::classifyBudget( uint64_t nLimit, uint64_t nCommitted, uint64_t nCredits ) noexcept
+{
+	if ( nCommitted >= nLimit || nCredits >= nLimit - nCommitted ) {
+		return { 0, SIRBudgetPressureLevel::Critical };
+	}
+	const uint64_t nHeadroom = nLimit - nCommitted - nCredits;
+	if ( nHeadroom <= nLimit / 20 ) {
+		return { nHeadroom, SIRBudgetPressureLevel::Severe };
+	}
+	if ( nHeadroom <= nLimit / 10 ) {
+		return { nHeadroom, SIRBudgetPressureLevel::High };
+	}
+	if ( nHeadroom <= nLimit / 4 ) {
+		return { nHeadroom, SIRBudgetPressureLevel::Moderate };
+	}
+	return { nHeadroom, SIRBudgetPressureLevel::Low };
+}
+
+bool SIRMemoryPressureCoordinator::queryBudgetPressure( uint32_t nDomain, SIRBudgetPressure& rPressure ) const
+{
+	if ( m_pManager == nullptr || nDomain >= static_cast<uint32_t>( SIRMemoryDomain::MemoryDomainCount ) ) {
+		return false;
+	}
+	const SIRMemoryStats stats = m_pManager->getStats();
+	const SIRMemoryDomainStats domain = m_pManager->getDomainStats( static_cast<SIRMemoryDomain>( nDomain ) );
+	const SIRBudgetPressure global = classifyBudget( stats.nCommitBudgetBytes, stats.nCommittedBytes, stats.nReservedCommitCreditBytes );
+	const SIRBudgetPressure local = classifyBudget( domain.nCommitLimitBytes, domain.nCommittedBytes, domain.nReservedCommitCreditBytes );
+	rPressure.nHeadroomBytes = global.nHeadroomBytes < local.nHeadroomBytes ? global.nHeadroomBytes : local.nHeadroomBytes;
+	rPressure.eLevel = global.eLevel > local.eLevel ? global.eLevel : local.eLevel;
 	return true;
 }

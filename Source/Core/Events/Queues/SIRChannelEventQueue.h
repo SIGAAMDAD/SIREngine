@@ -13,17 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CHANNEL_EVENT_QUEUE_H__
-#define __SIR_CHANNEL_EVENT_QUEUE_H__
+#ifndef __SIR_CHANNELEVENTQUEUE_H__
+#define __SIR_CHANNELEVENTQUEUE_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Events/Queues/SIRSingleOwnerEventQueue.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
+
+#include <Core/Events/Queues/SIRSingleOwnerEventQueue.h>
+
 
 #include <Core/Events/SIREventTypes.h>
 #include <stdint.h>
@@ -66,4 +68,4 @@ private:
 	TPayload m_Events[Capacity];
 };
 
-#endif // __SIR_CHANNEL_EVENT_QUEUE_H__
+#endif // __SIR_CHANNELEVENTQUEUE_H__

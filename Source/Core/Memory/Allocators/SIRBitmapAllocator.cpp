@@ -13,14 +13,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRBitOps.h>
 #include <Core/Memory/Allocators/SIRFixedSlotStorage.h>
-#include <Core/Algorithms/SIRArithmeticOps.h>
 #include <Core/Memory/Allocators/SIRBitmapAllocator.h>
 #include <Core/Memory/SIRMemoryManager.h>
 #include <Core/Memory/SIRMemorySegment.h>
+#include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
 
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 
 SIRBitmapAllocator::SIRBitmapAllocator( void )
 	: m_pSegment( nullptr ),
@@ -61,12 +61,16 @@ uint64_t SIRBitmapAllocator::getRequiredMetadataBytes( uint64_t nSegmentBytes, u
 		nSlots = SIR_ROUND_UP_MULTIPLE( nSlots, 64ull ) / 64;
 		nBytes += nSlots * sizeof( uint64_t );
 	} while ( nSlots > 1 );
-	return nBytes + 6 * 8; // Alignment headroom between individually allocated arrays.
+	return SIR_ALIGN_UP( nBytes, SIRVirtualMemory::getPageSize() );
 }
 
 bool SIRBitmapAllocator::init( SIRMemorySegment *pSegment, uint32_t nObjectBytes, uint32_t nAlignment, uint64_t nCommitIncrementBytes )
 {
 	if ( m_pSegment != nullptr || pSegment == nullptr || nObjectBytes == 0 || !SIR_IS_POWER_OF_TWO( nAlignment ) || nAlignment > pSegment->getPageSize() ) {
+		return false;
+	}
+	SIRSegmentOwnershipClaim claim( pSegment, this );
+	if ( !claim ) {
 		return false;
 	}
 	uint64_t nStride = 0;
@@ -102,17 +106,19 @@ bool SIRBitmapAllocator::init( SIRMemorySegment *pSegment, uint32_t nObjectBytes
 	if ( pManager == nullptr ) {
 		return false;
 	}
-	uint64_t *pArrays[SIR_BITMAP_LEVELS] = {};
+	uint64_t nWordsTotal = 0;
 	for ( uint32_t i = 0; i < nCount; ++i ) {
-		pArrays[i] = static_cast<uint64_t *>( pManager->allocateMetadata( nWordCounts[i] * sizeof( uint64_t ), alignof( uint64_t ), pSegment->getDomain() ) );
-		if ( pArrays[i] == nullptr ) {
-			return false;
-		}
+		nWordsTotal += nWordCounts[i];
+	}
+	uint64_t *pStorage = static_cast<uint64_t *>( pManager->allocateRecyclableMetadata( nWordsTotal * sizeof( uint64_t ), pSegment->getDomain() ) );
+	if ( pStorage == nullptr ) {
+		return false;
 	}
 	m_pSegment = pSegment;
 	m_pBase = static_cast<uint8_t *>( pSegment->getBase() );
 	for ( uint32_t i = 0; i < nCount; ++i ) {
-		m_pLevels[i] = pArrays[i];
+		m_pLevels[i] = pStorage;
+		pStorage += nWordCounts[i];
 		m_nLevelWords[i] = static_cast<uint32_t>( nWordCounts[i] );
 	}
 	m_nLevels = nCount;
@@ -120,6 +126,7 @@ bool SIRBitmapAllocator::init( SIRMemorySegment *pSegment, uint32_t nObjectBytes
 	m_nStrideShift = SIR_IS_POWER_OF_TWO( nStride ) ? SIRBitOps::firstBit( nStride ) : 0;
 	m_nCapacitySlots = static_cast<uint32_t>( nSlots );
 	m_nCommitIncrementBytes = nRoundedIncrement;
+	claim.retain();
 	return true;
 }
 
@@ -173,8 +180,7 @@ bool SIRBitmapAllocator::grow( uint32_t nMinimumSlots )
 	const uint64_t nTargetBytes = static_cast<uint64_t>( nMinimumSlots ) * m_nStride;
 	uint64_t nCommitEnd = 0;
 	if ( !SIRFixedSlotStorage::commitmentTarget(
-			 nTargetBytes, m_nCommitIncrementBytes, m_pSegment->getReservedBytes(), m_pSegment->getPageSize(), nCommitEnd
-		 ) ) {
+			 nTargetBytes, m_nCommitIncrementBytes, m_pSegment->getReservedBytes(), m_pSegment->getPageSize(), nCommitEnd ) ) {
 		return false;
 	}
 
@@ -393,7 +399,7 @@ bool SIRBitmapAllocator::trimUnusedPages( void )
 	}
 	// Find the last live slot a word at a time instead of testing slots.
 	uint32_t nRequired = 0;
-	for ( uint32_t i = ( m_nActiveSlots + 63ull ) / 64; i > 0; --i ) {
+	for ( uint32_t i = m_nLiveSlots == 0 ? 0 : ( m_nActiveSlots + 63ull ) / 64; i > 0; --i ) {
 		const uint32_t nWordIndex = i - 1;
 		const uint32_t nValid = nWordIndex == ( m_nActiveSlots - 1 ) / 64 ? ( ( m_nActiveSlots - 1 ) & 63 ) + 1 : 64;
 		const uint64_t nMask = nValid == 64 ? UINT64_MAX : ( 1ull << nValid ) - 1;
@@ -433,6 +439,17 @@ bool SIRBitmapAllocator::shutdown( void )
 		return false;
 	}
 	if ( m_nCommittedBytes != 0 && !m_pSegment->decommit( 0, m_nCommittedBytes ) ) {
+		return false;
+	}
+	uint64_t nWordsTotal = 0;
+	for ( uint32_t i = 0; i < m_nLevels; ++i ) {
+		nWordsTotal += m_nLevelWords[i];
+	}
+	if ( !m_pSegment->getManager()->releaseRecyclableMetadata( m_pLevels[0], nWordsTotal * sizeof( uint64_t ), m_pSegment->getDomain() ) ) {
+		return false;
+	}
+	std::memset( m_pLevels, 0, sizeof( m_pLevels ) );
+	if ( !m_pSegment->releaseAllocator( this ) ) {
 		return false;
 	}
 	m_pSegment = nullptr;

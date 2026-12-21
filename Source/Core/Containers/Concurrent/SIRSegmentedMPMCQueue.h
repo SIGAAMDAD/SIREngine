@@ -13,14 +13,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SEGMENTED_MPMC_QUEUE_H__
-#define __SIR_SEGMENTED_MPMC_QUEUE_H__
+#ifndef __SIR_SEGMENTEDMPMCQUEUE_H__
+#define __SIR_SEGMENTEDMPMCQUEUE_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/Containers/Concurrent/SIRMPMCQueue.h>
 
@@ -41,14 +43,26 @@ public:
 
 	struct ConsumerCache
 	{
+		ConsumerCache( void ) noexcept = default;
+		ConsumerCache( const ConsumerCache& ) = delete;
+		ConsumerCache& operator=( const ConsumerCache& ) = delete;
+		ConsumerCache( ConsumerCache&& ) = delete;
+		ConsumerCache& operator=( ConsumerCache&& ) = delete;
+		~ConsumerCache( void ) = default;
+
 		Block block;
 		uint32_t iRead = 0;
 	};
 
-	explicit SIRSegmentedMPMCQueue( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRSegmentedMPMCQueue( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Queue( pAllocator )
 	{
 	}
+	SIRSegmentedMPMCQueue( const SIRSegmentedMPMCQueue& ) = delete;
+	SIRSegmentedMPMCQueue& operator=( const SIRSegmentedMPMCQueue& ) = delete;
+	SIRSegmentedMPMCQueue( SIRSegmentedMPMCQueue&& ) = delete;
+	SIRSegmentedMPMCQueue& operator=( SIRSegmentedMPMCQueue&& ) = delete;
+	~SIRSegmentedMPMCQueue( void ) = default;
 
 	bool initialize( uint32_t nBlocks ) noexcept
 	{
@@ -85,4 +99,4 @@ private:
 	SIRMPMCQueue<Block> m_Queue;
 };
 
-#endif // __SIR_SEGMENTED_MPMC_QUEUE_H__
+#endif // __SIR_SEGMENTEDMPMCQUEUE_H__

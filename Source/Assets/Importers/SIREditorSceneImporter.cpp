@@ -14,6 +14,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include "Importers/SIREditorSceneImporter.h"
+#include "Assets/SIREditorAssetHandlerRegistry.h"
 #include <Core/VFS/SIRVirtualFileSystem.h>
 #include <Core/Strings/SIRStringOps.h>
 #include <Core/Strings/SIRStringBuilder.h>
@@ -44,341 +45,322 @@ SIREditorSceneImporter::SIREditorSceneImporter( void ) noexcept
 
 SIRAssetType SIREditorSceneImporter::getAssetType( void ) const noexcept
 {
-    return SIRAssetType::Scene;
+	return SIRAssetType::Scene;
 }
 
 SIRSpan<const SIRStringView> SIREditorSceneImporter::getSupportedExtensions( void ) const noexcept
 {
-    return SIRSpan<const SIRStringView>( s_SupportedExtensions, 3 );
+	return SIRSpan<const SIRStringView>( s_SupportedExtensions, 3 );
 }
 
-static void toLowerInPlace(SIRString& str)
+static void toLowerInPlace( SIRString& str )
 {
-    for (char& c : str)
-    {
-        if (c >= 'A' && c <= 'Z') c = c - 'A' + 'a';
-    }
+	for ( size_t nCharIndex = 0; nCharIndex < str.size(); nCharIndex++ ) {
+		char& c = str[nCharIndex];
+		if ( c >= 'A' && c <= 'Z' )
+			c = c - 'A' + 'a';
+	}
 }
 
 static SIRVFSPath makeVFSPath( const SIRStringView& path )
 {
-    SIRVFSPath vfsPath;
-    SIRVFSPathResult result = vfsPath.tryAssign( path );
-    SIR_UNUSED( result );
-    return vfsPath;
+	SIRVFSPath vfsPath;
+	SIRVFSPathResult result = vfsPath.tryAssign( path );
+	SIR_UNUSED( result );
+	return vfsPath;
 }
 
 static SIRAssetResult readSourceFileBinary( SIRVirtualFileSystem *pVFS, const SIRStringView& sourcePath, SIRVector<uint8_t>& outData )
 {
-    SIRVFSPath vfsSourcePath = makeVFSPath( SIRStringOps::format( "project://{}", sourcePath ) );
-    SIRVFSFile *pFile = nullptr;
-    SIRFileResult openResult = pVFS->open( vfsSourcePath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ), &pFile );
-    if ( openResult != SIRFileResult::FileOk )
-        return SIRAssetResult::ReadFailed;
+	SIRVFSPath vfsSourcePath = makeVFSPath( SIRStringOps::format( "project://{}", sourcePath ) );
+	SIRVFSFile *pFile = nullptr;
+	SIRFileResult openResult = pVFS->open( vfsSourcePath, static_cast<uint32_t>( SIRFileOpenFlag::FileOpenRead ), &pFile );
+	if ( openResult != SIRFileResult::FileOk )
+		return SIRAssetResult::ReadFailed;
 
-    uint64_t fileSize = 0;
-    SIRFileResult sizeResult = pFile->getSize( &fileSize );
-    if ( sizeResult != SIRFileResult::FileOk ) {
-        pVFS->close( &pFile );
-        return SIRAssetResult::ReadFailed;
-    }
+	uint64_t fileSize = 0;
+	SIRFileResult sizeResult = pFile->getSize( &fileSize );
+	if ( sizeResult != SIRFileResult::FileOk ) {
+		pVFS->close( &pFile );
+		return SIRAssetResult::ReadFailed;
+	}
 
-    outData.resize( static_cast<uint32_t>( fileSize ) );
-    uint64_t bytesRead = 0;
-    SIRFileResult readResult = pFile->read( outData.data(), fileSize, &bytesRead );
-    pVFS->close( &pFile );
+	outData.resize( static_cast<uint32_t>( fileSize ) );
+	uint64_t bytesRead = 0;
+	SIRFileResult readResult = pFile->read( outData.data(), fileSize, &bytesRead );
+	pVFS->close( &pFile );
 
-    if ( readResult != SIRFileResult::FileOk && readResult != SIRFileResult::FileEndOfFile )
-        return SIRAssetResult::ReadFailed;
+	if ( readResult != SIRFileResult::FileOk && readResult != SIRFileResult::FileEndOfFile )
+		return SIRAssetResult::ReadFailed;
 
-    return SIRAssetResult::Success;
+	return SIRAssetResult::Success;
 }
 
 static SIRAssetResult writeSceneData( SIRVirtualFileSystem *pVFS, const SIRStringView& importedPath, const void *pData, size_t size )
 {
-    SIRVFSPath vfsImportedPath = makeVFSPath( importedPath );
-    
-    // Ensure directory exists
-    SIRString dirPath = SIRStringOps::getDirectoryPath( importedPath );
-    SIRVFSPath vfsDirPath = makeVFSPath( dirPath );
-    SIRVFSResult createDirResult = pVFS->createDirectory( vfsDirPath, true );
-    if ( createDirResult != SIRVFSResult::VfsOk && createDirResult != SIRVFSResult::VfsAlreadyExists )
-        return SIRAssetResult::WriteFailed;
+	SIRVFSPath vfsImportedPath = makeVFSPath( importedPath );
 
-    // Use atomic write
-    SIRVFSPath tempPath;
-    SIRVFSPathResult tempResult = tempPath.tryAssign( SIRStringOps::format( "{}.tmp", importedPath ) );
-    if ( tempResult != SIRVFSPathResult::VfsPathOk )
-        return SIRAssetResult::InvalidPath;
+	// Ensure directory exists
+	SIRString dirPath = SIRStringOps::getDirectoryPath( importedPath );
+	SIRVFSPath vfsDirPath = makeVFSPath( dirPath );
+	SIRVFSResult createDirResult = pVFS->createDirectory( vfsDirPath, true );
+	if ( createDirResult != SIRVFSResult::VfsOk && createDirResult != SIRVFSResult::VfsAlreadyExists )
+		return SIRAssetResult::WriteFailed;
 
-    SIRVFSAtomicWriteRequest request{};
-    request.Destination = vfsImportedPath;
-    request.Temporary = tempPath;
-    request.Bytes = SIRSpan<const uint8_t>( static_cast<const uint8_t *>( pData ), size );
+	// Use atomic write
+	SIRVFSPath tempPath;
+	SIRVFSPathResult tempResult = tempPath.tryAssign( SIRStringOps::format( "{}.tmp", importedPath ) );
+	if ( tempResult != SIRVFSPathResult::VfsPathOk )
+		return SIRAssetResult::InvalidPath;
 
-    SIRVFSResult writeResult = pVFS->writeAtomically( request );
-    return ( writeResult == SIRVFSResult::VfsOk || writeResult == SIRVFSResult::VfsCommittedNotDurable ) ? SIRAssetResult::Success : SIRAssetResult::WriteFailed;
+	SIRVFSAtomicWriteRequest request{};
+	request.Destination = vfsImportedPath;
+	request.Temporary = tempPath;
+	request.Bytes = SIRSpan<const uint8_t>( static_cast<const uint8_t *>( pData ), size );
+
+	SIRVFSResult writeResult = pVFS->writeAtomically( request );
+	return ( writeResult == SIRVFSResult::VfsOk || writeResult == SIRVFSResult::VfsCommittedNotDurable ) ? SIRAssetResult::Success
+																										 : SIRAssetResult::WriteFailed;
 }
 
 static SIRAssetResult writeMetaFile( SIRVirtualFileSystem *pVFS, const SIRStringView& importedPath, const SIRString& content )
 {
-    SIRVFSPath metaPath = makeVFSPath( SIRStringOps::format( "{}.meta", importedPath ) );
-    SIRVFSPath tempPath;
-    SIRVFSPathResult tempResult = tempPath.tryAssign( SIRStringOps::format( "{}.meta.tmp", importedPath ) );
-    if ( tempResult != SIRVFSPathResult::VfsPathOk )
-        return SIRAssetResult::InvalidPath;
+	SIRVFSPath metaPath = makeVFSPath( SIRStringOps::format( "{}.meta", importedPath ) );
+	SIRVFSPath tempPath;
+	SIRVFSPathResult tempResult = tempPath.tryAssign( SIRStringOps::format( "{}.meta.tmp", importedPath ) );
+	if ( tempResult != SIRVFSPathResult::VfsPathOk )
+		return SIRAssetResult::InvalidPath;
 
-    SIRVFSAtomicWriteRequest request{};
-    request.Destination = metaPath;
-    request.Temporary = tempPath;
-    request.Bytes = SIRSpan<const uint8_t>( reinterpret_cast<const uint8_t *>( content.c_str() ), content.size() );
+	SIRVFSAtomicWriteRequest request{};
+	request.Destination = metaPath;
+	request.Temporary = tempPath;
+	request.Bytes = SIRSpan<const uint8_t>( reinterpret_cast<const uint8_t *>( content.c_str() ), content.size() );
 
-    SIRVFSResult writeResult = pVFS->writeAtomically( request );
-    return ( writeResult == SIRVFSResult::VfsOk || writeResult == SIRVFSResult::VfsCommittedNotDurable ) ? SIRAssetResult::Success : SIRAssetResult::WriteFailed;
+	SIRVFSResult writeResult = pVFS->writeAtomically( request );
+	return ( writeResult == SIRVFSResult::VfsOk || writeResult == SIRVFSResult::VfsCommittedNotDurable ) ? SIRAssetResult::Success
+																										 : SIRAssetResult::WriteFailed;
 }
 
 struct SceneNode
 {
-    uint32_t parentIndex;
-    SIRMat4 localTransform;
-    SIRString name;
-    uint32_t meshIndex;
-    uint32_t materialIndex;
+	uint32_t parentIndex;
+	SIRMat4 localTransform;
+	SIRString name;
+	uint32_t meshIndex;
+	uint32_t materialIndex;
 };
 
 static SIRAssetResult importGLTFScene( SIRVirtualFileSystem *pVFS, const SIREditorAssetInfo& rAsset )
 {
-    // Read glTF/GLB file
-    SIRVector<uint8_t> fileData;
-    SIRAssetResult readResult = readSourceFileBinary( pVFS, rAsset.sourcePath, fileData );
-    if ( readResult != SIRAssetResult::Success )
-        return readResult;
+	// Read glTF/GLB file
+	SIRVector<uint8_t> fileData;
+	SIRAssetResult readResult = readSourceFileBinary( pVFS, rAsset.sourcePath, fileData );
+	if ( readResult != SIRAssetResult::Success )
+		return readResult;
 
-    // Use fastgltf to parse
-    fastgltf::Parser parser;
-    fastgltf::GltfDataBuffer data;
-    data.bytes = fileData.data();
-    data.byteLength = fileData.size();
+	// Use fastgltf to parse
+	fastgltf::Parser parser;
+	fastgltf::GltfDataBuffer data;
+	data.bytes = fileData.data();
+	data.byteLength = fileData.size();
 
-    fastgltf::Asset asset;
-    fastgltf::ParseOptions options;
-    options.loadExternalBuffers = true;
-    options.loadExternalImages = true;
+	fastgltf::Asset asset;
+	fastgltf::ParseOptions options;
+	options.loadExternalBuffers = true;
+	options.loadExternalImages = true;
 
-    fastgltf::Error parseResult;
-    SIRString ext = SIRStringOps::getExtension( rAsset.sourcePath );
-    toLowerInPlace( ext );
-    
-    if ( ext == ".glb" )
-    {
-        parseResult = parser.parseBinaryGLTF( &data, asset, options );
-    }
-    else
-    {
-        fastgltf::Expected<fastgltf::GltfDataBuffer> loadResult = fastgltf::GltfDataBuffer::FromPath( rAsset.sourcePath.c_str() );
-        if ( !loadResult )
-        {
-            SIR_LOG_ERROR( "Asset", "Failed to load glTF file {}", rAsset.sourcePath );
-            return SIRAssetResult::ReadFailed;
-        }
-        data = loadResult.get();
-        parseResult = parser.parseBinaryGLTF( &data, asset, options );
-    }
+	fastgltf::Error parseResult;
+	SIRString ext = SIRStringOps::getExtension( rAsset.sourcePath );
+	toLowerInPlace( ext );
 
-    if ( parseResult != fastgltf::Error::None )
-    {
-        SIR_LOG_ERROR( "Asset", "Failed to parse glTF {}: error {}", rAsset.sourcePath, static_cast<int>( parseResult ) );
-        return SIRAssetResult::InvalidFormat;
-    }
+	if ( ext == ".glb" ) {
+		parseResult = parser.parseBinaryGLTF( &data, asset, options );
+	} else {
+		fastgltf::Expected<fastgltf::GltfDataBuffer> loadResult = fastgltf::GltfDataBuffer::FromPath( rAsset.sourcePath.c_str() );
+		if ( !loadResult ) {
+			SIR_LOG_ERROR( "Asset", "Failed to load glTF file {}", rAsset.sourcePath );
+			return SIRAssetResult::ReadFailed;
+		}
+		data = loadResult.get();
+		parseResult = parser.parseBinaryGLTF( &data, asset, options );
+	}
 
-    // Process scene nodes
-    if ( asset.nodes.empty() )
-    {
-        SIR_LOG_WARNING( "Asset", "No nodes found in glTF {}", rAsset.sourcePath );
-        return SIRAssetResult::InvalidFormat;
-    }
+	if ( parseResult != fastgltf::Error::None ) {
+		SIR_LOG_ERROR( "Asset", "Failed to parse glTF {}: error {}", rAsset.sourcePath, static_cast<int>( parseResult ) );
+		return SIRAssetResult::InvalidFormat;
+	}
 
-    SIRVector<SceneNode> nodes;
-    nodes.reserve( asset.nodes.size() );
+	// Process scene nodes
+	if ( asset.nodes.empty() ) {
+		SIR_LOG_WARNING( "Asset", "No nodes found in glTF {}", rAsset.sourcePath );
+		return SIRAssetResult::InvalidFormat;
+	}
 
-    for ( size_t i = 0; i < asset.nodes.size(); ++i )
-    {
-        const auto& node = asset.nodes[i];
+	SIRVector<SceneNode> nodes;
+	nodes.reserve( asset.nodes.size() );
 
-        SceneNode sceneNode;
-        sceneNode.parentIndex = UINT32_MAX; // Will be set below
-        sceneNode.meshIndex = UINT32_MAX;
-        sceneNode.materialIndex = UINT32_MAX;
+	for ( size_t i = 0; i < asset.nodes.size(); ++i ) {
+		const fastgltf::Node& node = asset.nodes[i];
 
-        if ( !node.name.empty() )
-        {
-            sceneNode.name = SIRString( node.name.c_str() );
-        }
-        else
-        {
-            sceneNode.name = SIRString( "node_" ) + std::to_string( i );
-        }
+		SceneNode sceneNode;
+		sceneNode.parentIndex = UINT32_MAX; // Will be set below
+		sceneNode.meshIndex = UINT32_MAX;
+		sceneNode.materialIndex = UINT32_MAX;
 
-        // Get transform
-        sceneNode.localTransform = SIRMat4::identity();
-        
-        if ( node.transform.has_value() )
-        {
-            const auto& transform = node.transform.value();
-            if ( transform.translation.has_value() )
-            {
-                sceneNode.localTransform.m[3][0] = transform.translation.value()[0];
-                sceneNode.localTransform.m[3][1] = transform.translation.value()[1];
-                sceneNode.localTransform.m[3][2] = transform.translation.value()[2];
-            }
+		if ( !node.name.empty() ) {
+			sceneNode.name = SIRString( node.name.c_str() );
+		} else {
+			sceneNode.name = SIRString( "node_" ) + std::to_string( i );
+		}
 
-            if ( transform.rotation.has_value() )
-            {
-                SIRQuat q;
-                q.x = transform.rotation.value()[0];
-                q.y = transform.rotation.value()[1];
-                q.z = transform.rotation.value()[2];
-                q.w = transform.rotation.value()[3];
-                SIRMat4 rotMat = q.toMatrix();
-                sceneNode.localTransform = rotMat * sceneNode.localTransform;
-            }
+		// Get transform
+		sceneNode.localTransform = SIRMat4::identity();
 
-            if ( transform.scale.has_value() )
-            {
-                SIRMat4 scaleMat = SIRMat4::identity();
-                scaleMat.m[0][0] = transform.scale.value()[0];
-                scaleMat.m[1][1] = transform.scale.value()[1];
-                scaleMat.m[2][2] = transform.scale.value()[2];
-                sceneNode.localTransform = scaleMat * sceneNode.localTransform;
-            }
-        }
-        else if ( node.matrix.has_value() )
-        {
-            const auto& mat = node.matrix.value();
-            for ( int r = 0; r < 4; ++r )
-                for ( int c = 0; c < 4; ++c )
-                    sceneNode.localTransform.m[r][c] = mat[r * 4 + c];
-        }
+		if ( node.transform.has_value() ) {
+			const fastgltf::TRS& transform = node.transform.value();
+			if ( transform.translation.has_value() ) {
+				sceneNode.localTransform.m[3][0] = transform.translation.value()[0];
+				sceneNode.localTransform.m[3][1] = transform.translation.value()[1];
+				sceneNode.localTransform.m[3][2] = transform.translation.value()[2];
+			}
 
-        if ( node.mesh.has_value() && node.mesh.value() < asset.meshes.size() )
-        {
-            sceneNode.meshIndex = static_cast<uint32_t>( node.mesh.value() );
-        }
+			if ( transform.rotation.has_value() ) {
+				SIRQuat q;
+				q.x = transform.rotation.value()[0];
+				q.y = transform.rotation.value()[1];
+				q.z = transform.rotation.value()[2];
+				q.w = transform.rotation.value()[3];
+				SIRMat4 rotMat = q.toMatrix();
+				sceneNode.localTransform = rotMat * sceneNode.localTransform;
+			}
 
-        nodes.push_back( sceneNode );
-    }
+			if ( transform.scale.has_value() ) {
+				SIRMat4 scaleMat = SIRMat4::identity();
+				scaleMat.m[0][0] = transform.scale.value()[0];
+				scaleMat.m[1][1] = transform.scale.value()[1];
+				scaleMat.m[2][2] = transform.scale.value()[2];
+				sceneNode.localTransform = scaleMat * sceneNode.localTransform;
+			}
+		} else if ( node.matrix.has_value() ) {
+			const fastgltf::math::fmat4x4& mat = node.matrix.value();
+			for ( int r = 0; r < 4; ++r )
+				for ( int c = 0; c < 4; ++c )
+					sceneNode.localTransform.m[r][c] = mat[r * 4 + c];
+		}
 
-    // Set parent indices (simplified - would need proper hierarchy traversal)
-    for ( size_t i = 0; i < nodes.size(); ++i )
-    {
-        if ( i > 0 )
-            nodes[i].parentIndex = static_cast<uint32_t>( i - 1 );
-    }
+		if ( node.mesh.has_value() && node.mesh.value() < asset.meshes.size() ) {
+			sceneNode.meshIndex = static_cast<uint32_t>( node.mesh.value() );
+		}
 
-    // Write scene data
-    SIRString scenePath = SIRStringOps::format( "{}.scene", rAsset.importedPath );
+		nodes.push_back( sceneNode );
+	}
 
-    // Build scene data in memory
-    struct SceneHeader
-    {
-        char magic[8];
-        uint32_t version;
-        uint32_t nodeCount;
-        uint32_t reserved[5];
-    };
+	// Set parent indices (simplified - would need proper hierarchy traversal)
+	for ( size_t i = 0; i < nodes.size(); ++i ) {
+		if ( i > 0 )
+			nodes[i].parentIndex = static_cast<uint32_t>( i - 1 );
+	}
 
-    SceneHeader header;
-    std::memcpy( header.magic, "SIRSCENE", 8 );
-    header.version = 1;
-    header.nodeCount = static_cast<uint32_t>( nodes.size() );
-    std::memset( header.reserved, 0, sizeof( header.reserved ) );
+	// Write scene data
+	SIRString scenePath = SIRStringOps::format( "{}.scene", rAsset.importedPath );
 
-    size_t totalSize = sizeof( header );
-    for ( const auto& node : nodes )
-    {
-        totalSize += sizeof( uint32_t ); // parentIndex
-        totalSize += sizeof( SIRMat4 ); // localTransform
-        totalSize += sizeof( uint32_t ); // nameLen
-        totalSize += node.name.size();
-        totalSize += sizeof( uint32_t ); // meshIndex
-        totalSize += sizeof( uint32_t ); // materialIndex
-    }
+	// Build scene data in memory
+	struct SceneHeader
+	{
+		char magic[8];
+		uint32_t version;
+		uint32_t nodeCount;
+		uint32_t reserved[5];
+	};
 
-    SIRVector<uint8_t> sceneData;
-    sceneData.resize( totalSize );
-    uint8_t* ptr = sceneData.data();
+	SceneHeader header;
+	std::memcpy( header.magic, "SIRSCENE", 8 );
+	header.version = 1;
+	header.nodeCount = static_cast<uint32_t>( nodes.size() );
+	std::memset( header.reserved, 0, sizeof( header.reserved ) );
 
-    std::memcpy( ptr, &header, sizeof( header ) );
-    ptr += sizeof( header );
+	size_t totalSize = sizeof( header );
+	for ( size_t i = 0; i < nodes.size(); i++ ) {
+		const SceneNode& node = nodes[i];
+		totalSize += sizeof( uint32_t ); // parentIndex
+		totalSize += sizeof( SIRMat4 ); // localTransform
+		totalSize += sizeof( uint32_t ); // nameLen
+		totalSize += node.name.size();
+		totalSize += sizeof( uint32_t ); // meshIndex
+		totalSize += sizeof( uint32_t ); // materialIndex
+	}
 
-    for ( const auto& node : nodes )
-    {
-        std::memcpy( ptr, &node.parentIndex, sizeof( node.parentIndex ) );
-        ptr += sizeof( node.parentIndex );
+	SIRVector<uint8_t> sceneData;
+	sceneData.resize( totalSize );
+	uint8_t *ptr = sceneData.data();
 
-        std::memcpy( ptr, &node.localTransform, sizeof( node.localTransform ) );
-        ptr += sizeof( node.localTransform );
+	std::memcpy( ptr, &header, sizeof( header ) );
+	ptr += sizeof( header );
 
-        uint32_t nameLen = static_cast<uint32_t>( node.name.size() );
-        std::memcpy( ptr, &nameLen, sizeof( nameLen ) );
-        ptr += sizeof( nameLen );
-        if ( nameLen > 0 )
-        {
-            std::memcpy( ptr, node.name.c_str(), nameLen );
-            ptr += nameLen;
-        }
+	for ( size_t i = 0; i < nodes.size(); i++ ) {
+		const SceneNode& node = nodes[i];
+		std::memcpy( ptr, &node.parentIndex, sizeof( node.parentIndex ) );
+		ptr += sizeof( node.parentIndex );
 
-        std::memcpy( ptr, &node.meshIndex, sizeof( node.meshIndex ) );
-        ptr += sizeof( node.meshIndex );
-        std::memcpy( ptr, &node.materialIndex, sizeof( node.materialIndex ) );
-        ptr += sizeof( node.materialIndex );
-    }
+		std::memcpy( ptr, &node.localTransform, sizeof( node.localTransform ) );
+		ptr += sizeof( node.localTransform );
 
-    SIRAssetResult writeResult = writeSceneData( pVFS, scenePath, sceneData.data(), sceneData.size() );
-    if ( writeResult != SIRAssetResult::Success )
-        return writeResult;
+		uint32_t nameLen = static_cast<uint32_t>( node.name.size() );
+		std::memcpy( ptr, &nameLen, sizeof( nameLen ) );
+		ptr += sizeof( nameLen );
+		if ( nameLen > 0 ) {
+			std::memcpy( ptr, node.name.c_str(), nameLen );
+			ptr += nameLen;
+		}
 
-    // Write metadata
-    SIRStringBuilder metaBuilder;
-    metaBuilder.appendFormat( "source={}\nnode_count={}\n", rAsset.sourcePath, header.nodeCount );
-    SIRAssetResult metaResult = writeMetaFile( pVFS, scenePath, metaBuilder );
-    return metaResult;
+		std::memcpy( ptr, &node.meshIndex, sizeof( node.meshIndex ) );
+		ptr += sizeof( node.meshIndex );
+		std::memcpy( ptr, &node.materialIndex, sizeof( node.materialIndex ) );
+		ptr += sizeof( node.materialIndex );
+	}
+
+	SIRAssetResult writeResult = writeSceneData( pVFS, scenePath, sceneData.data(), sceneData.size() );
+	if ( writeResult != SIRAssetResult::Success )
+		return writeResult;
+
+	// Write metadata
+	SIRStringBuilder metaBuilder;
+	metaBuilder.appendFormat( "source={}\nnode_count={}\n", rAsset.sourcePath, header.nodeCount );
+	SIRAssetResult metaResult = writeMetaFile( pVFS, scenePath, metaBuilder );
+	return metaResult;
 }
 
 static SIRAssetResult importFBXScene( SIRVirtualFileSystem *pVFS, const SIREditorAssetInfo& rAsset )
 {
-    // Read FBX file
-    SIRVector<uint8_t> fileData;
-    SIRAssetResult readResult = readSourceFileBinary( pVFS, rAsset.sourcePath, fileData );
-    if ( readResult != SIRAssetResult::Success )
-        return readResult;
+	// Read FBX file
+	SIRVector<uint8_t> fileData;
+	SIRAssetResult readResult = readSourceFileBinary( pVFS, rAsset.sourcePath, fileData );
+	if ( readResult != SIRAssetResult::Success )
+		return readResult;
 
-    // ufbx implementation would go here
-    SIR_LOG_ERROR( "Asset", "FBX scene import requires ufbx library (submodule not initialized)" );
-    return SIRAssetResult::MissingDependency;
+	// ufbx implementation would go here
+	SIR_LOG_ERROR( "Asset", "FBX scene import requires ufbx library (submodule not initialized)" );
+	return SIRAssetResult::MissingDependency;
 }
 
 SIRAssetResult SIREditorSceneImporter::importAsset( const SIREditorAssetInfo& rAsset )
 {
-    if ( rAsset.sourcePath.empty() || rAsset.importedPath.empty() )
-        return SIRAssetResult::InvalidArgument;
+	if ( rAsset.sourcePath.empty() || rAsset.importedPath.empty() )
+		return SIRAssetResult::InvalidArgument;
 
-    SIRVirtualFileSystem *pVFS = SIRVirtualFileSystem::getSingleton();
-    if ( pVFS == nullptr )
-        return SIRAssetResult::NotInitialized;
+	SIRVirtualFileSystem *pVFS = SIRVirtualFileSystem::getSingleton();
+	if ( pVFS == nullptr )
+		return SIRAssetResult::NotInitialized;
 
-    SIRString ext = SIRStringOps::getExtension( rAsset.sourcePath );
-    toLowerInPlace( ext );
+	SIRString ext = SIRStringOps::getExtension( rAsset.sourcePath );
+	toLowerInPlace( ext );
 
-    // Dispatch based on extension
-    if ( ext == ".gltf" || ext == ".glb" )
-    {
-        return importGLTFScene( pVFS, rAsset );
-    }
-    else if ( ext == ".fbx" )
-    {
-        return importFBXScene( pVFS, rAsset );
-    }
+	// Dispatch based on extension
+	if ( ext == ".gltf" || ext == ".glb" ) {
+		return importGLTFScene( pVFS, rAsset );
+	} else if ( ext == ".fbx" ) {
+		return importFBXScene( pVFS, rAsset );
+	}
 
-    return SIRAssetResult::UnsupportedFormat;
+	return SIRAssetResult::UnsupportedFormat;
 }

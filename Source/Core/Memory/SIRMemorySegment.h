@@ -13,19 +13,21 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_MEMORY_SEGMENT_H__
-#define __SIR_MEMORY_SEGMENT_H__
+#ifndef __SIR_MEMORYSEGMENT_H__
+#define __SIR_MEMORYSEGMENT_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/SIMD/SIRSIMD.h>
-#include <Core/Algorithms/SIRBitOps.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
-#include <Core/Strings/SIRFixedString.h>
 // clang-format on
+
+#include <Core/SIMD/SIRSIMD.h>
+#include <atomic>
+#include <Core/Base/SIRBitOps.h>
+
 
 class SIRMemoryManager;
 
@@ -116,6 +118,23 @@ public:
 		return countPageBits( m_pCommittedBits, nFirst, nCount );
 	}
 
+	// Allocation ownership is distinct from asynchronous retirement ownership.
+	bool tryClaimAllocator( const void *pOwner ) noexcept
+	{
+		const void *pExpected = nullptr;
+		return pOwner != nullptr && m_pManager != nullptr && m_pAllocatorOwner.compare_exchange_strong( pExpected, pOwner );
+	}
+
+	bool releaseAllocator( const void *pOwner ) noexcept
+	{
+		return pOwner != nullptr && m_pAllocatorOwner.compare_exchange_strong( pOwner, nullptr );
+	}
+
+	bool isAllocatorOwner( const void *pOwner ) const noexcept
+	{
+		return pOwner != nullptr && m_pAllocatorOwner.load() == pOwner;
+	}
+
 	// Exclusive owner registration is one-time; the caller guarantees all
 	// allocations and borrowed/pinned references are released before retire.
 	bool bindRetirementOwner( uint32_t nOwnerId, uint32_t nOwnerGeneration );
@@ -164,6 +183,7 @@ private:
 		return nTotal + countWordBits( pBits[iLast] & nLastMask );
 	}
 
+	std::atomic<const void *> m_pAllocatorOwner{ nullptr };
 	SIRMemoryManager *m_pManager;
 	uint8_t *m_pBase;
 	uint64_t *m_pCommittedBits;
@@ -179,7 +199,34 @@ private:
 	bool m_bHugePageAdvice = false;
 	bool m_bCommitInFlight = false;
 	SIRMemoryDomain m_eDomain;
-	SIRFixedString<31> m_Name;
+	char m_szName[32];
 };
 
-#endif // __SIR_MEMORY_SEGMENT_H__
+// Roll back a claim automatically when initialization fails.
+class SIRSegmentOwnershipClaim
+{
+public:
+	SIRSegmentOwnershipClaim( SIRMemorySegment *pSegment, const void *pOwner, const void *pParent = nullptr ) noexcept
+		: m_pSegment( pParent == nullptr && pSegment != nullptr && pSegment->tryClaimAllocator( pOwner ) ? pSegment : nullptr ),
+		  m_pOwner( pOwner ),
+		  m_bValid( pParent != nullptr ? pSegment != nullptr && pSegment->isAllocatorOwner( pParent ) : m_pSegment != nullptr )
+	{
+	}
+	SIRSegmentOwnershipClaim( const SIRSegmentOwnershipClaim& ) = delete;
+	SIRSegmentOwnershipClaim& operator=( const SIRSegmentOwnershipClaim& ) = delete;
+	~SIRSegmentOwnershipClaim( void )
+	{
+		if ( m_pSegment != nullptr ) {
+			m_pSegment->releaseAllocator( m_pOwner );
+		}
+	}
+	inline explicit operator bool( void ) const noexcept { return m_bValid; }
+	inline void retain( void ) noexcept { m_pSegment = nullptr; }
+
+private:
+	SIRMemorySegment *m_pSegment;
+	const void *m_pOwner;
+	bool m_bValid;
+};
+
+#endif // __SIR_MEMORYSEGMENT_H__

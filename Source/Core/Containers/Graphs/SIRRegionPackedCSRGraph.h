@@ -13,29 +13,104 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_REGION_PACKED_CSR_GRAPH_H__
-#define __SIR_REGION_PACKED_CSR_GRAPH_H__
+#ifndef __SIR_REGIONPACKEDCSRGRAPH_H__
+#define __SIR_REGIONPACKEDCSRGRAPH_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/Containers/Graphs/SIRCSRGraph.h>
-#include <Core/Containers/Detail/SIRPackedEncodingOps.h>
+#include <Core/Containers/Detail/SIRPackedOps.h>
 
 // Block-local destination bases and widths, word-aligned region starts.
 // Each block contains a fixed number of source rows, with exact edge ordering.
 class SIRRegionPackedCSRGraph
 {
 public:
-	explicit SIRRegionPackedCSRGraph( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRRegionPackedCSRGraph( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Rows( pAllocator ),
 		  m_Regions( pAllocator ),
 		  m_Words( pAllocator )
 	{
 	}
+
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRRegionPackedCSRGraph, CAN_FALLIBLE_COPY>::Type;
+
+	SIRRegionPackedCSRGraph( CopyArgument rOther )
+		: SIRRegionPackedCSRGraph( rOther.m_Rows.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRRegionPackedCSRGraph( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRRegionPackedCSRGraph( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRRegionPackedCSRGraph& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRRegionPackedCSRGraph *pDestination, const SIRRegionPackedCSRGraph& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRRegionPackedCSRGraph( rSource.m_Rows.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRRegionPackedCSRGraph();
+		return false;
+	}
+
+	bool try_copy_from( const SIRRegionPackedCSRGraph& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRRegionPackedCSRGraph replacement( m_Rows.get_allocator() );
+		if ( !replacement.m_Rows.try_copy_from( rOther.m_Rows ) ) {
+			return false;
+		}
+		if ( !replacement.m_Regions.try_copy_from( rOther.m_Regions ) ) {
+			return false;
+		}
+		if ( !replacement.m_Words.try_copy_from( rOther.m_Words ) ) {
+			return false;
+		}
+		replacement.m_nShift = rOther.m_nShift;
+		replacement.m_bSorted = rOther.m_bSorted;
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRRegionPackedCSRGraph( SIRRegionPackedCSRGraph&& rOther ) noexcept
+		: SIRRegionPackedCSRGraph( rOther.m_Rows.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRRegionPackedCSRGraph& operator=( SIRRegionPackedCSRGraph&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_Rows = std::move( rOther.m_Rows );
+			m_Regions = std::move( rOther.m_Regions );
+			m_Words = std::move( rOther.m_Words );
+			m_nShift = std::exchange( rOther.m_nShift, 0u );
+			m_bSorted = std::exchange( rOther.m_bSorted, false );
+		}
+		return *this;
+	}
+
+	~SIRRegionPackedCSRGraph( void ) noexcept = default;
+
 
 	template <typename Offset>
 	bool try_build( const SIRCSRGraph<Offset>& rGraph, uint32_t nRowsPerRegion, bool bNativeWidth = false ) noexcept
@@ -93,16 +168,11 @@ public:
 		for ( uint32_t i = 0; i < nRegions; ++i ) {
 			const Region& rRegion = replacement.m_Regions[i];
 			const uint32_t iEnd = i + 1 < nRegions ? replacement.m_Regions[i + 1].iFirst : ( uint32_t )rEdges.size();
-			constexpr uint32_t CHUNK_SIZE = 64;
-			uint64_t szValues[CHUNK_SIZE];
-			for ( uint32_t iBase = rRegion.iFirst; iBase < iEnd; ) {
-				const uint32_t nCount = std::min( CHUNK_SIZE, iEnd - iBase );
-				for ( uint32_t j = 0; j < nCount; ++j ) {
-					szValues[j] = rEdges[iBase + j] - rRegion.iBase;
-				}
-				const uint32_t iWord = rRegion.iWord + static_cast<uint32_t>( uint64_t( iBase - rRegion.iFirst ) * rRegion.nBits / 64 );
-				( void )SIRPackedOps::pack_validated( szValues, nCount, rRegion.nBits, replacement.m_Words.data() + iWord );
-				iBase += nCount;
+			if ( iEnd != rRegion.iFirst ) {
+				SIRCSROperations::pack_destinations( SIRSpan<const uint32_t>( rEdges.data() + rRegion.iFirst, iEnd - rRegion.iFirst ),
+					rRegion.iBase,
+					rRegion.nBits,
+					replacement.m_Words.data() + rRegion.iWord );
 			}
 		}
 		m_Rows.swap( replacement.m_Rows );
@@ -114,6 +184,11 @@ public:
 		}
 		m_bSorted = rGraph.is_sorted();
 		return true;
+	}
+
+	bool empty( void ) const noexcept
+	{
+		return vertex_count() == 0;
 	}
 
 	uint32_t vertex_count( void ) const noexcept
@@ -146,25 +221,25 @@ public:
 		SIR_CONTAINER_REQUIRE( iSource < vertex_count(), false );
 		SIRGraphNeighborCursor cursor = begin_neighbors( iSource );
 		const Region& rRegion = m_Regions[cursor.iBase];
-		if ( m_bSorted ) {
-			uint32_t i = cursor.iPosition, j = cursor.iLimit;
-			while ( i < j ) {
-				const uint32_t m = i + ( j - i ) / 2;
-				if ( read( rRegion, m ) < iDestination ) {
-					i = m + 1;
-				} else {
-					j = m;
-				}
-			}
-			return i < cursor.iLimit && read( rRegion, i ) == iDestination;
-		}
 		if ( iDestination < rRegion.iBase || uint64_t( iDestination - rRegion.iBase ) > rRegion.nMask ) {
 			return false;
 		}
-		return SIRSIMD::getKernels().containsPacked32(
+		if ( m_bSorted && uint64_t( cursor.iLimit - cursor.iPosition ) * rRegion.nBits > 64 ) {
+			uint32_t iFirst = cursor.iPosition;
+			uint32_t iLast = cursor.iLimit;
+			while ( iFirst < iLast ) {
+				const uint32_t iMiddle = iFirst + ( iLast - iFirst ) / 2;
+				if ( read( rRegion, iMiddle ) < iDestination ) {
+					iFirst = iMiddle + 1;
+				} else {
+					iLast = iMiddle;
+				}
+			}
+			return iFirst < cursor.iLimit && read( rRegion, iFirst ) == iDestination;
+		}
+		return SIRCSROperations::contains_packed(
 			{ m_Words.data() + rRegion.iWord, uint64_t( cursor.iPosition - rRegion.iFirst ) * rRegion.nBits, cursor.iLimit - cursor.iPosition, rRegion.nBits },
-			iDestination - rRegion.iBase
-		);
+			iDestination - rRegion.iBase );
 	}
 
 private:
@@ -177,8 +252,7 @@ private:
 	uint32_t read( const Region& rRegion, uint32_t iEdge ) const noexcept
 	{
 		return rRegion.iBase + static_cast<uint32_t>( SIRPackedOps::extract(
-								   SIRPackedOps::NativeWords{ m_Words.data() + rRegion.iWord }, iEdge - rRegion.iFirst, rRegion.nBits, rRegion.nMask
-							   ) );
+								   SIRPackedOps::NativeWords{ m_Words.data() + rRegion.iWord }, iEdge - rRegion.iFirst, rRegion.nBits, rRegion.nMask ) );
 	}
 
 	SIRVector<uint32_t> m_Rows;
@@ -188,4 +262,4 @@ private:
 	bool m_bSorted = false;
 };
 
-#endif // __SIR_REGION_PACKED_CSR_GRAPH_H__
+#endif // __SIR_REGIONPACKEDCSRGRAPH_H__

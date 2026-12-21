@@ -13,10 +13,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STRING_POOL_H__
-#define __SIR_STRING_POOL_H__
+#ifndef __SIR_STRINGPOOL_H__
+#define __SIR_STRINGPOOL_H__
 
 #include <Core/SIRPCH.h>
+#include <Core/Base/SIRStringView.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -24,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
+#include <Core/Base/SIRIndexViewOps.h>
 #include <type_traits>
 #include <Core/Memory/Storage/SIRStorageTypes.h>
 #include <Core/Platform/Shared/Threading/SIRSync.h>
@@ -61,6 +62,11 @@ class SIRStringAtom
 public:
 	SIRStringAtom( void ) noexcept;
 	explicit SIRStringAtom( uint32_t nId ) noexcept;
+	SIRStringAtom( const SIRStringAtom& rOther ) noexcept = default;
+	SIRStringAtom( SIRStringAtom&& rOther ) noexcept = default;
+	SIRStringAtom& operator=( const SIRStringAtom& rOther ) noexcept = default;
+	SIRStringAtom& operator=( SIRStringAtom&& rOther ) noexcept = default;
+	~SIRStringAtom( void ) noexcept = default;
 
 	operator bool( void ) const noexcept;
 	bool operator==( const SIRStringAtom& other ) const noexcept;
@@ -154,6 +160,8 @@ public:
 	~SIRStringLease() noexcept;
 
 	SIRStringLease& operator=( const SIRStringLease& ) = delete;
+	SIRStringLease( SIRStringLease&& rOther ) noexcept;
+	SIRStringLease& operator=( SIRStringLease&& rOther ) noexcept;
 
 	const char *data( void ) const noexcept;
 	uint32_t bytes( void ) const noexcept;
@@ -164,6 +172,7 @@ public:
 protected:
 private:
 	friend class SIRStringPool;
+	friend class SIRString;
 	void bind( SIRStringPool *pPool, const SIRStringLeaseBinding& binding ) noexcept;
 
 	SIRStringPool *m_pPool;
@@ -188,6 +197,22 @@ enum class SIRStringStatus : uint8_t
 
 /* The whole registry, immutable catalog, mutable text arena and decoded cache
    are carved from one caller-owned contiguous memory span. No hot-path heap. */
+enum class SIRStringEncoding : uint8_t
+{
+	Raw,
+	External,
+	EncodedExternal,
+	Packed64,
+	Radix36,
+	Radix64
+};
+
+enum class SIRStringPoolScope : uint8_t
+{
+	Process,
+	ScopedBlob
+};
+
 struct SIRStringPoolConfig
 {
 	uint32_t nHashBuckets;
@@ -211,6 +236,7 @@ struct SIRStringPoolConfig
 	uint32_t nTierSlots[SIR_STRING_CACHE_TIER_COUNT];
 	uint32_t nTierBytes[SIR_STRING_CACHE_TIER_COUNT];
 	uint32_t nInitialTierSlots[SIR_STRING_CACHE_TIER_COUNT];
+	SIRStringPoolScope eScope = SIRStringPoolScope::Process;
 };
 
 /* On-disk SIRS v1 records are serialized as little-endian fields; do not
@@ -224,33 +250,21 @@ struct SIRCookedStringEntry
 
 typedef char sirCookedRecordSizeCheck_t[sizeof( SIRCookedStringEntry ) == 8 ? 1 : -1];
 
-/* Persistent, lazily resolved text owner. set() does not touch characters.
-   First data()/get() acquires ownership (decoding compressed text on a miss).
-   Subsequent data()/get() calls read the same pointer without new atomics.
-   Keep the owner alive for as long as its returned pointer is in use. */
-class SIRStringTextRef
+// Owning string references are defined in Core/Strings/SIRString.h.
+class SIRString;
+using SIRStringTextRef = SIRString;
+
+// An adopted immutable allocation. The pool releases it once after last owner,
+// or after scope retirement for a persistent atom. Release must not reenter the pool.
+struct SIRStringExternalStorage
 {
-public:
-	SIRStringTextRef( void ) noexcept;
-	SIRStringTextRef( const SIRStringTextRef& ) = delete;
-	~SIRStringTextRef() noexcept;
-
-	SIRStringTextRef& operator=( const SIRStringTextRef& ) = delete;
-
-	/* First call resolves/decompresses; later calls return the same pointer. */
-	const char *data( void ) noexcept;
-	uint32_t bytes( void ) noexcept;
-	bool isPinned( void ) const noexcept;
-	SIRStringStatus get( const char *& pText, uint32_t& nBytes ) noexcept;
-
-	void set( SIRStringPool *pPool, SIRStringAtom atom ) noexcept;
-	void release( void ) noexcept;
-
-protected:
-private:
-	SIRStringPool *m_pPool;
-	SIRStringAtom m_Atom;
-	SIRStringLease m_Lease;
+	const char *pData;
+	const SIRContainerAllocator *pAllocator;
+	void ( *pfnRelease )( SIRStringExternalStorage *pStorage ) noexcept;
+	uint32_t nEncodedBytes = 0;
+	bool ( *pfnDecode )( const SIRStringExternalStorage *pStorage, char *pOutput, size_t nCapacity ) noexcept = nullptr;
+	bool ( *pfnMatches )( const SIRStringExternalStorage *pStorage, SIRStringView view ) noexcept = nullptr;
+	bool ( *pfnRead )( const SIRStringExternalStorage *pStorage, uint32_t iOffset, char *pOutput, uint32_t nBytes ) noexcept = nullptr;
 };
 
 struct SIRStringPoolSpan
@@ -259,6 +273,7 @@ struct SIRStringPoolSpan
 	size_t nMemoryBytes;
 	const void *pCooked;
 	size_t nCookedBytes;
+	const SIRContainerAllocator *pStorageAllocator = nullptr;
 };
 
 struct SIRStringPoolStats
@@ -280,15 +295,19 @@ struct SIRStringPoolStats
 struct SIRStringPoolCookedEntry;
 struct SIRStringPoolDynamicEntry;
 struct SIRStringPoolCacheSlot;
+struct SIRStringPoolFreeRange;
+class SIRString;
 
 class SIRStringPool
 {
 public:
 	SIRStringPool( void ) noexcept;
 	SIRStringPool( const SIRStringPool& ) = delete;
+	SIRStringPool( SIRStringPool&& ) = delete;
 	~SIRStringPool() noexcept;
 
 	SIRStringPool& operator=( const SIRStringPool& ) = delete;
+	SIRStringPool& operator=( SIRStringPool&& ) = delete;
 
 	bool isInitialized( void ) const noexcept;
 	uint32_t getDecodedByteLength( SIRStringAtom atom ) const noexcept;
@@ -309,7 +328,40 @@ public:
 	bool initialize( const SIRContainerAllocator *pAllocator, const SIRStringPoolConfig& config ) noexcept;
 	/* Caller establishes exclusive shutdown/retirement. Live leases reject. */
 	bool shutdown( void ) noexcept;
+
+	[[nodiscard]] bool try_initialize( const SIRStringPoolSpan& rSpan, const SIRStringPoolConfig& rConfig ) noexcept
+	{
+		return initialize( rSpan, rConfig );
+	}
+
+	[[nodiscard]] bool try_initialize( const SIRContainerAllocator *pAllocator, const SIRStringPoolConfig& rConfig ) noexcept
+	{
+		return initialize( pAllocator, rConfig );
+	}
+
+	[[nodiscard]] bool try_initialize( const SIRStringPoolConfig& rConfig ) noexcept
+	{
+		return initialize( getDefaultAllocator(), rConfig );
+	}
+
+	[[nodiscard]] bool try_shutdown( void ) noexcept
+	{
+		return shutdown();
+	}
 	bool retireScope( void ) noexcept;
+
+	// Composition root serializes process-pool installation and shutdown.
+	static bool trySetProcessPool( SIRStringPool *pPool ) noexcept;
+	static SIRStringPool *getProcessPool( void ) noexcept;
+	SIRStringPoolScope getScope( void ) const noexcept;
+	bool tryInternOwned( SIRStringView view, SIRStringAtom& rAtom ) noexcept;
+	bool tryInternExternal( SIRStringExternalStorage& rStorage, uint32_t nBytes, SIRStringAtom& rAtom, bool& rAdopted ) noexcept;
+	bool acceptsAllocator( const SIRContainerAllocator *pAllocator ) const noexcept;
+	const SIRContainerAllocator *getStorageAllocator( void ) const noexcept;
+	bool tryRetain( SIRStringAtom atom ) noexcept;
+	void releaseOwned( SIRStringAtom atom ) noexcept;
+	uint32_t getOwnedReferenceCount( void ) const noexcept;
+	bool isLive( SIRStringAtom atom ) const noexcept;
 
 	SIRStringAtom intern( const char *pszString ) noexcept;
 	SIRStringAtom intern( const char *pszString, size_t nLength ) noexcept;
@@ -346,25 +398,54 @@ public:
 	/* Reacquiring the same atom into the same live lease is idempotent. */
 	SIRStringStatus acquire( SIRStringAtom atom, SIRStringLease& lease ) noexcept;
 
-	/* Direct raw pointer remains valid only until pool retirement/shutdown.
+	[[nodiscard]] bool try_acquire( SIRStringAtom atom, SIRStringLease& rLease ) noexcept
+	{
+		return acquire( atom, rLease ) == SIRStringStatus::StringOk;
+	}
+
+	[[nodiscard]] bool try_intern( SIRStringView view, SIRStringAtom& rAtom ) noexcept
+	{
+		const SIRStringAtom atom = intern( view.data(), view.size() );
+		if ( !atom.isValid() ) {
+			return false;
+		}
+		rAtom = atom;
+		return true;
+	}
+
+	/* Raw pointer requires a live owning reference or a scope-persistent atom.
 	   Compressed cooked names return nullptr; use acquire() for those. */
 	const char *peekRaw( SIRStringAtom atom, uint32_t& nBytes ) const noexcept;
 	SIRStringStatus decodeInto( SIRStringAtom atom, char *pszOutput, size_t nCapacity, uint32_t& nWritten ) const noexcept;
+	bool tryReadBytes( SIRStringAtom atom, uint32_t iOffset, char *pOutput, uint32_t nBytes ) const noexcept;
+
+	[[nodiscard]] bool try_decode_into( SIRStringAtom atom, char *pszOutput, size_t nCapacity, uint32_t& nWritten ) const noexcept
+	{
+		return decodeInto( atom, pszOutput, nCapacity, nWritten ) == SIRStringStatus::StringOk;
+	}
 
 	SIRStringAtom atomFromCookedOrdinal( uint32_t nOrdinal, uint64_t nExpectedCatalogHash ) const noexcept;
 
 protected:
 private:
 	friend class SIRStringLease;
+	friend class SIRString;
 	friend class SIRStringPoolTestAccess;
 
-	static uint16_t readU16( const uint8_t *pBytes ) noexcept;
-	static uint32_t readU32( const uint8_t *pBytes ) noexcept;
-	static uint64_t readU64( const uint8_t *pBytes ) noexcept;
 	static bool isPowerOfTwo( uint32_t nValue ) noexcept;
 	static uint64_t lookupHash( const char *pText, size_t nLength ) noexcept;
 	void *carve( size_t nBytes, size_t nAlignment ) noexcept;
 	bool loadCatalog( const uint8_t *pCooked, size_t nCookedBytes ) noexcept;
+	bool decodeEntry( uint32_t iIndex, char *pOutput, size_t nCapacity, uint32_t& nWritten ) const noexcept;
+	uint32_t entryLength( uint32_t iIndex ) const noexcept;
+	uint32_t hotSlot( uint32_t iIndex ) const noexcept;
+	void setHotSlot( uint32_t iIndex, uint32_t nSlot ) noexcept;
+	void clearHotAtom( uint32_t nId ) noexcept;
+	SIRStringStatus acquireEncoded( uint32_t iIndex, SIRStringAtom atom, SIRStringLease& rLease ) noexcept;
+	const SIRStringExternalStorage *peekEncodedExternal( SIRStringAtom atom ) const noexcept;
+	bool tryInternEncodedExternal( SIRStringView view, SIRStringExternalStorage& rStorage, SIRStringAtom& rAtom, bool& rAdopted ) noexcept;
+	bool tryFindOwned( SIRStringView view, SIRStringAtom& rAtom ) noexcept;
+	bool tryInternEncoded( SIRStringView view, SIRStringEncoding eEncoding, uint64_t nWord, SIRStringAtom& rAtom ) noexcept;
 	bool decodeCooked( uint32_t nIndex, char *pOutput, size_t nCapacity, uint32_t& nWritten ) const noexcept;
 	bool matchesCooked( uint32_t nIndex, const char *pText, size_t nBytes ) const noexcept;
 	bool matchesDynamic( uint32_t nIndex, const char *pText, size_t nBytes ) const noexcept;
@@ -377,7 +458,20 @@ private:
 	bool tryAcquireHot( uint32_t nIndex, uint32_t nAtomId, SIRStringLease& lease ) const noexcept;
 	SIRStringStatus acquireTiered( uint32_t nIndex, SIRStringAtom atom, SIRStringLease& lease ) noexcept;
 	void releaseLease( uint32_t nSlot, uint32_t nGeneration ) noexcept;
+	void releaseOwnerPin( uint32_t iSlot ) noexcept;
 	void resetState( void ) noexcept;
+	SIRStringAtom internLocked( const char *pText, uint32_t nBytes, bool bPersistent, SIRStringExternalStorage *pExternal = nullptr, bool *pAdopted = nullptr, SIRStringEncoding eEncoding = SIRStringEncoding::Raw, uint64_t nWord = 0 ) noexcept;
+	bool retainLocked( uint32_t iIndex ) noexcept;
+	void releaseLocked( uint32_t iIndex ) noexcept;
+	void eraseDynamic( uint32_t iIndex ) noexcept;
+	bool allocateText( uint32_t nBytes, uint32_t& rOffset ) noexcept;
+	void freeText( uint32_t iOffset, uint32_t nBytes ) noexcept;
+	uint32_t findIdSlot( uint32_t nId ) const noexcept;
+	void eraseId( uint32_t nId ) noexcept;
+	void eraseIndex( uint32_t iIndex ) noexcept;
+	void resetDynamic( void ) noexcept;
+	void releaseExternalEntries( void ) noexcept;
+	static bool reserveAtomIds( uint32_t nCount, uint32_t& rBaseId ) noexcept;
 
 	uint8_t *m_pMemory;
 	size_t m_nMemoryBytes;
@@ -438,8 +532,16 @@ private:
 	uint8_t *m_pDynamic;
 	const uint8_t *m_pBlob;
 	uint32_t m_nBlobBytes;
+	SIRStringPoolScope m_eScope = SIRStringPoolScope::Process;
+	uint32_t m_nLiveNames = 0;
+	uint32_t m_nOwnedReferences = 0;
+	uint32_t m_nFreeEntry = UINT32_MAX;
+	uint32_t m_nFreeRanges = 0;
+	uint32_t *m_pszIdIndex = nullptr;
+	uint32_t *m_pszCookedReferences = nullptr;
+	SIRStringPoolFreeRange *m_pszFreeRanges = nullptr;
 	mutable SIRSpinLock m_registryLock;
 	mutable SIRSpinLock m_cacheLock;
 };
 
-#endif // __SIR_STRING_POOL_H__
+#endif // __SIR_STRINGPOOL_H__

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_RENDERING_CONTEXT_H__
-#define __SIR_NATIVE_RENDERING_CONTEXT_H__
+#ifndef __SIR_NATIVERENDERINGCONTEXT_H__
+#define __SIR_NATIVERENDERINGCONTEXT_H__
 
 #include <Core/SIRPCH.h>
 
@@ -72,7 +72,12 @@ public:
 protected:
 	explicit SIRNativeRenderingContext( void ) noexcept = default;
 
-	SIRWindowHandle m_hWindow;
+	SIRWindowHandle m_hWindow{};
 };
 
-#endif // __SIR_NATIVE_RENDERING_CONTEXT_H__
+SIR_FORCEINLINE SIRWindowHandle SIRNativeRenderingContext::getWindow( void ) const noexcept
+{
+	return m_hWindow;
+}
+
+#endif // __SIR_NATIVERENDERINGCONTEXT_H__

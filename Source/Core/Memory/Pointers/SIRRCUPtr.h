@@ -13,12 +13,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RCU_PTR_H__
-#define __SIR_RCU_PTR_H__
+#ifndef __SIR_RCUPTR_H__
+#define __SIR_RCUPTR_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Memory/Pointers/SIRReaderPointer.h>
-#include <Core/Memory/Pointers/SIRWriterRetireList.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -26,7 +24,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Memory/Pointers/SIRReaderPointer.h>
+#include <Core/Memory/Pointers/SIRWriterRetireList.h>
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -35,7 +36,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRRCUReaderRecord
 {
 public:
-	SIRRCUReaderRecord( void ) noexcept
+	constexpr SIRRCUReaderRecord( void ) noexcept
 		: m_nEpoch( 0 )
 	{
 	}
@@ -57,82 +58,30 @@ struct SIRRCURetiredEntry
 class SIRRCUDomain
 {
 public:
-	SIRRCUDomain( SIRRCUReaderRecord *pReaders, uint32_t nCapacity ) noexcept
+	constexpr SIRRCUDomain( SIRRCUReaderRecord *pReaders, uint32_t nCapacity ) noexcept
 		: m_pReaders( pReaders ),
-		  m_nCapacity( nCapacity ),
+		  m_nCapacity( pReaders != nullptr ? nCapacity : 0 ),
 		  m_nClaimCursor( 0 ),
 		  m_nEpoch( 1 )
 	{
 	}
 
-	~SIRRCUDomain( void ) noexcept
-	{
-		for ( uint32_t iReader = 0; iReader < m_nCapacity; ++iReader ) {
-			if ( m_pReaders[iReader].m_nEpoch.load() != 0 ) {
-				SIR_CHECK( false );
-			}
-		}
-	}
+	~SIRRCUDomain( void );
 
 	SIRRCUDomain( const SIRRCUDomain& ) = delete;
 	SIRRCUDomain& operator=( const SIRRCUDomain& ) = delete;
 
-	SIRRCUReaderRecord *claim( void ) noexcept
-	{
-		if ( m_nCapacity == 0 ) {
-			return nullptr;
-		}
-
-		const uint32_t nNext = m_nClaimCursor.fetch_add( 1, std::memory_order_relaxed );
-		const uint32_t nMask = m_nCapacity - 1;
-		const uint32_t iReaderStart = ( ( m_nCapacity & nMask ) == 0 ) ? ( nNext & nMask ) : ( nNext % m_nCapacity );
-		uint32_t iReader = iReaderStart;
-		for ( uint32_t nAttempt = 0; nAttempt < m_nCapacity; ++nAttempt ) {
-			uint64_t nEmpty = 0;
-			if ( m_pReaders[iReader].m_nEpoch.compare_exchange_strong( nEmpty, UINT64_MAX ) ) {
-				return &m_pReaders[iReader];
-			}
-			++iReader;
-			if ( iReader == m_nCapacity ) {
-				iReader = 0;
-			}
-		}
-		return nullptr;
-	}
+	SIRRCUReaderRecord *claim( void ) noexcept;
 
 	uint64_t currentEpoch( void ) const noexcept
 	{
 		return m_nEpoch.load();
 	}
 
-	bool canReclaim( uint64_t nRetiredEpoch ) const noexcept
-	{
-		if ( nRetiredEpoch == 0 ) {
-			return false;
-		}
-		for ( uint32_t iReader = 0; iReader < m_nCapacity; ++iReader ) {
-			const uint64_t nReaderEpoch = m_pReaders[iReader].m_nEpoch.load();
-			if ( nReaderEpoch == UINT64_MAX ) {
-				return false;
-			}
-			if ( nReaderEpoch != 0 && nReaderEpoch <= nRetiredEpoch ) {
-				return false;
-			}
-		}
-		return true;
-	}
+	bool canReclaim( uint64_t nRetiredEpoch ) const noexcept;
 
 	template <typename T>
-	SIRRCURetiredEntry publish( std::atomic<T *>& rSource, T *pReplacement ) noexcept
-	{
-		const uint64_t nOldEpoch = m_nEpoch.load();
-		if ( nOldEpoch >= UINT64_MAX - 1 ) {
-			SIR_CHECK( false );
-		}
-		T *pOld = rSource.exchange( pReplacement );
-		m_nEpoch.store( nOldEpoch + 1 );
-		return { pOld, nOldEpoch };
-	}
+	SIRRCURetiredEntry publish( std::atomic<T *>& rSource, T *pReplacement );
 
 private:
 	SIRRCUReaderRecord *m_pReaders;
@@ -140,6 +89,67 @@ private:
 	std::atomic<uint32_t> m_nClaimCursor;
 	std::atomic<uint64_t> m_nEpoch;
 };
+
+inline SIRRCUDomain::~SIRRCUDomain( void )
+{
+	for ( uint32_t iReader = 0; iReader < m_nCapacity; ++iReader ) {
+		if ( m_pReaders[iReader].m_nEpoch.load() != 0 ) {
+			SIR_CHECK( false && "SIRRCUDomain: invalid lifetime or epoch" );
+		}
+	}
+}
+
+inline SIRRCUReaderRecord *SIRRCUDomain::claim( void ) noexcept
+{
+	if ( m_nCapacity == 0 ) {
+		return nullptr;
+	}
+
+	const uint32_t nNext = m_nClaimCursor.fetch_add( 1, std::memory_order_relaxed );
+	const uint32_t nMask = m_nCapacity - 1;
+	const uint32_t iReaderStart = ( ( m_nCapacity & nMask ) == 0 ) ? ( nNext & nMask ) : ( nNext % m_nCapacity );
+	uint32_t iReader = iReaderStart;
+	for ( uint32_t nAttempt = 0; nAttempt < m_nCapacity; ++nAttempt ) {
+		uint64_t nEmpty = 0;
+		if ( m_pReaders[iReader].m_nEpoch.compare_exchange_strong( nEmpty, UINT64_MAX ) ) {
+			return &m_pReaders[iReader];
+		}
+		++iReader;
+		if ( iReader == m_nCapacity ) {
+			iReader = 0;
+		}
+	}
+	return nullptr;
+}
+
+inline bool SIRRCUDomain::canReclaim( uint64_t nRetiredEpoch ) const noexcept
+{
+	if ( nRetiredEpoch == 0 ) {
+		return false;
+	}
+	for ( uint32_t iReader = 0; iReader < m_nCapacity; ++iReader ) {
+		const uint64_t nReaderEpoch = m_pReaders[iReader].m_nEpoch.load();
+		if ( nReaderEpoch == UINT64_MAX ) {
+			return false;
+		}
+		if ( nReaderEpoch != 0 && nReaderEpoch <= nRetiredEpoch ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+template <typename T>
+inline SIRRCURetiredEntry SIRRCUDomain::publish( std::atomic<T *>& rSource, T *pReplacement )
+{
+	const uint64_t nOldEpoch = m_nEpoch.load();
+	if ( nOldEpoch >= UINT64_MAX - 1 ) {
+		SIR_CHECK( false && "SIRRCUDomain: invalid lifetime or epoch" );
+	}
+	T *pOld = rSource.exchange( pReplacement );
+	m_nEpoch.store( nOldEpoch + 1 );
+	return { pOld, nOldEpoch };
+}
 
 struct SIRRCURetirementEntry
 {
@@ -153,7 +163,7 @@ struct SIRRCURetirementEntry
 class SIRRCURetireList : public SIRWriterRetireList<SIRRCURetirementEntry, SIRRCUDomain, SIRRCURetireList>
 {
 public:
-	SIRRCURetireList( SIRRCUDomain& rDomain, SIRRCURetirementEntry *pEntries, uint32_t nCapacity ) noexcept
+	constexpr SIRRCURetireList( SIRRCUDomain& rDomain, SIRRCURetirementEntry *pEntries, uint32_t nCapacity ) noexcept
 		: SIRWriterRetireList<SIRRCURetirementEntry, SIRRCUDomain, SIRRCURetireList>( rDomain, pEntries, nCapacity )
 	{
 	}
@@ -161,7 +171,7 @@ public:
 private:
 	friend SIRWriterRetireList<SIRRCURetirementEntry, SIRRCUDomain, SIRRCURetireList>;
 
-	static bool validEntry( const SIRRCURetirementEntry& rEntry ) noexcept
+	static constexpr bool validEntry( const SIRRCURetirementEntry& rEntry ) noexcept
 	{
 		return rEntry.retired.pObject != nullptr && rEntry.retired.nEpoch != 0;
 	}
@@ -171,7 +181,7 @@ private:
 		return rDomain.canReclaim( rEntry.retired.nEpoch );
 	}
 
-	static void *object( const SIRRCURetirementEntry& rEntry ) noexcept
+	static constexpr void *object( const SIRRCURetirementEntry& rEntry ) noexcept
 	{
 		return rEntry.retired.pObject;
 	}
@@ -181,30 +191,20 @@ template <typename T>
 class SIRRCUPtr : public SIRReaderPointer<T, SIRRCUReaderRecord, SIRRCUPtr<T>>
 {
 public:
-	SIRRCUPtr( void ) noexcept
+	constexpr SIRRCUPtr( void ) noexcept
 	{
 	}
 
-	bool read( SIRRCUDomain& rDomain, const std::atomic<T *>& rSource ) noexcept
+	bool read( SIRRCUDomain& rDomain, const std::atomic<T *>& rSource ) noexcept;
+
+	bool try_read( SIRRCUDomain& rDomain, const std::atomic<T *>& rSource ) noexcept
 	{
-		this->reset();
-		SIRRCUReaderRecord *pReader = rDomain.claim();
-		if ( pReader == nullptr ) {
-			return false;
-		}
-		T *pObject = nullptr;
-		for ( ;; ) {
-			const uint64_t nEpoch = rDomain.currentEpoch();
-			pReader->m_nEpoch.store( nEpoch );
-			pObject = rSource.load();
-			if ( nEpoch == rDomain.currentEpoch() ) {
-				break;
-			}
-			pReader->m_nEpoch.store( UINT64_MAX );
-		}
-		this->m_pRecord = pReader;
-		this->m_pObject = pObject;
-		return true;
+		return read( rDomain, rSource );
+	}
+
+	void read_checked( SIRRCUDomain& rDomain, const std::atomic<T *>& rSource )
+	{
+		SIR_CHECK( try_read( rDomain, rSource ) && "SIRRCUPtr: no reader record available" );
 	}
 
 private:
@@ -216,4 +216,27 @@ private:
 	}
 };
 
-#endif // __SIR_RCU_PTR_H__
+template <typename T>
+inline bool SIRRCUPtr<T>::read( SIRRCUDomain& rDomain, const std::atomic<T *>& rSource ) noexcept
+{
+	this->reset();
+	SIRRCUReaderRecord *pReader = rDomain.claim();
+	if ( pReader == nullptr ) {
+		return false;
+	}
+	T *pObject = nullptr;
+	for ( ;; ) {
+		const uint64_t nEpoch = rDomain.currentEpoch();
+		pReader->m_nEpoch.store( nEpoch );
+		pObject = rSource.load();
+		if ( nEpoch == rDomain.currentEpoch() ) {
+			break;
+		}
+		pReader->m_nEpoch.store( UINT64_MAX );
+	}
+	this->m_pRecord = pReader;
+	this->m_pObject = pObject;
+	return true;
+}
+
+#endif // __SIR_RCUPTR_H__

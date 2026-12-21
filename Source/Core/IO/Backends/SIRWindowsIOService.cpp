@@ -37,8 +37,8 @@ SIRWindowsIOService::SIRWindowsIOService( void ) noexcept
 
 SIRIOResult SIRWindowsIOService::initialize( const SIRWindowsIOConfig& config ) noexcept
 {
-	if ( m_bInitialized || config.pRecordStorage == nullptr || config.nRecordCapacity == 0 ||
-		 config.pOverlappedStorage == nullptr || config.nOverlappedCapacity == 0 )
+	if ( m_bInitialized || config.pRecordStorage == nullptr || config.nRecordCapacity == 0 || config.pOverlappedStorage == nullptr ||
+		 config.nOverlappedCapacity == 0 )
 		return SIRIOResult::InvalidArgument;
 
 	m_pRecords = static_cast<SIRRecord *>( config.pRecordStorage );
@@ -106,13 +106,7 @@ SIRIOResult SIRWindowsIOService::submit( const SIRIORequest& request, SIRIOHandl
 		SIRPlatformFile *pPlatformFile = static_cast<SIRPlatformFile *>( request.pSource );
 		HANDLE hFile = pPlatformFile->getNativeHandle();
 
-		BOOL bSuccess = ReadFile(
-			hFile,
-			request.destination.pData,
-			static_cast<DWORD>( request.nBytes ),
-			nullptr,
-			pOverlapped
-		);
+		BOOL bSuccess = ReadFile( hFile, request.destination.pData, static_cast<DWORD>( request.nBytes ), nullptr, pOverlapped );
 
 		if ( !bSuccess ) {
 			DWORD nError = GetLastError();
@@ -190,13 +184,7 @@ SIRIOResult SIRWindowsIOService::submitBatch( const SIRIOBatch& batch, SIRIOHand
 		SIRPlatformFile *pPlatformFile = static_cast<SIRPlatformFile *>( record.request.pSource );
 		HANDLE hFile = pPlatformFile->getNativeHandle();
 
-		BOOL bSuccess = ReadFile(
-			hFile,
-			record.request.destination.pData,
-			static_cast<DWORD>( record.request.nBytes ),
-			nullptr,
-			pOverlapped
-		);
+		BOOL bSuccess = ReadFile( hFile, record.request.destination.pData, static_cast<DWORD>( record.request.nBytes ), nullptr, pOverlapped );
 
 		if ( !bSuccess ) {
 			DWORD nError = GetLastError();
@@ -263,8 +251,7 @@ uint32_t SIRWindowsIOService::collect( SIRIOCompletion *pCompletions, uint32_t n
 		SIRPlatformFile *pPlatformFile = static_cast<SIRPlatformFile *>( record.request.pSource );
 		HANDLE hFile = pPlatformFile->getNativeHandle();
 
-		BOOL bSuccess = GetOverlappedResult(
-			hFile,
+		BOOL bSuccess = GetOverlappedResult( hFile,
 			record.pOverlapped,
 			&nTransferred,
 			FALSE // Don't wait

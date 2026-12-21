@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WIN32_INPUT_STATE_H__
-#define __SIR_WIN32_INPUT_STATE_H__
+#ifndef __SIR_WIN32INPUTSTATE_H__
+#define __SIR_WIN32INPUTSTATE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -66,18 +66,14 @@ struct SIRWin32ReconcileContext
 class SIRWin32InputStateReconciler final
 {
 public:
-	static bool reconcileGamepad(
-		const SIRWin32GamepadState& rDesired,
+	static bool reconcileGamepad( const SIRWin32GamepadState& rDesired,
 		SIRWin32GamepadState& rPublished,
 		const SIRWin32GamepadOrder& rOrder,
-		const SIRWin32ReconcileContext& rContext
-	) noexcept;
-	static bool reconcileJoystick(
-		const SIRWin32JoystickState& rDesired,
+		const SIRWin32ReconcileContext& rContext ) noexcept;
+	static bool reconcileJoystick( const SIRWin32JoystickState& rDesired,
 		SIRWin32JoystickState& rPublished,
 		const SIRWin32JoystickLimits& rLimits,
-		const SIRWin32ReconcileContext& rContext
-	) noexcept;
+		const SIRWin32ReconcileContext& rContext ) noexcept;
 };
 
-#endif // __SIR_WIN32_INPUT_STATE_H__
+#endif // __SIR_WIN32INPUTSTATE_H__

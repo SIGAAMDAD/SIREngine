@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RECLAIMABLE_SIZE_CLASS_ALLOCATOR_H__
-#define __SIR_RECLAIMABLE_SIZE_CLASS_ALLOCATOR_H__
+#ifndef __SIR_RECLAIMABLESIZECLASSALLOCATOR_H__
+#define __SIR_RECLAIMABLESIZECLASSALLOCATOR_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,10 +24,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Memory/Allocators/SIRSizeClassAllocator.h>
+#include <Core/Memory/Allocators/SIRFixedSlotStorage.h>
 #include <Core/Memory/Allocators/SIRSlabAllocator.h>
 #include <cstdint>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 
 class SIRMemorySegment;
 
@@ -54,7 +54,7 @@ public:
 		if ( !SIRFixedSlotStorage::validSmallAlignment( nAlignment, m_nAlignment ) ) {
 			return 0;
 		}
-		const uint32_t nClass = m_bFine ? SIRSizeClassAllocator::getFineClassIndex( nBytes ) : SIRSizeClassAllocator::getClassIndex( nBytes );
+		const uint32_t nClass = m_bFine ? SIRFixedSlotStorage::fineClass( nBytes ) : SIRFixedSlotStorage::coarseClass( nBytes );
 		if ( nClass >= m_nInitialized ) {
 			return 0;
 		}
@@ -68,7 +68,7 @@ public:
 	template <uint32_t nBytes>
 	SIRBoundSizeClass<SIRSlabAllocator, nBytes, true> bindClass( void ) noexcept
 	{
-		const uint32_t nClass = m_bFine ? SIRSizeClassAllocator::getFineClassIndex( nBytes ) : SIRSizeClassAllocator::getClassIndex( nBytes );
+		const uint32_t nClass = m_bFine ? SIRFixedSlotStorage::fineClass( nBytes ) : SIRFixedSlotStorage::coarseClass( nBytes );
 		return { nClass < m_nInitialized ? m_pSlabs + nClass : nullptr, &m_nLiveRequestedBytes };
 	}
 
@@ -84,6 +84,7 @@ public:
 	uint64_t getClassCommittedBytes( uint32_t nClass ) const;
 
 private:
+	friend class SIRAllocationRouter;
 	bool initGeometry( SIRMemorySegment *const *ppSegments, const uint32_t *pSlabBytes, bool bFine, uint64_t nSlabBytes, uint32_t nAlignment );
 	SIRSlabAllocator *m_pSlabs;
 	SIRMemorySegment **m_ppSegments;
@@ -91,6 +92,7 @@ private:
 	uint32_t m_nClassCount;
 	uint32_t m_nInitialized;
 	uint32_t m_nAlignment;
+	uint64_t m_nControllerBytes;
 	uint64_t m_nLiveRequestedBytes;
 	bool m_bFine;
 	bool m_bAdaptive;
@@ -101,7 +103,7 @@ inline void *SIRReclaimableSizeClassAllocator::alloc( uint32_t nBytes, uint32_t 
 	if ( !SIRFixedSlotStorage::validSmallAlignment( nAlignment, m_nAlignment ) ) {
 		return nullptr;
 	}
-	const uint32_t nClass = m_bFine ? SIRSizeClassAllocator::getFineClassIndex( nBytes ) : SIRSizeClassAllocator::getClassIndex( nBytes );
+	const uint32_t nClass = m_bFine ? SIRFixedSlotStorage::fineClass( nBytes ) : SIRFixedSlotStorage::coarseClass( nBytes );
 	if ( nClass >= m_nInitialized ) {
 		return nullptr;
 	}
@@ -114,7 +116,7 @@ inline void *SIRReclaimableSizeClassAllocator::alloc( uint32_t nBytes, uint32_t 
 
 inline bool SIRReclaimableSizeClassAllocator::free( void *pMemory, uint32_t nBytes )
 {
-	const uint32_t nClass = m_bFine ? SIRSizeClassAllocator::getFineClassIndex( nBytes ) : SIRSizeClassAllocator::getClassIndex( nBytes );
+	const uint32_t nClass = m_bFine ? SIRFixedSlotStorage::fineClass( nBytes ) : SIRFixedSlotStorage::coarseClass( nBytes );
 	if ( nClass >= m_nInitialized || m_nLiveRequestedBytes < nBytes || !m_pSlabs[nClass].free( pMemory ) ) {
 		return false;
 	}
@@ -122,4 +124,4 @@ inline bool SIRReclaimableSizeClassAllocator::free( void *pMemory, uint32_t nByt
 	return true;
 }
 
-#endif // __SIR_RECLAIMABLE_SIZE_CLASS_ALLOCATOR_H__
+#endif // __SIR_RECLAIMABLESIZECLASSALLOCATOR_H__

@@ -14,10 +14,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Memory/Allocators/SIRTLSFAllocator.h>
-#include <Core/Algorithms/SIRArithmeticOps.h>
 #include <Core/Memory/Heaps/SIRBoundaryHeapOps.h>
-#include <Core/Math/SIRMath.h>
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRArithmeticOps.h>
+#include <Core/Base/SIRBitOps.h>
 #include <Core/Memory/SIRMemorySegment.h>
 
 #include <cstring>
@@ -49,6 +48,11 @@ SIRTLSFAllocator::SIRTLSFAllocator( void )
 bool SIRTLSFAllocator::init( SIRMemorySegment *pSegment, uint32_t nCommitIncrementBytes, uint32_t nSmallReserveBytes, const SIRSmallBlockHeapConfig& config )
 {
 	return SIRBoundaryHeapOps::init( *this, pSegment, nCommitIncrementBytes, nSmallReserveBytes, config );
+}
+
+bool SIRTLSFAllocator::initForOwner( SIRMemorySegment *pSegment, const void *pParent )
+{
+	return SIRBoundaryHeapOps::init( *this, pSegment, 65536, SIRSmallBlockHeap::AUTO_RESERVE, {}, pParent );
 }
 
 bool SIRTLSFAllocator::releaseUnusedSmallReservation( void )
@@ -163,9 +167,9 @@ uint32_t SIRTLSFAllocator::usedBytes( uint32_t nOffset, uint32_t nBytes, uint32_
 	return SIRBoundaryHeapOps::usedBytes( *this, nOffset, nBytes, nAlignment, pUserOffset );
 }
 
-bool SIRTLSFAllocator::grow( uint32_t nMinimumBytes )
+bool SIRTLSFAllocator::grow( uint32_t nMinimumBytes, bool bAllowTransfer )
 {
-	return SIRBoundaryHeapOps::grow( *this, nMinimumBytes );
+	return SIRBoundaryHeapOps::grow( *this, nMinimumBytes, bAllowTransfer );
 }
 
 void *SIRTLSFAllocator::allocateBlock( uint32_t nOffset, uint32_t nUsed, uint32_t nUserOffset )
@@ -175,39 +179,87 @@ void *SIRTLSFAllocator::allocateBlock( uint32_t nOffset, uint32_t nUsed, uint32_
 
 void *SIRTLSFAllocator::alloc( uint32_t nBytes, uint32_t nAlignment )
 {
+	return allocBounded( nBytes, nAlignment, UINT32_MAX );
+}
+
+void *SIRTLSFAllocator::allocBounded( uint32_t nBytes, uint32_t nAlignment, uint32_t nMaximumCandidates )
+{
+	if ( nMaximumCandidates == 0 ) {
+		return nullptr;
+	}
+	return allocInternal( nBytes, nAlignment, nMaximumCandidates );
+}
+
+void *SIRTLSFAllocator::allocBudgeted( uint32_t nBytes, uint32_t nAlignment, uint32_t nMaximumCandidates, uint32_t nMaximumMaintenanceSteps )
+{
+	return nMaximumCandidates != 0 ? allocInternal( nBytes, nAlignment, nMaximumCandidates, &nMaximumMaintenanceSteps ) : nullptr;
+}
+
+uint32_t SIRTLSFAllocator::serviceDeferred( uint32_t nMaximumSteps )
+{
+	return SIRBoundaryHeapOps::serviceDeferred( *this, nMaximumSteps );
+}
+
+void SIRTLSFAllocator::drainDeferred( void )
+{
+	flushPending();
+}
+
+void *SIRTLSFAllocator::allocInternal( uint32_t nBytes, uint32_t nAlignment, uint32_t& rRemaining, uint32_t *pMaintenance )
+{
 	const SIRBoundaryHeapOps::AllocationStart start = SIRBoundaryHeapOps::beginAllocation( *this, nBytes, nAlignment );
 	if ( start.nWorst == 0 ) {
 		return start.pMemory;
 	}
 	const uint32_t nWorst = start.nWorst;
 	uint32_t nIndex = findSuitable( nWorst );
+	if ( nIndex == SIRHeapBlock::NONE && m_nDeferredCount != 0 ) {
+		SIRBoundaryHeapOps::serviceOnAllocation( *this, pMaintenance );
+		nIndex = findSuitable( nWorst );
+	}
 	if ( nIndex == SIRHeapBlock::NONE ) {
 		uint32_t nFirst = 0, nSecond = 0;
 		if ( !mapSize( nWorst, true, &nFirst, &nSecond ) ) {
 			return nullptr;
 		}
 		const uint64_t nRounded = nFirst == 0 ? ( nSecond + 1 ) * 16ull : ( 16ull + nSecond ) << ( nFirst + 3 );
-		if ( nRounded > UINT32_MAX || !grow( static_cast<uint32_t>( nRounded ) ) ) {
-			return nullptr;
+		if ( nRounded > UINT32_MAX || !grow( static_cast<uint32_t>( nRounded ), pMaintenance == nullptr ) ) {
+			// Preserve the constant-time normal lookup; only search on pressure.
+			void *pRecovered = allocateAfterBackingDenial( nBytes, nAlignment, nWorst, SIRHeapBlock::NONE, rRemaining, pMaintenance );
+			if ( pRecovered != nullptr ) {
+				return pRecovered;
+			}
+			if ( rRemaining == 0 || !grow( nWorst, pMaintenance == nullptr ) ) {
+				return nullptr;
+			}
 		}
 		nIndex = findSuitable( nWorst );
 	}
 	if ( nIndex == SIRHeapBlock::NONE ) {
+		return allocateAfterBackingDenial( nBytes, nAlignment, nWorst, SIRHeapBlock::NONE, rRemaining, pMaintenance );
+	}
+	if ( rRemaining == 0 ) {
 		return nullptr;
 	}
+	--rRemaining;
 	uint32_t nUserOffset = 0;
 	const uint32_t nUsed = nAlignment <= 16 ? ( nUserOffset = nIndex + 16, nWorst ) : usedBytes( nIndex, nBytes, nAlignment, &nUserOffset );
 	if ( nUsed == 0 || nUsed > SIRHeapBlock::size( block( nIndex ) ) ) {
 		return nullptr;
 	}
 	void *pMemory = allocateBlock( nIndex, nUsed, nUserOffset );
-	return pMemory != nullptr ? pMemory : allocateAfterBackingDenial( nBytes, nAlignment, nWorst, nIndex );
+	return pMemory != nullptr ? pMemory : allocateAfterBackingDenial( nBytes, nAlignment, nWorst, nIndex, rRemaining, pMaintenance );
 }
 
-void *SIRTLSFAllocator::allocateAfterBackingDenial( uint32_t nBytes, uint32_t nAlignment, uint32_t nWorst, uint32_t iRejected )
+void *SIRTLSFAllocator::allocateAfterBackingDenial( uint32_t nBytes, uint32_t nAlignment, uint32_t nWorst, uint32_t iRejected, uint32_t& rRemaining, uint32_t *pMaintenance )
 {
+	if ( m_nDeferredCount != 0 ) {
+		SIRBoundaryHeapOps::serviceOnAllocation( *this, pMaintenance );
+		iRejected = SIRHeapBlock::NONE;
+	}
 	uint32_t nFirst = 0, nSecond = 0;
-	if ( !mapSize( nWorst, false, &nFirst, &nSecond ) ) {
+	const uint32_t nMinimum = nAlignment <= 16 ? nWorst : static_cast<uint32_t>( SIR_ALIGN_UP( uint64_t( nBytes ) + 16, 16ull ) );
+	if ( !mapSize( nMinimum < SIRHeapBlock::MINIMUM ? SIRHeapBlock::MINIMUM : nMinimum, false, &nFirst, &nSecond ) ) {
 		return nullptr;
 	}
 	uint32_t nLevels = m_nFirstLevelBitmap & ( UINT32_MAX << nFirst );
@@ -220,7 +272,11 @@ void *SIRTLSFAllocator::allocateAfterBackingDenial( uint32_t nBytes, uint32_t nA
 		while ( nBins != 0 ) {
 			const uint32_t iBin = SIRBitOps::firstBit32( nBins );
 			for ( uint32_t i = m_nFreeHeads[iLevel][iBin]; i != SIRHeapBlock::NONE; i = block( i )->nNextFreeOffset ) {
-				if ( i == iRejected || SIRHeapBlock::size( block( i ) ) < nWorst ) {
+				if ( rRemaining == 0 ) {
+					return nullptr;
+				}
+				--rRemaining;
+				if ( i == iRejected || SIRHeapBlock::size( block( i ) ) < nMinimum ) {
 					continue;
 				}
 				uint32_t nUserOffset = 0;

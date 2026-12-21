@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PAGED_EXTENT_INDEX_H__
-#define __SIR_PAGED_EXTENT_INDEX_H__
+#ifndef __SIR_PAGEDEXTENTINDEX_H__
+#define __SIR_PAGEDEXTENTINDEX_H__
 
 #include <Core/SIRPCH.h>
 
@@ -35,6 +35,7 @@ public:
 	static uint64_t getRequiredMetadataBytes( uint32_t nEntries );
 	bool init( SIRMemorySegment *pSegment, uint32_t nEntries );
 	bool reserve( uint32_t nEntries );
+	bool shutdown( void );
 	void reset( void );
 	void insert( uint64_t nKey, uint32_t nValue );
 	void remove( uint64_t nKey );
@@ -85,4 +86,4 @@ private:
 	uint32_t m_nRoot = INVALID;
 };
 
-#endif // __SIR_PAGED_EXTENT_INDEX_H__
+#endif // __SIR_PAGEDEXTENTINDEX_H__

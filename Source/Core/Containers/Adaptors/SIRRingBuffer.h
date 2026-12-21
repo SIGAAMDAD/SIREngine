@@ -1,18 +1,23 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_RINGBUFFER_H__
 #define __SIR_RINGBUFFER_H__
 
-#include <Core/Algorithms/SIRMemoryOps.h>
-#include <Core/Containers/Detail/SIRContainerValidation.h>
 #include <Core/SIRPCH.h>
-#include <Core/Containers/Detail/SIRSequenceOps.h>
-#include <Core/Containers/Detail/SIRPackedStorageOps.h>
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
-#include <Core/Containers/Views/SIRIndexedContainerIterator.h>
-#include <iterator>
-#include <string.h>
+
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -20,12 +25,25 @@
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <cstdlib>
+
+#include <Core/Algorithms/SIRMemoryOps.h>
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+
+#include <Core/Base/SIRIndexViewOps.h>
+#include <Core/Containers/Views/SIRIndexedContainerIterator.h>
+#include <iterator>
+#include <string.h>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Memory/Storage/SIRRawStorage.h>
 #include <new>
 #include <type_traits>
 #include <utility>
+#include <Core/Containers/Detail/SIRLifetimeOps.h>
+#include <Core/Containers/Detail/SIRSegmentedOps.h>
 
 // Bounded, single-threaded FIFO. Full insertion fails without overwriting live elements.
 template <typename T>
@@ -34,7 +52,7 @@ class SIRRingBuffer
 public:
 	using size_type = uint32_t;
 
-	bool empty( void ) const noexcept
+	constexpr bool empty( void ) const noexcept
 	{
 		return size() == 0;
 	}
@@ -48,92 +66,10 @@ public:
 	using iterator = SIRIndexedContainerIterator<SIRRingBuffer<T>, false>;
 	using const_iterator = SIRIndexedContainerIterator<SIRRingBuffer<T>, true>;
 
-	iterator begin( void ) noexcept
-	{
-		return { this, 0 };
-	}
-
-	iterator end( void ) noexcept
-	{
-		return { this, size() };
-	}
-
-	const_iterator begin( void ) const noexcept
-	{
-		return { this, 0 };
-	}
-
-	const_iterator end( void ) const noexcept
-	{
-		return { this, size() };
-	}
-
-	const_iterator cbegin( void ) const noexcept
-	{
-		return begin();
-	}
-
-	const_iterator cend( void ) const noexcept
-	{
-		return end();
-	}
-
 	using reverse_iterator = std::reverse_iterator<iterator>;
 	using const_reverse_iterator = std::reverse_iterator<const_iterator>;
 
-	reverse_iterator rbegin( void ) noexcept
-	{
-		return reverse_iterator( end() );
-	}
-
-	reverse_iterator rend( void ) noexcept
-	{
-		return reverse_iterator( begin() );
-	}
-
-	const_reverse_iterator rbegin( void ) const noexcept
-	{
-		return const_reverse_iterator( end() );
-	}
-
-	const_reverse_iterator rend( void ) const noexcept
-	{
-		return const_reverse_iterator( begin() );
-	}
-
-	const_reverse_iterator crbegin( void ) const noexcept
-	{
-		return rbegin();
-	}
-
-	const_reverse_iterator crend( void ) const noexcept
-	{
-		return rend();
-	}
-
-	T& operator[]( uint32_t iIndex ) noexcept
-	{
-		SIR_ASSERT( iIndex < size() );
-		return m_pData[wrap_index( static_cast<uint64_t>( cursor_index( m_pRead ) ) + iIndex )];
-	}
-
-	const T& operator[]( uint32_t iIndex ) const noexcept
-	{
-		SIR_ASSERT( iIndex < size() );
-		return m_pData[wrap_index( static_cast<uint64_t>( cursor_index( m_pRead ) ) + iIndex )];
-	}
-
-	T *try_at( uint32_t iIndex ) noexcept
-	{
-		return iIndex < size() ? m_pData + wrap_index( static_cast<uint64_t>( cursor_index( m_pRead ) ) + iIndex ) : nullptr;
-	}
-
-	const T *try_at( uint32_t iIndex ) const noexcept
-	{
-		return iIndex < size() ? m_pData + wrap_index( static_cast<uint64_t>( cursor_index( m_pRead ) ) + iIndex ) : nullptr;
-	}
-
-	explicit SIRRingBuffer( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRRingBuffer( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_pAllocator( pAllocator )
 	{
 	}
@@ -143,10 +79,207 @@ public:
 		clear_and_release();
 	}
 
-	SIRRingBuffer( const SIRRingBuffer& ) = delete;
-	SIRRingBuffer& operator=( const SIRRingBuffer& ) = delete;
-	SIRRingBuffer( SIRRingBuffer&& ) = delete;
-	SIRRingBuffer& operator=( SIRRingBuffer&& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = SIRLifetimeCopyTraits<T>::CAN_COPY;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRRingBuffer, CAN_FALLIBLE_COPY>::Type;
+
+	SIRRingBuffer( CopyArgument rOther )
+		: SIRRingBuffer( rOther.m_pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRRingBuffer( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRRingBuffer( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRRingBuffer& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRRingBuffer *pDestination, const SIRRingBuffer& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRRingBuffer( rSource.m_pAllocator );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRRingBuffer();
+		return false;
+	}
+
+	bool try_copy_from( const SIRRingBuffer& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Element does not support recoverable copy" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRRingBuffer replacement( m_pAllocator );
+		if ( rOther.capacity() != 0 && !replacement.initialize( rOther.capacity() ) ) {
+			return false;
+		}
+		for ( uint32_t i = 0; i < rOther.size(); ++i ) {
+			if ( !SIRLifetimeCopyTraits<T>::try_construct( replacement.m_pWrite, rOther[i] ) ) {
+				return false;
+			}
+			replacement.m_pWrite = replacement.next_cursor( replacement.m_pWrite );
+			++replacement.m_nSize;
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+
+	SIRRingBuffer( SIRRingBuffer&& rOther ) noexcept
+		: SIRRingBuffer( rOther.m_pAllocator )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRRingBuffer& operator=( SIRRingBuffer&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			clear_and_release();
+			m_pAllocator = rOther.m_pAllocator;
+			m_pData = std::exchange( rOther.m_pData, nullptr );
+			m_nCapacity = std::exchange( rOther.m_nCapacity, 0u );
+			m_pRead = std::exchange( rOther.m_pRead, nullptr );
+			m_pWrite = std::exchange( rOther.m_pWrite, nullptr );
+			m_pLimit = std::exchange( rOther.m_pLimit, nullptr );
+			m_nSize = std::exchange( rOther.m_nSize, 0u );
+		}
+		return *this;
+	}
+
+
+
+	constexpr iterator begin( void ) noexcept
+	{
+		return { this, 0 };
+	}
+
+	constexpr iterator end( void ) noexcept
+	{
+		return { this, size() };
+	}
+
+	constexpr const_iterator begin( void ) const noexcept
+	{
+		return { this, 0 };
+	}
+
+	constexpr const_iterator end( void ) const noexcept
+	{
+		return { this, size() };
+	}
+
+	constexpr const_iterator cbegin( void ) const noexcept
+	{
+		return begin();
+	}
+
+	constexpr const_iterator cend( void ) const noexcept
+	{
+		return end();
+	}
+
+
+	constexpr reverse_iterator rbegin( void ) noexcept
+	{
+		return reverse_iterator( end() );
+	}
+
+	constexpr reverse_iterator rend( void ) noexcept
+	{
+		return reverse_iterator( begin() );
+	}
+
+	constexpr const_reverse_iterator rbegin( void ) const noexcept
+	{
+		return const_reverse_iterator( end() );
+	}
+
+	constexpr const_reverse_iterator rend( void ) const noexcept
+	{
+		return const_reverse_iterator( begin() );
+	}
+
+	constexpr const_reverse_iterator crbegin( void ) const noexcept
+	{
+		return rbegin();
+	}
+
+	constexpr const_reverse_iterator crend( void ) const noexcept
+	{
+		return rend();
+	}
+
+	T& operator[]( uint32_t iIndex )
+	{
+		SIR_ASSERT( ( iIndex < size() ) && "SIRRingBuffer::operator[]: iIndex < size()" );
+		return m_pData[wrap_index( static_cast<uint64_t>( cursor_index( m_pRead ) ) + iIndex )];
+	}
+
+	T& at( uint32_t iIndex )
+	{
+		if ( !( iIndex < size() ) ) {
+			SIR_ASSERT( iIndex < size() && "SIRRingBuffer::at: index out of range" );
+			std::abort();
+		}
+		return ( *this )[iIndex];
+	}
+
+	const T& operator[]( uint32_t iIndex ) const
+	{
+		SIR_ASSERT( ( iIndex < size() ) && "SIRRingBuffer::operator[]: iIndex < size()" );
+		return m_pData[wrap_index( static_cast<uint64_t>( cursor_index( m_pRead ) ) + iIndex )];
+	}
+
+	const T& at( uint32_t iIndex ) const
+	{
+		if ( !( iIndex < size() ) ) {
+			SIR_ASSERT( iIndex < size() && "SIRRingBuffer::at: index out of range" );
+			std::abort();
+		}
+		return ( *this )[iIndex];
+	}
+
+	bool try_at( uint32_t iIndex, T *& rpValue ) noexcept
+	{
+		rpValue = iIndex < size() ? m_pData + wrap_index( static_cast<uint64_t>( cursor_index( m_pRead ) ) + iIndex ) : nullptr;
+		return rpValue != nullptr;
+	}
+
+	bool try_at( uint32_t iIndex, const T *& rpValue ) const noexcept
+	{
+		rpValue = iIndex < size() ? m_pData + wrap_index( static_cast<uint64_t>( cursor_index( m_pRead ) ) + iIndex ) : nullptr;
+		return rpValue != nullptr;
+	}
+
+	constexpr bool try_front( T *& rpValue ) noexcept
+	{
+		rpValue = front();
+		return rpValue != nullptr;
+	}
+
+	constexpr bool try_back( T *& rpValue ) noexcept
+	{
+		rpValue = back();
+		return rpValue != nullptr;
+	}
+
+	constexpr bool try_front( const T *& rpValue ) const noexcept
+	{
+		rpValue = front();
+		return rpValue != nullptr;
+	}
+
+	constexpr bool try_back( const T *& rpValue ) const noexcept
+	{
+		rpValue = back();
+		return rpValue != nullptr;
+	}
 
 	bool initialize( uint32_t nCapacity ) noexcept
 	{
@@ -169,37 +302,42 @@ public:
 		return eResult;
 	}
 
-	uint32_t size( void ) const noexcept
+	const SIRContainerAllocator *get_allocator( void ) const noexcept
+	{
+		return m_pAllocator;
+	}
+
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize;
 	}
 
-	uint32_t capacity( void ) const noexcept
+	constexpr uint32_t capacity( void ) const noexcept
 	{
 		return m_nCapacity;
 	}
 
-	bool full( void ) const noexcept
+	constexpr bool full( void ) const noexcept
 	{
 		return m_nSize == m_nCapacity && m_nCapacity != 0;
 	}
 
-	T *front( void ) noexcept
+	constexpr T *front( void ) noexcept
 	{
 		return m_nSize == 0 ? nullptr : m_pRead;
 	}
 
-	const T *front( void ) const noexcept
+	constexpr const T *front( void ) const noexcept
 	{
 		return m_nSize == 0 ? nullptr : m_pRead;
 	}
 
-	T *back( void ) noexcept
+	constexpr T *back( void ) noexcept
 	{
 		return m_nSize == 0 ? nullptr : previous_cursor( m_pWrite );
 	}
 
-	const T *back( void ) const noexcept
+	constexpr const T *back( void ) const noexcept
 	{
 		return m_nSize == 0 ? nullptr : previous_cursor( m_pWrite );
 	}
@@ -209,7 +347,7 @@ public:
 	SIR_FORCEINLINE T& emplace_back_reserved( Args&&...args )
 	{
 		const bool bReady = m_nSize < m_nCapacity;
-		SIR_ASSERT( bReady );
+		SIR_ASSERT( ( bReady ) && "SIRRingBuffer::emplace_back_reserved: bReady" );
 		SIR_ASSUME( bReady );
 		T *pTarget = m_pWrite;
 		new ( pTarget ) T( std::forward<Args>( args )... );
@@ -218,11 +356,11 @@ public:
 		return *pTarget;
 	}
 
-	SIR_FORCEINLINE T pop_front_reserved( void ) noexcept
+	SIR_FORCEINLINE T pop_front_reserved( void )
 	{
 		static_assert( std::is_nothrow_move_constructible<T>::value, "Reserved value pop requires noexcept movement" );
 		const bool bReady = m_nSize != 0;
-		SIR_ASSERT( bReady );
+		SIR_ASSERT( ( bReady ) && "SIRRingBuffer::pop_front_reserved: bReady" );
 		SIR_ASSUME( bReady );
 		T *pRead = m_pRead;
 		T value( std::move( *pRead ) );
@@ -235,7 +373,9 @@ public:
 	template <typename... Args>
 	bool emplace_front( Args&&...args )
 	{
-		SIR_CONTAINER_REQUIRE( !( m_nSize == m_nCapacity ), false );
+		if ( m_nSize == m_nCapacity ) {
+			return false;
+		}
 		T *pTarget = previous_cursor( m_pRead );
 		new ( pTarget ) T( std::forward<Args>( args )... );
 		m_pRead = pTarget;
@@ -256,7 +396,9 @@ public:
 	template <typename... Args>
 	bool emplace_back( Args&&...args )
 	{
-		SIR_CONTAINER_REQUIRE( !( m_nSize == m_nCapacity ), false );
+		if ( m_nSize == m_nCapacity ) {
+			return false;
+		}
 		T *pTarget = m_pWrite;
 		new ( pTarget ) T( std::forward<Args>( args )... );
 		m_pWrite = next_cursor( pTarget );
@@ -283,7 +425,9 @@ public:
 		if ( nCount == 0 ) {
 			return true;
 		}
-		SIR_CONTAINER_REQUIRE( !( nCount > m_nCapacity - m_nSize ), false );
+		if ( nCount > m_nCapacity - m_nSize ) {
+			return false;
+		}
 		const uint32_t iWrite = cursor_index( m_pWrite );
 		const SIRSegmentedOps::SplitRun run = SIRSegmentedOps::split_run( m_nCapacity, iWrite, nCount );
 		SIRLifetimeOps<T>::construct_generated( m_pWrite, run.nFirst, 0, rProducer );
@@ -299,7 +443,9 @@ public:
 		if ( nCount == 0 ) {
 			return true;
 		}
-		SIR_CONTAINER_REQUIRE( !( nCount > m_nSize ), false );
+		if ( nCount > m_nSize ) {
+			return false;
+		}
 		const uint32_t iRead = cursor_index( m_pRead );
 		const SIRSegmentedOps::SplitRun run = SIRSegmentedOps::split_run( m_nCapacity, iRead, nCount );
 		SIRLifetimeOps<T>::consume_generated( m_pRead, run.nFirst, rConsumer );
@@ -321,7 +467,9 @@ public:
 		if ( pItems == nullptr || m_nCapacity == 0 ) {
 			return false;
 		}
-		SIR_CONTAINER_REQUIRE( !( nCount > m_nCapacity - m_nSize ), false );
+		if ( nCount > m_nCapacity - m_nSize ) {
+			return false;
+		}
 		if ( overlaps_storage( pItems, nCount ) ) {
 			return false;
 		}
@@ -361,8 +509,12 @@ public:
 		if ( nCount == 0 ) {
 			return true;
 		}
-		SIR_CONTAINER_REQUIRE( !( pOutput == nullptr ), false );
-		SIR_CONTAINER_REQUIRE( !( nCount > m_nSize ), false );
+		if ( pOutput == nullptr ) {
+			return false;
+		}
+		if ( nCount > m_nSize ) {
+			return false;
+		}
 		if ( overlaps_storage( pOutput, nCount ) ) {
 			return false;
 		}
@@ -386,7 +538,9 @@ public:
 
 	bool pop_front( void ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( !( m_nSize == 0 ), false );
+		if ( m_nSize == 0 ) {
+			return false;
+		}
 		T *pRead = m_pRead;
 		pRead->~T();
 		m_pRead = next_cursor( pRead );
@@ -396,7 +550,9 @@ public:
 
 	bool pop_back( void ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( !( m_nSize == 0 ), false );
+		if ( m_nSize == 0 ) {
+			return false;
+		}
 		T *pLast = previous_cursor( m_pWrite );
 		pLast->~T();
 		m_pWrite = pLast;
@@ -433,7 +589,7 @@ public:
 		m_nCapacity = 0;
 	}
 
-	SIRContainerFootprint footprint( void ) const noexcept
+	constexpr SIRContainerFootprint footprint( void ) const noexcept
 	{
 		return { 0, static_cast<uint64_t>( m_nCapacity ) * sizeof( T ), 0, 0, static_cast<uint64_t>( m_nSize * sizeof( T ) ) };
 	}
@@ -452,13 +608,13 @@ private:
 		return static_cast<uint32_t>( ( reinterpret_cast<uintptr_t>( pCursor ) - reinterpret_cast<uintptr_t>( m_pData ) ) / sizeof( T ) );
 	}
 
-	T *next_cursor( T *pCursor ) const noexcept
+	constexpr T *next_cursor( T *pCursor ) const noexcept
 	{
 		T *pNext = pCursor + 1;
 		return pNext == m_pLimit ? m_pData : pNext;
 	}
 
-	T *previous_cursor( T *pCursor ) const noexcept
+	constexpr T *previous_cursor( T *pCursor ) const noexcept
 	{
 		return pCursor == m_pData ? m_pLimit - 1 : pCursor - 1;
 	}
@@ -475,7 +631,7 @@ private:
 		return nStorage - nInput < nInputBytes;
 	}
 
-	uint32_t wrap_index( uint64_t iIndex ) const noexcept
+	constexpr uint32_t wrap_index( uint64_t iIndex ) const noexcept
 	{
 		// All callers pass a bounded head plus offset; at most one wrap is possible.
 		return SIRIndexOps::wrap_once( iIndex, m_nCapacity );

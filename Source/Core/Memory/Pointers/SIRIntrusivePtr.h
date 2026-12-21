@@ -13,18 +13,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_INTRUSIVE_PTR_H__
-#define __SIR_INTRUSIVE_PTR_H__
+#ifndef __SIR_INTRUSIVEPTR_H__
+#define __SIR_INTRUSIVEPTR_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Algorithms/SIRAlgorithms.h>
-#include <Core/Memory/Pointers/SIRPointerAccess.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
+
+#include <Core/Algorithms/SIRAlgorithms.h>
+#include <Core/Memory/Pointers/SIRPointerAccess.h>
+#include <Core/Memory/Pointers/SIRObserverPtr.h>
 
 // Intrusive hooks are supplied by the managed type's owning module:
 // SIRIntrusiveAddRef( T *pObject ) noexcept;
@@ -34,7 +36,7 @@ template <typename T>
 class SIRIntrusivePtr : public SIRPointerAccess<SIRIntrusivePtr<T>, T>
 {
 public:
-	SIRIntrusivePtr( void ) noexcept
+	constexpr SIRIntrusivePtr( void ) noexcept
 		: m_pObject( nullptr )
 	{
 	}
@@ -57,63 +59,110 @@ public:
 	{
 	}
 
-	SIRIntrusivePtr( SIRIntrusivePtr&& rOther ) noexcept
+	constexpr SIRIntrusivePtr( SIRIntrusivePtr&& rOther ) noexcept
 		: m_pObject( rOther.detach() )
 	{
 	}
 
-	SIRIntrusivePtr& operator=( const SIRIntrusivePtr& rOther ) noexcept
-	{
-		if ( this == &rOther ) {
-			return *this;
-		}
-		SIRIntrusivePtr copy( rOther );
-		swap( copy );
-		return *this;
-	}
+	SIRIntrusivePtr& operator=( const SIRIntrusivePtr& rOther ) noexcept;
 
-	SIRIntrusivePtr& operator=( SIRIntrusivePtr&& rOther ) noexcept
-	{
-		if ( this == &rOther ) {
-			return *this;
-		}
-		reset();
-		m_pObject = rOther.detach();
-		return *this;
-	}
+	SIRIntrusivePtr& operator=( SIRIntrusivePtr&& rOther ) noexcept;
 
-	T *get( void ) const noexcept
+	constexpr T *get( void ) const noexcept
 	{
 		return m_pObject;
 	}
 
-	bool isValid( void ) const noexcept
+	constexpr bool isValid( void ) const noexcept
 	{
 		return m_pObject != nullptr;
 	}
 
-	T *detach( void ) noexcept
+	constexpr T *detach( void ) noexcept;
+
+	void reset( void ) noexcept;
+
+	constexpr void swap( SIRIntrusivePtr& rOther ) noexcept;
+
+	void attach( T *pObject ) noexcept;
+
+	void copy_from( T *pObject ) noexcept
 	{
-		T *pObject = m_pObject;
-		m_pObject = nullptr;
-		return pObject;
+		SIRIntrusivePtr copy( pObject );
+		swap( copy );
 	}
 
-	void reset( void ) noexcept
+	void reset( T *pObject ) noexcept
 	{
-		if ( m_pObject != nullptr ) {
-			SIRIntrusiveRelease( m_pObject );
-		}
-		m_pObject = nullptr;
+		copy_from( pObject );
 	}
 
-	void swap( SIRIntrusivePtr& rOther ) noexcept
+	constexpr SIRObserverPtr<T> as_observer( void ) const & noexcept
 	{
-		SIRAlgorithms::swap( m_pObject, rOther.m_pObject );
+		return SIRObserverPtr<T>( m_pObject );
 	}
+
+	SIRObserverPtr<T> as_observer( void ) const && = delete;
 
 private:
 	T *m_pObject;
 };
 
-#endif // __SIR_INTRUSIVE_PTR_H__
+template <typename T>
+inline SIRIntrusivePtr<T>& SIRIntrusivePtr<T>::operator=( const SIRIntrusivePtr& rOther ) noexcept
+{
+	if ( this == &rOther ) {
+		return *this;
+	}
+	SIRIntrusivePtr copy( rOther );
+	swap( copy );
+	return *this;
+}
+
+template <typename T>
+inline SIRIntrusivePtr<T>& SIRIntrusivePtr<T>::operator=( SIRIntrusivePtr&& rOther ) noexcept
+{
+	if ( this == &rOther ) {
+		return *this;
+	}
+	reset();
+	m_pObject = rOther.detach();
+	return *this;
+}
+
+template <typename T>
+constexpr T *SIRIntrusivePtr<T>::detach( void ) noexcept
+{
+	T *pObject = m_pObject;
+	m_pObject = nullptr;
+	return pObject;
+}
+
+template <typename T>
+inline void SIRIntrusivePtr<T>::reset( void ) noexcept
+{
+	if ( m_pObject != nullptr ) {
+		SIRIntrusiveRelease( m_pObject );
+	}
+	m_pObject = nullptr;
+}
+
+template <typename T>
+constexpr void SIRIntrusivePtr<T>::swap( SIRIntrusivePtr& rOther ) noexcept
+{
+	T *pObject = m_pObject;
+	m_pObject = rOther.m_pObject;
+	rOther.m_pObject = pObject;
+}
+
+template <typename T>
+inline void SIRIntrusivePtr<T>::attach( T *pObject ) noexcept
+{
+	T *pPrevious = m_pObject;
+	m_pObject = pObject;
+	if ( pPrevious != nullptr ) {
+		SIRIntrusiveRelease( pPrevious );
+	}
+}
+
+#endif // __SIR_INTRUSIVEPTR_H__

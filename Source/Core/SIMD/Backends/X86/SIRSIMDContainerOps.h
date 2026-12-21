@@ -13,11 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIMD_CONTAINER_OPS_H__
-#define __SIR_SIMD_CONTAINER_OPS_H__
+#ifndef __SIR_SIMDCONTAINEROPS_H__
+#define __SIR_SIMDCONTAINEROPS_H__
+
 #include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
 #include <Core/Platform/SIRCompiler.h>
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRBitOps.h>
 #include <Core/SIMD/SIRSIMDTypes.h>
 #include <Core/SIMD/Backends/SIRSIMDBackends.h>
 #if SIR_SIMD_X86
@@ -61,8 +69,7 @@ public:
 		return !_mm256_testz_si256( vCombined, vCombined );
 #elif defined( __SSE2__ ) || defined( _M_X64 )
 		const __m128i vInvert = _mm_set_epi32(
-			static_cast<int32_t>( nInvert >> 32 ), static_cast<int32_t>( nInvert ), static_cast<int32_t>( nInvert >> 32 ), static_cast<int32_t>( nInvert )
-		);
+			static_cast<int32_t>( nInvert >> 32 ), static_cast<int32_t>( nInvert ), static_cast<int32_t>( nInvert >> 32 ), static_cast<int32_t>( nInvert ) );
 		const __m128i vFirst = _mm_xor_si128( _mm_loadu_si128( reinterpret_cast<const __m128i *>( pWords ) ), vInvert );
 		const __m128i vSecond = _mm_xor_si128( _mm_loadu_si128( reinterpret_cast<const __m128i *>( pWords + 2 ) ), vInvert );
 		const __m128i vThird = _mm_xor_si128( _mm_loadu_si128( reinterpret_cast<const __m128i *>( pWords + 4 ) ), vInvert );
@@ -88,8 +95,7 @@ public:
 		const __m256i vWords = _mm256_loadu_si256( reinterpret_cast<const __m256i *>( pWords ) );
 		const __m256i vMasked = _mm256_and_si256( vWords, _mm256_set1_epi64x( static_cast<int64_t>( nMask ) ) );
 		return static_cast<uint32_t>(
-			_mm256_movemask_pd( _mm256_castsi256_pd( _mm256_cmpeq_epi64( vMasked, _mm256_set1_epi64x( static_cast<int64_t>( nKey ) ) ) ) )
-		);
+			_mm256_movemask_pd( _mm256_castsi256_pd( _mm256_cmpeq_epi64( vMasked, _mm256_set1_epi64x( static_cast<int64_t>( nKey ) ) ) ) ) );
 #else
 		return uint32_t( ( pWords[0] & nMask ) == nKey ) | ( uint32_t( ( pWords[1] & nMask ) == nKey ) << 1 ) |
 			   ( uint32_t( ( pWords[2] & nMask ) == nKey ) << 2 ) | ( uint32_t( ( pWords[3] & nMask ) == nKey ) << 3 );
@@ -196,8 +202,7 @@ public:
 		return 15u & ~static_cast<uint32_t>( _mm256_movemask_pd( _mm256_castsi256_pd( _mm256_cmpeq_epi64( vData, _mm256_setzero_si256() ) ) ) );
 #elif defined( __SSE2__ ) || defined( _M_X64 )
 		const __m128i vInvert = _mm_set_epi32(
-			static_cast<int32_t>( nInvert >> 32 ), static_cast<int32_t>( nInvert ), static_cast<int32_t>( nInvert >> 32 ), static_cast<int32_t>( nInvert )
-		);
+			static_cast<int32_t>( nInvert >> 32 ), static_cast<int32_t>( nInvert ), static_cast<int32_t>( nInvert >> 32 ), static_cast<int32_t>( nInvert ) );
 		const __m128i vFirst = _mm_xor_si128( _mm_loadu_si128( reinterpret_cast<const __m128i *>( pWords ) ), vInvert );
 		const __m128i vLast = _mm_xor_si128( _mm_loadu_si128( reinterpret_cast<const __m128i *>( pWords + 2 ) ), vInvert );
 		const __m128i vZero = _mm_setzero_si128();
@@ -276,8 +281,7 @@ public:
 				while ( nRemaining >= 32 ) {
 					const size_t iOffset = RIGHT ? nRemaining - 32 : nBytes - nRemaining;
 					_mm256_storeu_si256(
-						reinterpret_cast<__m256i *>( pDst + iOffset ), _mm256_loadu_si256( reinterpret_cast<const __m256i *>( pSrc + iOffset ) )
-					);
+						reinterpret_cast<__m256i *>( pDst + iOffset ), _mm256_loadu_si256( reinterpret_cast<const __m256i *>( pSrc + iOffset ) ) );
 					nRemaining -= 32;
 				}
 				if ( nRemaining != 0 ) {
@@ -456,8 +460,7 @@ public:
 			i = nCount;
 		} else {
 			constexpr uint32_t B = Bits / 2;
-			const __m128i vShuffle = _mm_setr_epi8(
-				0,
+			const __m128i vShuffle = _mm_setr_epi8( 0,
 				1,
 				2,
 				3,
@@ -472,8 +475,7 @@ public:
 				Bits * 3 / 8,
 				Bits * 3 / 8 + 1,
 				Bits * 3 / 8 + 2,
-				Bits * 3 / 8 + 3
-			);
+				Bits * 3 / 8 + 3 );
 			const __m128i vShifts = _mm_setr_epi32( 0, Bits & 7, ( Bits * 2 ) & 7, ( Bits * 3 ) & 7 );
 			const __m128i vMask = _mm_set1_epi32( int32_t( ( uint32_t( 1 ) << Bits ) - 1 ) );
 			for ( ; nCount - i >= ( 128 + Bits - 1 ) / Bits; i += 4 ) {
@@ -772,8 +774,7 @@ public:
 		if ( nCount == 32 ) {
 			const __m256i vPacked = _mm256_cvtepu8_epi16( _mm_loadu_si128( reinterpret_cast<const __m128i *>( pControl ) ) );
 			const __m256i vData = _mm256_or_si256(
-				_mm256_and_si256( vPacked, _mm256_set1_epi16( 15 ) ), _mm256_slli_epi16( _mm256_and_si256( vPacked, _mm256_set1_epi16( 240 ) ), 4 )
-			);
+				_mm256_and_si256( vPacked, _mm256_set1_epi16( 15 ) ), _mm256_slli_epi16( _mm256_and_si256( vPacked, _mm256_set1_epi16( 240 ) ), 4 ) );
 			return { uint32_t( _mm256_movemask_epi8( _mm256_cmpeq_epi8( vData, _mm256_set1_epi8( char( nFingerprint ) ) ) ) ),
 				uint32_t( _mm256_movemask_epi8( _mm256_cmpeq_epi8( vData, _mm256_setzero_si256() ) ) ),
 				uint32_t( _mm256_movemask_epi8( _mm256_cmpeq_epi8( vData, _mm256_set1_epi8( 2 ) ) ) ) };
@@ -820,4 +821,4 @@ public:
 };
 }
 #endif
-#endif // __SIR_SIMD_CONTAINER_OPS_H__
+#endif // __SIR_SIMDCONTAINEROPS_H__

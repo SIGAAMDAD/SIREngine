@@ -16,8 +16,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_BLAKE2_H__
 #define __SIR_BLAKE2_H__
 
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/Algorithms/SIRMemoryOps.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -26,7 +24,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRBitOps.h>
+#include <Core/Base/SIRByteOps.h>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Hashing/SIRConstHash.h>
 #include <Core/Hashing/SIRHash.h>
@@ -94,14 +96,14 @@ public:
 
 		for ( int iRound = 0; iRound < 12; ++iRound ) {
 			const uint8_t *pS = SIGMA[iRound];
-			g( nV, 0, 4, 8, 12, SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[0] * 8 ), SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[1] * 8 ) );
-			g( nV, 1, 5, 9, 13, SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[2] * 8 ), SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[3] * 8 ) );
-			g( nV, 2, 6, 10, 14, SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[4] * 8 ), SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[5] * 8 ) );
-			g( nV, 3, 7, 11, 15, SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[6] * 8 ), SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[7] * 8 ) );
-			g( nV, 0, 5, 10, 15, SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[8] * 8 ), SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[9] * 8 ) );
-			g( nV, 1, 6, 11, 12, SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[10] * 8 ), SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[11] * 8 ) );
-			g( nV, 2, 7, 8, 13, SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[12] * 8 ), SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[13] * 8 ) );
-			g( nV, 3, 4, 9, 14, SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[14] * 8 ), SIRMemoryOps::readLittle<uint64_t>( pBlock + pS[15] * 8 ) );
+			g( nV, 0, 4, 8, 12, SIRByteOps::readLittle<uint64_t>( pBlock + pS[0] * 8 ), SIRByteOps::readLittle<uint64_t>( pBlock + pS[1] * 8 ) );
+			g( nV, 1, 5, 9, 13, SIRByteOps::readLittle<uint64_t>( pBlock + pS[2] * 8 ), SIRByteOps::readLittle<uint64_t>( pBlock + pS[3] * 8 ) );
+			g( nV, 2, 6, 10, 14, SIRByteOps::readLittle<uint64_t>( pBlock + pS[4] * 8 ), SIRByteOps::readLittle<uint64_t>( pBlock + pS[5] * 8 ) );
+			g( nV, 3, 7, 11, 15, SIRByteOps::readLittle<uint64_t>( pBlock + pS[6] * 8 ), SIRByteOps::readLittle<uint64_t>( pBlock + pS[7] * 8 ) );
+			g( nV, 0, 5, 10, 15, SIRByteOps::readLittle<uint64_t>( pBlock + pS[8] * 8 ), SIRByteOps::readLittle<uint64_t>( pBlock + pS[9] * 8 ) );
+			g( nV, 1, 6, 11, 12, SIRByteOps::readLittle<uint64_t>( pBlock + pS[10] * 8 ), SIRByteOps::readLittle<uint64_t>( pBlock + pS[11] * 8 ) );
+			g( nV, 2, 7, 8, 13, SIRByteOps::readLittle<uint64_t>( pBlock + pS[12] * 8 ), SIRByteOps::readLittle<uint64_t>( pBlock + pS[13] * 8 ) );
+			g( nV, 3, 4, 9, 14, SIRByteOps::readLittle<uint64_t>( pBlock + pS[14] * 8 ), SIRByteOps::readLittle<uint64_t>( pBlock + pS[15] * 8 ) );
 		}
 
 		for ( int iWord = 0; iWord < 8; ++iWord ) {
@@ -141,12 +143,12 @@ public:
 		}
 
 		for ( size_t iWord = 0; iWord < nDigestLength / 8; ++iWord ) {
-			SIRMemoryOps::writeLittle<uint64_t>( pDigest + iWord * 8, nState[iWord] );
+			SIRByteOps::writeLittle<uint64_t>( pDigest + iWord * 8, nState[iWord] );
 		}
 		const size_t nWholeWords = ( nDigestLength / 8 ) * 8;
 		if ( nDigestLength > nWholeWords ) {
 			uint8_t nWordBytes[8];
-			SIRMemoryOps::writeLittle<uint64_t>( nWordBytes, nState[nDigestLength / 8] );
+			SIRByteOps::writeLittle<uint64_t>( nWordBytes, nState[nDigestLength / 8] );
 			memcpy( pDigest + nWholeWords, nWordBytes, nDigestLength - nWholeWords );
 		}
 	}
@@ -179,7 +181,7 @@ public:
 		( void )nSeed;
 		uint8_t nDigest[DIGEST_SIZE];
 		hashOneShotDigest( nDigest, DIGEST_SIZE, pBytes, nBytes );
-		return SIRMemoryOps::readLittle<uint64_t>( nDigest );
+		return SIRByteOps::readLittle<uint64_t>( nDigest );
 	}
 
 	[[nodiscard]] uint64_t hashBytesImpl( const uint8_t *pBytes, size_t nBytes, uint64_t nSeed ) const noexcept

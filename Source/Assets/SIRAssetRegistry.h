@@ -16,6 +16,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_ASSET_REGISTRY_H__
 #define __SIR_ASSET_REGISTRY_H__
 
+#include "Core/VFS/Mounts/SIRVFSMountTable.h"
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -53,7 +54,9 @@ public:
 	uint32_t getAssetCount( void ) const noexcept;
 
 private:
+	static bool enumerateMetaFile( SIRStringView name, const SIRVFSFileInfo *pInfo, void *pContext );
 	SIRAssetGUID generateGUID( void );
+	SIRAssetResult loadAsset( SIRVirtualFileSystem *pVFS, SIRVFSFile *pFile, SIREditorAssetInfo *pAssetInfo ) noexcept;
 
 	SIRHashMap<SIRAssetGUID, uint32_t> m_GUIDLookup;
 	SIRHashMap<SIRString, uint32_t> m_PathLookup;

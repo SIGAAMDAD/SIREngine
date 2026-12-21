@@ -13,16 +13,18 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_MPMC_QUEUE_H__
-#define __SIR_MPMC_QUEUE_H__
+#ifndef __SIR_MPMCQUEUE_H__
+#define __SIR_MPMCQUEUE_H__
 
 #include <Core/SIRPCH.h>
+#include <Core/Containers/Detail/SIRConcurrentSequenceQueue.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
-#include <Core/Containers/Detail/SIRConcurrentRingOps.h>
 
 // Role contract: multiple producers, multiple consumers.
 // Bounded, power-of-two capacity. A failed operation may reflect contention or unavailable capacity.
@@ -30,10 +32,16 @@ template <typename T>
 class SIRMPMCQueue final : public SIRConcurrentSequenceQueue<T, true>
 {
 public:
-	explicit SIRMPMCQueue( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRMPMCQueue( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: SIRConcurrentSequenceQueue<T, true>( pAllocator )
 	{
 	}
+	SIRMPMCQueue( const SIRMPMCQueue& ) = delete;
+	SIRMPMCQueue& operator=( const SIRMPMCQueue& ) = delete;
+	SIRMPMCQueue( SIRMPMCQueue&& ) = delete;
+	SIRMPMCQueue& operator=( SIRMPMCQueue&& ) = delete;
+	~SIRMPMCQueue( void ) = default;
+
 };
 
-#endif // __SIR_MPMC_QUEUE_H__
+#endif // __SIR_MPMCQUEUE_H__

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EVENT_QUEUE_H__
-#define __SIR_EVENT_QUEUE_H__
+#ifndef __SIR_EVENTQUEUE_H__
+#define __SIR_EVENTQUEUE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -149,4 +149,4 @@ private:
 	bool m_bProcessing;
 };
 
-#endif // __SIR_EVENT_QUEUE_H__
+#endif // __SIR_EVENTQUEUE_H__

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_OFFSET_INDEX_H__
-#define __SIR_OFFSET_INDEX_H__
+#ifndef __SIR_OFFSETINDEX_H__
+#define __SIR_OFFSETINDEX_H__
 
 #include <Core/SIRPCH.h>
 
@@ -58,6 +58,28 @@ public:
 	[[nodiscard]] bool tryGet( uint32_t iOffset, uint32_t& nOffset ) const noexcept;
 	[[nodiscard]] bool tryResolve( uint32_t iString, SIRStringView table, SIRStringView& output ) const noexcept;
 
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] static bool try_get_layout( uint32_t nCount, uint32_t nMaximum, SIROffsetIndexLayout& layout ) noexcept
+	{
+		return tryGetLayout( nCount, nMaximum, layout );
+	}
+
+	[[nodiscard]] bool try_build( const uint32_t *pOffsets, uint32_t nCount, const SIROffsetIndexStorage& storage ) noexcept
+	{
+		return tryBuild( pOffsets, nCount, storage );
+	}
+
+	[[nodiscard]] bool try_get( uint32_t iOffset, uint32_t& nOffset ) const noexcept
+	{
+		return tryGet( iOffset, nOffset );
+	}
+
+	[[nodiscard]] bool try_resolve( uint32_t iString, SIRStringView table, SIRStringView& output ) const noexcept
+	{
+		return tryResolve( iString, table, output );
+	}
+
 private:
 	static constexpr uint32_t SAMPLE_STRIDE = 32;
 	[[nodiscard]] static uint32_t countBits( uint64_t nWord ) noexcept;
@@ -70,4 +92,4 @@ private:
 	uint32_t m_nHighWords{};
 };
 
-#endif // __SIR_OFFSET_INDEX_H__
+#endif // __SIR_OFFSETINDEX_H__

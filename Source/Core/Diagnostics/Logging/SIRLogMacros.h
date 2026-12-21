@@ -18,43 +18,60 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/SIRPCH.h>
 
-// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
-// clang-format on
 
 #include <Core/Diagnostics/Logging/SIRLogger.h>
 #include <Core/Diagnostics/Assertions/SIRAssert.h>
+
 // Severity tokens use the same spelling as category declarations (Info, Debug, ...).
-#define SIR_LOG_ACTIVE( category, severity ) \
-	( ::SIRLogger::isLogActive<::SIRLogSeverity::Log##severity>( category ) )
+#define SIR_LOG_ACTIVE( category, severity ) ( ::SIRLogger::isLogActive<::SIRLogSeverity::Log##severity>( category ) )
 #define SIR_GET_LOG_SEVERITY( category ) ( ( category ).getSeverity() )
 #define SIR_SET_LOG_SEVERITY( category, severity ) ( ( category ).setSeverity( ::SIRLogSeverity::Log##severity ) )
 
+template<SIRLogSeverity SEVERITY, typename Category, typename ConditionFn, typename LogFn, typename FatalFn>
+SIR_FORCEINLINE void LogDispatch( const Category& rCategory, ConditionFn&& condition, LogFn&& log, FatalFn&& fatal ) noexcept
+{
+	if constexpr ( SEVERITY == SIRLogSeverity::LogFatal && std::forward<ConditionFn>( condition )() ) {
+		SIRAssert::beginFailure();
+		std::forward<FatalFn>( fatal )();
+	} else {
+		const bool bActive = SEVERITY >= SIR_LOG_COMPILED_MINIMUM && SEVERITY >= rCategory.getCompileTimeSeverity();
+		if ( !bActive ) {
+			return;
+		}
+		if ( rCategory.isSuppressed( SEVERITY ) ) {
+			SIRLoggerSystem::countFiltered();
+		} else if ( std::forward<ConditionFn>( condition )() ) {
+			std::forward<LogFn>( log )();
+			if ( rCategory.getBreakOnLog() ) {
+				rCategory.postTrigger();
+			}
+		}
+	}
+}
+
 // The condition and formatting arguments are evaluated only after suppression.
 // Fatal logs bypass suppression and the asynchronous logger.
-#define SIR_PRIVATE_LOG( condition, category, severity, ... ) \
-	do { \
-		static_assert( ::SIRLogSeverity::Log##severity < ::SIRLogSeverity::LogOff, "Invalid message severity" ); \
-		if constexpr ( ::SIRLogSeverity::Log##severity == ::SIRLogSeverity::LogFatal ) { \
-			if ( condition ) { \
-				::SIRAssert::beginFailure(); \
-				::SIRAssertFormat::failTuple( ::SIRAssertContext{ #category, __FILE__, __func__, static_cast<uint32_t>( __LINE__ ), true }, \
-					FMT_STRING( SIR_DIAGNOSTIC_FIRST( __VA_ARGS__ ) ), std::forward_as_tuple( __VA_ARGS__ ) ); \
-			} \
-		} else if constexpr ( ::SIRLogSeverity::Log##severity >= SIR_LOG_COMPILED_MINIMUM && \
-			::SIRLogSeverity::Log##severity >= ( category ).getCompileTimeSeverity() ) { \
-			if ( !( category ).isSuppressed( ::SIRLogSeverity::Log##severity ) ) { \
-				if ( condition ) { \
-					static constexpr ::SIRLogSite SIR_LogSite{ SIR_DIAGNOSTIC_SOURCE_LOCATION, ::SIRLogSeverity::Log##severity, SIR_DIAGNOSTIC_FIRST( __VA_ARGS__ ) }; \
-					::SIRLogger::logTuple( category, SIR_LogSite, FMT_STRING( SIR_DIAGNOSTIC_FIRST( __VA_ARGS__ ) ), std::forward_as_tuple( __VA_ARGS__ ) ); \
-					if ( ( category ).getBreakOnLog() ) { ( category ).postTrigger(); } \
-				} \
-			} else { \
-				::SIRLoggerSystem::countFiltered(); \
-			} \
-		} \
+// Keep dispatch logic out of the macro; the call-site lambdas preserve lazy evaluation.
+#define SIR_PRIVATE_LOG( condition, category, severity, ... )                                                                                                  \
+	do {                                                                                                                                                       \
+		static_assert( ::SIRLogSeverity::Log##severity < ::SIRLogSeverity::LogOff, "Invalid message severity" );                                               \
+		static constexpr ::SIRLogSite SIR_LogSite{ SIR_DIAGNOSTIC_SOURCE_LOCATION, ::SIRLogSeverity::Log##severity, SIR_DIAGNOSTIC_FIRST( __VA_ARGS__ ) };     \
+		const ::SIRAssertContext SIR_LogAssertContext{ #category, __FILE__, __func__, static_cast<uint32_t>( __LINE__ ), true };                               \
+		::LogDispatch<::SIRLogSeverity::Log##severity>(                                                                                                        \
+			category,                                                                                                                                          \
+			[&]() noexcept {                                                                                                                                   \
+				return static_cast<bool>( condition );                                                                                                         \
+			},                                                                                                                                                 \
+			[&]() noexcept {                                                                                                                                   \
+				::SIRLogger::logTuple( category, SIR_LogSite, FMT_STRING( SIR_DIAGNOSTIC_FIRST( __VA_ARGS__ ) ), std::forward_as_tuple( __VA_ARGS__ ) );       \
+			},                                                                                                                                                 \
+			[&]() noexcept {                                                                                                                                   \
+				::SIRAssertFormat::failTuple( SIR_LogAssertContext, FMT_STRING( SIR_DIAGNOSTIC_FIRST( __VA_ARGS__ ) ), std::forward_as_tuple( __VA_ARGS__ ) ); \
+			}                                                                                                                                                  \
+		);                                                                                                                                                     \
 	} while ( false )
 
 #define SIR_LOG( category, severity, ... ) SIR_PRIVATE_LOG( true, category, severity, __VA_ARGS__ )
@@ -66,4 +83,5 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #define SIR_LOG_DEBUG( category, ... ) SIR_LOG( category, Debug, __VA_ARGS__ )
 #define SIR_LOG_TRACE( category, ... ) SIR_LOG( category, Trace, __VA_ARGS__ )
 #define SIR_LOG_FATAL( category, ... ) SIR_LOG( category, Fatal, __VA_ARGS__ )
+
 #endif // __SIR_LOG_MACROS_H__

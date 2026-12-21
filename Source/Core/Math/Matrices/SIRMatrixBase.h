@@ -16,11 +16,16 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #ifndef __SIR_MATRIX_BASE_H__
 #define __SIR_MATRIX_BASE_H__
 #include <Core/SIRPCH.h>
+
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 #pragma once
 #endif
+
 #include <stdint.h>
+#include <type_traits>
 #include <Core/Math/SIRIntegerMath.h>
+#include <Core/SIMD/SIRSIMD.h>
+#include <Core/SIMD/SIRSIMDTypes.h>
 
 template <typename Derived, uint32_t N, uint32_t C = N, typename T = float>
 class SIRMatrixBase
@@ -28,6 +33,7 @@ class SIRMatrixBase
 public:
 	using component_type = T;
 	static constexpr uint32_t Rows = N, Columns = C;
+
 	constexpr T *operator[]( uint32_t r ) noexcept
 	{
 		return self().m[r];
@@ -58,12 +64,37 @@ public:
 		return &self().m[0][0];
 	}
 
+	// Unary plus.
+	constexpr Derived operator+( void ) const noexcept
+	{
+		return self();
+	}
+
+	// Unary minus (negation). Float types route through the SIMD unary kernel.
+	Derived operator-( void ) const noexcept
+	{
+		if constexpr ( std::is_floating_point<T>::value ) {
+			Derived o( 0 );
+			auto& rKernels = SIRSIMD::getMathKernels();
+			rKernels.mathUnaryFloat( o.data(), self().data(), N * C, SIRSIMDUnaryOp::Negate );
+			return o;
+		} else {
+			Derived o( 0 );
+			for ( uint32_t r = 0; r < N; ++r ) {
+				for ( uint32_t c = 0; c < C; ++c ) {
+					o.m[r][c] = wrappingSubtract( T( 0 ), self().m[r][c] );
+				}
+			}
+			return o;
+		}
+	}
+
 	constexpr Derived operator+( const Derived& b ) const noexcept
 	{
 		Derived o( 0 );
 		for ( uint32_t r = 0; r < N; ++r ) {
 			for ( uint32_t c = 0; c < C; ++c ) {
-				o.m[r][c] = wrappingAdd(self().m[r][c], b.m[r][c]);
+				o.m[r][c] = wrappingAdd( self().m[r][c], b.m[r][c] );
 			}
 		}
 		return o;
@@ -74,35 +105,55 @@ public:
 		Derived o( 0 );
 		for ( uint32_t r = 0; r < N; ++r ) {
 			for ( uint32_t c = 0; c < C; ++c ) {
-				o.m[r][c] = wrappingSubtract(self().m[r][c], b.m[r][c]);
+				o.m[r][c] = wrappingSubtract( self().m[r][c], b.m[r][c] );
 			}
 		}
 		return o;
 	}
 
-	constexpr Derived operator*( T s ) const noexcept
+	// Scalar multiply routed through SIMD for float types.
+	Derived operator*( T s ) const noexcept
 	{
-		Derived o( 0 );
-		for ( uint32_t r = 0; r < N; ++r ) {
-			for ( uint32_t c = 0; c < C; ++c ) {
-				o.m[r][c] = wrappingMultiply(self().m[r][c], s);
+		if constexpr ( std::is_floating_point<T>::value ) {
+			Derived o( 0 );
+			auto& rKernels = SIRSIMD::getMathKernels();
+			rKernels.mathScalarFloat( o.data(), self().data(), s, N * C, SIRSIMDScalarOp::Multiply );
+			return o;
+		} else {
+			Derived o( 0 );
+			for ( uint32_t r = 0; r < N; ++r ) {
+				for ( uint32_t c = 0; c < C; ++c ) {
+					o.m[r][c] = wrappingMultiply( self().m[r][c], s );
+				}
 			}
+			return o;
 		}
-		return o;
 	}
 
-	constexpr Derived operator/( T s ) const noexcept
+	// Scalar divide routed through SIMD for float types.
+	Derived operator/( T s ) const noexcept
 	{
-		Derived o(0);
-		for (uint32_t r=0;r<N;++r) { for (uint32_t c=0;c<C;++c) { o.m[r][c]=wrappingDivide(self().m[r][c],s); } }
-		return o;
+		if constexpr ( std::is_floating_point<T>::value ) {
+			Derived o( 0 );
+			auto& rKernels = SIRSIMD::getMathKernels();
+			rKernels.mathScalarFloat( o.data(), self().data(), s, N * C, SIRSIMDScalarOp::Divide );
+			return o;
+		} else {
+			Derived o( 0 );
+			for ( uint32_t r = 0; r < N; ++r ) {
+				for ( uint32_t c = 0; c < C; ++c ) {
+					o.m[r][c] = wrappingDivide( self().m[r][c], s );
+				}
+			}
+			return o;
+		}
 	}
 
 	constexpr Derived& operator+=( const Derived& b ) noexcept
 	{
 		for ( uint32_t r = 0; r < N; ++r ) {
 			for ( uint32_t c = 0; c < C; ++c ) {
-				self().m[r][c] = wrappingAdd(self().m[r][c], b.m[r][c]);
+				self().m[r][c] = wrappingAdd( self().m[r][c], b.m[r][c] );
 			}
 		}
 		return self();
@@ -112,7 +163,7 @@ public:
 	{
 		for ( uint32_t r = 0; r < N; ++r ) {
 			for ( uint32_t c = 0; c < C; ++c ) {
-				self().m[r][c] = wrappingSubtract(self().m[r][c], b.m[r][c]);
+				self().m[r][c] = wrappingSubtract( self().m[r][c], b.m[r][c] );
 			}
 		}
 		return self();
@@ -122,7 +173,7 @@ public:
 	{
 		for ( uint32_t r = 0; r < N; ++r ) {
 			for ( uint32_t c = 0; c < C; ++c ) {
-				self().m[r][c] = wrappingMultiply(self().m[r][c], s);
+				self().m[r][c] = wrappingMultiply( self().m[r][c], s );
 			}
 		}
 		return self();
@@ -140,9 +191,32 @@ public:
 		return self();
 	}
 
+	// Exact component equality.
+	constexpr bool operator==( const Derived& b ) const noexcept
+	{
+		if constexpr ( std::is_floating_point<T>::value ) {
+			auto& rKernels = SIRSIMD::getMathKernels();
+			return rKernels.mathEqualFloat( self().data(), b.data(), N * C );
+		} else {
+			for ( uint32_t r = 0; r < N; ++r ) {
+				for ( uint32_t c = 0; c < C; ++c ) {
+					if ( self().m[r][c] != b.m[r][c] ) {
+						return false;
+					}
+				}
+			}
+			return true;
+		}
+	}
+
+	constexpr bool operator!=( const Derived& b ) const noexcept
+	{
+		return !( *this == b );
+	}
+
 	constexpr Derived transposed() const noexcept
 	{
-		static_assert(N == C, "square transpose only in derived mode");
+		static_assert( N == C, "square transpose only in derived mode" );
 		Derived result( 0 );
 		for ( uint32_t r = 0; r < N; ++r ) {
 			for ( uint32_t c = 0; c < C; ++c ) {
@@ -169,60 +243,219 @@ private:
 		return static_cast<const Derived&>( *this );
 	}
 };
+
 // Generic owning matrix, with the same row-major indexing as named matrices.
-template<uint32_t R,uint32_t C,typename T>
-class SIRMatrixBase<void,R,C,T>
+template <uint32_t R, uint32_t C, typename T>
+class SIRMatrixBase<void, R, C, T>
 {
 public:
-	static_assert(R>0 && C>0,"matrix dimensions");
-	using component_type=T;
-	static constexpr uint32_t Rows=R,Columns=C;
+	static_assert( R > 0 && C > 0, "matrix dimensions" );
+	using component_type = T;
+	static constexpr uint32_t Rows = R, Columns = C;
 	T m[R][C]{};
 
 	constexpr SIRMatrixBase() noexcept = default;
-	constexpr explicit SIRMatrixBase(T nDiagonal) noexcept
+
+	constexpr explicit SIRMatrixBase( T nDiagonal ) noexcept
 	{
-		for (uint32_t i=0;i<R && i<C;++i) { m[i][i]=nDiagonal; }
+		for ( uint32_t i = 0; i < R && i < C; ++i ) {
+			m[i][i] = nDiagonal;
+		}
 	}
-	constexpr T* operator[](uint32_t i) noexcept { return m[i]; }
-	constexpr const T* operator[](uint32_t i) const noexcept { return m[i]; }
-	constexpr T& operator()(uint32_t i,uint32_t j) noexcept { return m[i][j]; }
-	constexpr const T& operator()(uint32_t i,uint32_t j) const noexcept { return m[i][j]; }
-	constexpr SIRMatrixBase operator+(const SIRMatrixBase& rB) const noexcept
+
+	constexpr T *operator[]( uint32_t i ) noexcept
+	{
+		return m[i];
+	}
+
+	constexpr const T *operator[]( uint32_t i ) const noexcept
+	{
+		return m[i];
+	}
+
+	constexpr T& operator()( uint32_t i, uint32_t j ) noexcept
+	{
+		return m[i][j];
+	}
+
+	constexpr const T& operator()( uint32_t i, uint32_t j ) const noexcept
+	{
+		return m[i][j];
+	}
+
+	constexpr SIRMatrixBase operator+( const SIRMatrixBase& rB ) const noexcept
 	{
 		SIRMatrixBase out;
-		for (uint32_t i=0;i<R;++i) { for (uint32_t j=0;j<C;++j) { out[i][j]=wrappingAdd(m[i][j],rB[i][j]); } }
+		for ( uint32_t i = 0; i < R; ++i ) {
+			for ( uint32_t j = 0; j < C; ++j ) {
+				out[i][j] = wrappingAdd( m[i][j], rB[i][j] );
+			}
+		}
 		return out;
 	}
-	constexpr SIRMatrixBase operator-(const SIRMatrixBase& rB) const noexcept
+
+	constexpr SIRMatrixBase operator-( const SIRMatrixBase& rB ) const noexcept
 	{
 		SIRMatrixBase out;
-		for (uint32_t i=0;i<R;++i) { for (uint32_t j=0;j<C;++j) { out[i][j]=wrappingSubtract(m[i][j],rB[i][j]); } }
+		for ( uint32_t i = 0; i < R; ++i ) {
+			for ( uint32_t j = 0; j < C; ++j ) {
+				out[i][j] = wrappingSubtract( m[i][j], rB[i][j] );
+			}
+		}
 		return out;
 	}
-	constexpr SIRMatrixBase operator*(T nScale) const noexcept
+
+	constexpr SIRMatrixBase operator+( void ) const noexcept
 	{
-		SIRMatrixBase out;
-		for (uint32_t i=0;i<R;++i) { for (uint32_t j=0;j<C;++j) { out[i][j]=wrappingMultiply(m[i][j],nScale); } }
+		return *this;
+	}
+
+	constexpr SIRMatrixBase operator-( void ) const noexcept
+	{
+		if constexpr ( std::is_floating_point<T>::value ) {
+			SIRMatrixBase out( 0 );
+			auto& rKernels = SIRSIMD::getMathKernels();
+			rKernels.mathUnaryFloat( &out[0][0], &m[0][0], R * C, SIRSIMDUnaryOp::Negate );
+			return out;
+		} else {
+			SIRMatrixBase out( 0 );
+			for ( uint32_t i = 0; i < R; ++i ) {
+				for ( uint32_t j = 0; j < C; ++j ) {
+					out[i][j] = wrappingSubtract( T( 0 ), m[i][j] );
+				}
+			}
+			return out;
+		}
+	}
+
+	constexpr SIRMatrixBase operator*( T nScale ) const noexcept
+	{
+		if constexpr ( std::is_floating_point<T>::value ) {
+			SIRMatrixBase out( 0 );
+			auto& rKernels = SIRSIMD::getMathKernels();
+			rKernels.mathScalarFloat( &out[0][0], &m[0][0], nScale, R * C, SIRSIMDScalarOp::Multiply );
+			return out;
+		} else {
+			SIRMatrixBase out;
+			for ( uint32_t i = 0; i < R; ++i ) {
+				for ( uint32_t j = 0; j < C; ++j ) {
+					out[i][j] = wrappingMultiply( m[i][j], nScale );
+				}
+			}
+			return out;
+		}
+	}
+
+	constexpr SIRMatrixBase operator/( T nScale ) const noexcept
+	{
+		if constexpr ( std::is_floating_point<T>::value ) {
+			SIRMatrixBase out( 0 );
+			auto& rKernels = SIRSIMD::getMathKernels();
+			rKernels.mathScalarFloat( &out[0][0], m, nScale, R * C, SIRSIMDScalarOp::Divide );
+			return out;
+		} else {
+			SIRMatrixBase out;
+			for ( uint32_t i = 0; i < R; ++i ) {
+				for ( uint32_t j = 0; j < C; ++j ) {
+					out[i][j] = wrappingDivide( m[i][j], nScale );
+				}
+			}
+			return out;
+		}
+	}
+
+	constexpr SIRMatrixBase& operator+=( const SIRMatrixBase& rB ) noexcept
+	{
+		for ( uint32_t i = 0; i < R; ++i ) {
+			for ( uint32_t j = 0; j < C; ++j ) {
+				m[i][j] = wrappingAdd( m[i][j], rB[i][j] );
+			}
+		}
+		return *this;
+	}
+
+	constexpr SIRMatrixBase& operator-=( const SIRMatrixBase& rB ) noexcept
+	{
+		for ( uint32_t i = 0; i < R; ++i ) {
+			for ( uint32_t j = 0; j < C; ++j ) {
+				m[i][j] = wrappingSubtract( m[i][j], rB[i][j] );
+			}
+		}
+		return *this;
+	}
+
+	constexpr SIRMatrixBase& operator*=( T nScale ) noexcept
+	{
+		for ( uint32_t i = 0; i < R; ++i ) {
+			for ( uint32_t j = 0; j < C; ++j ) {
+				m[i][j] = wrappingMultiply( m[i][j], nScale );
+			}
+		}
+		return *this;
+	}
+
+	constexpr SIRMatrixBase& operator/=( T nScale ) noexcept
+	{
+		for ( uint32_t i = 0; i < R; ++i ) {
+			for ( uint32_t j = 0; j < C; ++j ) {
+				m[i][j] = wrappingDivide( m[i][j], nScale );
+			}
+		}
+		return *this;
+	}
+
+	constexpr bool operator==( const SIRMatrixBase& rB ) const noexcept
+	{
+		if constexpr ( std::is_floating_point<T>::value ) {
+			auto& rKernels = SIRSIMD::getMathKernels();
+			return rKernels.mathEqualFloat( &m[0][0], &rB.m[0][0], R * C );
+		} else {
+			for ( uint32_t i = 0; i < R; ++i ) {
+				for ( uint32_t j = 0; j < C; ++j ) {
+					if ( m[i][j] != rB.m[i][j] ) {
+						return false;
+					}
+				}
+			}
+			return true;
+		}
+	}
+
+	constexpr bool operator!=( const SIRMatrixBase& rB ) const noexcept
+	{
+		return !( *this == rB );
+	}
+
+	constexpr SIRMatrixBase<void, C, R, T> transposed() const noexcept
+	{
+		SIRMatrixBase<void, C, R, T> out;
+		for ( uint32_t i = 0; i < R; ++i ) {
+			for ( uint32_t j = 0; j < C; ++j ) {
+				out[j][i] = m[i][j];
+			}
+		}
 		return out;
 	}
-	constexpr SIRMatrixBase operator/(T nScale) const noexcept
+
+	template <uint32_t K>
+	constexpr SIRMatrixBase<void, R, K, T> operator*( const SIRMatrixBase<void, C, K, T>& rB ) const noexcept
 	{
-		SIRMatrixBase out;
-		for (uint32_t i=0;i<R;++i) { for (uint32_t j=0;j<C;++j) { out[i][j]=wrappingDivide(m[i][j],nScale); } }
-		return out;
-	}
-	constexpr SIRMatrixBase<void,C,R,T> transposed() const noexcept
-	{
-		SIRMatrixBase<void,C,R,T> out;
-		for (uint32_t i=0;i<R;++i) { for (uint32_t j=0;j<C;++j) { out[j][i]=m[i][j]; } }
-		return out;
-	}
-	template<uint32_t K> constexpr SIRMatrixBase<void,R,K,T> operator*(const SIRMatrixBase<void,C,K,T>& rB) const noexcept
-	{
-		SIRMatrixBase<void,R,K,T> out;
-		for (uint32_t i=0;i<R;++i) { for (uint32_t j=0;j<K;++j) { for (uint32_t k=0;k<C;++k) { out[i][j]=wrappingAdd(out[i][j],wrappingMultiply(m[i][k],rB[k][j])); } } }
+		SIRMatrixBase<void, R, K, T> out;
+		for ( uint32_t i = 0; i < R; ++i ) {
+			for ( uint32_t j = 0; j < K; ++j ) {
+				for ( uint32_t k = 0; k < C; ++k ) {
+					out[i][j] = wrappingAdd( out[i][j], wrappingMultiply( m[i][k], rB[k][j] ) );
+				}
+			}
+		}
 		return out;
 	}
 };
+
+template <uint32_t R, uint32_t C, typename T>
+constexpr SIRMatrixBase<void, R, C, T> operator*( T nScale, const SIRMatrixBase<void, R, C, T>& rM ) noexcept
+{
+	return rM * nScale;
+}
+
 #endif // __SIR_MATRIX_BASE_H__

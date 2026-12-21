@@ -65,14 +65,12 @@ uint64_t SIRWindowsGameInputCodec::timestampNanoseconds( uint64_t nMicroseconds 
 	return nMicroseconds * 1000U;
 }
 
-bool SIRWindowsGameInputCodec::decode(
-	const SIRGameInputRawGamepad& raw,
+bool SIRWindowsGameInputCodec::decode( const SIRGameInputRawGamepad& raw,
 	const SIRGameInputDecodedGamepad& previous,
 	SIRGameInputDecodedGamepad *pNext,
 	SIRInputControlChange *pChanges,
 	uint32_t nCapacity,
-	uint32_t *pCount
-) noexcept
+	uint32_t *pCount ) noexcept
 {
 	if ( pNext == nullptr || pChanges == nullptr || pCount == nullptr || nCapacity < MAX_CHANGES ) {
 		return false;
@@ -96,7 +94,7 @@ bool SIRWindowsGameInputCodec::decode(
 			pChanges[nChanged++] = { SIRInputSignal::SIR_INPUT_BUTTON, s_ButtonMap[i].nControl, bDown ? 1 : 0 };
 		}
 	}
-	for ( uint16_t i = 0; i < SIRInputAxisCode::SIR_INPUT_AXIS_COUNT; ++i ) {
+	for ( uint16_t i = 0; i < static_cast<uint16_t>( SIRInputAxisCode::Count ); ++i ) {
 		if ( !previous.bValid || next.nAxes[i] != previous.nAxes[i] ) {
 			pChanges[nChanged++] = { SIRInputSignal::SIR_INPUT_AXIS, i, next.nAxes[i] };
 		}

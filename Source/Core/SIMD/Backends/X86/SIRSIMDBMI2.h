@@ -13,13 +13,17 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SIMD_BMI2_H__
-#define __SIR_SIMD_BMI2_H__
+#ifndef __SIR_SIMDBMI2_H__
+#define __SIR_SIMDBMI2_H__
 
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
 #include <Core/SIMD/Backends/Scalar/SIRSIMDScalar.h>
 
 #if SIR_SIMD_X86 && ( defined( __x86_64__ ) || defined( _M_X64 ) )
@@ -38,4 +42,4 @@ public:
 };
 #endif
 
-#endif // __SIR_SIMD_BMI2_H__
+#endif // __SIR_SIMDBMI2_H__

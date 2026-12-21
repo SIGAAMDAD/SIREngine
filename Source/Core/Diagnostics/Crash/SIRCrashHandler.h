@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CRASH_HANDLER_H__
-#define __SIR_CRASH_HANDLER_H__
+#ifndef __SIR_CRASHHANDLER_H__
+#define __SIR_CRASHHANDLER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -43,6 +43,9 @@ public:
 	static void recordLog( const SIRLogRecord& record ) noexcept;
 	static void report( const SIREmergencyRecord& record ) noexcept;
 	static bool reportIncident( SIRCrashReason eReason, SIRStringView message, uint64_t nThreadId = 0 ) noexcept;
+
+private:
+	static void recordLogFields( uint64_t nTimestampNs, uint32_t nCategory, uint8_t nSeverity, SIRStringView message ) noexcept;
 };
 
-#endif // __SIR_CRASH_HANDLER_H__
+#endif // __SIR_CRASHHANDLER_H__

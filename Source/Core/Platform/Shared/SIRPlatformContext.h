@@ -61,12 +61,13 @@ struct SIRPlatformDeviceIdentity
 class SIRPlatformContext final
 {
 public:
-	explicit SIRPlatformContext( void ) = delete;
-	explicit SIRPlatformContext( const SIRPlatformContext& ) = delete;
-	explicit SIRPlatformContext( SIRPlatformContext&& ) = delete;
+	explicit SIRPlatformContext( void ) noexcept = delete;
+	explicit SIRPlatformContext( const SIRPlatformContext& ) noexcept = delete;
+	explicit SIRPlatformContext( SIRPlatformContext&& ) noexcept = delete;
+	~SIRPlatformContext() noexcept = default;
 
-	SIRPlatformContext& operator=( const SIRPlatformContext& ) = delete;
-	SIRPlatformContext& operator=( SIRPlatformContext&& ) = delete;
+	SIRPlatformContext& operator=( const SIRPlatformContext& ) noexcept = delete;
+	SIRPlatformContext& operator=( SIRPlatformContext&& ) noexcept = delete;
 	[[nodiscard]] static bool capture( SIRPlatformContextData *pContext ) noexcept;
 };
 

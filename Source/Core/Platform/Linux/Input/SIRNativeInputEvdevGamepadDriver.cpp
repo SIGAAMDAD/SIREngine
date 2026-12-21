@@ -86,7 +86,7 @@ static constexpr SIRGamepadButton s_szEventButtons[] = { SIRGamepadButton::South
 	SIRGamepadButton::Invalid };
 static constexpr uint16_t s_szDefaultAxes[] = { ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ };
 static constexpr size_t s_nLeftTrigger = static_cast<size_t>( SIRGamepadAxis::LeftTrigger );
-static constexpr size_t s_nLeftTriggerKey = static_cast<size_t>( SIRInputControllerControl::SIR_INPUT_PAD_LT_BUTTON );
+static constexpr size_t s_nLeftTriggerKey = static_cast<size_t>( SIRInputControllerControl::LeftTrigger );
 
 // A profile may replace a whole group or override individual logical controls.
 // Remove generic owners of remapped native codes before applying overrides.
@@ -122,6 +122,35 @@ static uint64_t nativeId( const struct stat& info ) noexcept
 	return ( static_cast<uint64_t>( info.st_rdev ) << 32 ) ^ static_cast<uint64_t>( info.st_ino );
 }
 
+static uint64_t physicalKey( const char *pszPhys, uint16_t nVendor, uint16_t nProduct ) noexcept
+{
+	if ( !pszPhys || !pszPhys[0] ) {
+		return 0;
+	}
+	uint64_t nHash = UINT64_C( 14695981039346656037 );
+	for ( const char *p = pszPhys; *p != 0; ++p ) {
+		if ( p[0] == '/' && strncmp( p, "/input", 6 ) == 0 && p[6] >= '0' && p[6] <= '9' ) {
+			break;
+		}
+		nHash = ( nHash ^ static_cast<uint8_t>( *p ) ) * UINT64_C( 1099511628211 );
+	}
+	nHash = ( nHash ^ static_cast<uint8_t>( nVendor & 255 ) ) * UINT64_C( 1099511628211 );
+	nHash = ( nHash ^ static_cast<uint8_t>( nVendor >> 8 ) ) * UINT64_C( 1099511628211 );
+	nHash = ( nHash ^ static_cast<uint8_t>( nProduct & 255 ) ) * UINT64_C( 1099511628211 );
+	nHash = ( nHash ^ static_cast<uint8_t>( nProduct >> 8 ) ) * UINT64_C( 1099511628211 );
+	return nHash != 0 ? nHash : 1;
+}
+
+static int32_t normalizeAxis( int32_t nValue, int32_t nMinimum, int32_t nMaximum, bool bTrigger ) noexcept
+{
+	if ( nMaximum <= nMinimum ) {
+		return 0;
+	}
+	const int64_t nClamped = nValue < nMinimum ? nMinimum : ( nValue > nMaximum ? nMaximum : nValue );
+	const int64_t nScaled = ( nClamped - nMinimum ) * ( bTrigger ? 32767 : 65534 ) / ( nMaximum - static_cast<int64_t>( nMinimum ) );
+	return static_cast<int32_t>( bTrigger ? nScaled : nScaled - 32767 );
+}
+
 static uint64_t physicalId( int nFd, const input_id& identity ) noexcept
 {
 	char szPath[256]{};
@@ -129,13 +158,11 @@ static uint64_t physicalId( int nFd, const input_id& identity ) noexcept
 		return 0;
 	}
 	szPath[sizeof( szPath ) - 1] = 0;
-	return SIRLinuxEvdevBackend::physicalKey( szPath, identity.vendor, identity.product );
+	return physicalKey( szPath, identity.vendor, identity.product );
 }
 
-SIRNativeInputEvdevGamepadDriver::SIRNativeInputEvdevGamepadDriver(
-	SIRSPSCEventRing<SIREventData, 0>& eventQueue,
-	const SIRInputControllerProfiles *pProfiles
-) noexcept
+SIRNativeInputEvdevGamepadDriver::SIRNativeInputEvdevGamepadDriver( SIRSPSCEventRing<SIREventData, 0>& eventQueue,
+	const SIRInputControllerProfiles *pProfiles ) noexcept
 	: m_EventQueue( eventQueue ),
 	  m_pProfiles( pProfiles )
 {
@@ -238,7 +265,7 @@ void SIRNativeInputEvdevGamepadDriver::applyAxis( SIRDevice& device, size_t iInd
 	const bool bTrigger = iIndex >= s_nLeftTrigger;
 
 	// Use the same range and orientation as the Linux input service.
-	const int32_t nNormalized = SIRLinuxEvdevBackend::normalize( nValue, axis.nMinimum, axis.nMaximum, bTrigger );
+	const int32_t nNormalized = normalizeAxis( nValue, axis.nMinimum, axis.nMaximum, bTrigger );
 	int32_t nMapped = axis.bInvert ? ( bTrigger ? INT16_MAX - nNormalized : -nNormalized ) : nNormalized;
 
 	// Negating -32768 produces +32768, which is outside the signed event ABI.
@@ -316,16 +343,14 @@ bool SIRNativeInputEvdevGamepadDriver::snapshot( SIRDevice& device, bool bInitia
 	return true;
 }
 
-void SIRNativeInputEvdevGamepadDriver::configureDeviceControls(
-	SIRDevice& device,
+void SIRNativeInputEvdevGamepadDriver::configureDeviceControls( SIRDevice& device,
 	const input_id& identity,
 	bool bIdentified,
-	const unsigned long *pKeyBits
-) noexcept
+	const unsigned long *pKeyBits ) noexcept
 {
 	// The same controller profile applies whether X11, Wayland or libinput owns
 	// this shared evdev reader. Configure the native mapping once per device.
-	const auto *pProfile = bIdentified && m_pProfiles ? m_pProfiles->find( identity.bustype, identity.vendor, identity.product ) : nullptr;
+	const SIRInputControllerProfile *pProfile = bIdentified && m_pProfiles ? m_pProfiles->find( identity.bustype, identity.vendor, identity.product ) : nullptr;
 	unsigned long szAbs[ABS_MAX / s_nWordBits + 1]{};
 	initializeControls( device.szKeys, s_szDefaultKeys, pProfile && pProfile->bReplaceButtons );
 
@@ -370,8 +395,7 @@ void SIRNativeInputEvdevGamepadDriver::configureDeviceControls(
 	// claimed that direction and the hat isn't bound as an analog axis.
 	for ( size_t iIndex = 0; iIndex < 2; ++iIndex ) {
 		const uint16_t nCode = ABS_HAT0X + iIndex;
-		const size_t iPair =
-			static_cast<size_t>( iIndex ? SIRInputControllerControl::SIR_INPUT_PAD_DPAD_UP : SIRInputControllerControl::SIR_INPUT_PAD_DPAD_LEFT );
+		const size_t iPair = static_cast<size_t>( iIndex ? SIRInputControllerControl::DpadUp : SIRInputControllerControl::DpadLeft );
 		const bool bUseDefaultDPad = !( pProfile && pProfile->bReplaceButtons );
 		const bool bNoMappedButtons = device.szKeys[iPair] == UINT16_MAX && device.szKeys[iPair + 1] == UINT16_MAX;
 
@@ -511,8 +535,7 @@ void SIRNativeInputEvdevGamepadDriver::pollHotplug( void ) noexcept
 		m_nWatchFd = inotify_init1( IN_CLOEXEC | IN_NONBLOCK );
 		if ( m_nWatchFd >= 0 &&
 			 inotify_add_watch(
-				 m_nWatchFd, s_szInputDirectory, IN_CREATE | IN_ATTRIB | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF
-			 ) < 0 ) {
+				 m_nWatchFd, s_szInputDirectory, IN_CREATE | IN_ATTRIB | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF ) < 0 ) {
 			close( m_nWatchFd );
 			m_nWatchFd = -1;
 		}
@@ -555,7 +578,7 @@ void SIRNativeInputEvdevGamepadDriver::pollHotplug( void ) noexcept
 
 bool SIRNativeInputEvdevGamepadDriver::process( SIRDevice& device, const input_event& eventData ) noexcept
 {
-	static_assert( REPORT_CAPACITY == SIR_INPUT_EVDEV_REPORT_CAPACITY, "Match Linux evdev report capacity" );
+	static_assert( REPORT_CAPACITY == REPORT_CAPACITY, "Match Linux evdev report capacity" );
 	if ( eventData.type == EV_SYN && eventData.code == SYN_DROPPED ) {
 		// The kernel discarded records for this descriptor. Ignore increments
 		// through the next report and re-read every advertised mapped control.

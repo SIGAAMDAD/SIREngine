@@ -120,4 +120,8 @@ constexpr SIRMatrix4x4 sirMultiplyTranspose(const SIRMatrix4x3& a,const SIRMatri
 constexpr SIRMatrix3x4 sirMultiplyTranspose(const SIRMatrix4x4& a,const SIRMatrix4x3& b) noexcept { return sirTranspose(sirMultiply(a,b)); }
 constexpr SIRMatrix4x4 sirMultiplyTranspose(const SIRMatrix4x4& a,const SIRMatrix4x4& b) noexcept { return sirTranspose(sirMultiply(a,b)); }
 
+// Componentwise multiply / divide (all matrix types).
+template<typename M> constexpr M sirCompMult(const M& a,const M& b) noexcept { M o(0);for(uint32_t r=0;r<sirMatrixRows<M>();++r) { for(uint32_t c=0;c<sirMatrixColumns<M>();++c) { o.m[r][c]=a.m[r][c]*b.m[r][c]; } } return o; }
+template<typename M> constexpr M sirCompDiv(const M& a,const M& b) noexcept { M o(0);for(uint32_t r=0;r<sirMatrixRows<M>();++r) { for(uint32_t c=0;c<sirMatrixColumns<M>();++c) { o.m[r][c]=a.m[r][c]/b.m[r][c]; } } return o; }
+
 #endif

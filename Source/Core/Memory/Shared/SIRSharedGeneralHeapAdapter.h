@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SHARED_GENERAL_HEAP_ADAPTER_H__
-#define __SIR_SHARED_GENERAL_HEAP_ADAPTER_H__
+#ifndef __SIR_SHAREDGENERALHEAPADAPTER_H__
+#define __SIR_SHAREDGENERALHEAPADAPTER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -47,8 +47,8 @@ private:
 
 	static void deallocate( void *pContext, void *pMemory ) noexcept
 	{
-		static_cast<SIRGeneralHeap *>( pContext )->free( pMemory );
+		sirPointerDeallocate( *static_cast<SIRGeneralHeap *>( pContext ), pMemory );
 	}
 };
 
-#endif // __SIR_SHARED_GENERAL_HEAP_ADAPTER_H__
+#endif // __SIR_SHAREDGENERALHEAPADAPTER_H__

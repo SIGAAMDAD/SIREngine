@@ -1,16 +1,23 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_VIRTUALVECTOR_H__
 #define __SIR_VIRTUALVECTOR_H__
 
-#include <Core/Containers/Detail/SIRContainerValidation.h>
-#include <Core/Containers/Detail/SIRSequenceOps.h>
-#include <Core/Containers/Detail/SIRSequenceAccess.h>
 #include <Core/SIRPCH.h>
-#include <iterator>
-#include <stddef.h>
-#include <assert.h>
+
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -18,37 +25,42 @@
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <cstdlib>
+
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+#include <Core/Containers/Views/SIRReadOnlyVectorView.h>
+#include <iterator>
+
+#include <stddef.h>
+#include <assert.h>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Memory/Storage/SIRRawStorage.h>
-#include <Core/Containers/Views/SIRReadOnlyVectorView.h>
 #include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
 #include <Core/Memory/SIRMemorySegment.h>
+#include <Core/Containers/Detail/SIRLifetimeOps.h>
+#include <Core/Containers/Detail/SIRAppendOps.h>
 
 // Fixed maximum address reservation. Not thread-safe. The caller is responsible
 // for selecting an OS reservation policy permitted by its memory budget.
 template <typename T>
-class SIRVirtualVector : public SIRVectorAccess<SIRVirtualVector<T>, T>
+class SIRVirtualVector
 {
 public:
-	using Access = SIRVectorAccess<SIRVirtualVector<T>, T>;
-	using Access::begin;
-	using Access::empty;
+	using size_type = uint32_t;
+	using value_type = T;
+	using difference_type = ptrdiff_t;
+	using const_reference = const T&;
+	using const_pointer = const T *;
+	using const_iterator = const T *;
+	using reference = T&;
+	using pointer = T *;
+	using iterator = pointer;
 
-	using Access::try_at;
-	using Access::try_back;
-	using Access::try_front;
-	using typename Access::size_type;
-
-	T *end( void ) noexcept
-	{
-		return data() == nullptr ? nullptr : data() + size();
-	}
-
-	const T *end( void ) const noexcept
-	{
-		return data() == nullptr ? nullptr : data() + size();
-	}
+	using reverse_iterator = std::reverse_iterator<T *>;
+	using const_reverse_iterator = std::reverse_iterator<const T *>;
 
 	explicit SIRVirtualVector( void ) noexcept = default;
 
@@ -59,6 +71,215 @@ public:
 
 	SIRVirtualVector( const SIRVirtualVector& ) = delete;
 	SIRVirtualVector& operator=( const SIRVirtualVector& ) = delete;
+
+	SIRVirtualVector( SIRVirtualVector&& rOther ) noexcept
+	{
+		SIR_CHECK( try_move_from( rOther ) );
+	}
+
+	SIRVirtualVector& operator=( SIRVirtualVector&& rOther ) noexcept
+	{
+		SIR_CHECK( try_move_from( rOther ) );
+		return *this;
+	}
+
+	bool try_move_from( SIRVirtualVector& rOther ) noexcept
+	{
+		if ( this == &rOther ) {
+			return true;
+		}
+		if ( m_pSegment || rOther.m_pSegment ) {
+			return false;
+		}
+		release();
+		m_pData = std::exchange( rOther.m_pData, nullptr );
+		m_nSize = std::exchange( rOther.m_nSize, 0u );
+		m_nMaximum = std::exchange( rOther.m_nMaximum, 0u );
+		m_nCommittedBytes = std::exchange( rOther.m_nCommittedBytes, size_t( 0 ) );
+		m_nReservationBytes = std::exchange( rOther.m_nReservationBytes, size_t( 0 ) );
+		m_nPageBytes = std::exchange( rOther.m_nPageBytes, size_t( 0 ) );
+		return true;
+	}
+
+	// Destination must already own an independent, empty reservation.
+	bool try_copy_from( const SIRVirtualVector& rOther ) noexcept
+	{
+		static_assert( std::is_nothrow_copy_constructible<T>::value && std::is_nothrow_destructible<T>::value, "Clone requires non-failing elements" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		if ( !m_pData || m_nSize != 0 || rOther.size() > m_nMaximum ) {
+			return false;
+		}
+		if ( !reserve( rOther.size() ) ) {
+			return false;
+		}
+		SIRLifetimeOps<T>::copy_construct_range( m_pData, rOther.m_pData, rOther.size() );
+		m_nSize = rOther.size();
+		return true;
+	}
+
+
+	constexpr bool empty() const noexcept
+	{
+		return begin() == end();
+	}
+
+	constexpr T *begin() noexcept
+	{
+		return data();
+	}
+
+	constexpr const T *begin() const noexcept
+	{
+		return data();
+	}
+
+	constexpr bool try_at( uint32_t iIndex, T *& rpValue ) noexcept
+	{
+		rpValue = iIndex < size() ? data() + iIndex : nullptr;
+		return rpValue != nullptr;
+	}
+
+	constexpr bool try_at( uint32_t iIndex, const T *& rpValue ) const noexcept
+	{
+		rpValue = iIndex < size() ? data() + iIndex : nullptr;
+		return rpValue != nullptr;
+	}
+
+	constexpr T& operator[]( uint32_t iIndex )
+	{
+		SIR_ASSERT( ( iIndex < size() ) && "SIRVirtualVector::operator[]: iIndex < size()" );
+		return data()[iIndex];
+	}
+
+	constexpr T& at( uint32_t iIndex )
+	{
+		if ( !( iIndex < size() ) ) {
+			SIR_ASSERT( iIndex < size() && "SIRVirtualVector::at: index out of range" );
+			std::abort();
+		}
+		return ( *this )[iIndex];
+	}
+
+	constexpr const T& operator[]( uint32_t iIndex ) const
+	{
+		SIR_ASSERT( ( iIndex < size() ) && "SIRVirtualVector::operator[]: iIndex < size()" );
+		return data()[iIndex];
+	}
+
+	constexpr const T& at( uint32_t iIndex ) const
+	{
+		if ( !( iIndex < size() ) ) {
+			SIR_ASSERT( iIndex < size() && "SIRVirtualVector::at: index out of range" );
+			std::abort();
+		}
+		return ( *this )[iIndex];
+	}
+
+	constexpr bool try_front( T *& rpValue ) noexcept
+	{
+		rpValue = empty() ? nullptr : begin();
+		return rpValue != nullptr;
+	}
+
+	constexpr bool try_front( const T *& rpValue ) const noexcept
+	{
+		rpValue = empty() ? nullptr : begin();
+		return rpValue != nullptr;
+	}
+
+	constexpr bool try_back( T *& rpValue ) noexcept
+	{
+		rpValue = empty() ? nullptr : end() - 1;
+		return rpValue != nullptr;
+	}
+
+	constexpr bool try_back( const T *& rpValue ) const noexcept
+	{
+		rpValue = empty() ? nullptr : end() - 1;
+		return rpValue != nullptr;
+	}
+
+	constexpr SIRReadOnlyVectorView<T> read_only_view() const noexcept
+	{
+		return { data(), size() };
+	}
+
+	constexpr T& front( void )
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRVirtualVector::front: !empty()" );
+		return *data();
+	}
+
+	constexpr T& back( void )
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRVirtualVector::back: !empty()" );
+		return data()[size() - 1];
+	}
+
+	constexpr const T& front( void ) const
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRVirtualVector::front: !empty()" );
+		return *data();
+	}
+
+	constexpr const T& back( void ) const
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRVirtualVector::back: !empty()" );
+		return data()[size() - 1];
+	}
+
+
+	constexpr reverse_iterator rbegin( void ) noexcept
+	{
+		return reverse_iterator( end() );
+	}
+
+	constexpr reverse_iterator rend( void ) noexcept
+	{
+		return reverse_iterator( begin() );
+	}
+
+	constexpr const_reverse_iterator rbegin( void ) const noexcept
+	{
+		return const_reverse_iterator( end() );
+	}
+
+	constexpr const_reverse_iterator rend( void ) const noexcept
+	{
+		return const_reverse_iterator( begin() );
+	}
+
+	constexpr const_reverse_iterator crbegin( void ) const noexcept
+	{
+		return rbegin();
+	}
+
+	constexpr const_reverse_iterator crend( void ) const noexcept
+	{
+		return rend();
+	}
+
+	constexpr const T *cbegin( void ) const noexcept
+	{
+		return begin();
+	}
+
+	constexpr const T *cend( void ) const noexcept
+	{
+		return end();
+	}
+
+	constexpr T *end( void ) noexcept
+	{
+		return data() == nullptr ? nullptr : data() + size();
+	}
+
+	constexpr const T *end( void ) const noexcept
+	{
+		return data() == nullptr ? nullptr : data() + size();
+	}
 
 	bool initialize( uint32_t nMaximum ) noexcept
 	{
@@ -104,6 +325,13 @@ public:
 		if ( nRounded > rSegment.getReservedBytes() || nRounded > rSegment.getCommitLimitBytes() ) {
 			return false;
 		}
+		if ( !rSegment.tryClaimAllocator( this ) ) {
+			return false;
+		}
+		if ( rSegment.getCommittedBytes() != 0 ) {
+			SIR_CHECK( rSegment.releaseAllocator( this ) );
+			return false;
+		}
 		m_pData = static_cast<T *>( rSegment.getBase() );
 		m_pSegment = &rSegment;
 		m_nMaximum = nMaximum;
@@ -131,6 +359,16 @@ public:
 		}
 		m_nCommittedBytes = nRounded;
 		return true;
+	}
+
+	bool push_back( const T& rValue )
+	{
+		return emplace_back( rValue );
+	}
+
+	bool push_back( T&& rValue )
+	{
+		return emplace_back( std::move( rValue ) );
 	}
 
 	template <typename... Args>
@@ -227,7 +465,7 @@ public:
 		}
 	}
 
-	void release( void ) noexcept
+	void release( void )
 	{
 		clear();
 		if ( m_pData != nullptr ) {
@@ -235,6 +473,7 @@ public:
 				if ( m_nCommittedBytes != 0 && !m_pSegment->decommit( 0, m_nCommittedBytes ) ) {
 					SIR_CHECK( false ); // Unable to return exclusive pages to their memory manager.
 				}
+				SIR_CHECK( m_pSegment->releaseAllocator( this ) );
 			} else {
 				SIRVirtualMemory::release( m_pData, m_nReservationBytes );
 			}
@@ -246,38 +485,38 @@ public:
 		m_pSegment = nullptr;
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize;
 	}
 
-	uint32_t max_size( void ) const noexcept
+	constexpr uint32_t max_size( void ) const noexcept
 	{
 		return m_nMaximum;
 	}
 
-	uint32_t capacity( void ) const noexcept
+	constexpr uint32_t capacity( void ) const noexcept
 	{
 		const size_t nCapacity = m_nCommittedBytes / sizeof( T );
 		return nCapacity < m_nMaximum ? static_cast<uint32_t>( nCapacity ) : m_nMaximum;
 	}
 
-	size_t reserved_bytes( void ) const noexcept
+	constexpr size_t reserved_bytes( void ) const noexcept
 	{
 		return m_nReservationBytes;
 	}
 
-	size_t committed_bytes( void ) const noexcept
+	constexpr size_t committed_bytes( void ) const noexcept
 	{
 		return m_nCommittedBytes;
 	}
 
-	const T *data( void ) const noexcept
+	constexpr const T *data( void ) const noexcept
 	{
 		return m_pData;
 	}
 
-	T *data( void ) noexcept
+	constexpr T *data( void ) noexcept
 	{
 		return m_pData;
 	}

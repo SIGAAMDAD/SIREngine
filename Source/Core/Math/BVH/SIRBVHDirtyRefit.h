@@ -20,6 +20,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #pragma once
 #endif
 #include <Core/Math/BVH/SIRBVHUpdate.h>
+class SIRPagedBVH;
 
 // Dynamic-only cache. Its exact bounds and reverse locations belong to the
 // exclusive candidate, never the published read view. Static assets omit it.
@@ -298,4 +299,45 @@ inline SIRBVHStatus refitBVHPages(const SIRBVHDirtyInput& rDirty,SIRBVHPagedStor
 	rCache.bValid=true;
 	return SIRBVHStatus::Success;
 }
-#endif
+
+// A dirty-refit session borrows exclusive typed cache arrays. The arrays must
+// outlive the session. Keep the initialized candidate's storage and topology
+// unchanged except through this session, and do not refit a published view.
+class SIRBVHPagedRefitter final
+{
+public:
+	// Use the five buffer ranges from rBuffers and start with an invalid cache.
+	explicit SIRBVHPagedRefitter( const SIRBVHRefitCache& rBuffers ) noexcept;
+	explicit SIRBVHPagedRefitter( const SIRBVHPagedRefitter& ) = delete;
+	explicit SIRBVHPagedRefitter( SIRBVHPagedRefitter&& ) = delete;
+	~SIRBVHPagedRefitter() noexcept = default;
+
+	SIRBVHPagedRefitter& operator=( const SIRBVHPagedRefitter& ) = delete;
+	SIRBVHPagedRefitter& operator=( SIRBVHPagedRefitter&& ) = delete;
+
+	[[nodiscard]] bool isValid( void ) const noexcept;
+	void invalidate( void ) noexcept;
+
+	[[nodiscard]] static SIRBVHStatus getCacheRequirements( const SIRBVHPagedView& rView, SIRBVHRefitCacheRequirements& rOut ) noexcept;
+	[[nodiscard]] static SIRBVHStatus getInitializationScratch( const SIRBVHPagedView& rView, SIRBVHPackRequirements& rOut ) noexcept;
+
+	// Initialize from the authoritative input that produced the candidate.
+	[[nodiscard]] SIRBVHStatus initialize( const SIRBVHPagedStorage& rCandidate, const SIRBVHInput& rInput, SIRMathScratch scratch ) noexcept;
+	[[nodiscard]] SIRBVHStatus initialize( SIRPagedBVH& rCandidate, const SIRBVHInput& rInput, SIRMathScratch scratch ) noexcept;
+
+	// Supply each changed input index, with membership and order unchanged.
+	// If refit fails and invalidates the session, discard the candidate because
+	// some pages may already have been written.
+	[[nodiscard]] SIRBVHStatus refit(
+		const SIRBVHDirtyInput& rDirty,
+		SIRBVHPagedStorage& rCandidate,
+		SIRMathScratch scratch,
+		SIRBVHUpdateOutput& rOut
+	) noexcept;
+	[[nodiscard]] SIRBVHStatus refit( const SIRBVHDirtyInput& rDirty, SIRPagedBVH& rCandidate, SIRMathScratch scratch, SIRBVHUpdateOutput& rOut ) noexcept;
+
+private:
+	SIRBVHRefitCache m_Cache;
+};
+
+#endif // __SIR_BVH_DIRTY_REFIT_H__

@@ -19,11 +19,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <atomic>
 #include <Core/Memory/Allocators/SIRCompactBucketAllocator.h>
 #include <Core/Memory/SIRMemoryManager.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 #include <Core/Memory/SIRMemorySegment.h>
+#include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
 #include <new>
 #include <cstring>
-#include <mutex>
+#include <Core/Platform/Shared/Threading/SIRScopedLock.h>
 
 static thread_local uint8_t s_nBucketThreadMarker = 0;
 static SIRMutex g_BucketRegistryMutex;
@@ -191,23 +192,38 @@ uint64_t SIRCompactBucketAllocator::getRequiredMetadataBytes( uint64_t nSegmentB
 	const uint64_t nStateBytes = 8 + nSlots * sizeof( std::atomic<uint8_t> );
 	const uint64_t nPayload = ( ( nStateBytes + 63 ) & ~63ull ) + ( ( nSlots + 63 ) / 64 ) * sizeof( std::atomic<uint64_t> );
 	const uint64_t nBlockStride = ( nPayload + sizeof( SIRBucketStatePage * ) + 63 ) & ~63ull;
-	// Conservative bound: each active slab can occupy one metadata page;
-	// large permanent blocks may remain cached after a class reassignment.
-	const uint64_t nStates = nSlabs * ( 4096 + sizeof( SIRBucketStatePage ) + ( nBlockStride > 4096 ? nBlockStride : 0 ) );
-	const uint64_t nDesc = nSlabs * ( sizeof( SIRBucketDirectory ) + sizeof( SIRBucketSlab ) );
+	// One recyclable state page (or large block) per active slab, plus
+	// retained large blocks. Descriptor pages are packed and provisioned lazily.
+	const uint64_t nPage = SIRVirtualMemory::getPageSize();
+	if ( nPage < sizeof( SIRBucketSlab ) || nPage < 64 ) {
+		return 0;
+	}
+	const uint64_t nLargeBlock = nBlockStride > nPage - 64 ? SIR_ALIGN_UP( nBlockStride, nPage ) : 0;
+	const uint64_t nStatePerSlab = nPage + nLargeBlock;
+	if ( nSlabs > UINT64_MAX / nStatePerSlab ) {
+		return 0;
+	}
+	const uint64_t nStates = nSlabs * nStatePerSlab;
+	const uint64_t nDescriptorsPerPage = nPage / sizeof( SIRBucketSlab );
+	const uint64_t nDesc = ( ( nSlabs + nDescriptorsPerPage - 1 ) / nDescriptorsPerPage ) * nPage;
 	const uint64_t nClasses = SIRFixedSlotStorage::bucketClassCount( config.nClassProfile );
 	const uint64_t nHeadBytes = ( nClasses * ( 2 * sizeof( uint32_t ) + sizeof( SIRBucketSlab * ) ) + 63 ) & ~63ull;
 	const uint64_t nSeatBytes = nSeats * ( sizeof( SIRBucketSeat ) + sizeof( SIRBucketInbox ) + nHeadBytes );
-	if ( nStates > UINT32_MAX * 64ull || nDesc > UINT64_MAX - nStates || nSeatBytes > UINT64_MAX - nStates - nDesc - 128 ) {
+	const uint64_t nDirtyWords = ( nSlabs + 63 ) / 64;
+	const uint64_t nQueuePerSeat = ( nDirtyWords + ( nDirtyWords + 63 ) / 64 ) * sizeof( std::atomic<uint64_t> );
+	if ( nSeats > UINT64_MAX / nQueuePerSeat ) {
 		return 0;
 	}
-	const uint64_t nDirtySlabWords = ( nSlabs + 63 ) / 64;
-	const uint64_t nDirtyGroups = ( nDirtySlabWords + 63 ) / 64;
-	const uint64_t nQueueBytes = nSeats * ( nDirtySlabWords + nDirtyGroups ) * sizeof( std::atomic<uint64_t> );
-	if ( nQueueBytes > UINT64_MAX - nStates - nDesc - nSeatBytes - 128 ) {
+	const uint64_t nQueueBytes = nSeats * nQueuePerSeat;
+	const uint64_t nControllerBase = nSlabs * sizeof( SIRBucketDirectory ) + nSeatBytes + 6 * 64;
+	if ( nQueueBytes > UINT64_MAX - nControllerBase - nPage ) {
 		return 0;
 	}
-	return nStates + nDesc + nSeatBytes + nQueueBytes + 128;
+	const uint64_t nController = SIR_ALIGN_UP( nControllerBase + nQueueBytes, nPage );
+	if ( nDesc > UINT64_MAX - nStates || nController > UINT64_MAX - nStates - nDesc ) {
+		return 0;
+	}
+	return nController + nStates + nDesc;
 }
 
 bool SIRCompactBucketAllocator::init( SIRMemorySegment *pSegment, const SIRCompactBucketConfig& config )
@@ -216,33 +232,34 @@ bool SIRCompactBucketAllocator::init( SIRMemorySegment *pSegment, const SIRCompa
 		 config.nSlabBytes < config.nMaximumSmallBytes || getRequiredMetadataBytes( pSegment->getReservedBytes(), config ) == 0 ) {
 		return false;
 	}
+	SIRSegmentOwnershipClaim claim( pSegment, this );
+	if ( !claim ) {
+		return false;
+	}
 	SIRMemoryManager *pManager = pSegment->getManager();
 	const uint32_t nSlabs = static_cast<uint32_t>( pSegment->getReservedBytes() / config.nSlabBytes );
 	const uint32_t nMaximumSlots = config.nSlabBytes / config.nAlignment;
 	const uint32_t nClassCount = SIRFixedSlotStorage::bucketClassCount( config.nClassProfile );
 	const uint32_t nHeadStride = ( nClassCount * ( 2 * sizeof( uint32_t ) + sizeof( SIRBucketSlab * ) ) + 63 ) & ~63u;
-	SIRBucketDirectory *pDirectory = ( ( SIRBucketDirectory * )( pManager->allocateMetadata(
-		sizeof( SIRBucketDirectory ) * nSlabs, alignof( SIRBucketDirectory ), pSegment->getDomain()
-	) ) );
-	SIRBucketSeat *pSeats =
-		( ( SIRBucketSeat * )( pManager->allocateMetadata( sizeof( SIRBucketSeat ) * config.nWorkerSeats, alignof( SIRBucketSeat ), pSegment->getDomain() ) ) );
-	SIRBucketInbox *pRemoteInboxes = ( ( SIRBucketInbox * )( pManager->allocateMetadata(
-		sizeof( SIRBucketInbox ) * config.nWorkerSeats, alignof( SIRBucketInbox ), pSegment->getDomain()
-	) ) );
-	uint32_t *pClassHeads =
-		( ( uint32_t * )( pManager->allocateMetadata( static_cast<uint64_t>( nHeadStride ) * config.nWorkerSeats, 64, pSegment->getDomain() ) ) );
-	const uint32_t nDirtySlabWords = ( nSlabs + 63 ) / 64;
+	const uint32_t nDirtySlabWords = static_cast<uint32_t>( ( uint64_t( nSlabs ) + 63 ) / 64 );
 	const uint32_t nDirtyGroups = ( nDirtySlabWords + 63 ) / 64;
-	std::atomic<uint64_t> *pDirtySlabWords = ( ( std::atomic<uint64_t> * )( pManager->allocateMetadata(
-		static_cast<uint64_t>( config.nWorkerSeats ) * nDirtySlabWords * 8, alignof( std::atomic<uint64_t> ), pSegment->getDomain()
-	) ) );
-	std::atomic<uint64_t> *pDirtyGroupWords = ( ( std::atomic<uint64_t> * )( pManager->allocateMetadata(
-		static_cast<uint64_t>( config.nWorkerSeats ) * nDirtyGroups * 8, alignof( std::atomic<uint64_t> ), pSegment->getDomain()
-	) ) );
-	if ( pDirectory == nullptr || pSeats == nullptr || pRemoteInboxes == nullptr || pClassHeads == nullptr || pDirtySlabWords == nullptr ||
-		 pDirtyGroupWords == nullptr ) {
+	const uint64_t nSeatsOffset = SIR_ALIGN_UP( uint64_t( nSlabs ) * sizeof( SIRBucketDirectory ), 64ull );
+	const uint64_t nInboxesOffset = SIR_ALIGN_UP( nSeatsOffset + uint64_t( config.nWorkerSeats ) * sizeof( SIRBucketSeat ), 64ull );
+	const uint64_t nHeadsOffset = SIR_ALIGN_UP( nInboxesOffset + uint64_t( config.nWorkerSeats ) * sizeof( SIRBucketInbox ), 64ull );
+	const uint64_t nDirtyOffset = nHeadsOffset + uint64_t( nHeadStride ) * config.nWorkerSeats;
+	const uint64_t nGroupsOffset = nDirtyOffset + uint64_t( config.nWorkerSeats ) * nDirtySlabWords * sizeof( std::atomic<uint64_t> );
+	const uint64_t nControllerBytes = nGroupsOffset + uint64_t( config.nWorkerSeats ) * nDirtyGroups * sizeof( std::atomic<uint64_t> );
+	uint8_t *pStorage = static_cast<uint8_t *>( pManager->allocateRecyclableMetadata( nControllerBytes, pSegment->getDomain() ) );
+	if ( pStorage == nullptr ) {
 		return false;
 	}
+	SIRBucketDirectory *pDirectory = reinterpret_cast<SIRBucketDirectory *>( pStorage );
+	SIRBucketSeat *pSeats = reinterpret_cast<SIRBucketSeat *>( pStorage + nSeatsOffset );
+	SIRBucketInbox *pRemoteInboxes = reinterpret_cast<SIRBucketInbox *>( pStorage + nInboxesOffset );
+	uint32_t *pClassHeads = reinterpret_cast<uint32_t *>( pStorage + nHeadsOffset );
+	std::atomic<uint64_t> *pDirtySlabWords = reinterpret_cast<std::atomic<uint64_t> *>( pStorage + nDirtyOffset );
+	std::atomic<uint64_t> *pDirtyGroupWords = reinterpret_cast<std::atomic<uint64_t> *>( pStorage + nGroupsOffset );
+	m_nControllerBytes = nControllerBytes;
 	for ( uint32_t i = 0; i < nSlabs; ++i ) {
 		new ( pDirectory + i ) SIRBucketDirectory();
 	}
@@ -292,12 +309,11 @@ bool SIRCompactBucketAllocator::init( SIRMemorySegment *pSegment, const SIRCompa
 	m_pDirectory = pDirectory;
 	m_pSeats = pSeats;
 	m_pRemoteInboxes = pRemoteInboxes;
-	m_pDormantStatePages = nullptr;
 	for ( uint32_t i = 0; i < 32; ++i ) {
 		m_StatePools[i] = {};
 	}
 	// Group metadata blocks by rounded slot count, not payload class.
-	// Large unusual geometries share one permanent backing pool.
+	// Large geometries share one recyclable backing pool.
 	const uint64_t nPageBytes = pManager->getPageSize();
 	for ( uint32_t nClass = 0; nClass < nClassCount; ++nClass ) {
 		const uint32_t nSlots = m_nClassCapacity[nClass];
@@ -309,7 +325,7 @@ bool SIRCompactBucketAllocator::init( SIRMemorySegment *pSegment, const SIRCompa
 		}
 		uint64_t nDirtyOffset = ( 8 + nTierSlots + 63 ) & ~63ull;
 		uint64_t nStride = ( nDirtyOffset + ( ( nTierSlots + 63 ) / 64 ) * 8 + sizeof( SIRBucketStatePage * ) + 63 ) & ~63ull;
-		if ( nStride > nPageBytes ) {
+		if ( nStride > nPageBytes - 64 ) {
 			nTier = 31;
 			nTierSlots = nMaximumSlots;
 			nDirtyOffset = ( 8 + nTierSlots + 63 ) & ~63ull;
@@ -318,7 +334,7 @@ bool SIRCompactBucketAllocator::init( SIRMemorySegment *pSegment, const SIRCompa
 		SIRBucketStatePool& pool = m_StatePools[nTier];
 		pool.nStride = static_cast<uint32_t>( nStride );
 		pool.nDirtyOffset = static_cast<uint32_t>( nDirtyOffset );
-		const uint64_t nSlotsPerPage = nPageBytes / nStride;
+		const uint64_t nSlotsPerPage = ( nPageBytes - 64 ) / nStride;
 		pool.nSlotsPerPage = nTier == 31 ? 0 : static_cast<uint32_t>( nSlotsPerPage > 64 ? 64 : nSlotsPerPage );
 		m_nClassStatePool[nClass] = static_cast<uint8_t>( nTier );
 	}
@@ -334,13 +350,24 @@ bool SIRCompactBucketAllocator::init( SIRMemorySegment *pSegment, const SIRCompa
 	m_nMaximumSlots = nMaximumSlots;
 	m_nSeatCount = config.nWorkerSeats;
 	m_nWarmPerSeat = config.nWarmSlabsPerSeat;
+	if ( config.bRetainActiveClasses && m_nWarmPerSeat != 0 ) {
+		m_nWarmPerSeat = nCount;
+	}
+	if ( m_nWarmPerSeat > nSlabs ) {
+		m_nWarmPerSeat = nSlabs;
+	}
 	uint32_t nShift = 0;
 	while ( ( 1u << nShift ) < m_nSlabBytes ) {
 		++nShift;
 	}
 	m_nSlabShift = nShift;
 	m_nReservedBytes = pSegment->getReservedBytes();
+	m_nNextDormant.store( 0, std::memory_order_relaxed );
+	m_nOrphanCount.store( 0, std::memory_order_relaxed );
+	m_nPressureEpoch.store( 0, std::memory_order_relaxed );
+	m_nNeutralHead = SIR_BUCKET_NONE;
 	m_pSegment = pSegment;
+	claim.retain();
 	return true;
 }
 
@@ -453,29 +480,18 @@ std::atomic<uint64_t> *SIRCompactBucketAllocator::allocateStateBlock( uint32_t n
 		if ( pBlock != nullptr ) {
 			pool.pFreeBlocks = reinterpret_cast<std::atomic<uint64_t> *>( static_cast<uintptr_t>( pBlock[0].load( std::memory_order_relaxed ) ) );
 		} else {
-			pBlock = static_cast<std::atomic<uint64_t> *>( m_pSegment->getManager()->allocateMetadata( pool.nStride, 64, m_pSegment->getDomain() ) );
+			pBlock = static_cast<std::atomic<uint64_t> *>( m_pSegment->getManager()->allocateRecyclableMetadata( pool.nStride, m_pSegment->getDomain() ) );
 		}
 	} else {
 		SIRBucketStatePage *pPage = pool.pPartial;
 		if ( pPage == nullptr ) {
-			pPage = m_pDormantStatePages;
-			if ( pPage != nullptr ) {
-				m_pDormantStatePages = pPage->pNext;
-			} else {
-				pPage = static_cast<SIRBucketStatePage *>(
-					m_pSegment->getManager()->allocateMetadata( sizeof( SIRBucketStatePage ), alignof( SIRBucketStatePage ), m_pSegment->getDomain() )
-				);
-				if ( pPage == nullptr ) {
-					return nullptr;
-				}
-				new ( pPage ) SIRBucketStatePage();
-			}
-			pPage->pBase = static_cast<uint8_t *>( m_pSegment->getManager()->allocateRecyclableMetadataPage( m_pSegment->getDomain() ) );
-			if ( pPage->pBase == nullptr ) {
-				pPage->pNext = m_pDormantStatePages;
-				m_pDormantStatePages = pPage;
+			void *pPageStorage = m_pSegment->getManager()->allocateRecyclableMetadataPage( m_pSegment->getDomain() );
+			if ( pPageStorage == nullptr ) {
 				return nullptr;
 			}
+			static_assert( sizeof( SIRBucketStatePage ) <= 64, "state page header" );
+			pPage = new ( pPageStorage ) SIRBucketStatePage();
+			pPage->pBase = static_cast<uint8_t *>( pPageStorage ) + 64;
 			pPage->nSlots = pool.nSlotsPerPage;
 			pPage->nUsed = 0;
 			pPage->nFreeBits = pPage->nSlots == 64 ? UINT64_MAX : ( 1ull << pPage->nSlots ) - 1ull;
@@ -532,12 +548,11 @@ void SIRCompactBucketAllocator::releaseStateBlock( std::atomic<uint64_t> *pBlock
 	}
 	pPage->nFreeBits |= 1ull << nSlot;
 	--pPage->nUsed;
-	if ( pPage->nUsed == 0 && m_pSegment->getManager()->releaseRecyclableMetadataPage( pPage->pBase, m_pSegment->getDomain() ) ) {
+	if ( pPage->nUsed == 0 ) {
 		unlinkStatePage( pool, pPage );
-		pPage->pBase = nullptr;
-		pPage->nFreeBits = 0;
-		pPage->pNext = m_pDormantStatePages;
-		m_pDormantStatePages = pPage;
+		if ( !m_pSegment->getManager()->releaseRecyclableMetadataPage( pPage, m_pSegment->getDomain() ) ) {
+			linkStatePage( pool, pPage );
+		}
 	}
 }
 
@@ -639,96 +654,98 @@ bool SIRCompactBucketAllocator::fillActive( uint32_t nSeat, uint32_t nClass )
 		seat.pActiveDescriptor[nClass] = loadSlab( nReused );
 		return true;
 	}
-	std::unique_lock<SIRMutex> guard( m_ColdMutex );
-	uint32_t nSlab = SIR_BUCKET_NONE;
-	bool bRetried = false;
-	for ( ;; ) {
-		if ( m_nNeutralHead != SIR_BUCKET_NONE ) {
-			// Prefer a previously class-affine warm slab, looking through at
-			// most eight neutral candidates so this remains bounded cold work.
-			uint32_t nPrevious = SIR_BUCKET_NONE;
-			uint32_t nCandidate = m_nNeutralHead;
-			for ( uint32_t i = 0; i < 8 && nCandidate != SIR_BUCKET_NONE; ++i ) {
-				if ( loadSlab( nCandidate )->nLastClass == nClass ) {
-					break;
+	for ( uint32_t iAttempt = 0; iAttempt < 2; ++iAttempt ) {
+		{
+			SIRScopedLock<SIRMutex> guard( m_ColdMutex );
+			uint32_t nSlab = SIR_BUCKET_NONE;
+			if ( m_nNeutralHead != SIR_BUCKET_NONE ) {
+				// Prefer a previously class-affine warm slab, looking through at
+				// most eight neutral candidates so this remains bounded cold work.
+				uint32_t nPrevious = SIR_BUCKET_NONE;
+				uint32_t nCandidate = m_nNeutralHead;
+				for ( uint32_t i = 0; i < 8 && nCandidate != SIR_BUCKET_NONE; ++i ) {
+					if ( loadSlab( nCandidate )->nLastClass == nClass ) {
+						break;
+					}
+					nPrevious = nCandidate;
+					nCandidate = loadSlab( nCandidate )->nNeutralNext;
 				}
-				nPrevious = nCandidate;
-				nCandidate = loadSlab( nCandidate )->nNeutralNext;
+				if ( nCandidate == SIR_BUCKET_NONE || loadSlab( nCandidate )->nLastClass != nClass ) {
+					nCandidate = m_nNeutralHead;
+					nPrevious = SIR_BUCKET_NONE;
+				}
+				nSlab = nCandidate;
+				if ( nPrevious == SIR_BUCKET_NONE ) {
+					m_nNeutralHead = loadSlab( nSlab )->nNeutralNext;
+				} else {
+					loadSlab( nPrevious )->nNeutralNext = loadSlab( nSlab )->nNeutralNext;
+				}
+			} else if ( m_nNextDormant.load( std::memory_order_relaxed ) < m_nSlabCount ) {
+				nSlab = m_nNextDormant.fetch_add( 1, std::memory_order_release );
 			}
-			if ( nCandidate == SIR_BUCKET_NONE || loadSlab( nCandidate )->nLastClass != nClass ) {
-				nCandidate = m_nNeutralHead;
-				nPrevious = SIR_BUCKET_NONE;
+			if ( nSlab != SIR_BUCKET_NONE ) {
+				SIRBucketSlab *pDescriptor = loadSlab( nSlab );
+				if ( pDescriptor == nullptr ) {
+					const uint32_t nPerPage = static_cast<uint32_t>( m_pSegment->getPageSize() / sizeof( SIRBucketSlab ) );
+					void *pStorage = nullptr;
+					if ( nSlab % nPerPage == 0 ) {
+						pStorage = m_pSegment->getManager()->allocateRecyclableMetadataPage( m_pSegment->getDomain() );
+					} else {
+						pStorage = loadSlab( nSlab - 1 ) + 1;
+					}
+					if ( pStorage == nullptr ) {
+						// A newly selected dormant ID has not been exposed yet.
+						m_nNextDormant.fetch_sub( 1, std::memory_order_relaxed );
+						return false;
+					}
+					pDescriptor = new ( pStorage ) SIRBucketSlab();
+					m_pDirectory[nSlab].pDescriptor.store( pDescriptor, std::memory_order_release );
+				}
+				SIRBucketSlab& slab = *pDescriptor;
+				std::atomic<uint64_t> *pStateBlock = allocateStateBlock( nClass );
+				if ( pStateBlock == nullptr ) {
+					slab.nNeutralNext = m_nNeutralHead;
+					m_nNeutralHead = nSlab;
+					return false;
+				}
+				if ( !slab.bCommitted && !m_pSegment->commit( static_cast<uint64_t>( nSlab ) * m_nSlabBytes, m_nSlabBytes ) ) {
+					releaseStateBlock( pStateBlock, nClass );
+					slab.nNeutralNext = m_nNeutralHead;
+					m_nNeutralHead = nSlab;
+					return false;
+				}
+				slab.nAccessGate.store( SIR_BUCKET_RETIRED, std::memory_order_release );
+				slab.pStates = reinterpret_cast<std::atomic<uint8_t> *>( reinterpret_cast<uint8_t *>( pStateBlock ) + 8 );
+				slab.pDirtyStateWords =
+					( ( std::atomic<uint64_t> * )( reinterpret_cast<uint8_t *>( pStateBlock ) + m_StatePools[m_nClassStatePool[nClass]].nDirtyOffset ) );
+				slab.bCommitted = true;
+				slab.nSeat.store( nSeat, std::memory_order_relaxed );
+				slab.nSeatGeneration.store( seat.nGeneration.load( std::memory_order_relaxed ), std::memory_order_relaxed );
+				slab.nLive = 0;
+				slab.bWarmRetained = false;
+				slab.nFresh.store( 0, std::memory_order_relaxed );
+				slab.nFreeHead = SIR_BUCKET_NONE;
+				slab.nMagazineCount = 0;
+				slab.nNeutralNext = SIR_BUCKET_NONE;
+				slab.nPartialNext = SIR_BUCKET_NONE;
+				slab.nPartialPrev = SIR_BUCKET_NONE;
+				slab.bInPartial = false;
+				slab.nEpoch.fetch_add( 1, std::memory_order_release );
+				slab.nClass.store( nClass, std::memory_order_release );
+				slab.nAccessGate.store( 0, std::memory_order_release );
+				seat.pActive[nClass] = nSlab;
+				seat.pActiveDescriptor[nClass] = pDescriptor;
+				return true;
 			}
-			nSlab = nCandidate;
-			if ( nPrevious == SIR_BUCKET_NONE ) {
-				m_nNeutralHead = loadSlab( nSlab )->nNeutralNext;
-			} else {
-				loadSlab( nPrevious )->nNeutralNext = loadSlab( nSlab )->nNeutralNext;
+			if ( iAttempt != 0 ) {
+				return false;
 			}
-		} else if ( m_nNextDormant.load( std::memory_order_relaxed ) < m_nSlabCount ) {
-			nSlab = m_nNextDormant.fetch_add( 1, std::memory_order_release );
+			// Request donation while locked; perform donation after releasing the cold lock.
+			seat.nPressureSeen = m_nPressureEpoch.fetch_add( 1, std::memory_order_release ) + 1;
 		}
-		if ( nSlab != SIR_BUCKET_NONE ) {
-			break;
-		}
-		if ( bRetried ) {
-			return false;
-		}
-		// No neutral or dormant slabs remain. Ask other owners to donate
-		// at their safe points and reclaim our own empty class immediately.
-		seat.nPressureSeen = m_nPressureEpoch.fetch_add( 1, std::memory_order_release ) + 1;
-		guard.unlock();
 		donateWarm( nSeat, nClass );
-		guard.lock();
-		bRetried = true;
 	}
-
-	SIRBucketSlab *pDescriptor = loadSlab( nSlab );
-	if ( pDescriptor == nullptr ) {
-		void *pStorage = m_pSegment->getManager()->allocateMetadata( sizeof( SIRBucketSlab ), alignof( SIRBucketSlab ), m_pSegment->getDomain() );
-		if ( pStorage == nullptr ) {
-			// A newly selected dormant ID has not been exposed yet.
-			m_nNextDormant.fetch_sub( 1, std::memory_order_relaxed );
-			return false;
-		}
-		pDescriptor = new ( pStorage ) SIRBucketSlab();
-		m_pDirectory[nSlab].pDescriptor.store( pDescriptor, std::memory_order_release );
-	}
-	SIRBucketSlab& slab = *pDescriptor;
-	std::atomic<uint64_t> *pStateBlock = allocateStateBlock( nClass );
-	if ( pStateBlock == nullptr ) {
-		slab.nNeutralNext = m_nNeutralHead;
-		m_nNeutralHead = nSlab;
-		return false;
-	}
-	if ( !slab.bCommitted && !m_pSegment->commit( static_cast<uint64_t>( nSlab ) * m_nSlabBytes, m_nSlabBytes ) ) {
-		releaseStateBlock( pStateBlock, nClass );
-		slab.nNeutralNext = m_nNeutralHead;
-		m_nNeutralHead = nSlab;
-		return false;
-	}
-	slab.nAccessGate.store( SIR_BUCKET_RETIRED, std::memory_order_release );
-	slab.pStates = reinterpret_cast<std::atomic<uint8_t> *>( reinterpret_cast<uint8_t *>( pStateBlock ) + 8 );
-	slab.pDirtyStateWords =
-		( ( std::atomic<uint64_t> * )( reinterpret_cast<uint8_t *>( pStateBlock ) + m_StatePools[m_nClassStatePool[nClass]].nDirtyOffset ) );
-	slab.bCommitted = true;
-	slab.nSeat.store( nSeat, std::memory_order_relaxed );
-	slab.nSeatGeneration.store( seat.nGeneration.load( std::memory_order_relaxed ), std::memory_order_relaxed );
-	slab.nLive = 0;
-	slab.bWarmRetained = false;
-	slab.nFresh.store( 0, std::memory_order_relaxed );
-	slab.nFreeHead = SIR_BUCKET_NONE;
-	slab.nMagazineCount = 0;
-	slab.nNeutralNext = SIR_BUCKET_NONE;
-	slab.nPartialNext = SIR_BUCKET_NONE;
-	slab.nPartialPrev = SIR_BUCKET_NONE;
-	slab.bInPartial = false;
-	slab.nEpoch.fetch_add( 1, std::memory_order_release );
-	slab.nClass.store( nClass, std::memory_order_release );
-	slab.nAccessGate.store( 0, std::memory_order_release );
-	seat.pActive[nClass] = nSlab;
-	seat.pActiveDescriptor[nClass] = pDescriptor;
-	return true;
+	return false;
 }
 
 void *SIRCompactBucketAllocator::alloc( uint32_t nBytes, uint32_t nAlignment )
@@ -1318,6 +1335,9 @@ uint64_t SIRCompactBucketAllocator::trimIdle( void )
 
 uint64_t SIRCompactBucketAllocator::getLiveCount( void ) const
 {
+	if ( m_pSeats == nullptr ) {
+		return 0;
+	}
 	uint64_t nTotal = 0;
 	for ( uint32_t i = 0; i < m_nSeatCount; ++i ) {
 		nTotal += m_pSeats[i].nLive.load( std::memory_order_acquire );
@@ -1338,6 +1358,66 @@ bool SIRCompactBucketAllocator::shutdown( void )
 		if ( m_pSeats[i].nOwnerToken.load( std::memory_order_acquire ) != 0 ) {
 			return false;
 		}
+	}
+	// Shutdown is quiescent: no producers, attached owners or pending frees.
+	const uint32_t nProvisioned = m_nNextDormant.load( std::memory_order_relaxed );
+	for ( uint32_t i = 0; i < nProvisioned; ++i ) {
+		const SIRBucketSlab *pSlab = loadSlab( i );
+		if ( pSlab != nullptr && pSlab->pStates != nullptr ) {
+			return false;
+		}
+	}
+	if ( !m_pSegment->decommit( 0, m_pSegment->getReservedBytes() ) ) {
+		return false;
+	}
+	SIRMemoryManager *pManager = m_pSegment->getManager();
+	const SIRMemoryDomain eDomain = m_pSegment->getDomain();
+	for ( uint32_t i = 0; i < 32; ++i ) {
+		SIRBucketStatePool& pool = m_StatePools[i];
+		while ( pool.pFreeBlocks != nullptr ) {
+			std::atomic<uint64_t> *pBlock = pool.pFreeBlocks;
+			std::atomic<uint64_t> *pNext = reinterpret_cast<std::atomic<uint64_t> *>( static_cast<uintptr_t>( pBlock[0].load( std::memory_order_relaxed ) ) );
+			if ( !pManager->releaseRecyclableMetadata( pBlock, pool.nStride, eDomain ) ) {
+				return false;
+			}
+			pool.pFreeBlocks = pNext;
+		}
+		while ( pool.pPartial != nullptr ) {
+			SIRBucketStatePage *pPage = pool.pPartial;
+			if ( pPage->nUsed != 0 ) {
+				return false;
+			}
+			unlinkStatePage( pool, pPage );
+			if ( !pManager->releaseRecyclableMetadataPage( pPage, eDomain ) ) {
+				linkStatePage( pool, pPage );
+				return false;
+			}
+		}
+	}
+	const uint32_t nPerPage = static_cast<uint32_t>( m_pSegment->getPageSize() / sizeof( SIRBucketSlab ) );
+	for ( uint32_t i = 0; i < nProvisioned; ) {
+		SIRBucketSlab *pPage = loadSlab( i );
+		const uint32_t nCount = nProvisioned - i < nPerPage ? nProvisioned - i : nPerPage;
+		if ( pPage != nullptr && !pManager->releaseRecyclableMetadataPage( pPage, eDomain ) ) {
+			return false;
+		}
+		for ( uint32_t j = 0; j < nCount; ++j ) {
+			m_pDirectory[i + j].pDescriptor.store( nullptr, std::memory_order_relaxed );
+		}
+		i += nCount;
+	}
+	if ( !pManager->releaseRecyclableMetadata( m_pDirectory, m_nControllerBytes, eDomain ) ) {
+		return false;
+	}
+	m_pDirectory = nullptr;
+	m_pSeats = nullptr;
+	m_pRemoteInboxes = nullptr;
+	m_nSeatCount = 0;
+	m_nControllerBytes = 0;
+	m_nNextDormant.store( 0, std::memory_order_relaxed );
+	m_nNeutralHead = SIR_BUCKET_NONE;
+	if ( !m_pSegment->releaseAllocator( this ) ) {
+		return false;
 	}
 	m_pSegment = nullptr;
 	m_pBase = nullptr;

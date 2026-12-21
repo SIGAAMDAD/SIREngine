@@ -62,12 +62,10 @@ public:
 	SIRIniCodec( void ) = delete;
 	~SIRIniCodec( void ) = delete;
 
-	static SIRConfigResult parse(
-		const SIRConfigInput& input,
+	static SIRConfigResult parse( const SIRConfigInput& input,
 		const SIRConfigLimits& limits,
 		const SIRIniStorage& storage,
-		SIRIniParseResult *pResult
-	) noexcept;
+		SIRIniParseResult *pResult ) noexcept;
 	static SIRConfigResult write( const SIRIniEntry *pEntries, uint32_t nCount, const SIRConfigSink& sink, uint64_t nMaxBytes ) noexcept;
 
 protected:

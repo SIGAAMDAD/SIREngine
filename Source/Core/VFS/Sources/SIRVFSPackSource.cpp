@@ -230,6 +230,7 @@ SIRFileResult SIRVFSPackSource::query( const SIRVFSPath& rCanonicalPath, SIRVFSF
 	pInfo->nModifiedNanoseconds = 0;
 	pInfo->bRegularFile = true;
 	pInfo->bDirectory = false;
+	pInfo->bSymlink = false;
 	return SIRFileResult::FileOk;
 }
 
@@ -257,14 +258,14 @@ SIRFileResult SIRVFSPackSource::enumerate( const SIRVFSPath& rCanonicalDirectory
 
 		char szName[64] = {};
 		snprintf(
-			szName, sizeof( szName ), "%llu_%u_%u", static_cast<unsigned long long>( resource.key.nAssetId ), resource.key.nTypeId, resource.key.nVariantId
-		);
+			szName, sizeof( szName ), "%llu_%u_%u", static_cast<unsigned long long>( resource.key.nAssetId ), resource.key.nTypeId, resource.key.nVariantId );
 
 		SIRVFSFileInfo info{};
 		info.nSizeBytes = resource.nLogicalBytes;
 		info.nModifiedNanoseconds = 0;
 		info.bRegularFile = true;
 		info.bDirectory = false;
+		info.bSymlink = false;
 
 		if ( !pfnVisitor( SIRStringView::fromCString( szName ), &info, pContext ) ) {
 			break;

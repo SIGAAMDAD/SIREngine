@@ -1,12 +1,34 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIRSPARSESET_H__
-#define __SIRSPARSESET_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_SPARSESET_H__
+#define __SIR_SPARSESET_H__
+
+#include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+#include <cstdlib>
 
 #include <Core/Containers/Sequences/SIRVector.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 #include <Core/Containers/Sequences/SIRInlineVector.h>
 #include <Core/Containers/Associative/Hashed/SIRFlatHashMap.h>
 #include <type_traits>
@@ -26,15 +48,100 @@ public:
 	{
 		uint32_t iKey;
 		T value;
+
+		static constexpr bool CAN_FALLIBLE_COPY = SIRLifetimeCopyTraits<T>::CAN_COPY && std::is_nothrow_move_constructible<T>::value;
+
+		static bool try_clone_construct( Entry *pDestination, const Entry& rSource ) noexcept
+		{
+			alignas( T ) unsigned char szValue[sizeof( T )];
+			T *pValue = reinterpret_cast<T *>( szValue );
+			if ( !SIRLifetimeCopyTraits<T>::try_construct( pValue, rSource.value ) ) {
+				return false;
+			}
+			::new ( static_cast<void *>( pDestination ) ) Entry{ rSource.iKey, std::move( *pValue ) };
+			pValue->~T();
+			return true;
+		}
 	};
 
-	explicit SIRSparseSet( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRSparseSet( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_sparse( pAllocator ),
 		  m_dense( pAllocator ),
 		  m_sparseFar( pAllocator )
 	{
 		static_assert( std::is_nothrow_move_assignable<T>::value, "Sparse erase needs noexcept moves" );
 	}
+
+	static constexpr bool CAN_FALLIBLE_COPY = Entry::CAN_FALLIBLE_COPY;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRSparseSet, CAN_FALLIBLE_COPY>::Type;
+
+	SIRSparseSet( CopyArgument rOther )
+		: SIRSparseSet( rOther.m_dense.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRSparseSet( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRSparseSet( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRSparseSet& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRSparseSet *pDestination, const SIRSparseSet& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRSparseSet( rSource.m_dense.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRSparseSet();
+		return false;
+	}
+
+	bool try_copy_from( const SIRSparseSet& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRSparseSet replacement( m_dense.get_allocator() );
+		if ( !replacement.m_sparse.try_copy_from( rOther.m_sparse ) ) {
+			return false;
+		}
+		if ( !replacement.m_dense.try_copy_from( rOther.m_dense ) ) {
+			return false;
+		}
+		if ( !replacement.m_sparseFar.try_copy_from( rOther.m_sparseFar ) ) {
+			return false;
+		}
+		replacement.m_nKeyCapacity = rOther.m_nKeyCapacity;
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRSparseSet( SIRSparseSet&& rOther ) noexcept
+		: SIRSparseSet( rOther.m_dense.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRSparseSet& operator=( SIRSparseSet&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_sparse = std::move( rOther.m_sparse );
+			m_dense = std::move( rOther.m_dense );
+			m_sparseFar = std::move( rOther.m_sparseFar );
+			m_nKeyCapacity = std::exchange( rOther.m_nKeyCapacity, 0u );
+		}
+		return *this;
+	}
+
+	~SIRSparseSet( void ) noexcept = default;
+
 
 	uint32_t size( void ) const noexcept
 	{
@@ -46,7 +153,7 @@ public:
 		return m_dense.empty();
 	}
 
-	uint32_t key_capacity( void ) const noexcept
+	constexpr uint32_t key_capacity( void ) const noexcept
 	{
 		return m_nKeyCapacity;
 	}
@@ -79,6 +186,99 @@ public:
 	{
 		const uint32_t nDenseIndex = dense_index( iKey );
 		return nDenseIndex != 0 ? &m_dense[nDenseIndex - 1].value : nullptr;
+	}
+
+	T& at( uint32_t iKey )
+	{
+		T *pValue = find( iKey );
+		if ( pValue == nullptr ) {
+			SIR_ASSERT( pValue != nullptr && "SIRSparseSet::at: key not found" );
+			std::abort();
+		}
+		return *pValue;
+	}
+
+	const T& at( uint32_t iKey ) const
+	{
+		const T *pValue = find( iKey );
+		if ( pValue == nullptr ) {
+			SIR_ASSERT( pValue != nullptr && "SIRSparseSet::at: key not found" );
+			std::abort();
+		}
+		return *pValue;
+	}
+
+	T get_or( uint32_t iKey, const T& rFallback ) const
+	{
+		const T *pValue = find( iKey );
+		return pValue != nullptr ? *pValue : rFallback;
+	}
+
+	T& operator[]( uint32_t iKey )
+	{
+		T *pValue = nullptr;
+		const bool bResult = try_get_or_insert( iKey, &pValue );
+		if ( !bResult ) {
+			SIR_ASSERT( bResult && "SIRSparseSet::operator[]: insertion failed" );
+			std::abort();
+		}
+		return *pValue;
+	}
+
+	bool insert_or_assign( uint32_t iKey, const T& rValue )
+	{
+		T *pValue = find( iKey );
+		if ( pValue != nullptr ) {
+			*pValue = rValue;
+			return true;
+		}
+		return try_emplace( iKey, rValue );
+	}
+
+	using key_type = uint32_t;
+	using mapped_type = T;
+	using value_type = Entry;
+	using size_type = uint32_t;
+	using const_iterator = const Entry *;
+	using iterator = const_iterator;
+
+	const_iterator cbegin( void ) const noexcept
+	{
+		return begin();
+	}
+
+	const_iterator cend( void ) const noexcept
+	{
+		return end();
+	}
+
+	uint32_t count( uint32_t iKey ) const noexcept
+	{
+		return contains( iKey ) ? 1u : 0u;
+	}
+
+	template <typename... Args>
+	bool try_emplace( uint32_t iKey, Args&&...rArgs ) noexcept
+	{
+		static_assert( std::is_nothrow_constructible<T, Args&&...>::value && std::is_nothrow_move_constructible<Entry>::value && std::is_nothrow_destructible<Entry>::value,
+			"Sparse insertion requires nonthrowing construction and destruction" );
+		return emplace( iKey, std::forward<Args>( rArgs )... );
+	}
+
+	bool try_get_or_insert( uint32_t iKey, T **ppValue ) noexcept
+	{
+		if ( ppValue == nullptr ) {
+			return false;
+		}
+		*ppValue = find( iKey );
+		if ( *ppValue != nullptr ) {
+			return true;
+		}
+		if ( !try_emplace( iKey ) ) {
+			return false;
+		}
+		*ppValue = find( iKey );
+		return *ppValue != nullptr;
 	}
 
 	template <typename... Args>
@@ -149,7 +349,7 @@ public:
 	}
 
 private:
-	SIR_FORCEINLINE void erase_dense_index( Index iStored ) noexcept
+	SIR_FORCEINLINE void erase_dense_index( Index iStored )
 	{
 		const uint32_t iDense = iStored - 1;
 		const uint32_t iLast = m_dense.size() - 1;
@@ -160,7 +360,7 @@ private:
 				m_sparse[iMovedKey] = iStored;
 			} else {
 				Index *pFar = m_sparseFar.find( iMovedKey );
-				SIR_ASSERT( pFar != nullptr );
+				SIR_ASSERT( ( pFar != nullptr ) && "SIRSparseSet::erase_dense_index: pFar != nullptr" );
 				*pFar = iStored;
 			}
 		}
@@ -181,8 +381,11 @@ private:
 #if defined( __GNUC__ ) || defined( __clang__ )
 	__attribute__( ( noinline, cold ) )
 #endif
-	bool try_emplace_large( uint32_t iKey, Args&&...args )
+	bool
+	try_emplace_large( uint32_t iKey, Args&&...args ) noexcept
 	{
+		static_assert( std::is_nothrow_constructible<T, Args&&...>::value && std::is_nothrow_move_constructible<Entry>::value && std::is_nothrow_destructible<Entry>::value,
+			"Sparse insertion must construct, move and destroy without throwing" );
 		if ( iKey == UINT32_MAX ) {
 			return false;
 		}
@@ -227,7 +430,8 @@ private:
 #if defined( __GNUC__ ) || defined( __clang__ )
 	__attribute__( ( noinline ) )
 #endif
-	bool expand_compact_plane( uint32_t nRequired )
+	bool
+	expand_compact_plane( uint32_t nRequired )
 	{
 		uint32_t nCapacity = m_sparse.capacity();
 		if ( nCapacity < nRequired ) {
@@ -276,4 +480,4 @@ private:
 	SIRFlatHashMap<uint32_t, Index> m_sparseFar;
 	uint32_t m_nKeyCapacity = 0;
 };
-#endif // __SIRSPARSESET_H__
+#endif // __SIR_SPARSESET_H__

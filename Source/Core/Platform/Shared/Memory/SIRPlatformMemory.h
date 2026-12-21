@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORM_MEMORY_H__
-#define __SIR_PLATFORM_MEMORY_H__
+#ifndef __SIR_PLATFORMMEMORY_H__
+#define __SIR_PLATFORMMEMORY_H__
 
 #include <Core/SIRPCH.h>
 
@@ -86,4 +86,4 @@ public:
 	static bool queryProcess( SIRProcessMemoryStats *pStats ) noexcept;
 };
 
-#endif // __SIR_PLATFORM_MEMORY_H__
+#endif // __SIR_PLATFORMMEMORY_H__

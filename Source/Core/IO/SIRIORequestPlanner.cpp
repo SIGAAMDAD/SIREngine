@@ -26,14 +26,15 @@ SIRIORequestPlanner::SIRIORequestPlanner( void ) noexcept
 	  m_bInitialized( false ),
 	  m_bBuilt( false )
 {
-	for ( uint32_t i = 0; i < 256; ++i )
-		m_aSelectedIndices[i] = 0;
+	memset( m_aSelectedIndices, 0, sizeof( m_aSelectedIndices ) );
 }
 
 SIRIOResult SIRIORequestPlanner::initialize( const SIRIOPlannerConfig& c ) noexcept
 {
-	if ( m_bInitialized || c.pPending == nullptr || c.nPendingCapacity == 0 )
+	if ( m_bInitialized || c.pPending == nullptr || c.nPendingCapacity == 0 ) {
 		return SIRIOResult::InvalidArgument;
+	}
+
 	m_pPending = c.pPending;
 	m_nCapacity = c.nPendingCapacity;
 	m_nMergeGap = c.nMaxMergeGap;
@@ -41,23 +42,28 @@ SIRIOResult SIRIORequestPlanner::initialize( const SIRIOPlannerConfig& c ) noexc
 	m_nCount = 0;
 	m_bBuilt = false;
 	m_bInitialized = true;
+
 	return SIRIOResult::Ok;
 }
 
 SIRIOResult SIRIORequestPlanner::enqueue( const SIRIOPlanInput& i ) noexcept
 {
-	if ( !m_bInitialized || i.pSource == nullptr || i.nBytes == 0 )
+	if ( !m_bInitialized || i.pSource == nullptr || i.nBytes == 0 ) {
 		return SIRIOResult::InvalidArgument;
-	if ( m_nCount == m_nCapacity )
+	}
+	if ( m_nCount == m_nCapacity ) {
 		return SIRIOResult::OutOfCapacity;
+	}
+
 	m_pPending[m_nCount++] = i;
 	return SIRIOResult::Ok;
 }
 
 SIRIOResult SIRIORequestPlanner::buildBatch( const SIRIOBatchBudget& b, SIRIOPlannedBatch *p ) noexcept
 {
-	if ( !m_bInitialized || p == nullptr || p->pRanges == nullptr || p->nCapacity == 0 || m_bBuilt || b.nBytes == 0 || b.nRequests == 0 )
+	if ( !m_bInitialized || p == nullptr || p->pRanges == nullptr || p->nCapacity == 0 || m_bBuilt || b.nBytes == 0 || b.nRequests == 0 ) {
 		return SIRIOResult::InvalidArgument;
+	}
 	uint64_t nBytes = 0;
 	uint32_t n = 0;
 	for ( uint32_t i = 0; i < m_nCount && n < p->nCapacity && n < b.nRequests; ++i ) {

@@ -37,7 +37,7 @@ SIRJobScratchAllocator::SIRJobScratchAllocator( void )
 
 bool SIRJobScratchAllocator::init( SIRMemorySegment *const *ppSegments, uint32_t nSlots )
 {
-	if ( m_pSlots != nullptr || ppSegments == nullptr || nSlots == 0 ) {
+	if ( m_pSlots != nullptr || ppSegments == nullptr || nSlots == 0 || m_nGenerationSeed == 0 ) {
 		return false;
 	}
 	SIRMemoryManager *pManager = SIRMemoryManager::getExclusiveSegmentManager( ppSegments, nSlots );
@@ -45,20 +45,27 @@ bool SIRJobScratchAllocator::init( SIRMemorySegment *const *ppSegments, uint32_t
 		return false;
 	}
 
-	SIRJobSlot *pSlots = ( ( SIRJobSlot * )( pManager->allocateMetadata(
-		static_cast<uint64_t>( nSlots ) * sizeof( SIRJobSlot ), alignof( SIRJobSlot ), ppSegments[0]->getDomain()
-	) ) );
+	SIRJobSlot *pSlots =
+		( ( SIRJobSlot * )( pManager->allocateRecyclableMetadata( static_cast<uint64_t>( nSlots ) * sizeof( SIRJobSlot ), ppSegments[0]->getDomain() ) ) );
 	if ( pSlots == nullptr ) {
 		return false;
 	}
 	for ( uint32_t i = 0; i < nSlots; ++i ) {
 		new ( pSlots + i ) SIRJobSlot();
+		pSlots[i].nGeneration = m_nGenerationSeed;
 		if ( !pSlots[i].Linear.init( ppSegments[i] ) ) {
+			for ( uint32_t j = 0; j < i; ++j ) {
+				pSlots[j].Linear.shutdown();
+				pSlots[j].~SIRJobSlot();
+			}
+			pSlots[i].~SIRJobSlot();
+			pManager->releaseRecyclableMetadata( pSlots, uint64_t( nSlots ) * sizeof( SIRJobSlot ), ppSegments[0]->getDomain() );
 			return false;
 		}
 	}
 	m_pSlots = pSlots;
 	m_nSlotCount = nSlots;
+	m_nPeakUsage.store( 0, std::memory_order_relaxed );
 	return true;
 }
 
@@ -72,8 +79,26 @@ SIRJobScratchToken SIRJobScratchAllocator::beginJob( uint32_t nSlot )
 	if ( !slot.nState.compare_exchange_strong( nExpected, 1, std::memory_order_acq_rel ) ) {
 		return { UINT32_MAX, 0 };
 	}
+	if ( slot.nGeneration == 0 ) {
+		slot.nState.store( 0, std::memory_order_release );
+		return { UINT32_MAX, 0 };
+	}
 	slot.nPeakUsage.store( 0, std::memory_order_relaxed );
 	return { nSlot, slot.nGeneration };
+}
+
+SIRJobScratchToken SIRJobScratchAllocator::beginJobAny( uint64_t nMinimumCapacity )
+{
+	for ( uint32_t i = 0; i < m_nSlotCount; ++i ) {
+		if ( m_pSlots[i].Linear.getCapacity() < nMinimumCapacity ) {
+			continue;
+		}
+		const SIRJobScratchToken token = beginJob( i );
+		if ( token.nGeneration != 0 ) {
+			return token;
+		}
+	}
+	return { UINT32_MAX, 0 };
 }
 
 uint64_t SIRJobScratchAllocator::mark( SIRJobScratchToken token ) const
@@ -84,6 +109,22 @@ uint64_t SIRJobScratchAllocator::mark( SIRJobScratchToken token ) const
 bool SIRJobScratchAllocator::rewind( SIRJobScratchToken token, uint64_t nMark )
 {
 	return isActive( token ) && m_pSlots[token.nSlot].Linear.rewind( nMark );
+}
+
+void *SIRJobScratchAllocator::allocCommitted( SIRJobScratchToken token, size_t nBytes, size_t nAlignment ) noexcept
+{
+	if ( !isActive( token ) ) {
+		return nullptr;
+	}
+	SIRJobSlot& slot = m_pSlots[token.nSlot];
+	void *pMemory = slot.Linear.allocCommitted( nBytes, nAlignment );
+	if ( pMemory != nullptr ) {
+		const uintptr_t nUsed = static_cast<uintptr_t>( slot.Linear.getUsedBytes() );
+		if ( nUsed > slot.nPeakUsage.load( std::memory_order_relaxed ) ) {
+			slot.nPeakUsage.store( nUsed, std::memory_order_relaxed );
+		}
+	}
+	return pMemory;
 }
 
 bool SIRJobScratchAllocator::precommit( SIRJobScratchToken token, uint64_t nBytes )
@@ -135,15 +176,28 @@ bool SIRJobScratchAllocator::shutdown( void )
 			return false;
 		}
 	}
+	SIRMemoryManager *pManager = m_pSlots[0].Linear.getSegment()->getManager();
+	const SIRMemoryDomain eDomain = m_pSlots[0].Linear.getSegment()->getDomain();
+	uint32_t nSeed = m_nGenerationSeed;
+	for ( uint32_t i = 0; i < m_nSlotCount; ++i ) {
+		const uint32_t nGeneration = m_pSlots[i].nGeneration;
+		if ( nGeneration == 0 ) {
+			nSeed = 0;
+		} else if ( nSeed != 0 && nGeneration > nSeed ) {
+			nSeed = nGeneration;
+		}
+	}
 	for ( uint32_t i = 0; i < m_nSlotCount; ++i ) {
 		if ( !m_pSlots[i].Linear.shutdown() ) {
 			return false;
 		}
 		m_pSlots[i].~SIRJobSlot();
 	}
+	const bool bReleased = pManager->releaseRecyclableMetadata( m_pSlots, uint64_t( m_nSlotCount ) * sizeof( SIRJobSlot ), eDomain );
+	m_nGenerationSeed = nSeed;
 	m_pSlots = nullptr;
 	m_nSlotCount = 0;
-	return true;
+	return bReleased;
 }
 
 uint64_t SIRJobScratchAllocator::getPeakUsageBytes( void ) const

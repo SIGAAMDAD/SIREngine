@@ -30,7 +30,7 @@ sir_configure_owned_target(SIRTerrainRegionPersistenceTests)
 
 add_executable(SIREngineLifecycleTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREngineLifecycleTests.cpp)
 target_link_libraries(SIREngineLifecycleTests PRIVATE SIR::Core)
-add_test(NAME core.application.system-lifecycle COMMAND SIREngineLifecycleTests)
+add_test(NAME core.scheduling.timeline-lifecycle COMMAND SIREngineLifecycleTests)
 sir_configure_owned_target(SIREngineLifecycleTests)
 
 add_executable(SIRApplicationTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRApplicationTests.cpp)

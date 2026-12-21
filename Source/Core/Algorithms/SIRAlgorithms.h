@@ -1,11 +1,33 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_ALGORITHMS_H__
 #define __SIR_ALGORITHMS_H__
-#include <Core/Algorithms/SIRBitOps.h>
-#include <Core/SIMD/SIRSIMD.h>
+
 #include <Core/SIRPCH.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+#include <Core/SIMD/SIRSIMDInline.h>
+#include <Core/Base/SIRBitOps.h>
+#include <Core/SIMD/SIRSIMD.h>
+
 #include <Core/Platform/SIRCompiler.h>
 #include <stddef.h>
 #include <type_traits>
@@ -201,13 +223,12 @@ public:
 	{
 		uint32_t i = 0;
 		if ( nCount >= 4 ) {
-			SIRSIMDKernelTable& rKernels = SIRSIMD::getKernels();
 			for ( ; nCount - i >= 4; i += 4 ) {
 				const uint32_t szKeys[4] = { uint32_t( pRecords[i].*Member ),
 					uint32_t( pRecords[i + 1].*Member ),
 					uint32_t( pRecords[i + 2].*Member ),
 					uint32_t( pRecords[i + 3].*Member ) };
-				const uint32_t nMask = rKernels.matchU32Mask( szKeys, 4, nKey );
+				const uint32_t nMask = SIRSIMDInline::matchU32Mask4( szKeys, nKey );
 				if ( nMask != 0 ) {
 					return i + SIRBitOps::firstBit32( nMask );
 				}
@@ -226,13 +247,12 @@ public:
 	{
 		uint32_t i = 0;
 		if ( nCount >= 4 ) {
-			SIRSIMDKernelTable& rKernels = SIRSIMD::getKernels();
 			for ( ; nCount - i >= 4; i += 4 ) {
 				const uint32_t szKeys[4] = { uint32_t( pRecords[i].*Member ),
 					uint32_t( pRecords[i + 1].*Member ),
 					uint32_t( pRecords[i + 2].*Member ),
 					uint32_t( pRecords[i + 3].*Member ) };
-				const uint32_t nMask = rKernels.matchU32Mask( szKeys, 4, uint32_t( nKey ) );
+				const uint32_t nMask = SIRSIMDInline::matchU32Mask4( szKeys, uint32_t( nKey ) );
 				if ( nMask != 0 ) {
 					return i + SIRBitOps::firstBit32( nMask );
 				}
@@ -430,4 +450,4 @@ public:
 		pValues[iParent] = std::move( value );
 	}
 };
-#endif
+#endif // __SIR_ALGORITHMS_H__

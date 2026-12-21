@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_INPUT_BINDING_MAP_H__
-#define __SIR_INPUT_BINDING_MAP_H__
+#ifndef __SIR_INPUTBINDINGMAP_H__
+#define __SIR_INPUTBINDINGMAP_H__
 
 #include <Core/SIRPCH.h>
 
@@ -58,4 +58,4 @@ private:
 	uint32_t m_nCapacity{};
 };
 
-#endif // __SIR_INPUT_BINDING_MAP_H__
+#endif // __SIR_INPUTBINDINGMAP_H__

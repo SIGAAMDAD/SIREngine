@@ -82,9 +82,8 @@ SIRIOResult SIRLinuxIOService::initialize( const SIRLinuxIOConfig& config ) noex
 		m_fnPrepRead = reinterpret_cast<io_uring_prep_read_t>( resolveSymbol( m_pLibUringHandle, "io_uring_prep_read" ) );
 		m_fnPrepReadv = reinterpret_cast<io_uring_prep_readv_t>( resolveSymbol( m_pLibUringHandle, "io_uring_prep_readv" ) );
 
-		if ( m_fnQueueInit == nullptr || m_fnQueueExit == nullptr || m_fnGetSQE == nullptr ||
-			 m_fnSubmit == nullptr || m_fnSubmitAndWait == nullptr || m_fnWaitCQE == nullptr ||
-			 m_fnPeekCQE == nullptr || m_fnCQESeen == nullptr || m_fnPrepRead == nullptr ) {
+		if ( m_fnQueueInit == nullptr || m_fnQueueExit == nullptr || m_fnGetSQE == nullptr || m_fnSubmit == nullptr || m_fnSubmitAndWait == nullptr ||
+			 m_fnWaitCQE == nullptr || m_fnPeekCQE == nullptr || m_fnCQESeen == nullptr || m_fnPrepRead == nullptr ) {
 			// Incomplete symbols, fall back
 			dlclose( m_pLibUringHandle );
 			m_pLibUringHandle = nullptr;
@@ -230,7 +229,8 @@ SIRIOResult SIRLinuxIOService::submitBatch( const SIRIOBatch& batch, SIRIOHandle
 		SIRPlatformFile *pPlatformFile = static_cast<SIRPlatformFile *>( record.request.pSource );
 		int nFd = pPlatformFile->getNativeHandle();
 
-		m_fnPrepRead( pSQE, nFd, record.request.destination.pData, static_cast<unsigned>( record.request.nBytes ), static_cast<off_t>( record.request.nOffset ) );
+		m_fnPrepRead(
+			pSQE, nFd, record.request.destination.pData, static_cast<unsigned>( record.request.nBytes ), static_cast<off_t>( record.request.nOffset ) );
 		pSQE->user_data = record.nUserData;
 	}
 

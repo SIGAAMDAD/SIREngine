@@ -14,6 +14,12 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Platform/Shared/Threading/SIRSemaphore.h>
+#include <limits>
+#if defined(__GLIBC__) && defined(_GNU_SOURCE)
+#if __GLIBC_PREREQ(2, 30)
+#define SIR_SEMAPHORE_MONOTONIC 1
+#endif
+#endif
 
 #include <errno.h>
 #include <semaphore.h>
@@ -94,21 +100,40 @@ SIRSemaphoreResult SIRSemaphore::tryWait( void ) noexcept
 
 SIRSemaphoreResult SIRSemaphore::waitFor( uint32_t nMilliseconds ) noexcept
 {
+	return waitForNanoseconds( uint64_t( nMilliseconds ) * 1000000ULL );
+}
+
+SIRSemaphoreResult SIRSemaphore::waitForNanoseconds( uint64_t nNanoseconds ) noexcept
+{
 	if ( !m_bOpen ) {
 		return SIRSemaphoreResult::SemaphoreClosed;
 	}
-	if ( nMilliseconds == 0 ) {
+	if ( !nNanoseconds ) {
 		return tryWait();
 	}
 	struct timespec deadline{};
-	if ( clock_gettime( CLOCK_REALTIME, &deadline ) != 0 ) {
+#if defined(SIR_SEMAPHORE_MONOTONIC)
+	constexpr clockid_t CLOCK_ID = CLOCK_MONOTONIC;
+#else
+	constexpr clockid_t CLOCK_ID = CLOCK_REALTIME;
+#endif
+	if ( clock_gettime( CLOCK_ID, &deadline ) != 0 ) {
 		return SIRSemaphoreResult::SemaphoreOsError;
 	}
-	const uint64_t nNanoseconds = static_cast<uint64_t>( deadline.tv_nsec ) + ( static_cast<uint64_t>( nMilliseconds ) % 1000 ) * 1000000ULL;
-	deadline.tv_sec += static_cast<time_t>( nMilliseconds / 1000 ) + static_cast<time_t>( nNanoseconds / 1000000000ULL );
-	deadline.tv_nsec = static_cast<long>( nNanoseconds % 1000000000ULL );
+	const uint64_t nTail = uint64_t( deadline.tv_nsec ) + nNanoseconds % 1000000000ULL;
+	const uint64_t nSeconds = nNanoseconds / 1000000000ULL + nTail / 1000000000ULL;
+	if ( nSeconds > uint64_t( std::numeric_limits<time_t>::max() ) - uint64_t( deadline.tv_sec ) ) {
+		return SIRSemaphoreResult::SemaphoreInvalidArgument;
+	}
+	deadline.tv_sec += static_cast<time_t>( nSeconds );
+	deadline.tv_nsec = static_cast<long>( nTail % 1000000000ULL );
 	for ( ;; ) {
-		if ( sem_timedwait( &m_Semaphore, &deadline ) == 0 ) {
+#if defined(SIR_SEMAPHORE_MONOTONIC)
+		const int nResult = sem_clockwait( &m_Semaphore, CLOCK_ID, &deadline );
+#else
+		const int nResult = sem_timedwait( &m_Semaphore, &deadline );
+#endif
+		if ( nResult == 0 ) {
 			return SIRSemaphoreResult::SemaphoreOk;
 		}
 		if ( errno == ETIMEDOUT ) {

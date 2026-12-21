@@ -16,10 +16,10 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Strings/Storage/SIRVirtualStringArena.h>
 #include <Core/Algorithms/SIRMemoryOps.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Base/SIRAssertCore.h>
+#include <Core/Algorithms/SIRStringOps.h>
 
-#include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
+#include <Core/Memory/SIRMemorySegment.h>
 
 SIRVirtualStringArena::~SIRVirtualStringArena() noexcept
 {
@@ -45,45 +45,88 @@ size_t SIRVirtualStringArena::getReservedBytes( void ) const noexcept
 
 bool SIRVirtualStringArena::tryInitialize( uint32_t nCapacity ) noexcept
 {
-	if ( m_pBytes != nullptr ) {
+	return try_initialize( getDefaultAllocator(), nCapacity );
+}
+
+bool SIRVirtualStringArena::try_initialize( const SIRContainerAllocator *pAllocator, uint32_t nCapacity ) noexcept
+{
+	if ( m_nCapacity != 0 || nCapacity == 0 ) {
 		return false;
 	}
-	const size_t nPage = SIRVirtualMemory::getPageSize();
-	const size_t nGranularity = SIRVirtualMemory::getAllocationGranularity();
-	if ( nPage == 0 || nGranularity == 0 || nCapacity == 0 ) {
+	void *pMemory = nullptr;
+	if ( !SIRRawStorage::tryAllocate( pAllocator, nCapacity, alignof( char ), &pMemory ) ) {
 		return false;
 	}
-	const size_t nUnit = nGranularity > nPage ? nGranularity : nPage;
-	if ( static_cast<size_t>( nCapacity ) > SIZE_MAX - ( nUnit - 1 ) ) {
-		return false;
-	}
-	const size_t nReserve = ( static_cast<size_t>( nCapacity ) + nUnit - 1 ) / nUnit * nUnit;
-	void *pBytes = SIRVirtualMemory::reserve( nReserve );
-	if ( pBytes == nullptr ) {
-		return false;
-	}
-	m_pBytes = static_cast<char *>( pBytes );
-	m_nReserved = nReserve;
+
+	m_pAllocator = pAllocator;
+	m_pBytes = static_cast<char *>( pMemory );
 	m_nCapacity = nCapacity;
-	m_nPage = nPage;
+	m_nReserved = nCapacity;
+	m_nCommitted = nCapacity;
+	return true;
+}
+
+bool SIRVirtualStringArena::try_initialize( SIRMemorySegment *pSegment, uint32_t nCapacity ) noexcept
+{
+	if ( m_nCapacity != 0 || pSegment == nullptr || nCapacity == 0 ) {
+		return false;
+	}
+	SIRSegmentOwnershipClaim claim( pSegment, this );
+	if ( !claim || pSegment->getCommittedBytes() != 0 ) {
+		return false;
+	}
+	const uint64_t nPage = pSegment->getPageSize();
+	uint64_t nReserve = 0;
+	if ( nPage == 0 || !SIRArithmeticOps::roundUpMultiple( uint64_t( nCapacity ), nPage, &nReserve ) ) {
+		return false;
+	}
+	if ( nReserve > SIZE_MAX || nReserve > pSegment->getReservedBytes() ) {
+		return false;
+	}
+
+	m_pSegment = pSegment;
+	m_pBytes = static_cast<char *>( pSegment->getBase() );
+	m_nReserved = static_cast<size_t>( nReserve );
+	m_nCapacity = nCapacity;
+	m_nPage = static_cast<size_t>( nPage );
+	claim.retain();
+	return true;
+}
+
+bool SIRVirtualStringArena::ensureBacking( uint32_t nEnd ) noexcept
+{
+	if ( nEnd <= m_nCommitted ) {
+		return true;
+	}
+	if ( m_pSegment != nullptr ) {
+		const size_t nRequired = ( static_cast<size_t>( nEnd ) - 1 ) / m_nPage * m_nPage + m_nPage;
+		if ( !m_pSegment->commit( m_nCommitted, nRequired - m_nCommitted ) ) {
+			return false;
+		}
+		m_nCommitted = nRequired;
+		return true;
+	}
+
+	void *pMemory = nullptr;
+	if ( !SIRRawStorage::tryAllocate( m_pAllocator, m_nCapacity, alignof( char ), &pMemory ) ) {
+		return false;
+	}
+	m_pBytes = static_cast<char *>( pMemory );
+	m_nCommitted = m_nCapacity;
 	return true;
 }
 
 bool SIRVirtualStringArena::trySave( SIRStringView input, SIRStringView& output ) noexcept
 {
-	if ( m_pBytes == nullptr || !SIRStringOps::isValid( input ) ) {
+	if ( m_nCapacity == 0 || !SIRStringOps::isValid( input ) ) {
 		return false;
 	}
 	if ( input.getSize() >= m_nCapacity - m_nUsed ) {
 		return false;
 	}
 	const uint32_t nEnd = m_nUsed + input.getSize() + 1;
-	const size_t nRequired = ( static_cast<size_t>( nEnd ) - 1 ) / m_nPage * m_nPage + m_nPage;
-	if ( nRequired > m_nCommitted ) {
-		if ( !SIRVirtualMemory::commit( m_pBytes + m_nCommitted, nRequired - m_nCommitted ) ) {
-			return false;
-		}
-		m_nCommitted = nRequired;
+	if ( !ensureBacking( nEnd ) ) {
+		return false;
 	}
 	char *pDestination = m_pBytes + m_nUsed;
 	if ( input.getSize() != 0 ) {
@@ -98,8 +141,13 @@ bool SIRVirtualStringArena::trySave( SIRStringView input, SIRStringView& output 
 bool SIRVirtualStringArena::tryReset( bool bDecommit ) noexcept
 {
 	if ( bDecommit && m_nCommitted != 0 ) {
-		if ( !SIRVirtualMemory::decommit( m_pBytes, m_nCommitted ) ) {
-			return false;
+		if ( m_pSegment != nullptr ) {
+			if ( !m_pSegment->decommit( 0, m_nCommitted ) ) {
+				return false;
+			}
+		} else {
+			SIRRawStorage::deallocate( m_pAllocator, m_pBytes, m_nCapacity, alignof( char ) );
+			m_pBytes = nullptr;
 		}
 		m_nCommitted = 0;
 	}
@@ -109,9 +157,15 @@ bool SIRVirtualStringArena::tryReset( bool bDecommit ) noexcept
 
 bool SIRVirtualStringArena::tryRelease( void ) noexcept
 {
-	if ( m_pBytes != nullptr && !SIRVirtualMemory::release( m_pBytes, m_nReserved ) ) {
+	if ( !tryReset( true ) ) {
 		return false;
 	}
+	if ( m_pSegment != nullptr && !m_pSegment->releaseAllocator( this ) ) {
+		return false;
+	}
+
+	m_pSegment = nullptr;
+	m_pAllocator = nullptr;
 	m_pBytes = nullptr;
 	m_nUsed = 0;
 	m_nCapacity = 0;

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_WINDOWS_GAME_INPUT_BACKEND_H__
-#define __SIR_WINDOWS_GAME_INPUT_BACKEND_H__
+#ifndef __SIR_WINDOWSGAMEINPUTBACKEND_H__
+#define __SIR_WINDOWSGAMEINPUTBACKEND_H__
 
 #include <Core/SIRPCH.h>
 
@@ -65,14 +65,12 @@ public:
 private:
 	static constexpr uint32_t HISTORY_BUDGET = 64;
 
-	static void CALLBACK onDeviceChanged(
-		GameInput::v1::GameInputCallbackToken nToken,
+	static void CALLBACK onDeviceChanged( GameInput::v1::GameInputCallbackToken nToken,
 		void *pContext,
 		GameInput::v1::IGameInputDevice *pDevice,
 		uint64_t nTimestamp,
 		GameInput::v1::GameInputDeviceStatus eCurrent,
-		GameInput::v1::GameInputDeviceStatus ePrevious
-	) noexcept;
+		GameInput::v1::GameInputDeviceStatus ePrevious ) noexcept;
 	void enqueueDevice( void *pDevice ) noexcept;
 	void consumeDeviceChanges( SIRInputService& service ) noexcept;
 	int32_t findDevice( const void *pDevice ) const noexcept;
@@ -91,4 +89,4 @@ private:
 	std::atomic<bool> m_bOverflow;
 };
 
-#endif // __SIR_WINDOWS_GAME_INPUT_BACKEND_H__
+#endif // __SIR_WINDOWSGAMEINPUTBACKEND_H__

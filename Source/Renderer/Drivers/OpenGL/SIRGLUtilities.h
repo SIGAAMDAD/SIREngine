@@ -32,9 +32,14 @@ class SIRGLUtilities
 public:
 	SIRGLUtilities( void ) = delete;
 
-	static GLint toGLFilter( SIRRenderFilter eFilter, SIRRenderMipFilter eMipFilter ) noexcept;
-	static GLint toGLFilter( SIRRenderTextureFilter eFilter ) noexcept;
-	static GLenum toGLFormat( SIRRenderFormat eFormat ) noexcept;
+	static GLenum toGLFilter( const SIRRenderFilter eFilter, const SIRRenderMipFilter eMipFilter ) noexcept;
+	static GLenum toGLFilter( const SIRRenderFilter eFilter ) noexcept;
+	static GLenum toGLFilter( const SIRRenderTextureFilter eFilter ) noexcept;
+	static GLenum toGLFormat( const SIRRenderFormat eFormat ) noexcept;
+	static GLenum toGLWrap( const SIRRenderAddressMode eAddressMode ) noexcept;
+	static GLenum toGLCompareFunc( const SIRRenderCompareOp eCompareOp ) noexcept;
+	static GLenum toGLStencilOp( const SIRRenderStencilOp eStencilOp ) noexcept;
+	static GLbitfield toGLBufferMask( const SIRRenderBufferMask eMask ) noexcept;
 };
 
 #endif // __SIR_GL_UTILITIES_H__

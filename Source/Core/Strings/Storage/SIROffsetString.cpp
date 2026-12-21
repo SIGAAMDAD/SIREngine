@@ -14,19 +14,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Strings/Storage/SIROffsetString.h>
-#include <Core/Strings/SIRStringOps.h>
-
-bool SIROffsetString::tryResolve( SIRStringView table, SIRStringView& view ) const noexcept
-{
-	if ( !SIRStringOps::isValid( table ) || m_iOffset > table.getSize() ) {
-		return false;
-	}
-	if ( m_nBytes > table.getSize() - m_iOffset ) {
-		return false;
-	}
-	view = { table.getData() == nullptr ? nullptr : table.getData() + m_iOffset, m_nBytes };
-	return true;
-}
+#include <Core/Algorithms/SIRStringOps.h>
 
 bool SIROffsetString::tryFromBoundaries( uint32_t iBegin, uint32_t iEnd, SIROffsetString& output ) noexcept
 {

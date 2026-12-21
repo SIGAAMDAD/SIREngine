@@ -13,17 +13,19 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_REGION_CSR_GRAPH_H__
-#define __SIR_REGION_CSR_GRAPH_H__
+#ifndef __SIR_REGIONCSRGRAPH_H__
+#define __SIR_REGIONCSRGRAPH_H__
 
 #include <Core/SIRPCH.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
 #include <Core/Containers/Graphs/SIRMutableCSRGraph.h>
-#include <Core/Containers/Detail/SIRConcurrentRingOps.h>
+#include <Core/Containers/Detail/SIRConcurrentStorage.h>
 
 // Row regions have independent fixed edge budgets and compaction pools.
 // Cross-region destinations are global IDs. Unused budget cannot migrate.
@@ -33,10 +35,83 @@ class SIRRegionCSRGraph
 public:
 	using Region = SIRMutableCSRGraphStorage<Coalescing>;
 
-	explicit SIRRegionCSRGraph( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRRegionCSRGraph( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Regions( pAllocator )
 	{
 	}
+
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRRegionCSRGraph, CAN_FALLIBLE_COPY>::Type;
+
+	SIRRegionCSRGraph( CopyArgument rOther )
+		: SIRRegionCSRGraph( rOther.m_Regions.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRRegionCSRGraph( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRRegionCSRGraph( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRRegionCSRGraph& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRRegionCSRGraph *pDestination, const SIRRegionCSRGraph& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRRegionCSRGraph( rSource.m_Regions.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRRegionCSRGraph();
+		return false;
+	}
+
+	bool try_copy_from( const SIRRegionCSRGraph& rOther ) noexcept
+	{
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRRegionCSRGraph replacement( m_Regions.get_allocator() );
+		if ( rOther.m_Regions.size() && !replacement.m_Regions.initialize( rOther.m_Regions.size(), m_Regions.get_allocator() ) ) {
+			return false;
+		}
+		for ( uint32_t i = 0; i < rOther.m_Regions.size(); ++i ) {
+			if ( !replacement.m_Regions[i].try_copy_from( rOther.m_Regions[i] ) ) {
+				return false;
+			}
+		}
+		replacement.m_nRows = rOther.m_nRows;
+		replacement.m_nShift = rOther.m_nShift;
+		replacement.m_nVertices = rOther.m_nVertices;
+		*this = std::move( replacement );
+		return true;
+	}
+
+	SIRRegionCSRGraph( SIRRegionCSRGraph&& rOther ) noexcept
+		: SIRRegionCSRGraph( rOther.m_Regions.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRRegionCSRGraph& operator=( SIRRegionCSRGraph&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_Regions.clear();
+			m_Regions.swap_quiescent( rOther.m_Regions );
+			m_nRows = std::exchange( rOther.m_nRows, 0u );
+			m_nShift = std::exchange( rOther.m_nShift, 0u );
+			m_nVertices = std::exchange( rOther.m_nVertices, 0u );
+		}
+		return *this;
+	}
+
+	~SIRRegionCSRGraph( void ) noexcept = default;
+
 
 	bool initialize( uint32_t nVertices, uint32_t nRowsPerRegion, SIRSpan<const uint32_t> rBudgets ) noexcept
 	{
@@ -67,7 +142,12 @@ public:
 		return true;
 	}
 
-	uint32_t vertex_count( void ) const noexcept
+	constexpr bool empty( void ) const noexcept
+	{
+		return vertex_count() == 0;
+	}
+
+	constexpr uint32_t vertex_count( void ) const noexcept
 	{
 		return m_nVertices;
 	}
@@ -83,7 +163,7 @@ public:
 
 	bool try_insert_edge( uint32_t iSource, uint32_t iDestination ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( iSource < m_nVertices, false );
+		SIR_CONTAINER_TRY_REQUIRE( iSource < m_nVertices, false );
 		return m_Regions[iSource >> m_nShift].try_insert_edge( iSource & ( m_nRows - 1 ), iDestination );
 	}
 
@@ -121,7 +201,7 @@ public:
 
 	bool try_compact_region( uint32_t iRegion ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( iRegion < m_Regions.size(), false );
+		SIR_CONTAINER_TRY_REQUIRE( iRegion < m_Regions.size(), false );
 		return m_Regions[iRegion].try_compact();
 	}
 
@@ -132,4 +212,4 @@ private:
 	uint32_t m_nVertices = 0;
 };
 
-#endif // __SIR_REGION_CSR_GRAPH_H__
+#endif // __SIR_REGIONCSRGRAPH_H__

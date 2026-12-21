@@ -29,29 +29,31 @@ SIRThreadWatchdog::~SIRThreadWatchdog() noexcept
 	SIR_CHECK( shutdown() );
 }
 
-uint64_t SIRThreadWatchdog::now() noexcept
+uint64_t SIRThreadWatchdog::now( void ) noexcept
 {
 	return static_cast<uint64_t>( std::chrono::duration_cast<std::chrono::milliseconds>( std::chrono::steady_clock::now().time_since_epoch() ).count() );
 }
 
-bool SIRThreadWatchdog::initialize() noexcept
+bool SIRThreadWatchdog::initialize( void ) noexcept
 {
 	if ( m_bRunning.load() || m_Config.nThreadCapacity == 0 || m_Config.nPollMilliseconds == 0 ) {
 		return false;
 	}
-	if ( m_Slots.initialize( m_Config.nThreadCapacity ) != true ) {
+	if ( !m_Slots.initialize( m_Config.nThreadCapacity ) ) {
 		return false;
 	}
+
 	m_bRunning.store( true );
 	if ( m_Thread.start( &SIRThreadWatchdog::worker, this ) ) {
 		return true;
 	}
+
 	m_bRunning.store( false );
 	m_Slots.clear();
 	return false;
 }
 
-bool SIRThreadWatchdog::shutdown() noexcept
+bool SIRThreadWatchdog::shutdown( void ) noexcept
 {
 	m_bRunning.store( false );
 	if ( !m_Thread.join() ) {
@@ -129,11 +131,12 @@ void SIRThreadWatchdog::worker( void *pContext ) noexcept
 	static_cast<SIRThreadWatchdog *>( pContext )->run();
 }
 
-void SIRThreadWatchdog::run() noexcept
+void SIRThreadWatchdog::run( void ) noexcept
 {
 	while ( m_bRunning.load() ) {
 		for ( uint32_t i = 0; i < m_Slots.size(); ++i ) {
-			uint64_t nThreadId = 0, nElapsed = 0;
+			uint64_t nThreadId = 0;
+			uint64_t nElapsed = 0;
 			{
 				const SIRScopedLock<SIRMutex> guard( m_Mutex );
 				SIRSlot& r = m_Slots[i];

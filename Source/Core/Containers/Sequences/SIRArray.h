@@ -1,17 +1,23 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_ARRAY_H__
 #define __SIR_ARRAY_H__
 
-#include <Core/Algorithms/SIRAlgorithms.h>
 #include <Core/SIRPCH.h>
-#include <Core/Containers/Detail/SIRSequenceOps.h>
-#include <Core/Containers/Detail/SIRSequenceAccess.h>
-#include <Core/Containers/Detail/SIRIndexViewOps.h>
-#include <iterator>
-#include <type_traits>
-#include <utility>
+
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
@@ -19,24 +25,30 @@
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <cstdlib>
+
+#include <Core/Algorithms/SIRAlgorithms.h>
+
+#include <iterator>
+#include <Core/Base/SIRIndexViewOps.h>
+#include <type_traits>
+#include <utility>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <assert.h>
 #include <stddef.h>
 
 template <typename T, auto nExtent, size_t N = SIRTemplateExtent<nExtent>::template as<size_t>()>
-class SIRArray : public SIRSequenceEnds<SIRArray<T, nExtent, N>, T>
+class SIRArray
 {
 	static_assert( N == SIRTemplateExtent<nExtent>::template as<size_t>(), "Array capacity is determined by its extent argument" );
 
 public:
+	using reverse_iterator = std::reverse_iterator<T *>;
+	using const_reverse_iterator = std::reverse_iterator<const T *>;
 	using size_type = size_t;
-
-	constexpr bool empty( void ) const noexcept
-	{
-		return size() == 0;
-	}
-
 	using value_type = T;
 	using difference_type = ptrdiff_t;
 	using const_reference = const T&;
@@ -46,24 +58,102 @@ public:
 	using pointer = T *;
 	using iterator = pointer;
 
-	T *try_front( void ) noexcept
+	constexpr SIRArray( void ) = default;
+	constexpr SIRArray( const SIRArray& rOther ) = default;
+	constexpr SIRArray( SIRArray&& rOther ) = default;
+	constexpr SIRArray& operator=( const SIRArray& rOther ) = default;
+	constexpr SIRArray& operator=( SIRArray&& rOther ) = default;
+	~SIRArray( void ) = default;
+
+	constexpr reverse_iterator rbegin( void ) noexcept
 	{
-		return try_at( 0 );
+		return reverse_iterator( end() );
 	}
 
-	T *try_back( void ) noexcept
+	constexpr reverse_iterator rend( void ) noexcept
 	{
-		return empty() ? nullptr : try_at( size() - 1 );
+		return reverse_iterator( begin() );
 	}
 
-	const T *try_front( void ) const noexcept
+	constexpr const_reverse_iterator rbegin( void ) const noexcept
 	{
-		return try_at( 0 );
+		return const_reverse_iterator( end() );
 	}
 
-	const T *try_back( void ) const noexcept
+	constexpr const_reverse_iterator rend( void ) const noexcept
 	{
-		return empty() ? nullptr : try_at( size() - 1 );
+		return const_reverse_iterator( begin() );
+	}
+
+	constexpr const_reverse_iterator crbegin( void ) const noexcept
+	{
+		return rbegin();
+	}
+
+	constexpr const_reverse_iterator crend( void ) const noexcept
+	{
+		return rend();
+	}
+
+	constexpr const T *cbegin( void ) const noexcept
+	{
+		return begin();
+	}
+
+	constexpr const T *cend( void ) const noexcept
+	{
+		return end();
+	}
+
+	constexpr T& front( void )
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRArray::front: !empty()" );
+		return *data();
+	}
+
+	constexpr T& back( void )
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRArray::back: !empty()" );
+		return data()[size() - 1];
+	}
+
+	constexpr const T& front( void ) const
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRArray::front: !empty()" );
+		return *data();
+	}
+
+	constexpr const T& back( void ) const
+	{
+		SIR_ASSERT( ( !empty() ) && "SIRArray::back: !empty()" );
+		return data()[size() - 1];
+	}
+
+
+	constexpr bool empty( void ) const noexcept
+	{
+		return size() == 0;
+	}
+
+
+	constexpr bool try_front( T *& rpValue ) noexcept
+	{
+		return try_at( 0, rpValue );
+	}
+
+	constexpr bool try_back( T *& rpValue ) noexcept
+	{
+		return try_at( empty() ? size() : size() - 1, rpValue );
+	}
+
+	constexpr bool try_front( const T *& rpValue ) const noexcept
+	{
+		return try_at( 0, rpValue );
+	}
+
+	constexpr bool try_back( const T *& rpValue ) const noexcept
+	{
+		return try_at( empty() ? size() : size() - 1, rpValue );
 	}
 
 	constexpr size_t size( void ) const noexcept
@@ -106,26 +196,46 @@ public:
 		return m_szData;
 	}
 
-	constexpr T *try_at( size_t iIndex ) noexcept
+	constexpr bool try_at( size_t iIndex, T *& rpValue ) noexcept
 	{
-		return iIndex < N ? m_szData + iIndex : nullptr;
+		rpValue = iIndex < N ? m_szData + iIndex : nullptr;
+		return rpValue != nullptr;
 	}
 
-	constexpr const T *try_at( size_t iIndex ) const noexcept
+	constexpr bool try_at( size_t iIndex, const T *& rpValue ) const noexcept
 	{
-		return iIndex < N ? m_szData + iIndex : nullptr;
+		rpValue = iIndex < N ? m_szData + iIndex : nullptr;
+		return rpValue != nullptr;
 	}
 
-	constexpr T& operator[]( size_t iIndex ) noexcept
+	constexpr T& operator[]( size_t iIndex )
 	{
-		SIR_ASSERT( iIndex < N );
+		SIR_ASSERT( ( iIndex < N ) && "SIRArray::operator[]: iIndex < N" );
 		return m_szData[iIndex];
 	}
 
-	constexpr const T& operator[]( size_t iIndex ) const noexcept
+	constexpr T& at( size_t iIndex )
 	{
-		SIR_ASSERT( iIndex < N );
+		if ( !( iIndex < N ) ) {
+			SIR_ASSERT( iIndex < N && "SIRArray::at: index out of range" );
+			std::abort();
+		}
+		return ( *this )[iIndex];
+	}
+
+	constexpr const T& operator[]( size_t iIndex ) const
+	{
+		SIR_ASSERT( ( iIndex < N ) && "SIRArray::operator[]: iIndex < N" );
 		return m_szData[iIndex];
+	}
+
+	constexpr const T& at( size_t iIndex ) const
+	{
+		if ( !( iIndex < N ) ) {
+			SIR_ASSERT( iIndex < N && "SIRArray::at: index out of range" );
+			std::abort();
+		}
+		return ( *this )[iIndex];
 	}
 
 	constexpr T *begin( void ) noexcept
@@ -156,18 +266,14 @@ private:
 
 // Zero-sized arrays have no live elements or hidden dummy object.
 template <typename T, auto nExtent>
-class SIRArray<T, nExtent, 0> : public SIRSequenceAccess<SIRArray<T, nExtent, 0>, T>
+class SIRArray<T, nExtent, 0>
 {
 	static_assert( SIRTemplateExtent<nExtent>::template as<size_t>() == 0, "Zero-size specialization requires zero extent" );
 
 public:
+	using reverse_iterator = std::reverse_iterator<T *>;
+	using const_reverse_iterator = std::reverse_iterator<const T *>;
 	using size_type = size_t;
-
-	constexpr bool empty( void ) const noexcept
-	{
-		return size() == 0;
-	}
-
 	using value_type = T;
 	using difference_type = ptrdiff_t;
 	using const_reference = const T&;
@@ -176,6 +282,60 @@ public:
 	using reference = T&;
 	using pointer = T *;
 	using iterator = pointer;
+
+	constexpr SIRArray( void ) = default;
+	constexpr SIRArray( const SIRArray& rOther ) = default;
+	constexpr SIRArray( SIRArray&& rOther ) = default;
+	constexpr SIRArray& operator=( const SIRArray& rOther ) = default;
+	constexpr SIRArray& operator=( SIRArray&& rOther ) = default;
+	~SIRArray( void ) = default;
+
+	constexpr reverse_iterator rbegin( void ) noexcept
+	{
+		return reverse_iterator( end() );
+	}
+
+	constexpr reverse_iterator rend( void ) noexcept
+	{
+		return reverse_iterator( begin() );
+	}
+
+	constexpr const_reverse_iterator rbegin( void ) const noexcept
+	{
+		return const_reverse_iterator( end() );
+	}
+
+	constexpr const_reverse_iterator rend( void ) const noexcept
+	{
+		return const_reverse_iterator( begin() );
+	}
+
+	constexpr const_reverse_iterator crbegin( void ) const noexcept
+	{
+		return rbegin();
+	}
+
+	constexpr const_reverse_iterator crend( void ) const noexcept
+	{
+		return rend();
+	}
+
+	constexpr const T *cbegin( void ) const noexcept
+	{
+		return begin();
+	}
+
+	constexpr const T *cend( void ) const noexcept
+	{
+		return end();
+	}
+
+
+	constexpr bool empty( void ) const noexcept
+	{
+		return size() == 0;
+	}
+
 
 	constexpr size_t capacity( void ) const noexcept
 	{
@@ -187,11 +347,11 @@ public:
 		return 0;
 	}
 
-	void swap( SIRArray& ) noexcept
+	constexpr void swap( SIRArray& ) noexcept
 	{
 	}
 
-	void fill( const T& ) noexcept
+	constexpr void fill( const T& ) noexcept
 	{
 	}
 
@@ -205,42 +365,56 @@ public:
 		return 0;
 	}
 
-	T *data( void ) noexcept
+	constexpr T *data( void ) noexcept
 	{
 		return nullptr;
 	}
 
-	const T *data( void ) const noexcept
+	constexpr const T *data( void ) const noexcept
 	{
 		return nullptr;
 	}
 
-	T *try_at( size_t ) noexcept
+	T& at( size_t )
+	{
+		SIR_ASSERT( false && "SIRArray::at: zero extent" );
+		std::abort();
+	}
+
+	const T& at( size_t ) const
+	{
+		SIR_ASSERT( false && "SIRArray::at: zero extent" );
+		std::abort();
+	}
+
+	constexpr bool try_at( size_t, T *& rpValue ) noexcept
+	{
+		rpValue = nullptr;
+		return rpValue != nullptr;
+	}
+
+	constexpr bool try_at( size_t, const T *& rpValue ) const noexcept
+	{
+		rpValue = nullptr;
+		return rpValue != nullptr;
+	}
+
+	constexpr T *begin( void ) noexcept
 	{
 		return nullptr;
 	}
 
-	const T *try_at( size_t ) const noexcept
+	constexpr const T *begin( void ) const noexcept
 	{
 		return nullptr;
 	}
 
-	T *begin( void ) noexcept
+	constexpr T *end( void ) noexcept
 	{
 		return nullptr;
 	}
 
-	const T *begin( void ) const noexcept
-	{
-		return nullptr;
-	}
-
-	T *end( void ) noexcept
-	{
-		return nullptr;
-	}
-
-	const T *end( void ) const noexcept
+	constexpr const T *end( void ) const noexcept
 	{
 		return nullptr;
 	}

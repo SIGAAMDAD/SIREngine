@@ -13,17 +13,23 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONCURRENT_EPOCH_SNAPSHOT_H__
-#define __SIR_CONCURRENT_EPOCH_SNAPSHOT_H__
+#ifndef __SIR_CONCURRENTEPOCHSNAPSHOT_H__
+#define __SIR_CONCURRENTEPOCHSNAPSHOT_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
+#include <Core/Base/SIRAssertCore.h>
+#include <Core/Containers/Detail/SIRConcurrentStorage.h>
 #include <Core/Containers/Detail/SIRConcurrentRingOps.h>
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+
+
 
 // One publisher, pre-registered exclusive reader IDs. Three owner slots.
 // A reader announces a full generation before confirming publication. SC
@@ -49,7 +55,10 @@ public:
 			  m_pValue( rOther.m_pValue )
 		{
 			rOther.m_pEpoch = nullptr;
+			rOther.m_pValue = nullptr;
 		}
+
+		ReadGuard& operator=( ReadGuard&& ) = delete;
 
 		~ReadGuard() noexcept
 		{
@@ -58,9 +67,9 @@ public:
 			}
 		}
 
-		const T& get( void ) const noexcept
+		const T& get( void ) const
 		{
-			SIR_ASSERT( m_pEpoch != nullptr );
+			SIR_ASSERT( ( m_pEpoch != nullptr ) && "SIRConcurrentEpochSnapshot::get: m_pEpoch != nullptr" );
 			return *m_pValue;
 		}
 
@@ -82,7 +91,7 @@ public:
 		const T *m_pValue;
 	};
 
-	explicit SIRConcurrentEpochSnapshot( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRConcurrentEpochSnapshot( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Slots( pAllocator ),
 		  m_Readers( pAllocator )
 	{
@@ -90,6 +99,9 @@ public:
 
 	SIRConcurrentEpochSnapshot( const SIRConcurrentEpochSnapshot& ) = delete;
 	SIRConcurrentEpochSnapshot& operator=( const SIRConcurrentEpochSnapshot& ) = delete;
+	SIRConcurrentEpochSnapshot( SIRConcurrentEpochSnapshot&& ) = delete;
+	SIRConcurrentEpochSnapshot& operator=( SIRConcurrentEpochSnapshot&& ) = delete;
+	~SIRConcurrentEpochSnapshot( void ) = default;
 
 	bool initialize( uint32_t nReaders ) noexcept
 	{
@@ -107,11 +119,13 @@ public:
 	}
 
 	// Exactly one outstanding guard per reader ID, valid until destruction.
-	ReadGuard acquire_read( uint32_t iReader ) const noexcept
+	ReadGuard acquire_read( uint32_t iReader ) const
 	{
-		SIR_ASSERT( iReader < m_Readers.size() );
+		SIR_ASSERT( ( iReader < m_Readers.size() ) && "SIRConcurrentEpochSnapshot::acquire_read: iReader < m_Readers.size()" );
 		std::atomic<uint64_t>& rEpoch = m_Readers[iReader].nEpoch;
-		SIR_ASSERT( rEpoch.load( std::memory_order_relaxed ) == INACTIVE );
+		SIR_ASSERT(
+			( rEpoch.load( std::memory_order_relaxed ) == INACTIVE ) &&
+			"SIRConcurrentEpochSnapshot::acquire_read: rEpoch.load( std::memory_order_relaxed ) == INACTIVE" );
 		for ( ;; ) {
 			const uint64_t nEpoch = m_nPublished.load( std::memory_order_seq_cst );
 			rEpoch.store( nEpoch, std::memory_order_seq_cst );
@@ -125,7 +139,7 @@ public:
 	// Retired slot contents are swapped back into the caller on reuse.
 	bool try_publish( T& rReplacement ) noexcept
 	{
-		SIR_CONTAINER_REQUIRE( m_Slots.size() == 3, false );
+		SIR_CONTAINER_TRY_REQUIRE( m_Slots.size() == 3, false );
 		const uint64_t nCurrent = m_nPublished.load( std::memory_order_seq_cst );
 		if ( nCurrent >= UINT64_MAX - 8 ) {
 			return false;
@@ -151,6 +165,11 @@ private:
 			: Value( pAllocator )
 		{
 		}
+		Slot( const Slot& ) = delete;
+		Slot& operator=( const Slot& ) = delete;
+		Slot( Slot&& ) = delete;
+		Slot& operator=( Slot&& ) = delete;
+		~Slot( void ) = default;
 
 		T Value;
 		uint64_t nEpoch = INACTIVE;
@@ -158,6 +177,13 @@ private:
 
 	struct alignas( SIRConcurrentRingOps::CACHE_LINE ) Reader
 	{
+		Reader( void ) noexcept = default;
+		Reader( const Reader& ) = delete;
+		Reader& operator=( const Reader& ) = delete;
+		Reader( Reader&& ) = delete;
+		Reader& operator=( Reader&& ) = delete;
+		~Reader( void ) = default;
+
 		mutable std::atomic<uint64_t> nEpoch{ INACTIVE };
 	};
 
@@ -179,4 +205,4 @@ private:
 	alignas( SIRConcurrentRingOps::CACHE_LINE ) std::atomic<uint64_t> m_nPublished{ 0 };
 };
 
-#endif // __SIR_CONCURRENT_EPOCH_SNAPSHOT_H__
+#endif // __SIR_CONCURRENTEPOCHSNAPSHOT_H__

@@ -1,8 +1,20 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIR_PAGE_TABLE_H__
-#define __SIR_PAGE_TABLE_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_PAGETABLE_H__
+#define __SIR_PAGETABLE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -13,7 +25,7 @@
 // clang-format on
 
 #include <Core/Containers/Associative/Hashed/SIRDirectIntegerSentinelMap.h>
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 
 // Dense virtual-page IDs index a contiguous physical-page array. The all-ones
 // value denotes an unmapped page; physical storage and synchronization belong
@@ -22,22 +34,81 @@ template <typename PageType = uint16_t, bool SentinelSlot = true, bool TrackCoun
 class SIRPageTable
 {
 public:
-	static_assert(
-		std::is_same<PageType, uint8_t>::value || std::is_same<PageType, uint16_t>::value || std::is_same<PageType, uint32_t>::value ||
-			std::is_same<PageType, uint64_t>::value,
-		"Page IDs require an unsigned 8, 16, 32 or 64-bit integer"
-	);
+	constexpr const SIRContainerAllocator *get_allocator( void ) const noexcept
+	{
+		return m_pages.get_allocator();
+	}
+
+	static_assert( std::is_same<PageType, uint8_t>::value || std::is_same<PageType, uint16_t>::value || std::is_same<PageType, uint32_t>::value ||
+					   std::is_same<PageType, uint64_t>::value,
+		"Page IDs require an unsigned 8, 16, 32 or 64-bit integer" );
 	static constexpr PageType INVALID_PAGE = static_cast<PageType>( -1 );
 
-	explicit SIRPageTable( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRPageTable( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_pages( pAllocator )
 	{
 	}
 
-	SIRPageTable( const SIRPageTable& ) = delete;
-	SIRPageTable& operator=( const SIRPageTable& ) = delete;
-	SIRPageTable( SIRPageTable&& ) noexcept = default;
-	SIRPageTable& operator=( SIRPageTable&& ) noexcept = default;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRPageTable, CAN_FALLIBLE_COPY>::Type;
+
+	SIRPageTable( CopyArgument rOther )
+		: SIRPageTable( rOther.m_pages.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRPageTable( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRPageTable( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRPageTable& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRPageTable *pDestination, const SIRPageTable& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRPageTable( rSource.m_pages.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRPageTable();
+		return false;
+	}
+
+	bool try_copy_from( const SIRPageTable& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRPageTable replacement( m_pages.get_allocator() );
+		if ( !replacement.m_pages.try_copy_from( rOther.m_pages ) ) {
+			return false;
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRPageTable( SIRPageTable&& rOther ) noexcept
+		: SIRPageTable( rOther.m_pages.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRPageTable& operator=( SIRPageTable&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_pages = std::move( rOther.m_pages );
+		}
+		return *this;
+	}
+
+	~SIRPageTable( void ) noexcept = default;
+
 
 	bool initialize( uint32_t nVirtualPages ) noexcept
 	{
@@ -54,7 +125,12 @@ public:
 		return m_pages.erase( iVirtualPage );
 	}
 
-	SIR_FORCEINLINE PageType resolve( uint32_t iVirtualPage ) const noexcept
+	SIR_FORCEINLINE constexpr PageType operator[]( uint32_t iVirtualPage ) const noexcept
+	{
+		return resolve( iVirtualPage );
+	}
+
+	SIR_FORCEINLINE constexpr PageType resolve( uint32_t iVirtualPage ) const noexcept
 	{
 		return m_pages.get_or_empty( iVirtualPage );
 	}
@@ -84,7 +160,7 @@ public:
 		m_pages.erase_mapped_unchecked( iPage );
 	}
 
-	SIR_FORCEINLINE bool is_mapped( uint32_t iVirtualPage ) const noexcept
+	SIR_FORCEINLINE constexpr bool is_mapped( uint32_t iVirtualPage ) const noexcept
 	{
 		return resolve( iVirtualPage ) != INVALID_PAGE;
 	}
@@ -100,17 +176,17 @@ public:
 		return m_pages.try_set_range( iFirst, rValues );
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_pages.size();
 	}
 
-	uint32_t capacity( void ) const noexcept
+	constexpr uint32_t capacity( void ) const noexcept
 	{
 		return m_pages.capacity();
 	}
 
-	bool empty( void ) const noexcept
+	constexpr bool empty( void ) const noexcept
 	{
 		return size() == 0;
 	}
@@ -134,4 +210,4 @@ private:
 	SIRDirectIntegerSentinelMap<PageType, INVALID_PAGE, uint32_t, SentinelSlot, TrackCount, CountShards> m_pages;
 };
 
-#endif // __SIR_PAGE_TABLE_H__
+#endif // __SIR_PAGETABLE_H__

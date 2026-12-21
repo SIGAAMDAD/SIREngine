@@ -17,8 +17,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Memory/Allocators/SIRFrameAllocator.h>
 #include <Core/Memory/SIRMemoryManager.h>
 #include <Core/Memory/SIRMemorySegment.h>
+#include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
 
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 
 SIRFrameSlot::SIRFrameSlot( void )
 	: nEpoch( 0 ),
@@ -42,7 +43,7 @@ uint64_t SIRFrameAllocator::getRequiredMetadataBytes( uint32_t nSlotCount )
 		return 0;
 	}
 
-	return static_cast<uint64_t>( nSlotCount ) * sizeof( SIRFrameSlot );
+	return SIR_ALIGN_UP( uint64_t( nSlotCount ) * sizeof( SIRFrameSlot ), SIRVirtualMemory::getPageSize() );
 }
 
 bool SIRFrameAllocator::init( SIRMemorySegment *const *ppSegments, uint32_t nSlotCount, uint64_t nCommitIncrementBytes )
@@ -69,7 +70,7 @@ bool SIRFrameAllocator::init( SIRMemorySegment *const *ppSegments, uint32_t nSlo
 	}
 
 	const uint64_t nBytes = getRequiredMetadataBytes( nSlotCount );
-	void *pStorage = pManager->allocateMetadata( nBytes, alignof( SIRFrameSlot ), ppSegments[0]->getDomain() );
+	void *pStorage = pManager->allocateRecyclableMetadata( nBytes, ppSegments[0]->getDomain() );
 	if ( pStorage == nullptr ) {
 		return false;
 	}
@@ -85,7 +86,7 @@ bool SIRFrameAllocator::init( SIRMemorySegment *const *ppSegments, uint32_t nSlo
 				pSlots[j].~SIRFrameSlot();
 			}
 			pSlots[i].~SIRFrameSlot();
-			// Bump-only manager metadata remains consumed on failure.
+			pManager->releaseRecyclableMetadata( pSlots, nBytes, ppSegments[0]->getDomain() );
 			return false;
 		}
 	}
@@ -106,11 +107,20 @@ bool SIRFrameAllocator::beginEpoch( uint64_t nEpoch, uint64_t nCompletedEpoch )
 		return false;
 	}
 
-	const uint32_t nSlot = static_cast<uint32_t>( nEpoch % m_nSlotCount );
-	SIRFrameSlot& slot = m_pSlots[nSlot];
-	if ( slot.bInFlight && slot.nEpoch > nCompletedEpoch ) {
-		return false;
+	uint32_t nSlot = static_cast<uint32_t>( nEpoch % m_nSlotCount );
+	if ( m_pSlots[nSlot].bInFlight && m_pSlots[nSlot].nEpoch > nCompletedEpoch ) {
+		uint32_t i = 0;
+		for ( ; i < m_nSlotCount; ++i ) {
+			if ( !m_pSlots[i].bInFlight || m_pSlots[i].nEpoch <= nCompletedEpoch ) {
+				nSlot = i;
+				break;
+			}
+		}
+		if ( i == m_nSlotCount ) {
+			return false;
+		}
 	}
+	SIRFrameSlot& slot = m_pSlots[nSlot];
 
 	// Successful beginEpoch reclaims all completed prior epochs. reset keeps
 	// committed pages warm and is constant-time.
@@ -118,9 +128,11 @@ bool SIRFrameAllocator::beginEpoch( uint64_t nEpoch, uint64_t nCompletedEpoch )
 		return false;
 	}
 
-	for ( uint32_t i = 0; i < m_nSlotCount; ++i ) {
-		if ( m_pSlots[i].bInFlight && m_pSlots[i].nEpoch <= nCompletedEpoch ) {
-			m_pSlots[i].bInFlight = false;
+	if ( nCompletedEpoch != m_nCompletedEpoch ) {
+		for ( uint32_t i = 0; i < m_nSlotCount; ++i ) {
+			if ( m_pSlots[i].bInFlight && m_pSlots[i].nEpoch <= nCompletedEpoch ) {
+				m_pSlots[i].bInFlight = false;
+			}
 		}
 	}
 
@@ -160,9 +172,11 @@ bool SIRFrameAllocator::releaseCompleted( uint64_t nCompletedEpoch )
 		return false;
 	}
 
-	for ( uint32_t i = 0; i < m_nSlotCount; ++i ) {
-		if ( m_pSlots[i].bInFlight && m_pSlots[i].nEpoch <= nCompletedEpoch ) {
-			m_pSlots[i].bInFlight = false;
+	if ( nCompletedEpoch != m_nCompletedEpoch ) {
+		for ( uint32_t i = 0; i < m_nSlotCount; ++i ) {
+			if ( m_pSlots[i].bInFlight && m_pSlots[i].nEpoch <= nCompletedEpoch ) {
+				m_pSlots[i].bInFlight = false;
+			}
 		}
 	}
 	m_nCompletedEpoch = nCompletedEpoch;
@@ -204,6 +218,8 @@ bool SIRFrameAllocator::shutdown( void )
 			return false;
 		}
 	}
+	SIRMemoryManager *pManager = m_pSlots[0].Linear.getSegment()->getManager();
+	const SIRMemoryDomain eDomain = m_pSlots[0].Linear.getSegment()->getDomain();
 	for ( uint32_t i = 0; i < m_nSlotCount; ++i ) {
 		if ( !m_pSlots[i].Linear.reset( false ) || !m_pSlots[i].Linear.shutdown() ) {
 			return false;
@@ -212,6 +228,7 @@ bool SIRFrameAllocator::shutdown( void )
 	for ( uint32_t i = 0; i < m_nSlotCount; ++i ) {
 		m_pSlots[i].~SIRFrameSlot();
 	}
+	const bool bReleased = pManager->releaseRecyclableMetadata( m_pSlots, getRequiredMetadataBytes( m_nSlotCount ), eDomain );
 	++m_nLifetimeGeneration;
 	m_pSlots = nullptr;
 	m_nSlotCount = 0;
@@ -219,7 +236,7 @@ bool SIRFrameAllocator::shutdown( void )
 	m_nCompletedEpoch = 0;
 	m_nActiveSlot = SIR_FRAME_INVALID_SLOT;
 	m_pActiveLinear = nullptr;
-	return true;
+	return bReleased;
 }
 
 uint64_t SIRFrameAllocator::getLifetimeGeneration( void ) const

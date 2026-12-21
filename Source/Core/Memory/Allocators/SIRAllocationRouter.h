@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ALLOCATION_ROUTER_H__
-#define __SIR_ALLOCATION_ROUTER_H__
+#ifndef __SIR_ALLOCATIONROUTER_H__
+#define __SIR_ALLOCATIONROUTER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -73,32 +73,36 @@ struct SIRAllocationRouterConfig
 	uint32_t nLargeMinimumBytes;
 	bool bUseReclaimableSmall;
 	bool bUseTLSFMedium;
+	bool bAllowCapacityBorrowing = true;
 };
 
 // Optional, fixed dispatch. Backend access follows each backend's ownership
 // contract; route statistics are maintained by the owning thread.
-// No allocation-owner discovery or heap fallback.
+// Optional fallback between arbitrary-lifetime backends; records the actual owner.
 // Job/frame lifetime allocations are reclaimed only by their epoch owner.
 class SIRAllocationRouter
 {
 public:
 	SIRAllocationRouter( void );
 	bool init( const SIRAllocationRouterConfig& config );
-	bool alloc(
-		uint32_t nBytes,
+	bool alloc( uint32_t nBytes,
 		uint32_t nAlignment,
 		SIRRoutedAllocation *pResult,
 		SIRAllocationLifetime nLifetime = SIRAllocationLifetime::LifetimeArbitrary,
-		SIRJobScratchToken job = { UINT32_MAX, 0 }
-	);
+		SIRJobScratchToken job = { UINT32_MAX, 0 } );
 	bool free( SIRRoutedAllocation *pAllocation );
+	// Owner-thread phase switch. In frame execution, arbitrary allocation is
+	// denied and transient allocation cannot grow committed backing.
+	bool setFrameExecution( bool bEnabled ) noexcept;
 	uint64_t getRoutedCount( SIRRoutingBacking backing ) const;
 
 private:
+	static bool validateBackends( const SIRAllocationRouterConfig& config );
 	SIRAllocationRouterConfig m_Config;
 	uint64_t m_nCounts[static_cast<size_t>( SIRRoutingBacking::RouteFrame ) + 1];
 	uintptr_t m_nOwnerToken;
 	bool m_bInitialized;
+	bool m_bFrameExecution = false;
 };
 
-#endif // __SIR_ALLOCATION_ROUTER_H__
+#endif // __SIR_ALLOCATIONROUTER_H__

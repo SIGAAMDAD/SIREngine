@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_JOB_IO_SERVICE_H__
-#define __SIR_JOB_IO_SERVICE_H__
+#ifndef __SIR_JOBIOSERVICE_H__
+#define __SIR_JOBIOSERVICE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -55,4 +55,4 @@ private:
 	SIRMutex m_Mutex;
 };
 
-#endif // __SIR_JOB_IO_SERVICE_H__
+#endif // __SIR_JOBIOSERVICE_H__

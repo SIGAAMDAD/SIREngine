@@ -20,12 +20,23 @@ of merchantability, fitness for a particular purpose and noninfringement.
 static std::atomic<SIRLogCategoryBase *> g_pCategories{ nullptr };
 
 SIRLogCategoryBase::SIRLogCategoryBase( SIRStringView name, SIRLogSeverity eDefault, SIRLogSeverity eMinimum ) noexcept
-	: m_Name( name ), m_Default( eDefault ), m_Minimum( std::max( eMinimum, SIR_LOG_COMPILED_MINIMUM ) ), m_Severity( m_Default ), m_BootDefault( m_Default ), m_LastEnabled( m_Default == SIRLogSeverity::LogOff ? SIRLogSeverity::LogTrace : m_Default )
+	: m_Name( name ),
+	  m_Default( eDefault ),
+	  m_Minimum( std::max( eMinimum, SIR_LOG_COMPILED_MINIMUM ) ),
+	  m_Severity( m_Default ),
+	  m_BootDefault( m_Default ),
+	  m_LastEnabled( m_Default == SIRLogSeverity::LogOff ? SIRLogSeverity::LogTrace : m_Default )
 {
 	m_pNext = g_pCategories.load( std::memory_order_relaxed );
-	while ( !g_pCategories.compare_exchange_weak( m_pNext, this, std::memory_order_release, std::memory_order_relaxed ) ) {}
+	while ( !g_pCategories.compare_exchange_weak( m_pNext, this, std::memory_order_release, std::memory_order_relaxed ) ) {
+	}
 }
-SIRLogCategoryBase *SIRLogCategoryBase::first() noexcept { return g_pCategories.load( std::memory_order_acquire ); }
+
+SIRLogCategoryBase *SIRLogCategoryBase::first() noexcept
+{
+	return g_pCategories.load( std::memory_order_acquire );
+}
+
 bool SIRLogCategoryBase::setSeverity( SIRLogSeverity eSeverity ) noexcept
 {
 	if ( eSeverity > SIRLogSeverity::LogOff ) {
@@ -37,6 +48,7 @@ bool SIRLogCategoryBase::setSeverity( SIRLogSeverity eSeverity ) noexcept
 	}
 	return true;
 }
+
 bool SIRLogCategoryBase::setBootSeverity( SIRLogSeverity eSeverity ) noexcept
 {
 	if ( !setSeverity( eSeverity ) ) {

@@ -13,11 +13,11 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRBitOps.h>
 #include <Core/Memory/Allocators/SIRMediumPageAllocator.h>
 #include <Core/Memory/SIRMemorySegment.h>
 #include <Core/Memory/SIRMemoryManager.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 #include <cstring>
 #include <new>
 
@@ -35,7 +35,7 @@ SIRMediumPageAllocator::SIRMediumPageAllocator( void )
 	: m_pSegment( nullptr ),
 	  m_pBase( nullptr ),
 	  m_pExtents( nullptr ),
-	  m_pLiveStarts( nullptr ),
+	  m_pLiveGroups( nullptr ),
 	  m_nExtentBytes( 0 ),
 	  m_nExtentCount( 0 ),
 	  m_nLive( 0 )
@@ -44,28 +44,58 @@ SIRMediumPageAllocator::SIRMediumPageAllocator( void )
 
 bool SIRMediumPageAllocator::init( SIRMemorySegment *pSegment, uint32_t nExtentBytes )
 {
+	return init( pSegment, nExtentBytes, SIRSmallBlockHeap::AUTO_RESERVE );
+}
+
+bool SIRMediumPageAllocator::init( SIRMemorySegment *pSegment, uint32_t nExtentBytes, uint32_t nSmallReserveBytes, const SIRSmallBlockHeapConfig& config )
+{
 	if ( m_pSegment != nullptr || pSegment == nullptr || !SIR_IS_POWER_OF_TWO( nExtentBytes ) || nExtentBytes < 4096 ||
 		 nExtentBytes < pSegment->getPageSize() || nExtentBytes % pSegment->getPageSize() != 0 || pSegment->getReservedBytes() == 0 ||
 		 pSegment->getReservedBytes() % nExtentBytes != 0 || pSegment->getReservedBytes() / 16 > UINT32_MAX ) {
 		return false;
 	}
-	const uint32_t nCount = static_cast<uint32_t>( pSegment->getReservedBytes() / nExtentBytes );
-	const uint64_t nUnits = pSegment->getReservedBytes() / 16;
-	const uint64_t nDescriptorBytes = static_cast<uint64_t>( nCount ) * sizeof( SIRMediumPageExtent );
-	const uint64_t nBitBytes = ( SIR_ROUND_UP_MULTIPLE( nUnits, 64ull ) / 64 ) * sizeof( uint64_t );
-	// Exact bins cover normal extent geometry (up to 256 KiB). Larger
-	// extents use eight logarithmic subdivisions per power of two.
-	m_nExactBins = nExtentBytes / 16 < 16384 ? nExtentBytes / 16 : 16384;
-	m_nBinCount = m_nExactBins + 1 + ( nExtentBytes > 262144 ? 256 : 0 );
+	SIRSegmentOwnershipClaim claim( pSegment, this );
+	if ( !claim ) {
+		return false;
+	}
+	uint64_t nCapacity = pSegment->getReservedBytes();
+	if ( nCapacity <= UINT32_MAX ) {
+		uint32_t nUsable = m_SmallHeap.initEmbedded( pSegment, nSmallReserveBytes, config );
+		if ( nSmallReserveBytes == SIRSmallBlockHeap::AUTO_RESERVE && nUsable != 0 && nUsable % nExtentBytes != 0 ) {
+			nUsable = m_SmallHeap.initEmbedded( pSegment, 0, config );
+			m_SmallHeap.m_nAutomaticPrefix = 0;
+		}
+		if ( nUsable == 0 || nUsable % nExtentBytes != 0 ) {
+			return false;
+		}
+		nCapacity = nUsable;
+	} else if ( nSmallReserveBytes != SIRSmallBlockHeap::AUTO_RESERVE && nSmallReserveBytes != 0 ) {
+		return false;
+	}
+	const uint32_t nCount = static_cast<uint32_t>( nCapacity / nExtentBytes );
+	const bool bAutoSmallReserve = nSmallReserveBytes == SIRSmallBlockHeap::AUTO_RESERVE;
+	const uint64_t nFullCapacity = bAutoSmallReserve ? pSegment->getReservedBytes() : nCapacity;
+	const uint32_t nExtentCapacity = static_cast<uint32_t>( nFullCapacity / nExtentBytes );
+	const uint64_t nUnits = nFullCapacity / 16;
+	const uint64_t nDescriptorBytes = static_cast<uint64_t>( nExtentCapacity ) * sizeof( SIRMediumPageExtent );
+	const uint64_t nExtentWords = nExtentBytes / 1024;
+	const uint64_t nPageWords = pSegment->getPageSize() / sizeof( uint64_t );
+	m_nLiveGroupWords = static_cast<uint32_t>( nExtentWords > nPageWords ? nExtentWords : nPageWords );
+	m_nLiveGroupShift = SIRBitOps::firstBit32( m_nLiveGroupWords );
+	m_nLiveGroupCount = static_cast<uint32_t>( ( nUnits / 64 + m_nLiveGroupWords - 1 ) / m_nLiveGroupWords );
+	const uint64_t nGroupBytes = uint64_t( m_nLiveGroupCount ) * sizeof( SIRLiveGroup );
+	// Exact bins through 64 KiB; larger blocks use logarithmic classes.
+	m_nExactBins = nExtentBytes / 16 < 4096 ? nExtentBytes / 16 : 4096;
+	m_nBinCount = m_nExactBins + 1 + ( nExtentBytes > 65536 ? 256 : 0 );
 	m_nBinWords = ( m_nBinCount + 63 ) / 64;
 	m_nSummaryWords = ( m_nBinWords + 63 ) / 64;
 	const uint64_t nIndexBytes = uint64_t( m_nBinWords + m_nSummaryWords ) * sizeof( uint64_t ) + uint64_t( m_nBinCount ) * sizeof( uint32_t );
-	void *pMetadata = pSegment->getManager()->allocateMetadata( nDescriptorBytes + nBitBytes + nIndexBytes, alignof( uint64_t ), pSegment->getDomain() );
+	void *pMetadata = pSegment->getManager()->allocateRecyclableMetadata( nDescriptorBytes + nGroupBytes + nIndexBytes, pSegment->getDomain() );
 	if ( pMetadata == nullptr ) {
 		return false;
 	}
-	m_pLiveStarts = reinterpret_cast<uint64_t *>( static_cast<uint8_t *>( pMetadata ) + nDescriptorBytes );
-	m_pBinBits = reinterpret_cast<uint64_t *>( static_cast<uint8_t *>( pMetadata ) + nDescriptorBytes + nBitBytes );
+	m_pLiveGroups = reinterpret_cast<SIRLiveGroup *>( static_cast<uint8_t *>( pMetadata ) + nDescriptorBytes );
+	m_pBinBits = reinterpret_cast<uint64_t *>( static_cast<uint8_t *>( pMetadata ) + nDescriptorBytes + nGroupBytes );
 	m_pBinSummary = m_pBinBits + m_nBinWords;
 	m_pBinHeads = reinterpret_cast<uint32_t *>( m_pBinSummary + m_nSummaryWords );
 	std::memset( m_pBinHeads, 0xff, m_nBinCount * sizeof( uint32_t ) );
@@ -75,7 +105,10 @@ bool SIRMediumPageAllocator::init( SIRMemorySegment *pSegment, uint32_t nExtentB
 	m_pBase = static_cast<uint8_t *>( pSegment->getBase() );
 	m_pExtents = static_cast<SIRMediumPageExtent *>( pMetadata );
 	m_nExtentCount = nCount;
-	m_nCapacity = pSegment->getReservedBytes();
+	m_nExtentCapacity = nExtentCapacity;
+	m_bAutoSmallReserve = bAutoSmallReserve;
+	m_nCapacity = nCapacity;
+	m_bSmallLane = nCapacity < pSegment->getReservedBytes();
 	m_nPageBytes = pSegment->getPageSize();
 	m_nPendingExtent = SIR_NONE;
 	m_nDeferred = 0;
@@ -88,9 +121,10 @@ bool SIRMediumPageAllocator::init( SIRMemorySegment *pSegment, uint32_t nExtentB
 	for ( uint32_t n = nExtentBytes; n > 1; n >>= 1 ) {
 		++m_nExtentShift;
 	}
-	for ( uint32_t i = 0; i < nCount; ++i ) {
+	for ( uint32_t i = 0; i < nExtentCapacity; ++i ) {
 		m_pExtents[i] = { 0, 0, 0, false };
 	}
+	claim.retain();
 	return true;
 }
 
@@ -146,15 +180,48 @@ SIRBlock *SIRMediumPageAllocator::blockFromIndex( uint32_t nIndex ) const
 	return m_ExternalHeaders.get( nGlobal, reinterpret_cast<SIRBlock *>( m_pBase + nGlobal ) );
 }
 
+SIRMediumPageAllocator::SIRLiveGroup& SIRMediumPageAllocator::liveGroup( uint32_t nExtent ) const noexcept
+{
+	return m_pLiveGroups[( uint64_t( nExtent ) << ( m_nExtentShift - 10 ) ) >> m_nLiveGroupShift];
+}
+
+uint64_t& SIRMediumPageAllocator::liveWord( uint32_t nIndex ) const noexcept
+{
+	const uint32_t nWord = nIndex >> 6;
+	return m_pLiveGroups[nWord >> m_nLiveGroupShift].pBits[nWord & ( m_nLiveGroupWords - 1 )];
+}
+
+bool SIRMediumPageAllocator::releaseLiveGroup( SIRLiveGroup& rGroup )
+{
+	if ( rGroup.nExtents != 0 || rGroup.pBits == nullptr ) {
+		return true;
+	}
+	if ( !m_pSegment->getManager()->releaseRecyclableMetadata( rGroup.pBits, uint64_t( m_nLiveGroupWords ) * sizeof( uint64_t ), m_pSegment->getDomain() ) ) {
+		return false;
+	}
+	rGroup.pBits = nullptr;
+	return true;
+}
+
 bool SIRMediumPageAllocator::ensureExtent( uint32_t nExtent )
 {
 	SIRMediumPageExtent& extent = m_pExtents[nExtent];
 	if ( extent.bCommitted ) {
 		return true;
 	}
+	SIRLiveGroup& rGroup = liveGroup( nExtent );
+	if ( rGroup.pBits == nullptr ) {
+		rGroup.pBits = static_cast<uint64_t *>(
+			m_pSegment->getManager()->allocateRecyclableMetadata( uint64_t( m_nLiveGroupWords ) * sizeof( uint64_t ), m_pSegment->getDomain() ) );
+		if ( rGroup.pBits == nullptr ) {
+			return false;
+		}
+	}
 	if ( !m_pSegment->commit( static_cast<uint64_t>( nExtent ) * m_nExtentBytes, m_nExtentBytes ) ) {
+		releaseLiveGroup( rGroup );
 		return false;
 	}
+	++rGroup.nExtents;
 	extent = { 0, 0, 0, true };
 	*block( nExtent, 0 ) = { 0, m_nExtentBytes | SIR_FREE, SIR_NONE, SIR_NONE };
 	insertFree( nExtent, 0 );
@@ -253,13 +320,13 @@ void *SIRMediumPageAllocator::tryAllocateBlock( uint32_t nIndex, uint32_t nBytes
 		block( nExtent, n + nSize )->nPrevBytes = nSize == nFinal ? nFinal : nSize - nFinal;
 	}
 	std::memcpy( reinterpret_cast<void *>( nUser - 4 ), &n, 4 );
-	m_pLiveStarts[nIndex >> 6] |= uint64_t( 1 ) << ( nIndex & 63 );
+	liveWord( static_cast<uint32_t>( nIndex ) ) |= uint64_t( 1 ) << ( nIndex & 63 );
 	++extent.nLive;
 	++m_nLive;
 	return reinterpret_cast<void *>( nUser );
 }
 
-void *SIRMediumPageAllocator::findFreeBlock( uint32_t nBytes, uint32_t nAlignment )
+void *SIRMediumPageAllocator::findFreeBlock( uint32_t nBytes, uint32_t nAlignment, uint32_t& rRemaining )
 {
 	const uint32_t nMinimum = SIR_ALIGN_UP( nBytes + 16, 16 );
 	// Prefer a class that can satisfy every possible alignment padding.
@@ -268,6 +335,10 @@ void *SIRMediumPageAllocator::findFreeBlock( uint32_t nBytes, uint32_t nAlignmen
 	const uint32_t nGuaranteed = sizeBin( nMinimum + ( nAlignment > 16 ? nAlignment - 16 : 0 ) );
 	for ( uint32_t nBin = findBin( nGuaranteed ); nBin != SIR_NONE; nBin = findBin( nBin + 1 ) ) {
 		for ( uint32_t i = m_pBinHeads[nBin]; i != SIR_NONE; i = blockFromIndex( i )->nNextFree ) {
+			if ( rRemaining == 0 ) {
+				return nullptr;
+			}
+			--rRemaining;
 			void *pMemory = tryAllocateBlock( i, nBytes, nAlignment );
 			if ( pMemory != nullptr ) {
 				return pMemory;
@@ -276,6 +347,10 @@ void *SIRMediumPageAllocator::findFreeBlock( uint32_t nBytes, uint32_t nAlignmen
 	}
 	for ( uint32_t nBin = findBin( nFirst ); nBin != SIR_NONE && nBin < nGuaranteed; nBin = findBin( nBin + 1 ) ) {
 		for ( uint32_t i = m_pBinHeads[nBin]; i != SIR_NONE; i = blockFromIndex( i )->nNextFree ) {
+			if ( rRemaining == 0 ) {
+				return nullptr;
+			}
+			--rRemaining;
 			void *pMemory = tryAllocateBlock( i, nBytes, nAlignment );
 			if ( pMemory != nullptr ) {
 				return pMemory;
@@ -332,9 +407,34 @@ uint32_t SIRMediumPageAllocator::deferredClass( uint32_t nSize ) noexcept
 
 void *SIRMediumPageAllocator::alloc( uint32_t nBytes, uint32_t nAlignment )
 {
+	return allocBounded( nBytes, nAlignment, UINT32_MAX );
+}
+
+void *SIRMediumPageAllocator::allocBounded( uint32_t nBytes, uint32_t nAlignment, uint32_t nMaximumCandidates )
+{
+	if ( nMaximumCandidates == 0 ) {
+		return nullptr;
+	}
+	return allocInternal( nBytes, nAlignment, nMaximumCandidates );
+}
+
+void *SIRMediumPageAllocator::allocBudgeted( uint32_t nBytes, uint32_t nAlignment, uint32_t nMaximumCandidates, uint32_t nMaximumMaintenanceSteps )
+{
+	return nMaximumCandidates != 0 ? allocInternal( nBytes, nAlignment, nMaximumCandidates, &nMaximumMaintenanceSteps ) : nullptr;
+}
+
+void *SIRMediumPageAllocator::allocInternal( uint32_t nBytes, uint32_t nAlignment, uint32_t& rRemaining, uint32_t *pMaintenance )
+{
 	if ( m_pSegment == nullptr || nBytes == 0 || !SIR_IS_POWER_OF_TWO( nAlignment ) || nAlignment > m_nExtentBytes ||
 		 static_cast<uint64_t>( nBytes ) + nAlignment + 32 > m_nExtentBytes ) {
 		return nullptr;
+	}
+	if ( m_bSmallLane ) {
+		uint32_t nSlotBytes = 0;
+		void *pSmall = m_SmallHeap.alloc( nBytes, nAlignment, &nSlotBytes );
+		if ( pSmall != nullptr ) {
+			return pSmall;
+		}
 	}
 	m_bPreviousFree = false;
 	const uint32_t nNaturalSize = SIR_ALIGN_UP( nBytes + 16, 16 );
@@ -347,7 +447,7 @@ void *SIRMediumPageAllocator::alloc( uint32_t nBytes, uint32_t nAlignment )
 			if ( blockBytes( pBlock ) == nNaturalSize && ( reinterpret_cast<uintptr_t>( pUser ) & ( nAlignment - 1 ) ) == 0 ) {
 				m_Deferred[iClass] = SIR_NONE;
 				--m_nDeferred;
-				m_pLiveStarts[nIndex >> 6] |= uint64_t( 1 ) << ( nIndex & 63 );
+				liveWord( static_cast<uint32_t>( nIndex ) ) |= uint64_t( 1 ) << ( nIndex & 63 );
 				++m_pExtents[nIndex >> ( m_nExtentShift - 4 )].nLive;
 				++m_nLive;
 				return pUser;
@@ -372,21 +472,34 @@ void *SIRMediumPageAllocator::alloc( uint32_t nBytes, uint32_t nAlignment )
 				std::memcpy( reinterpret_cast<void *>( nUser - 4 ), &nOffset, 4 );
 			}
 			const uint64_t nIndex = ( static_cast<uint64_t>( nExtent ) * m_nExtentBytes + nOffset ) / 16;
-			m_pLiveStarts[nIndex >> 6] |= uint64_t( 1 ) << ( nIndex & 63 );
+			liveWord( static_cast<uint32_t>( nIndex ) ) |= uint64_t( 1 ) << ( nIndex & 63 );
 			++m_pExtents[nExtent].nLive;
 			++m_nLive;
 			m_nPendingExtent = SIR_NONE;
 			return reinterpret_cast<void *>( nUser );
 		}
+		if ( pMaintenance != nullptr ) {
+			if ( *pMaintenance == 0 ) {
+				return nullptr;
+			}
+			--*pMaintenance;
+		}
 		flushPending();
 	}
-	void *pMemory = findFreeBlock( nBytes, nAlignment );
+	void *pMemory = findFreeBlock( nBytes, nAlignment, rRemaining );
 	if ( pMemory != nullptr ) {
 		return pMemory;
 	}
+	if ( rRemaining == 0 ) {
+		return nullptr;
+	}
 	if ( m_nDeferred != 0 ) {
-		flushDeferred();
-		pMemory = findFreeBlock( nBytes, nAlignment );
+		if ( pMaintenance == nullptr ) {
+			flushDeferred();
+		} else {
+			*pMaintenance -= serviceDeferred( *pMaintenance );
+		}
+		pMemory = findFreeBlock( nBytes, nAlignment, rRemaining );
 		if ( pMemory != nullptr ) {
 			return pMemory;
 		}
@@ -394,7 +507,12 @@ void *SIRMediumPageAllocator::alloc( uint32_t nBytes, uint32_t nAlignment )
 	while ( m_iUncommitted < m_nExtentCount && m_pExtents[m_iUncommitted].bCommitted ) {
 		++m_iUncommitted;
 	}
-	if ( m_iUncommitted < m_nExtentCount && ensureExtent( m_iUncommitted ) ) {
+	if ( pMaintenance == nullptr && rRemaining != 0 && m_iUncommitted == m_nExtentCount && m_bSmallLane && m_bAutoSmallReserve ) {
+		m_nCapacity = m_SmallHeap.yieldCapacity( m_nCapacity + m_nExtentBytes, m_nExtentBytes );
+		m_nExtentCount = static_cast<uint32_t>( m_nCapacity / m_nExtentBytes );
+		m_bSmallLane = m_nCapacity < m_pSegment->getReservedBytes();
+	}
+	if ( rRemaining != 0 && m_iUncommitted < m_nExtentCount && ensureExtent( m_iUncommitted ) ) {
 		return tryAllocateBlock( blockIndex( m_iUncommitted++, 0 ), nBytes, nAlignment );
 	}
 	return nullptr;
@@ -425,7 +543,7 @@ bool SIRMediumPageAllocator::resolve( const void *pMemory, uint32_t *pExtent, ui
 		return false;
 	}
 	const uint64_t nIndex = ( static_cast<uint64_t>( nExtent ) * m_nExtentBytes + nOffset ) / 16;
-	if ( ( m_pLiveStarts[nIndex >> 6] & ( uint64_t( 1 ) << ( nIndex & 63 ) ) ) == 0 ) {
+	if ( ( liveWord( static_cast<uint32_t>( nIndex ) ) & ( uint64_t( 1 ) << ( nIndex & 63 ) ) ) == 0 ) {
 		return false;
 	}
 	const SIRBlock *pBlock = block( nExtent, nOffset );
@@ -447,12 +565,21 @@ bool SIRMediumPageAllocator::resolve( const void *pMemory, uint32_t *pExtent, ui
 
 uint32_t SIRMediumPageAllocator::getUsableSize( const void *pMemory ) const
 {
+	if ( m_pSegment != nullptr && m_bSmallLane && m_SmallHeap.owns( pMemory ) ) {
+		return m_SmallHeap.getUsableSize( pMemory );
+	}
 	uint32_t nSize = 0;
 	return resolve( pMemory, nullptr, nullptr, &nSize ) ? nSize : 0;
 }
 
 bool SIRMediumPageAllocator::free( void *pMemory )
 {
+	if ( m_pSegment != nullptr && m_bSmallLane ) {
+		const uintptr_t nSmallOffset = uintptr_t( pMemory ) - uintptr_t( m_SmallHeap.m_pBase );
+		if ( nSmallOffset >= m_SmallHeap.m_nLoanedBytes && nSmallOffset < m_SmallHeap.m_nDataBytes ) {
+			return m_SmallHeap.freeOwnedOffset( static_cast<uint32_t>( nSmallOffset ) ) != 0;
+		}
+	}
 	uint32_t nExtent = 0, nOffset = 0;
 	if ( !resolve( pMemory, &nExtent, &nOffset, nullptr ) ) {
 		return false;
@@ -461,13 +588,13 @@ bool SIRMediumPageAllocator::free( void *pMemory )
 	const uint32_t nIndex = blockIndex( nExtent, nOffset );
 	const SIRBlock *pBlock = block( nExtent, nOffset );
 	const uint32_t nSize = blockBytes( pBlock );
-	m_pLiveStarts[nIndex >> 6] &= ~( uint64_t( 1 ) << ( nIndex & 63 ) );
+	liveWord( static_cast<uint32_t>( nIndex ) ) &= ~( uint64_t( 1 ) << ( nIndex & 63 ) );
 	--extent.nLive;
 	--m_nLive;
 	const bool bBurst = m_bPreviousFree;
 	m_bPreviousFree = true;
 	if ( bBurst && m_nDeferred != 0 ) {
-		flushDeferred();
+		serviceDeferred( 4 );
 	}
 	if ( !bBurst && nSize > SIR_RESIZE_LIMIT && pBlock->nNextFree == 16 ) {
 		const uint32_t iClass = deferredClass( nSize );
@@ -497,6 +624,33 @@ void SIRMediumPageAllocator::flushPending( void )
 	const uint32_t nOffset = m_nPendingOffset;
 	m_nPendingExtent = SIR_NONE;
 	coalesceFree( nExtent, nOffset );
+}
+
+uint32_t SIRMediumPageAllocator::serviceDeferred( uint32_t nMaximumSteps )
+{
+	uint32_t nWork = 0;
+	if ( nMaximumSteps != 0 && m_nPendingExtent != SIR_NONE ) {
+		flushPending();
+		++nWork;
+	}
+	while ( nWork < nMaximumSteps && m_nDeferred != 0 ) {
+		const uint32_t iSlot = m_nDeferredServiceCursor;
+		m_nDeferredServiceCursor = ( iSlot + 1 ) & ( DEFERRED_COUNT - 1 );
+		const uint32_t nIndex = m_Deferred[iSlot];
+		if ( nIndex != SIR_NONE ) {
+			m_Deferred[iSlot] = SIR_NONE;
+			--m_nDeferred;
+			coalesceFree( nIndex >> ( m_nExtentShift - 4 ), ( nIndex << 4 ) & ( m_nExtentBytes - 1 ) );
+		}
+		++nWork;
+	}
+	return nWork;
+}
+
+void SIRMediumPageAllocator::drainDeferred( void )
+{
+	flushPending();
+	flushDeferred();
 }
 
 void SIRMediumPageAllocator::flushDeferred( void )
@@ -550,6 +704,14 @@ uint64_t SIRMediumPageAllocator::trimEmptyPages( uint32_t nMaximumWarmPages )
 	flushPending();
 	flushDeferred();
 	uint64_t nReleased = 0;
+	if ( m_bSmallLane ) {
+		const uint64_t nBefore = m_SmallHeap.getCommittedBytes();
+		const bool bTrimmed = m_SmallHeap.trimUnusedPages();
+		nReleased = nBefore - m_SmallHeap.getCommittedBytes();
+		if ( !bTrimmed ) {
+			return nReleased;
+		}
+	}
 	uint32_t nWarm = 0;
 	for ( uint32_t i = 0; i < m_nExtentCount; ++i ) {
 		SIRMediumPageExtent& extent = m_pExtents[i];
@@ -584,6 +746,9 @@ uint64_t SIRMediumPageAllocator::trimEmptyPages( uint32_t nMaximumWarmPages )
 		removeFree( i, 0 );
 		if ( m_pSegment->decommit( static_cast<uint64_t>( i ) * m_nExtentBytes, m_nExtentBytes ) ) {
 			m_ExternalHeaders.discard( uint64_t( i ) * m_nExtentBytes );
+			SIRLiveGroup& rGroup = liveGroup( i );
+			--rGroup.nExtents;
+			releaseLiveGroup( rGroup );
 			extent = { 0, 0, 0, false };
 			if ( i < m_iUncommitted ) {
 				m_iUncommitted = i;
@@ -593,24 +758,65 @@ uint64_t SIRMediumPageAllocator::trimEmptyPages( uint32_t nMaximumWarmPages )
 			insertFree( i, 0 );
 		}
 	}
+	if ( m_bAutoSmallReserve && m_pSegment->getReservedBytes() <= UINT32_MAX ) {
+		uint32_t nEnd = m_nExtentCount;
+		while ( nEnd != 0 && !m_pExtents[nEnd - 1].bCommitted ) {
+			--nEnd;
+		}
+		const uint32_t nCapacity = m_SmallHeap.reclaimCapacity( nEnd * m_nExtentBytes, m_nExtentBytes );
+		if ( nCapacity % m_nExtentBytes == 0 ) {
+			m_nCapacity = nCapacity;
+			m_nExtentCount = nCapacity / m_nExtentBytes;
+			if ( m_iUncommitted > m_nExtentCount ) {
+				m_iUncommitted = m_nExtentCount;
+			}
+			m_bSmallLane = m_nCapacity < m_pSegment->getReservedBytes();
+		}
+	}
 	return nReleased;
 }
 
 bool SIRMediumPageAllocator::shutdown( void )
 {
-	if ( m_nLive != 0 ) {
+	if ( m_pSegment == nullptr || m_nLive != 0 || ( m_bSmallLane && m_SmallHeap.getLiveCount() != 0 ) ) {
+		return false;
+	}
+	trimEmptyPages( 0 );
+	if ( m_bSmallLane && m_SmallHeap.getCommittedBytes() != 0 ) {
+		return false;
+	}
+	for ( uint32_t i = 0; i < m_nExtentCount; ++i ) {
+		if ( m_pExtents[i].bCommitted ) {
+			return false;
+		}
+	}
+	if ( !m_ExternalHeaders.reset() ) {
+		return false;
+	}
+	const uint64_t nDescriptorBytes = uint64_t( m_nExtentCapacity ) * sizeof( SIRMediumPageExtent );
+	const uint64_t nGroupBytes = uint64_t( m_nLiveGroupCount ) * sizeof( SIRLiveGroup );
+	for ( uint32_t i = 0; i < m_nLiveGroupCount; ++i ) {
+		if ( !releaseLiveGroup( m_pLiveGroups[i] ) ) {
+			return false;
+		}
+	}
+	const uint64_t nIndexBytes = uint64_t( m_nBinWords + m_nSummaryWords ) * sizeof( uint64_t ) + uint64_t( m_nBinCount ) * sizeof( uint32_t );
+	if ( !m_pSegment->getManager()->releaseRecyclableMetadata( m_pExtents, nDescriptorBytes + nGroupBytes + nIndexBytes, m_pSegment->getDomain() ) ) {
 		return false;
 	}
 	m_nPendingExtent = SIR_NONE;
 	m_nDeferred = 0;
-	m_ExternalHeaders.reset();
+	if ( !m_pSegment->releaseAllocator( this ) ) {
+		return false;
+	}
 	m_pSegment = nullptr;
 	m_pBase = nullptr;
 	m_pExtents = nullptr;
-	m_pLiveStarts = nullptr;
+	m_pLiveGroups = nullptr;
 	m_pBinHeads = nullptr;
 	m_pBinBits = nullptr;
 	m_pBinSummary = nullptr;
+	m_bSmallLane = false;
 	return true;
 }
 

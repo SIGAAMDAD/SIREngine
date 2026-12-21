@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_VFS_DIRECTORY_SOURCE_H__
-#define __SIR_VFS_DIRECTORY_SOURCE_H__
+#ifndef __SIR_VFSDIRECTORYSOURCE_H__
+#define __SIR_VFSDIRECTORYSOURCE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -43,23 +43,37 @@ public:
 
 	bool isOpen( void ) const noexcept;
 
-	SIRVFSResult bind( SIRVFSMountTable& table, SIRVFSMountLease lease, SIRStringView rootPath ) noexcept;
+	SIRVFSResult bind( SIRVFSMountTable& table, SIRVFSMountLease lease, SIRStringView rootPath, const SIRPlatformRootDirectory *pParent = nullptr ) noexcept;
 	SIRVFSResult openRead( SIRVFSFileHandleTable& files, SIRVFSFileBorrow ticket, SIRPlatformFile *pFile ) noexcept;
 	SIRVFSResult close( void ) noexcept;
 
 	// SIRVFSFileSource interface.
 	[[nodiscard]] bool supportsFileStorage( const SIRPoolAllocator& rPool ) const noexcept override;
-	[[nodiscard]] SIRFileResult open(
-		const SIRVFSPath& rCanonicalPath,
+	[[nodiscard]] SIRFileResult open( const SIRVFSPath& rCanonicalPath,
+		uint32_t nGrantedFlags,
+		SIRSpan<uint8_t> storage,
+		SIRVFSFile **ppFile ) noexcept override;
+	[[nodiscard]] SIRFileResult query( const SIRVFSPath& rCanonicalPath, SIRVFSFileInfo *pInfo ) noexcept override;
+	[[nodiscard]] SIRFileResult enumerate( const SIRVFSPath& rCanonicalDirectory, sirVFSVisitor_t pfnVisitor, void *pContext ) noexcept override;
+
+	[[nodiscard]] SIRVFSResult publishStaged( const SIRVFSPath& source, const SIRVFSPath& destination ) noexcept;
+	[[nodiscard]] SIRVFSResult lockFile( const SIRVFSPath& path, class SIRFileLock& rLock ) noexcept;
+	[[nodiscard]] SIRVFSResult createDirectory( const SIRVFSPath& path, bool bRecursive ) noexcept override;
+	[[nodiscard]] SIRVFSResult remove( const SIRVFSPath& path ) noexcept override;
+	[[nodiscard]] SIRVFSResult removeLink( const SIRVFSPath& path ) noexcept override;
+	[[nodiscard]] SIRVFSResult createLink( const SIRVFSPath& linkPath, const SIRVFSPath& targetPath ) noexcept override;
+	[[nodiscard]] SIRVFSResult resolveLink( const SIRVFSPath& logicalPath, SIRVFSLinkResolution *pResolution ) noexcept override;
+	[[nodiscard]] SIRVFSResult openResolved(
+		const SIRVFSLinkResolution& resolution,
 		uint32_t nGrantedFlags,
 		SIRSpan<uint8_t> storage,
 		SIRVFSFile **ppFile
 	) noexcept override;
-	[[nodiscard]] SIRFileResult query( const SIRVFSPath& rCanonicalPath, SIRVFSFileInfo *pInfo ) noexcept override;
-	[[nodiscard]] SIRFileResult enumerate( const SIRVFSPath& rCanonicalDirectory, sirVFSVisitor_t pfnVisitor, void *pContext ) noexcept override;
-
-	[[nodiscard]] SIRVFSResult createDirectory( const SIRVFSPath& path, bool bRecursive ) noexcept override;
-	[[nodiscard]] SIRVFSResult remove( const SIRVFSPath& path ) noexcept override;
+	[[nodiscard]] SIRVFSResult enumerateResolved(
+		const SIRVFSLinkResolution& resolution,
+		sirVFSVisitor_t pfnVisitor,
+		void *pContext
+	) noexcept override;
 	[[nodiscard]] SIRVFSResult rename( const SIRVFSPath& source, const SIRVFSPath& destination ) noexcept override;
 	[[nodiscard]] SIRVFSResult writeAtomically( const SIRVFSAtomicWriteRequest& request ) noexcept override;
 
@@ -72,8 +86,9 @@ private:
 	SIRVFSMountTable *m_pMountTable;
 	SIRVFSMountLease m_MountLease;
 	SIRVFSMountDescriptor m_Descriptor;
+	uint64_t m_nLifetimeId;
 	bool m_bReady;
 	bool m_bRetired;
 };
 
-#endif // __SIR_VFS_DIRECTORY_SOURCE_H__
+#endif // __SIR_VFSDIRECTORYSOURCE_H__

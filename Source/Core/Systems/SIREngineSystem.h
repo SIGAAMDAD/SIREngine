@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ENGINE_SYSTEM_H__
-#define __SIR_ENGINE_SYSTEM_H__
+#ifndef __SIR_ENGINESYSTEM_H__
+#define __SIR_ENGINESYSTEM_H__
 
 #include <Core/SIRPCH.h>
 
@@ -53,4 +53,4 @@ protected:
 	virtual ~SIREngineSystem() noexcept = 0;
 };
 
-#endif // __SIR_ENGINE_SYSTEM_H__
+#endif // __SIR_ENGINESYSTEM_H__

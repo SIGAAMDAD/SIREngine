@@ -1,13 +1,32 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
-#ifndef __SIR_SIMD_X86_INLINE_H__
-#define __SIR_SIMD_X86_INLINE_H__
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_SIMDX86INLINE_H__
+#define __SIR_SIMDX86INLINE_H__
+
 #include <Core/SIRPCH.h>
+
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
+
 #include <Core/Platform/SIRCompiler.h>
 #include <emmintrin.h>
+
 class SIRSIMDX86Inline final
 {
 public:
@@ -25,4 +44,4 @@ public:
 		_mm_storel_epi64( reinterpret_cast<__m128i *>( pOutput ), _mm_packus_epi16( vDigits, vDigits ) );
 	}
 };
-#endif
+#endif // __SIR_SIMDX86INLINE_H__

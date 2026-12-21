@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_GAME_INPUT_DECODER_H__
-#define __SIR_GAME_INPUT_DECODER_H__
+#ifndef __SIR_GAMEINPUTDECODER_H__
+#define __SIR_GAMEINPUTDECODER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -60,4 +60,4 @@ public:
 	static int16_t normalizeAxis( float fValue, bool bTrigger ) noexcept;
 };
 
-#endif // __SIR_GAME_INPUT_DECODER_H__
+#endif // __SIR_GAMEINPUTDECODER_H__

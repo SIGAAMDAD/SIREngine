@@ -15,7 +15,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/VFS/Files/SIRVFSFileHandleTable.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 #include <Core/Platform/Shared/Threading/SIRScopedLock.h>
 
 #include <stdlib.h>

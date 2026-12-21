@@ -39,6 +39,8 @@ public:
 	SIRAssetResult importAsset( const SIREditorAssetInfo& rAsset ) override;
 
 private:
+	static size_t serializedStringSize( size_t nLength ) noexcept;
+	static void writeString( uint8_t *& pData, const char *pszString, size_t nLength ) noexcept;
 	static const SIRStringView s_SupportedExtensions[6];
 };
 

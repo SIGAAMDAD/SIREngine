@@ -734,15 +734,13 @@ void SIRNativeInputDriverWayland::keyboardKey( void *pData, wl_keyboard *, uint3
 	}
 }
 
-void SIRNativeInputDriverWayland::keyboardModifiers(
-	void *pData,
+void SIRNativeInputDriverWayland::keyboardModifiers( void *pData,
 	wl_keyboard *,
 	uint32_t,
 	uint32_t nDepressed,
 	uint32_t nLatched,
 	uint32_t nLocked,
-	uint32_t nGroup
-) noexcept
+	uint32_t nGroup ) noexcept
 {
 	SIRNativeInputDriverWayland *pDriver = static_cast<SIRNativeInputDriverWayland *>( pData );
 	if ( pDriver->m_pXKBState ) {

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_SYNC_ADVANCED_H__
-#define __SIR_SYNC_ADVANCED_H__
+#ifndef __SIR_SYNCADVANCED_H__
+#define __SIR_SYNCADVANCED_H__
 
 #include <Core/SIRPCH.h>
 
@@ -287,4 +287,4 @@ private:
 	uint32_t m_nArrived;
 };
 
-#endif // __SIR_SYNC_ADVANCED_H__
+#endif // __SIR_SYNCADVANCED_H__

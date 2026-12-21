@@ -31,9 +31,14 @@ CompileFlags:
     - -IThirdParty/meshoptimizer/src
     - -IThirdParty/RTXNTC/libraries/RTXNTC-Library/include
     - -IThirdParty/json/include
+    - -IThirdParty/imgui
+    - -IThirdParty/SDL3/include
+    - -IThirdParty/RTXNTC/libraries/RTXNTC-Library/include
+    - -IThirdParty/glm
+    - -DSIR_EDITOR
 
 Completion:
-  AllScopes: true
+  AllScopes: true 
 
 InlayHints:
   Enabled: true

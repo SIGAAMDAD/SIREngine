@@ -31,19 +31,8 @@ constexpr ULONG SIR_ROOT_OPEN_EXISTING = 1UL;
 constexpr ULONG SIR_ROOT_CREATE_NEW = 2UL;
 constexpr ULONG SIR_ROOT_OPEN_OR_CREATE = 3UL;
 
-typedef NTSTATUS( NTAPI *sirRootNtCreateFile_t )(
-	PHANDLE,
-	ACCESS_MASK,
-	POBJECT_ATTRIBUTES,
-	PIO_STATUS_BLOCK,
-	PLARGE_INTEGER,
-	ULONG,
-	ULONG,
-	ULONG,
-	ULONG,
-	PVOID,
-	ULONG
-);
+typedef NTSTATUS(
+	NTAPI *sirRootNtCreateFile_t )( PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, PIO_STATUS_BLOCK, PLARGE_INTEGER, ULONG, ULONG, ULONG, ULONG, PVOID, ULONG );
 
 static SIRFileResult sirRootNativeErrorWindows( NTSTATUS nStatus ) noexcept
 {
@@ -106,15 +95,13 @@ SIRFileResult SIRPlatformRootDirectory::openRoot( const char *pszRootPath ) noex
 	if ( MultiByteToWideChar( CP_UTF8, MB_ERR_INVALID_CHARS, pszRootPath, -1, szRoot, 32768 ) == 0 ) {
 		return SIRFileResult::FileInvalidArgument;
 	}
-	HANDLE hRoot = CreateFileW(
-		szRoot,
+	HANDLE hRoot = CreateFileW( szRoot,
 		FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
 		FILE_SHARE_READ | FILE_SHARE_WRITE,
 		nullptr,
 		OPEN_EXISTING,
 		FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS,
-		nullptr
-	);
+		nullptr );
 	if ( hRoot == INVALID_HANDLE_VALUE ) {
 		return SIRPlatformFile::nativeError( GetLastError(), true );
 	}
@@ -143,8 +130,7 @@ static SIRFileResult sirRootOpenWindows( HANDLE hParent, SIRStringView leaf, con
 	}
 	wchar_t szWide[SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES];
 	const int nWide = MultiByteToWideChar(
-		CP_UTF8, MB_ERR_INVALID_CHARS, leaf.getData(), static_cast<int>( leaf.getSize() ), szWide, SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES
-	);
+		CP_UTF8, MB_ERR_INVALID_CHARS, leaf.getData(), static_cast<int>( leaf.getSize() ), szWide, SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES );
 	if ( nWide <= 0 ) {
 		return SIRFileResult::FileInvalidArgument;
 	}
@@ -158,8 +144,7 @@ static SIRFileResult sirRootOpenWindows( HANDLE hParent, SIRStringView leaf, con
 	attributes.Attributes = OBJ_CASE_INSENSITIVE | SIR_ROOT_DONT_REPARSE;
 	IO_STATUS_BLOCK io{};
 	HANDLE hChild = nullptr;
-	const NTSTATUS nStatus = pfnCreate(
-		&hChild,
+	const NTSTATUS nStatus = pfnCreate( &hChild,
 		rOptions.nAccess | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
 		&attributes,
 		&io,
@@ -169,8 +154,7 @@ static SIRFileResult sirRootOpenWindows( HANDLE hParent, SIRStringView leaf, con
 		rOptions.nDisposition,
 		rOptions.nOptions | SIR_ROOT_OPEN_REPARSE_POINT,
 		nullptr,
-		0
-	);
+		0 );
 	if ( nStatus < 0 ) {
 		return sirRootNativeErrorWindows( nStatus );
 	}
@@ -218,8 +202,9 @@ SIRFileResult SIRPlatformRootDirectory::openDirectory( SIRStringView path, bool 
 	return SIRFileResult::FileOk;
 }
 
-SIRFileResult SIRPlatformRootDirectory::openFile( SIRStringView path, uint32_t nFlags, SIRPlatformFile *pFile ) const noexcept
+SIRFileResult SIRPlatformRootDirectory::openFile( SIRStringView path, SIRFileOpenFlag eFlags, SIRPlatformFile *pFile ) const noexcept
 {
+	const uint32_t nFlags = static_cast<uint32_t>( eFlags );
 	if ( !pFile || pFile->isOpen() || !SIRPlatformFile::validFlags( nFlags ) ) {
 		return SIRFileResult::FileInvalidArgument;
 	}
@@ -297,7 +282,70 @@ SIRFileResult SIRPlatformRootDirectory::query( SIRStringView path, SIRFileInfo *
 		SIRPlatformFile::unixNanoseconds( ( static_cast<uint64_t>( info.ftLastWriteTime.dwHighDateTime ) << 32 ) | info.ftLastWriteTime.dwLowDateTime );
 	pInfo->bDirectory = ( info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ) != 0;
 	pInfo->bRegularFile = !pInfo->bDirectory;
+	pInfo->bSymlink = ( info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT ) != 0;
 	return SIRFileResult::FileOk;
+}
+
+SIRFileResult SIRPlatformRootDirectory::resolveRead(
+	SIRStringView logicalPath,
+	bool bHideProjectPrivate,
+	char *pszResolvedPath,
+	uint32_t nResolvedCapacity,
+	uint32_t *pnResolvedBytes,
+	uint64_t *pnDevice,
+	uint64_t *pnFileId,
+	bool *pbDirectory,
+	bool *pbEncounteredLink,
+	bool bHideOwnerLock
+) const noexcept
+{
+	static_cast<void>( bHideProjectPrivate );
+	static_cast<void>( bHideOwnerLock );
+	if ( !validRelative( logicalPath ) || !pszResolvedPath || !nResolvedCapacity || !pnResolvedBytes || !pnDevice || !pnFileId || !pbDirectory ||
+			 !pbEncounteredLink ) {
+		return SIRFileResult::FileInvalidArgument;
+	}
+	return SIRFileResult::FileUnsupported;
+}
+
+SIRFileResult SIRPlatformRootDirectory::openReadResolved(
+	SIRStringView logicalPath,
+	SIRStringView expectedTargetPath,
+	bool bHideProjectPrivate,
+	uint64_t nDevice,
+	uint64_t nFileId,
+	SIRPlatformFile *pFile,
+	bool bHideOwnerLock
+) const noexcept
+{
+	static_cast<void>( logicalPath );
+	static_cast<void>( expectedTargetPath );
+	static_cast<void>( bHideProjectPrivate );
+	static_cast<void>( bHideOwnerLock );
+	static_cast<void>( nDevice );
+	static_cast<void>( nFileId );
+	return pFile && !pFile->isOpen() ? SIRFileResult::FileUnsupported : SIRFileResult::FileInvalidArgument;
+}
+
+SIRFileResult SIRPlatformRootDirectory::enumerateResolved(
+	SIRStringView logicalPath,
+	SIRStringView expectedTargetPath,
+	bool bHideProjectPrivate,
+	uint64_t nDevice,
+	uint64_t nFileId,
+	sirRootVisitor_t pVisitor,
+	void *pContext,
+	bool bHideOwnerLock
+) const noexcept
+{
+	static_cast<void>( logicalPath );
+	static_cast<void>( expectedTargetPath );
+	static_cast<void>( bHideProjectPrivate );
+	static_cast<void>( bHideOwnerLock );
+	static_cast<void>( nDevice );
+	static_cast<void>( nFileId );
+	static_cast<void>( pContext );
+	return pVisitor ? SIRFileResult::FileUnsupported : SIRFileResult::FileInvalidArgument;
 }
 
 SIRFileResult SIRPlatformRootDirectory::enumerate( SIRStringView path, sirRootVisitor_t pVisitor, void *pContext ) const noexcept
@@ -322,15 +370,15 @@ SIRFileResult SIRPlatformRootDirectory::enumerate( SIRStringView path, sirRootVi
 			const FILE_ID_BOTH_DIR_INFO *pEntry = reinterpret_cast<const FILE_ID_BOTH_DIR_INFO *>( szBuffer + nOffset );
 			char szName[SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES];
 			const int nName = WideCharToMultiByte(
-				CP_UTF8, 0, pEntry->FileName, static_cast<int>( pEntry->FileNameLength / sizeof( wchar_t ) ), szName, sizeof( szName ), nullptr, nullptr
-			);
+				CP_UTF8, 0, pEntry->FileName, static_cast<int>( pEntry->FileNameLength / sizeof( wchar_t ) ), szName, sizeof( szName ), nullptr, nullptr );
 			const SIRStringView name( szName, nName > 0 ? static_cast<uint32_t>( nName ) : 0 );
-			if ( !( pEntry->FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT ) && validRelative( name ) ) {
+			if ( validRelative( name ) ) {
 				SIRFileInfo info{};
 				info.nSizeBytes = pEntry->EndOfFile.QuadPart >= 0 ? static_cast<uint64_t>( pEntry->EndOfFile.QuadPart ) : 0;
 				info.nModifiedUnixNanoseconds = SIRPlatformFile::unixNanoseconds( static_cast<uint64_t>( pEntry->LastWriteTime.QuadPart ) );
 				info.bDirectory = ( pEntry->FileAttributes & FILE_ATTRIBUTE_DIRECTORY ) != 0;
 				info.bRegularFile = !info.bDirectory;
+				info.bSymlink = ( pEntry->FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT ) != 0;
 				if ( !pVisitor( name, &info, pContext ) ) {
 					return SIRFileResult::FileOk;
 				}
@@ -388,6 +436,46 @@ SIRFileResult SIRPlatformRootDirectory::remove( SIRStringView path ) const noexc
 	return bOk ? SIRFileResult::FileOk : SIRPlatformFile::nativeError( nError, true );
 }
 
+SIRFileResult SIRPlatformRootDirectory::removeLink( SIRStringView path ) const noexcept
+{
+	if ( !validRelative( path ) ) {
+		return SIRFileResult::FileInvalidArgument;
+	}
+	SIRPlatformRootDirectory parent;
+	SIRStringView leaf;
+	const SIRFileResult eParent = openParent( path, &parent, &leaf );
+	if ( eParent != SIRFileResult::FileOk ) {
+		return eParent;
+	}
+	const SIRRootOpenOptions options{ DELETE | FILE_READ_ATTRIBUTES, SIR_ROOT_OPEN_EXISTING, SIR_ROOT_SYNCHRONOUS };
+	HANDLE hFile = nullptr;
+	const SIRFileResult eOpen = sirRootOpenWindows( parent.m_hNativeDirectory, leaf, options, &hFile );
+	if ( eOpen != SIRFileResult::FileOk ) {
+		return eOpen;
+	}
+	BY_HANDLE_FILE_INFORMATION entry{};
+	const BOOL bInfo = GetFileInformationByHandle( hFile, &entry );
+	if ( !bInfo || !( entry.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT ) ) {
+		const DWORD nError = bInfo ? ERROR_INVALID_PARAMETER : GetLastError();
+		CloseHandle( hFile );
+		return bInfo ? SIRFileResult::FileInvalidArgument : SIRPlatformFile::nativeError( nError, true );
+	}
+	FILE_DISPOSITION_INFO disposition{};
+	disposition.DeleteFile = TRUE;
+	const BOOL bDeleted = SetFileInformationByHandle( hFile, FileDispositionInfo, &disposition, sizeof( disposition ) );
+	const DWORD nError = GetLastError();
+	CloseHandle( hFile );
+	return bDeleted ? SIRFileResult::FileOk : SIRPlatformFile::nativeError( nError, true );
+}
+
+SIRFileResult SIRPlatformRootDirectory::createLink( SIRStringView linkPath, SIRStringView targetPath ) const noexcept
+{
+	if ( !validRelative( linkPath ) || !validRelative( targetPath ) ) {
+		return SIRFileResult::FileInvalidArgument;
+	}
+	return SIRFileResult::FileUnsupported;
+}
+
 SIRFileResult SIRPlatformRootDirectory::rename( SIRStringView source, SIRStringView destination ) const noexcept
 {
 	SIRPlatformRootDirectory sourceParent, destParent;
@@ -414,8 +502,7 @@ SIRFileResult SIRPlatformRootDirectory::rename( SIRStringView source, SIRStringV
 	alignas( FILE_RENAME_INFO ) uint8_t szBuffer[sizeof( FILE_RENAME_INFO ) + SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES * sizeof( wchar_t )]{};
 	FILE_RENAME_INFO *pInfo = reinterpret_cast<FILE_RENAME_INFO *>( szBuffer );
 	const int nWide = MultiByteToWideChar(
-		CP_UTF8, MB_ERR_INVALID_CHARS, destLeaf.getData(), static_cast<int>( destLeaf.getSize() ), pInfo->FileName, SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES
-	);
+		CP_UTF8, MB_ERR_INVALID_CHARS, destLeaf.getData(), static_cast<int>( destLeaf.getSize() ), pInfo->FileName, SIR_PLATFORM_ROOTED_MAX_RELATIVE_BYTES );
 	if ( nWide <= 0 ) {
 		CloseHandle( hFile );
 		return SIRFileResult::FileInvalidArgument;

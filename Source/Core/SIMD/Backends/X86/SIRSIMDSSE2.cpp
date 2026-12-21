@@ -1,5 +1,17 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #include <Core/SIMD/Backends/X86/SIRSIMDX86Ops.h>
 #include <Core/SIMD/Backends/X86/SIRSIMDSSE2.h>
@@ -12,7 +24,7 @@
 #include <intrin.h>
 #endif
 
-#include <Core/Algorithms/SIRBitOps.h>
+#include <Core/Base/SIRBitOps.h>
 
 template <bool bIntersection, bool bExclude = false>
 static uint64_t countSSE2( const uint64_t *pLeft, const uint64_t *pRight, const uint64_t *pExcluded, uint32_t nWords ) noexcept
@@ -242,6 +254,169 @@ bool SIRSIMDSSE2::containsPacked32( const SIRSIMDPackedRange& rRange, uint32_t n
 		}
 	}
 	return false;
+}
+
+void SIRSIMDSSE2::mathBinaryFloat( float *pOutput, const float *pLeft, const float *pRight, uint32_t nCount, SIRSIMDBinaryOp eOp ) noexcept
+{
+	uint32_t i = 0;
+	for ( ; nCount - i >= 4; i += 4 ) {
+		const __m128 vL = _mm_loadu_ps( pLeft + i );
+		const __m128 vR = _mm_loadu_ps( pRight + i );
+		__m128 vRes;
+		switch ( eOp ) {
+		case SIRSIMDBinaryOp::Add:
+			vRes = _mm_add_ps( vL, vR );
+			break;
+		case SIRSIMDBinaryOp::Subtract:
+			vRes = _mm_sub_ps( vL, vR );
+			break;
+		case SIRSIMDBinaryOp::Multiply:
+			vRes = _mm_mul_ps( vL, vR );
+			break;
+		case SIRSIMDBinaryOp::Divide:
+			vRes = _mm_div_ps( vL, vR );
+			break;
+		default:
+			vRes = vL;
+			break;
+		}
+		_mm_storeu_ps( pOutput + i, vRes );
+	}
+	for ( ; i < nCount; ++i ) {
+		switch ( eOp ) {
+		case SIRSIMDBinaryOp::Add:
+			pOutput[i] = pLeft[i] + pRight[i];
+			break;
+		case SIRSIMDBinaryOp::Subtract:
+			pOutput[i] = pLeft[i] - pRight[i];
+			break;
+		case SIRSIMDBinaryOp::Multiply:
+			pOutput[i] = pLeft[i] * pRight[i];
+			break;
+		case SIRSIMDBinaryOp::Divide:
+			pOutput[i] = pLeft[i] / pRight[i];
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+void SIRSIMDSSE2::mathScalarFloat( float *pOutput, const float *pInput, float s, uint32_t nCount, SIRSIMDScalarOp eOp ) noexcept
+{
+	const __m128 vS = _mm_set1_ps( s );
+	uint32_t i = 0;
+	for ( ; nCount - i >= 4; i += 4 ) {
+		const __m128 vIn = _mm_loadu_ps( pInput + i );
+		__m128 vRes;
+		switch ( eOp ) {
+		case SIRSIMDScalarOp::Multiply:
+			vRes = _mm_mul_ps( vIn, vS );
+			break;
+		case SIRSIMDScalarOp::Divide:
+			vRes = _mm_div_ps( vIn, vS );
+			break;
+		default:
+			vRes = vIn;
+			break;
+		}
+		_mm_storeu_ps( pOutput + i, vRes );
+	}
+	for ( ; i < nCount; ++i ) {
+		switch ( eOp ) {
+		case SIRSIMDScalarOp::Multiply:
+			pOutput[i] = pInput[i] * s;
+			break;
+		case SIRSIMDScalarOp::Divide:
+			pOutput[i] = pInput[i] / s;
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+void SIRSIMDSSE2::mathUnaryFloat( float *pOutput, const float *pInput, uint32_t nCount, SIRSIMDUnaryOp eOp ) noexcept
+{
+	const __m128 vZero = _mm_setzero_ps();
+	uint32_t i = 0;
+	for ( ; nCount - i >= 4; i += 4 ) {
+		const __m128 vIn = _mm_loadu_ps( pInput + i );
+		__m128 vRes;
+		switch ( eOp ) {
+		case SIRSIMDUnaryOp::Negate:
+			vRes = _mm_sub_ps( vZero, vIn );
+			break;
+		default:
+			vRes = vIn;
+			break;
+		}
+		_mm_storeu_ps( pOutput + i, vRes );
+	}
+	for ( ; i < nCount; ++i ) {
+		switch ( eOp ) {
+		case SIRSIMDUnaryOp::Negate:
+			pOutput[i] = -pInput[i];
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+void SIRSIMDSSE2::mathMultiplyFloat( float *pC, const float *pA, const float *pB, uint32_t nRowsA, uint32_t nInner, uint32_t nColsB ) noexcept
+{
+	for ( uint32_t r = 0; r < nRowsA; ++r ) {
+		for ( uint32_t c = 0; c < nColsB; ++c ) {
+			float acc = 0.0f;
+			uint32_t k = 0;
+			for ( ; nInner - k >= 4; k += 4 ) {
+				const __m128 vA = _mm_loadu_ps( pA + r * nInner + k );
+				const __m128 vB0 = _mm_set1_ps( pB[k * nColsB + c] );
+				const __m128 vB1 = _mm_set1_ps( pB[( k + 1 ) * nColsB + c] );
+				const __m128 vB2 = _mm_set1_ps( pB[( k + 2 ) * nColsB + c] );
+				const __m128 vB3 = _mm_set1_ps( pB[( k + 3 ) * nColsB + c] );
+				__m128 vAcc = _mm_set1_ps( acc );
+				vAcc = _mm_add_ps( vAcc, _mm_mul_ps( vA, vB0 ) );
+				vAcc = _mm_add_ps( vAcc, _mm_mul_ps( _mm_shuffle_ps( vA, vA, _MM_SHUFFLE( 1, 1, 1, 1 ) ), vB1 ) );
+				vAcc = _mm_add_ps( vAcc, _mm_mul_ps( _mm_shuffle_ps( vA, vA, _MM_SHUFFLE( 2, 2, 2, 2 ) ), vB2 ) );
+				vAcc = _mm_add_ps( vAcc, _mm_mul_ps( _mm_shuffle_ps( vA, vA, _MM_SHUFFLE( 3, 3, 3, 3 ) ), vB3 ) );
+				acc = _mm_cvtss_f32( vAcc );
+			}
+			for ( ; k < nInner; ++k ) {
+				acc += pA[r * nInner + k] * pB[k * nColsB + c];
+			}
+			pC[r * nColsB + c] = acc;
+		}
+	}
+}
+
+bool SIRSIMDSSE2::mathEqualFloat( const float *pLeft, const float *pRight, uint32_t nCount ) noexcept
+{
+	uint32_t i = 0;
+	for ( ; nCount - i >= 4; i += 4 ) {
+		const __m128 vL = _mm_loadu_ps( pLeft + i );
+		const __m128 vR = _mm_loadu_ps( pRight + i );
+		const __m128 vEq = _mm_cmpeq_ps( vL, vR );
+		if ( _mm_movemask_ps( vEq ) != 0xF ) {
+			return false;
+		}
+	}
+	for ( ; i < nCount; ++i ) {
+		if ( pLeft[i] != pRight[i] ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+void SIRSIMDSSE2::mathTransposeFloat( float *pOutput, const float *pInput, uint32_t nRows, uint32_t nCols ) noexcept
+{
+	for ( uint32_t r = 0; r < nRows; ++r ) {
+		for ( uint32_t c = 0; c < nCols; ++c ) {
+			pOutput[c * nRows + r] = pInput[r * nCols + c];
+		}
+	}
 }
 
 #endif

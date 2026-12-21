@@ -205,15 +205,13 @@ SIRFileSystemResult SIRPlatformFileSystem::readFilePlatform( const char *pszPath
 	if ( !SIRPlatformFile::convertPath( pszPath, szPath, 4096 ) ) {
 		return SIRFileSystemResult::FilesystemInvalidPath;
 	}
-	HANDLE hFile = CreateFileW(
-		szPath,
+	HANDLE hFile = CreateFileW( szPath,
 		GENERIC_READ,
 		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
 		nullptr,
 		OPEN_EXISTING,
 		FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
-		nullptr
-	);
+		nullptr );
 	if ( hFile == INVALID_HANDLE_VALUE ) {
 		return SIRFileSystemResult::FilesystemIoError;
 	}
@@ -281,15 +279,13 @@ SIRPlatformAtomicResult SIRPlatformFileSystem::openAtomicNative( SIRStringView p
 	if ( !SIRPlatformFile::convertPath( path.getData(), szPath, 4096 ) ) {
 		return SIRPlatformAtomicResult::AtomicSaveInvalidPath;
 	}
-	const HANDLE hFile = CreateFileW(
-		szPath,
+	const HANDLE hFile = CreateFileW( szPath,
 		bStage ? GENERIC_WRITE : GENERIC_READ,
 		bStage ? 0 : FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
 		nullptr,
 		bStage ? CREATE_NEW : OPEN_EXISTING,
 		FILE_FLAG_OVERLAPPED | ( bStage ? FILE_ATTRIBUTE_NORMAL : FILE_FLAG_OPEN_REPARSE_POINT ),
-		nullptr
-	);
+		nullptr );
 	if ( hFile == INVALID_HANDLE_VALUE ) {
 		const DWORD nError = GetLastError();
 		if ( bStage && ( nError == ERROR_FILE_EXISTS || nError == ERROR_ALREADY_EXISTS ) ) {

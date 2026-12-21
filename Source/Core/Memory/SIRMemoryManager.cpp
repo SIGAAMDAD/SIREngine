@@ -14,14 +14,14 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Memory/SIRMemoryManager.h>
-#include <Core/Algorithms/SIRArithmeticOps.h>
+#include <Core/Base/SIRArithmeticOps.h>
 #include <Core/Memory/SIRMemoryColdPageStager.h>
 #include <Core/Memory/SIRMemorySegment.h>
 
 #include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
 
 #include <cstring>
-#include <mutex>
+#include <Core/Platform/Shared/Threading/SIRScopedLock.h>
 #include <new>
 
 SIRMemoryManager *SIRMemoryManager::getExclusiveSegmentManager( SIRMemorySegment *const *ppSegments, uint32_t nCount ) noexcept
@@ -104,7 +104,7 @@ SIRMemoryManager::SIRMemoryManager( const SIRMemoryConfig& config, const SIRMemo
 
 bool SIRMemoryManager::isInitialized( void ) const
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	return m_pBase != nullptr;
 }
 
@@ -121,7 +121,7 @@ bool SIRMemoryManager::init( const SIRMemoryConfig& config )
 
 bool SIRMemoryManager::initBudgeted( const SIRMemoryConfig& config, const SIRMemoryBudgetProfile& budget )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	if ( m_pBase != nullptr || config.nMaxSegments == 0 ) {
 		return false;
 	}
@@ -182,9 +182,12 @@ bool SIRMemoryManager::initBudgeted( const SIRMemoryConfig& config, const SIRMem
 	m_nMetadataBytes = nMetadata;
 	m_nMetadataCommittedBytes = 0;
 	m_nMetadataOffset = 0;
+	std::memset( m_szMetadataCursor, 0, sizeof( m_szMetadataCursor ) );
+	std::memset( m_szMetadataEnd, 0, sizeof( m_szMetadataEnd ) );
 	m_nRecyclableFloor = nMetadata;
 	m_nRecyclableCommittedBytes = 0;
 	m_nRecyclableUsedBytes = 0;
+	m_nRecyclableFreePages = 0;
 	m_pRecyclableStates = nullptr;
 	m_nSegmentCursor = nMetadata;
 	m_nCommittedBytes = 0;
@@ -221,9 +224,12 @@ bool SIRMemoryManager::initBudgeted( const SIRMemoryConfig& config, const SIRMem
 		m_nPeakCommittedBytes = 0;
 		m_nSegmentCursor = 0;
 		m_nMetadataOffset = 0;
+		std::memset( m_szMetadataCursor, 0, sizeof( m_szMetadataCursor ) );
+		std::memset( m_szMetadataEnd, 0, sizeof( m_szMetadataEnd ) );
 		m_nRecyclableFloor = 0;
 		m_nRecyclableCommittedBytes = 0;
 		m_nRecyclableUsedBytes = 0;
+		m_nRecyclableFreePages = 0;
 		m_pRecyclableStates = nullptr;
 		m_nMetadataBytes = 0;
 		m_nMetadataCommittedBytes = 0;
@@ -244,7 +250,7 @@ bool SIRMemoryManager::initBudgeted( const SIRMemoryConfig& config, const SIRMem
 
 void SIRMemoryManager::shutdown( void )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	m_bShuttingDown = true;
 	while ( m_nInFlightCommits != 0 ) {
 		m_CommitComplete.wait( m_Mutex );
@@ -290,9 +296,12 @@ void SIRMemoryManager::shutdown( void )
 	m_nMetadataBytes = 0;
 	m_nMetadataCommittedBytes = 0;
 	m_nMetadataOffset = 0;
+	std::memset( m_szMetadataCursor, 0, sizeof( m_szMetadataCursor ) );
+	std::memset( m_szMetadataEnd, 0, sizeof( m_szMetadataEnd ) );
 	m_nRecyclableFloor = 0;
 	m_nRecyclableCommittedBytes = 0;
 	m_nRecyclableUsedBytes = 0;
+	m_nRecyclableFreePages = 0;
 	m_pRecyclableStates = nullptr;
 	m_nSegmentCursor = 0;
 	m_nMaxSegments = 0;
@@ -307,7 +316,7 @@ SIRMemorySegment *SIRMemoryManager::createSegment( SIRStringView name, uint64_t 
 
 SIRMemorySegment *SIRMemoryManager::createSegment( const SIRMemorySegmentConfig& config )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	SIRStringView name = config.name;
 	const uint64_t nBytes = config.nBytes;
 	const uint64_t nCommitLimitBytes = config.nCommitLimitBytes;
@@ -381,8 +390,13 @@ SIRMemorySegment *SIRMemoryManager::createSegment( const SIRMemorySegmentConfig&
 	pSegment->m_nCommitCredit = 0;
 	pSegment->m_bHugePageAdvice = config.nPreferredPageBytes > m_nPageSize && SIRVirtualMemory::adviseHugePages( pSegment->m_pBase, nCapacity );
 	pSegment->m_eDomain = eDomain;
-	const SIRStringView truncated = name.substr( 0, pSegment->m_Name.getCapacity() );
-	static_cast<void>( pSegment->m_Name.tryAssign( truncated.substr( 0, SIRStringOps::findByte( truncated, '\0' ) ) ) );
+	const SIRStringView truncated = name.substr( 0, sizeof( pSegment->m_szName ) - 1 );
+	const SIRStringView label = SIRStringView::fromCString( truncated.getData(), truncated.getSize() );
+	if ( label.getSize() != 0 ) {
+		memcpy( pSegment->m_szName, label.getData(), label.getSize() );
+	}
+	pSegment->m_szName[label.getSize()] = '\0';
+	pSegment->m_szName[31] = static_cast<char>( 31 - label.getSize() );
 
 	m_nSegmentCursor = nStart + nCapacity;
 	++m_nSegmentCount;
@@ -391,7 +405,7 @@ SIRMemorySegment *SIRMemoryManager::createSegment( const SIRMemorySegmentConfig&
 
 bool SIRMemoryManager::setDomainCommitLimit( SIRMemoryDomain eDomain, uint64_t nLimitBytes )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	if ( m_pBase == nullptr || static_cast<uint32_t>( eDomain ) >= static_cast<uint32_t>( SIRMemoryDomain::MemoryDomainCount ) || nLimitBytes == 0 ||
 		 ( nLimitBytes % m_nPageSize ) != 0 ) {
 		return false;
@@ -407,9 +421,27 @@ bool SIRMemoryManager::setDomainCommitLimit( SIRMemoryDomain eDomain, uint64_t n
 	return true;
 }
 
+bool SIRMemoryManager::setDomainCommitLimits( const uint64_t *pLimits, uint32_t nCount )
+{
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
+	if ( m_pBase == nullptr || pLimits == nullptr || nCount != static_cast<uint32_t>( SIRMemoryDomain::MemoryDomainCount ) ) {
+		return false;
+	}
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		const uint64_t nUsed = m_nDomainCommittedBytes[i] + m_nDomainMetadataCommittedBytes[i] + m_nDomainCommitCredits[i];
+		if ( pLimits[i] == 0 || pLimits[i] % m_nPageSize != 0 || pLimits[i] < nUsed ) {
+			return false;
+		}
+	}
+	for ( uint32_t i = 0; i < nCount; ++i ) {
+		m_nDomainCommitLimits[i] = pLimits[i];
+	}
+	return true;
+}
+
 SIRMemoryDomainStats SIRMemoryManager::getDomainStats( SIRMemoryDomain eDomain ) const
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	if ( static_cast<uint32_t>( eDomain ) >= static_cast<uint32_t>( SIRMemoryDomain::MemoryDomainCount ) || m_pBase == nullptr ) {
 		return {};
 	}
@@ -421,96 +453,132 @@ SIRMemoryDomainStats SIRMemoryManager::getDomainStats( SIRMemoryDomain eDomain )
 
 void *SIRMemoryManager::allocateMetadata( uint64_t nBytes, uint64_t nAlignment, SIRMemoryDomain eDomain )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	return allocateMetadataLocked( nBytes, nAlignment, eDomain );
 }
 
 void *SIRMemoryManager::allocateRecyclableMetadataPage( SIRMemoryDomain eDomain )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
-	if ( m_pBase == nullptr || m_pRecyclableStates == nullptr ||
-		 static_cast<uint32_t>( eDomain ) >= static_cast<uint32_t>( SIRMemoryDomain::MemoryDomainCount ) ) {
-		return nullptr;
-	}
-	const uint64_t nPageCount = m_nMetadataBytes / m_nPageSize;
-	uint64_t nIndex = nPageCount;
-	for ( uint64_t i = nPageCount; i > m_nRecyclableFloor / m_nPageSize; --i ) {
-		if ( m_pRecyclableStates[i - 1] == 1 ) {
-			nIndex = i - 1;
-			break;
-		}
-	}
-	const bool bNewPage = nIndex == nPageCount;
-	if ( bNewPage ) {
-		if ( m_nRecyclableFloor < m_nPageSize || m_nRecyclableFloor - m_nPageSize < m_nMetadataOffset ) {
-			return nullptr;
-		}
-		nIndex = ( m_nRecyclableFloor / m_nPageSize ) - 1;
-		m_nRecyclableFloor -= m_nPageSize;
-	}
-	const uint64_t nDomainUsed = m_nDomainCommittedBytes[static_cast<size_t>( eDomain )] + m_nDomainMetadataCommittedBytes[static_cast<size_t>( eDomain )];
-	if ( m_nPageSize > m_nCommitBudgetBytes - m_nCommittedBytes - m_nCommitCredits ||
-		 ( m_nDomainCommitLimits[static_cast<size_t>( eDomain )] != 0 &&
-			 m_nPageSize > m_nDomainCommitLimits[static_cast<size_t>( eDomain )] - nDomainUsed - m_nDomainCommitCredits[static_cast<size_t>( eDomain )] ) ) {
-		++m_nCommitDeniedCount;
-		recordTraceLocked( static_cast<uint32_t>( SIRMemoryTraceType::MemoryTraceDenied ), m_nPageSize, std::numeric_limits<uint32_t>::max() );
-		if ( bNewPage ) {
-			m_nRecyclableFloor += m_nPageSize;
-		} else {
-			m_pRecyclableStates[nIndex] = 1;
-		}
-		return nullptr;
-	}
-	void *pPage = m_pBase + nIndex * m_nPageSize;
-	if ( !SIRVirtualMemory::commit( pPage, m_nPageSize ) ) {
-		if ( bNewPage ) {
-			m_nRecyclableFloor += m_nPageSize;
-		} else {
-			m_pRecyclableStates[nIndex] = 1;
-		}
-		return nullptr;
-	}
-	std::memset( pPage, 0, static_cast<size_t>( m_nPageSize ) );
-	m_pRecyclableStates[nIndex] = static_cast<uint8_t>( 2 + static_cast<uint32_t>( eDomain ) );
-	m_nRecyclableCommittedBytes += m_nPageSize;
-	m_nRecyclableUsedBytes += m_nPageSize;
-	m_nDomainMetadataCommittedBytes[static_cast<size_t>( eDomain )] += m_nPageSize;
-	m_nCommittedBytes += m_nPageSize;
-	if ( m_nCommittedBytes > m_nPeakCommittedBytes ) {
-		m_nPeakCommittedBytes = m_nCommittedBytes;
-	}
-	const uint64_t nDomainPeak = m_nDomainCommittedBytes[static_cast<size_t>( eDomain )] + m_nDomainMetadataCommittedBytes[static_cast<size_t>( eDomain )];
-	if ( nDomainPeak > m_nDomainPeakCommittedBytes[static_cast<size_t>( eDomain )] ) {
-		m_nDomainPeakCommittedBytes[static_cast<size_t>( eDomain )] = nDomainPeak;
-	}
-	++m_nCommitCallCount;
-	recordTraceLocked( static_cast<uint32_t>( SIRMemoryTraceType::MemoryTraceMetadata ), m_nPageSize, std::numeric_limits<uint32_t>::max() );
-	return pPage;
+	return allocateRecyclableMetadata( m_nPageSize, eDomain );
 }
 
 bool SIRMemoryManager::releaseRecyclableMetadataPage( void *pPage, SIRMemoryDomain eDomain )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
-	if ( m_pBase == nullptr || pPage == nullptr || static_cast<uint32_t>( eDomain ) >= static_cast<uint32_t>( SIRMemoryDomain::MemoryDomainCount ) ) {
+	return releaseRecyclableMetadata( pPage, m_nPageSize, eDomain );
+}
+
+void *SIRMemoryManager::allocateRecyclableMetadata( uint64_t nBytes, SIRMemoryDomain eDomain )
+{
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
+	const size_t iDomain = static_cast<size_t>( eDomain );
+	if ( m_pBase == nullptr || m_pRecyclableStates == nullptr || iDomain >= static_cast<size_t>( SIRMemoryDomain::MemoryDomainCount ) ) {
+		return nullptr;
+	}
+	uint64_t nRounded = 0;
+	if ( nBytes == 0 || !SIRArithmeticOps::alignAddress( nBytes, m_nPageSize, &nRounded ) || nRounded > m_nMetadataBytes ) {
+		return nullptr;
+	}
+	const uint64_t nDomainUsed = m_nDomainCommittedBytes[iDomain] + m_nDomainMetadataCommittedBytes[iDomain];
+	if ( nRounded > m_nCommitBudgetBytes - m_nCommittedBytes - m_nCommitCredits ||
+		 ( m_nDomainCommitLimits[iDomain] != 0 && nRounded > m_nDomainCommitLimits[iDomain] - nDomainUsed - m_nDomainCommitCredits[iDomain] ) ) {
+		++m_nCommitDeniedCount;
+		recordTraceLocked( static_cast<uint32_t>( SIRMemoryTraceType::MemoryTraceDenied ), nRounded, UINT32_MAX );
+		return nullptr;
+	}
+	const uint64_t nPages = nRounded / m_nPageSize;
+	const uint64_t nPageCount = m_nMetadataBytes / m_nPageSize;
+	const uint64_t nFloor = m_nRecyclableFloor / m_nPageSize;
+	uint64_t nIndex = nPageCount;
+	uint64_t nRun = 0;
+	for ( uint64_t i = nPageCount; m_nRecyclableFreePages != 0 && i > nFloor; --i ) {
+		if ( m_pRecyclableStates[i - 1] == 1 ) {
+			if ( ++nRun == nPages ) {
+				nIndex = i - 1;
+				break;
+			}
+		} else {
+			nRun = 0;
+		}
+	}
+	if ( nIndex == nPageCount ) {
+		// Extend the free run at the floor rather than stranding it.
+		const uint64_t nAdditional = ( nPages - nRun ) * m_nPageSize;
+		if ( nAdditional > m_nRecyclableFloor || m_nRecyclableFloor - nAdditional < m_nMetadataCommittedBytes ) {
+			return nullptr;
+		}
+		nIndex = nFloor - ( nPages - nRun );
+	}
+	void *pMemory = m_pBase + nIndex * m_nPageSize;
+	if ( !SIRVirtualMemory::commit( pMemory, nRounded ) ) {
+		return nullptr;
+	}
+	if ( nIndex < nFloor ) {
+		m_nRecyclableFloor = nIndex * m_nPageSize;
+	}
+	m_nRecyclableFreePages -= nIndex >= nFloor ? nPages : nRun;
+	std::memset( pMemory, 0, static_cast<size_t>( nRounded ) );
+	std::memset( m_pRecyclableStates + nIndex, static_cast<int>( 2 + iDomain ), static_cast<size_t>( nPages ) );
+	m_nRecyclableCommittedBytes += nRounded;
+	m_nRecyclableUsedBytes += nRounded;
+	m_nDomainMetadataCommittedBytes[iDomain] += nRounded;
+	m_nCommittedBytes += nRounded;
+	if ( m_nCommittedBytes > m_nPeakCommittedBytes ) {
+		m_nPeakCommittedBytes = m_nCommittedBytes;
+	}
+	const uint64_t nDomainPeak = m_nDomainCommittedBytes[iDomain] + m_nDomainMetadataCommittedBytes[iDomain];
+	if ( nDomainPeak > m_nDomainPeakCommittedBytes[iDomain] ) {
+		m_nDomainPeakCommittedBytes[iDomain] = nDomainPeak;
+	}
+	++m_nCommitCallCount;
+	recordTraceLocked( static_cast<uint32_t>( SIRMemoryTraceType::MemoryTraceMetadata ), nRounded, UINT32_MAX );
+	return pMemory;
+}
+
+bool SIRMemoryManager::releaseRecyclableMetadata( void *pMemory, uint64_t nBytes, SIRMemoryDomain eDomain )
+{
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
+	const size_t iDomain = static_cast<size_t>( eDomain );
+	if ( m_pBase == nullptr || pMemory == nullptr || iDomain >= static_cast<size_t>( SIRMemoryDomain::MemoryDomainCount ) ) {
 		return false;
 	}
-	const uintptr_t nAddress = reinterpret_cast<uintptr_t>( pPage );
+	const uintptr_t nAddress = reinterpret_cast<uintptr_t>( pMemory );
 	const uintptr_t nBase = reinterpret_cast<uintptr_t>( m_pBase );
-	if ( nAddress < nBase || nAddress - nBase < m_nRecyclableFloor || nAddress - nBase >= m_nMetadataBytes || ( nAddress - nBase ) % m_nPageSize != 0 ) {
+	uint64_t nRounded = 0;
+	if ( nBytes == 0 || !SIRArithmeticOps::alignAddress( nBytes, m_nPageSize, &nRounded ) || nAddress < nBase ) {
 		return false;
 	}
-	const uint64_t nIndex = ( nAddress - nBase ) / m_nPageSize;
-	if ( m_pRecyclableStates[nIndex] != 2 + static_cast<uint32_t>( eDomain ) || !SIRVirtualMemory::decommit( pPage, m_nPageSize ) ) {
+	const uint64_t nOffset = nAddress - nBase;
+	if ( nOffset < m_nRecyclableFloor || nOffset >= m_nMetadataBytes || nOffset % m_nPageSize != 0 ) {
 		return false;
 	}
-	m_pRecyclableStates[nIndex] = 1;
-	m_nRecyclableUsedBytes -= m_nPageSize;
-	m_nRecyclableCommittedBytes -= m_nPageSize;
-	m_nDomainMetadataCommittedBytes[static_cast<size_t>( eDomain )] -= m_nPageSize;
-	m_nCommittedBytes -= m_nPageSize;
-	m_nDecommittedBytes += m_nPageSize;
+	if ( nRounded > m_nMetadataBytes - nOffset ) {
+		return false;
+	}
+	const uint64_t nIndex = nOffset / m_nPageSize;
+	const uint64_t nPages = nRounded / m_nPageSize;
+	for ( uint64_t i = 0; i < nPages; ++i ) {
+		if ( m_pRecyclableStates[nIndex + i] != 2 + iDomain ) {
+			return false;
+		}
+	}
+	if ( !SIRVirtualMemory::decommit( pMemory, nRounded ) ) {
+		return false;
+	}
+	std::memset( m_pRecyclableStates + nIndex, 1, static_cast<size_t>( nPages ) );
+	m_nRecyclableFreePages += nPages;
+	m_nRecyclableUsedBytes -= nRounded;
+	m_nRecyclableCommittedBytes -= nRounded;
+	m_nDomainMetadataCommittedBytes[iDomain] -= nRounded;
+	m_nCommittedBytes -= nRounded;
+	m_nDecommittedBytes += nRounded;
 	++m_nDecommitCallCount;
-	recordTraceLocked( static_cast<uint32_t>( SIRMemoryTraceType::MemoryTraceDecommit ), m_nPageSize, UINT32_MAX );
+	recordTraceLocked( static_cast<uint32_t>( SIRMemoryTraceType::MemoryTraceDecommit ), nRounded, UINT32_MAX );
+	// Return a completely empty low edge to the permanent arena as well.
+	while ( m_nRecyclableFloor < m_nMetadataBytes && m_pRecyclableStates[m_nRecyclableFloor / m_nPageSize] == 1 ) {
+		--m_nRecyclableFreePages;
+		m_pRecyclableStates[m_nRecyclableFloor / m_nPageSize] = 0;
+		m_nRecyclableFloor += m_nPageSize;
+	}
 	return true;
 }
 
@@ -521,20 +589,27 @@ void *SIRMemoryManager::allocateMetadataLocked( uint64_t nBytes, uint64_t nAlign
 		return nullptr;
 	}
 
-	const uintptr_t nCurrent = reinterpret_cast<uintptr_t>( m_pBase ) + m_nMetadataOffset;
+	const uint32_t iDomain = static_cast<uint32_t>( eDomain );
+	const uintptr_t nBase = reinterpret_cast<uintptr_t>( m_pBase );
 	uint64_t nAlignedAddress = 0;
-	if ( !SIRArithmeticOps::alignAddress( nCurrent, nAlignment, &nAlignedAddress ) ) {
+	uint64_t nStartOffset = m_szMetadataCursor[iDomain];
+	const uint64_t nDomainEnd = m_szMetadataEnd[iDomain];
+	if ( !SIRArithmeticOps::alignAddress( nBase + nStartOffset, nAlignment, &nAlignedAddress ) ) {
 		return nullptr;
 	}
-	if ( nAlignedAddress < reinterpret_cast<uintptr_t>( m_pBase ) ) {
-		return nullptr;
+	uint64_t nAlignedOffset = nAlignedAddress - nBase;
+	// Reuse the previous domain's tail, or extend it only if it owns the high-water page.
+	if ( nDomainEnd == 0 || ( nDomainEnd != m_nMetadataCommittedBytes &&
+		 ( nAlignedOffset > nDomainEnd || nBytes > nDomainEnd - nAlignedOffset ) ) ) {
+		nStartOffset = m_nMetadataCommittedBytes;
+		if ( !SIRArithmeticOps::alignAddress( nBase + nStartOffset, nAlignment, &nAlignedAddress ) ) {
+			return nullptr;
+		}
+		nAlignedOffset = nAlignedAddress - nBase;
 	}
-
-	const uint64_t nAlignedOffset = nAlignedAddress - reinterpret_cast<uintptr_t>( m_pBase );
 	if ( nAlignedOffset > m_nRecyclableFloor || nBytes > m_nRecyclableFloor - nAlignedOffset ) {
 		return nullptr;
 	}
-
 	const uint64_t nEndOffset = nAlignedOffset + nBytes;
 	uint64_t nNewCommittedBytes = 0;
 	if ( !SIRArithmeticOps::alignAddress( nEndOffset, m_nPageSize, &nNewCommittedBytes ) ) {
@@ -569,7 +644,11 @@ void *SIRMemoryManager::allocateMetadataLocked( uint64_t nBytes, uint64_t nAlign
 		}
 	}
 
-	m_nMetadataOffset = nEndOffset;
+	m_szMetadataCursor[iDomain] = nEndOffset;
+	m_szMetadataEnd[iDomain] = nNewCommittedBytes;
+	if ( nEndOffset > m_nMetadataOffset ) {
+		m_nMetadataOffset = nEndOffset;
+	}
 	recordTraceLocked( static_cast<uint32_t>( SIRMemoryTraceType::MemoryTraceMetadata ), nBytes, std::numeric_limits<uint32_t>::max() );
 	void *pMemory = m_pBase + nAlignedOffset;
 	std::memset( pMemory, 0, static_cast<size_t>( nBytes ) );
@@ -621,7 +700,7 @@ void SIRMemoryManager::markCommittedPages( SIRMemorySegment *pSegment, uint64_t 
 
 bool SIRMemoryManager::commit( SIRMemorySegment *pSegment, uint64_t nOffset, uint64_t nBytes )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	return commitLocked( pSegment, nOffset, nBytes );
 }
 
@@ -652,8 +731,7 @@ bool SIRMemoryManager::commitLocked( SIRMemorySegment *pSegment, uint64_t nOffse
 		 ( m_nDomainCommitLimits[nDomain] != 0 && nUnreserved > m_nDomainCommitLimits[nDomain] - nDomainUsage - m_nDomainCommitCredits[nDomain] ) ) {
 		++m_nCommitDeniedCount;
 		recordTraceLocked(
-			static_cast<uint32_t>( SIRMemoryTraceType::MemoryTraceDenied ), nAdditionalBytes, ( static_cast<uint32_t>( pSegment - m_pSegments ) )
-		);
+			static_cast<uint32_t>( SIRMemoryTraceType::MemoryTraceDenied ), nAdditionalBytes, ( static_cast<uint32_t>( pSegment - m_pSegments ) ) );
 		return false;
 	}
 
@@ -691,41 +769,49 @@ void SIRMemoryManager::publishCommitLocked( SIRMemorySegment *pSegment, uint64_t
 
 bool SIRMemoryManager::commitDisjoint( SIRMemorySegment *pSegment, uint64_t nOffset, uint64_t nBytes )
 {
-	std::unique_lock<SIRMutex> lock( m_Mutex );
-	if ( m_pBase == nullptr || pSegment == nullptr || m_bShuttingDown || pSegment->m_pManager != this || pSegment->m_bCommitInFlight || nBytes == 0 ||
-		 ( ( nOffset | nBytes ) & ( m_nPageSize - 1 ) ) != 0 || nOffset > pSegment->m_nReservedBytes || nBytes > pSegment->m_nReservedBytes - nOffset ) {
-		return false;
+	uint64_t nFirst = 0;
+	uint64_t nPages = 0;
+	uint64_t nAdditionalBytes = 0;
+	uint32_t nDomain = 0;
+	uint64_t nUnreserved = 0;
+	uint8_t *pAddress = nullptr;
+	{
+		SIRScopedLock<SIRMutex> lock( m_Mutex );
+		if ( m_pBase == nullptr || pSegment == nullptr || m_bShuttingDown || pSegment->m_pManager != this || pSegment->m_bCommitInFlight || nBytes == 0 ||
+			 ( ( nOffset | nBytes ) & ( m_nPageSize - 1 ) ) != 0 || nOffset > pSegment->m_nReservedBytes || nBytes > pSegment->m_nReservedBytes - nOffset ) {
+			return false;
+		}
+		nFirst = nOffset >> m_nPageShift;
+		nPages = nBytes >> m_nPageShift;
+		nAdditionalBytes = ( nPages - countCommittedPages( pSegment, nFirst, nPages ) ) * m_nPageSize;
+		if ( nAdditionalBytes == 0 ) {
+			clearPendingPages( pSegment, nFirst, nPages, true );
+			++m_nNoopCommitRequests;
+			m_nNoopCommitBytes += nBytes;
+			return true;
+		}
+		nDomain = static_cast<uint32_t>( pSegment->m_eDomain );
+		const uint64_t nCredit = nAdditionalBytes < pSegment->m_nCommitCredit ? nAdditionalBytes : pSegment->m_nCommitCredit;
+		nUnreserved = nAdditionalBytes - nCredit;
+		const uint64_t nDomainUsage = m_nDomainCommittedBytes[nDomain] + m_nDomainMetadataCommittedBytes[nDomain];
+		if ( nUnreserved > m_nCommitBudgetBytes - m_nCommittedBytes - m_nCommitCredits ||
+			 nAdditionalBytes > pSegment->m_nCommitLimitBytes - pSegment->m_nCommittedBytes ||
+			 ( m_nDomainCommitLimits[nDomain] != 0 && nUnreserved > m_nDomainCommitLimits[nDomain] - nDomainUsage - m_nDomainCommitCredits[nDomain] ) ) {
+			++m_nCommitDeniedCount;
+			recordTraceLocked(
+				static_cast<uint32_t>( SIRMemoryTraceType::MemoryTraceDenied ), nAdditionalBytes, static_cast<uint32_t>( pSegment - m_pSegments ) );
+			return false;
+		}
+		// The original credit remains pinned to this segment until completion.
+		// Temporary unreserved bytes are charged to global and domain credits.
+		m_nCommitCredits += nUnreserved;
+		m_nDomainCommitCredits[nDomain] += nUnreserved;
+		pSegment->m_bCommitInFlight = true;
+		++m_nInFlightCommits;
+		pAddress = pSegment->m_pBase + nOffset;
 	}
-	const uint64_t nFirst = nOffset >> m_nPageShift;
-	const uint64_t nPages = nBytes >> m_nPageShift;
-	const uint64_t nAdditionalBytes = ( nPages - countCommittedPages( pSegment, nFirst, nPages ) ) * m_nPageSize;
-	if ( nAdditionalBytes == 0 ) {
-		clearPendingPages( pSegment, nFirst, nPages, true );
-		++m_nNoopCommitRequests;
-		m_nNoopCommitBytes += nBytes;
-		return true;
-	}
-	const uint32_t nDomain = static_cast<uint32_t>( pSegment->m_eDomain );
-	const uint64_t nCredit = nAdditionalBytes < pSegment->m_nCommitCredit ? nAdditionalBytes : pSegment->m_nCommitCredit;
-	const uint64_t nUnreserved = nAdditionalBytes - nCredit;
-	const uint64_t nDomainUsage = m_nDomainCommittedBytes[nDomain] + m_nDomainMetadataCommittedBytes[nDomain];
-	if ( nUnreserved > m_nCommitBudgetBytes - m_nCommittedBytes - m_nCommitCredits ||
-		 nAdditionalBytes > pSegment->m_nCommitLimitBytes - pSegment->m_nCommittedBytes ||
-		 ( m_nDomainCommitLimits[nDomain] != 0 && nUnreserved > m_nDomainCommitLimits[nDomain] - nDomainUsage - m_nDomainCommitCredits[nDomain] ) ) {
-		++m_nCommitDeniedCount;
-		recordTraceLocked( static_cast<uint32_t>( SIRMemoryTraceType::MemoryTraceDenied ), nAdditionalBytes, static_cast<uint32_t>( pSegment - m_pSegments ) );
-		return false;
-	}
-	// The original credit remains pinned to this segment until completion.
-	// Temporary unreserved bytes are charged to global and domain credits.
-	m_nCommitCredits += nUnreserved;
-	m_nDomainCommitCredits[nDomain] += nUnreserved;
-	pSegment->m_bCommitInFlight = true;
-	++m_nInFlightCommits;
-	uint8_t *pAddress = pSegment->m_pBase + nOffset;
-	lock.unlock();
 	const bool bCommitted = SIRVirtualMemory::commit( pAddress, nBytes );
-	lock.lock();
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	m_nCommitCredits -= nUnreserved;
 	m_nDomainCommitCredits[nDomain] -= nUnreserved;
 	if ( bCommitted ) {
@@ -743,7 +829,7 @@ bool SIRMemoryManager::commitDisjoint( SIRMemorySegment *pSegment, uint64_t nOff
 
 bool SIRMemoryManager::decommit( SIRMemorySegment *pSegment, uint64_t nOffset, uint64_t nBytes )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	return decommitLocked( pSegment, nOffset, nBytes );
 }
 
@@ -782,13 +868,13 @@ bool SIRMemoryManager::decommitLocked( SIRMemorySegment *pSegment, uint64_t nOff
 
 uint64_t SIRMemoryManager::getSegmentCommittedBytes( const SIRMemorySegment *pSegment ) const
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	return m_pBase != nullptr ? pSegment->m_nCommittedBytes : 0;
 }
 
 SIRMemoryStats SIRMemoryManager::getStats( void ) const
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	return { m_nReservedBytes,
 		m_nCommittedBytes,
 		m_nPeakCommittedBytes,
@@ -807,7 +893,7 @@ SIRMemoryStats SIRMemoryManager::getStats( void ) const
 
 SIRPageBackingStats SIRMemoryManager::getPageBackingStats( void ) const
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	return { m_nCommittedBytes,
 		m_nPendingDecommitBytes,
 		m_nRetainedReuseBytes,
@@ -824,7 +910,7 @@ SIRPageBackingStats SIRMemoryManager::getPageBackingStats( void ) const
 
 uint64_t SIRMemoryManager::getPageSize( void ) const
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	return m_nPageSize;
 }
 
@@ -840,13 +926,14 @@ SIRMemorySegment::SIRMemorySegment( void )
 	  m_nCommitLimitBytes( 0 ),
 	  m_nPageCount( 0 ),
 	  m_eDomain( SIRMemoryDomain::MemoryDomainGodot ),
-	  m_Name{}
+	  m_szName{}
 {
+	m_szName[31] = 31;
 }
 
 SIRStringView SIRMemorySegment::getName( void ) const
 {
-	return m_Name.getView();
+	return { m_szName, 31u - static_cast<uint8_t>( m_szName[31] ) };
 }
 
 uint64_t SIRMemorySegment::getPageSize( void ) const
@@ -886,7 +973,7 @@ bool SIRMemorySegment::decommit( uint64_t nOffset, uint64_t nBytes )
 
 bool SIRMemoryManager::setCommitCredit( SIRMemorySegment *pSegment, uint64_t nBytes )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	if ( m_pBase == nullptr || pSegment == nullptr || pSegment->m_bCommitInFlight || pSegment->m_pManager != this ) {
 		return false;
 	}
@@ -911,7 +998,7 @@ bool SIRMemoryManager::setCommitCredit( SIRMemorySegment *pSegment, uint64_t nBy
 
 uint64_t SIRMemoryManager::getCommitCredit( const SIRMemorySegment *pSegment ) const
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	return m_pBase != nullptr && pSegment->m_pManager == this ? pSegment->m_nCommitCredit : 0;
 }
 
@@ -927,7 +1014,7 @@ uint64_t SIRMemorySegment::getCommitCredit( void ) const
 
 uint32_t SIRMemoryManager::changeBackingBatch( SIRMemorySegment *pSegment, const SIRPageRange *pRanges, uint32_t nCount, bool bCommit )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	if ( pRanges == nullptr || pSegment == nullptr || pSegment->m_pManager != this ) {
 		return 0;
 	}
@@ -955,7 +1042,7 @@ uint32_t SIRMemorySegment::decommitBatch( const SIRPageRange *pRanges, uint32_t 
 
 SIRColdStageReport SIRMemoryManager::commitStagedLocked( const SIRStageRange *pRanges, uint32_t nCount )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	SIRColdStageReport result = { 0, 0, 0, std::numeric_limits<uint32_t>::max() };
 	uint32_t i = 0;
 	while ( i < nCount ) {
@@ -1026,7 +1113,7 @@ void SIRMemoryManager::clearPendingPages( SIRMemorySegment *pSegment, uint64_t n
 
 bool SIRMemoryManager::bindRetirementOwner( SIRMemorySegment *pSegment, uint32_t nOwnerId, uint32_t nOwnerGeneration )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	if ( m_pBase == nullptr || pSegment == nullptr || pSegment->m_bCommitInFlight || pSegment->m_pManager != this || nOwnerId == 0 || nOwnerGeneration == 0 ||
 		 pSegment->m_nRetirementOwnerId != 0 ) {
 		return false;
@@ -1038,7 +1125,7 @@ bool SIRMemoryManager::bindRetirementOwner( SIRMemorySegment *pSegment, uint32_t
 
 bool SIRMemoryManager::retireIdleRange( SIRMemorySegment *pSegment, uint64_t nOffset, uint64_t nBytes, uint32_t nOwnerId, uint32_t nOwnerGeneration )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	if ( m_pBase == nullptr || pSegment == nullptr || pSegment->m_bCommitInFlight || pSegment->m_pManager != this || nOwnerId == 0 ||
 		 pSegment->m_nRetirementOwnerId != nOwnerId || pSegment->m_nRetirementOwnerGeneration != nOwnerGeneration || nBytes == 0 ||
 		 ( ( nOffset | nBytes ) & ( m_nPageSize - 1 ) ) != 0 || nOffset > pSegment->m_nReservedBytes || nBytes > pSegment->m_nReservedBytes - nOffset ) {
@@ -1056,7 +1143,7 @@ bool SIRMemoryManager::retireIdleRange( SIRMemorySegment *pSegment, uint64_t nOf
 
 bool SIRMemoryManager::cancelRetiredRange( SIRMemorySegment *pSegment, uint64_t nOffset, uint64_t nBytes, uint32_t nOwnerId, uint32_t nOwnerGeneration )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	if ( m_pBase == nullptr || pSegment == nullptr || pSegment->m_bCommitInFlight || pSegment->m_pManager != this || nOwnerId == 0 ||
 		 pSegment->m_nRetirementOwnerId != nOwnerId || pSegment->m_nRetirementOwnerGeneration != nOwnerGeneration || nBytes == 0 ||
 		 ( ( nOffset | nBytes ) & ( m_nPageSize - 1 ) ) != 0 || nOffset > pSegment->m_nReservedBytes || nBytes > pSegment->m_nReservedBytes - nOffset ) {
@@ -1099,7 +1186,7 @@ static uint64_t sirFindPageBit( const uint64_t *pBits, uint64_t nFirst, uint64_t
 
 SIRPageDrainReport SIRMemoryManager::drainPendingDecommits( uint64_t nMaxBytes )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	SIRPageDrainReport report{};
 	if ( m_pBase == nullptr || nMaxBytes < m_nPageSize || m_nPendingDecommitBytes == 0 ) {
 		report.nRemainingPendingBytes = m_nPendingDecommitBytes;
@@ -1149,7 +1236,7 @@ SIRPageDrainReport SIRMemoryManager::drainPendingDecommits( uint64_t nMaxBytes )
 
 bool SIRMemoryManager::setCommitBudgetBytes( uint64_t nNewBudget )
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	if ( m_pBase == nullptr || ( nNewBudget % m_nPageSize ) != 0 || nNewBudget < m_nCommitBudgetBytes || nNewBudget > m_nMaximumCommitBudgetBytes ) {
 		return false;
 	}
@@ -1180,13 +1267,12 @@ bool SIRMemoryManager::initTraceBuffer( uint32_t nEntries )
 	if ( nEntries == 0 ) {
 		return false;
 	}
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	if ( m_pTrace != nullptr || m_pBase == nullptr ) {
 		return false;
 	}
 	m_pTrace = ( ( SIRMemoryTraceEvent * )( allocateMetadataLocked(
-		static_cast<uint64_t>( nEntries ) * sizeof( SIRMemoryTraceEvent ), alignof( SIRMemoryTraceEvent ), SIRMemoryDomain::MemoryDomainCore
-	) ) );
+		static_cast<uint64_t>( nEntries ) * sizeof( SIRMemoryTraceEvent ), alignof( SIRMemoryTraceEvent ), SIRMemoryDomain::MemoryDomainCore ) ) );
 	if ( m_pTrace == nullptr ) {
 		return false;
 	}
@@ -1197,7 +1283,7 @@ bool SIRMemoryManager::initTraceBuffer( uint32_t nEntries )
 
 uint32_t SIRMemoryManager::copyTrace( SIRMemoryTraceEvent *pOutput, uint32_t nCapacity ) const
 {
-	std::lock_guard<SIRMutex> lock( m_Mutex );
+	SIRScopedLock<SIRMutex> lock( m_Mutex );
 	if ( pOutput == nullptr || nCapacity == 0 ) {
 		return 0;
 	}

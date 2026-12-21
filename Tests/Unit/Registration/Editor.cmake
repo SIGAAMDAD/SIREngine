@@ -1,8 +1,90 @@
 # Native editor authoring and scene intake tests.
+add_executable(SIREditorGraphEditorModelTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorGraphEditorModelTests.cpp)
+target_link_libraries(SIREditorGraphEditorModelTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.graph.fixture-transactions-and-arrangement COMMAND SIREditorGraphEditorModelTests)
+sir_configure_owned_target(SIREditorGraphEditorModelTests)
+
+add_executable(SIREditorViewportModelTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorViewportModelTests.cpp)
+target_link_libraries(SIREditorViewportModelTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.viewport.camera-and-provider-validation COMMAND SIREditorViewportModelTests)
+sir_configure_owned_target(SIREditorViewportModelTests)
+
 add_executable(SIREditorAuthoringTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorAuthoringTests.cpp)
 target_link_libraries(SIREditorAuthoringTests PRIVATE SIR::EditorAuthoring)
 add_test(NAME editor.authoring.transactions-and-virtual-list COMMAND SIREditorAuthoringTests)
 sir_configure_owned_target(SIREditorAuthoringTests)
+
+add_executable(SIREditorDrawPacketTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorDrawPacketTests.cpp)
+target_link_libraries(SIREditorDrawPacketTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.rendering.draw-packet-abi COMMAND SIREditorDrawPacketTests)
+sir_configure_owned_target(SIREditorDrawPacketTests)
+
+add_executable(SIREditorWidgetTreeTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorWidgetTreeTests.cpp)
+target_link_libraries(SIREditorWidgetTreeTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.ui.widget-tree-lifetime COMMAND SIREditorWidgetTreeTests)
+sir_configure_owned_target(SIREditorWidgetTreeTests)
+
+add_executable(SIREditorWidgetCatalogTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorWidgetCatalogTests.cpp)
+target_link_libraries(SIREditorWidgetCatalogTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.ui.complete-widget-catalog COMMAND SIREditorWidgetCatalogTests)
+sir_configure_owned_target(SIREditorWidgetCatalogTests)
+
+add_executable(SIREditorServicesTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorServicesTests.cpp)
+target_link_libraries(SIREditorServicesTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.services.command-search-selection-and-notices COMMAND SIREditorServicesTests)
+sir_configure_owned_target(SIREditorServicesTests)
+
+add_executable(SIREditorPersistenceTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorPersistenceTests.cpp)
+target_link_libraries(SIREditorPersistenceTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.services.workspace-session-persistence COMMAND SIREditorPersistenceTests)
+sir_configure_owned_target(SIREditorPersistenceTests)
+
+add_executable(SIREditorDocumentServicesTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorDocumentServicesTests.cpp)
+target_link_libraries(SIREditorDocumentServicesTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.services.document-clipboard-history-recovery COMMAND SIREditorDocumentServicesTests)
+sir_configure_owned_target(SIREditorDocumentServicesTests)
+
+add_executable(SIREditorAssetAuditTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorAssetAuditTests.cpp)
+target_link_libraries(SIREditorAssetAuditTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.assets.audit-completeness-and-references COMMAND SIREditorAssetAuditTests)
+sir_configure_owned_target(SIREditorAssetAuditTests)
+
+add_executable(SIREditorContentBrowserModelTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorContentBrowserModelTests.cpp)
+target_link_libraries(SIREditorContentBrowserModelTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.browser.model-navigation-and-capabilities COMMAND SIREditorContentBrowserModelTests)
+sir_configure_owned_target(SIREditorContentBrowserModelTests)
+
+add_executable(SIREditorBrowserCollectionsTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorBrowserCollectionsTests.cpp)
+target_link_libraries(SIREditorBrowserCollectionsTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.browser.manual-and-smart-collections COMMAND SIREditorBrowserCollectionsTests)
+sir_configure_owned_target(SIREditorBrowserCollectionsTests)
+
+add_executable(SIREditorAssetIndexTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorAssetIndexTests.cpp)
+target_link_libraries(SIREditorAssetIndexTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.browser.asset-index-query-and-revision COMMAND SIREditorAssetIndexTests)
+sir_configure_owned_target(SIREditorAssetIndexTests)
+
+add_executable(SIREditorDiagnosticsPortTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorDiagnosticsPortTests.cpp)
+target_link_libraries(SIREditorDiagnosticsPortTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.diagnostics.snapshot-port COMMAND SIREditorDiagnosticsPortTests)
+sir_configure_owned_target(SIREditorDiagnosticsPortTests)
+
+add_executable(SIREditorBulkRenameModelTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorBulkRenameModelTests.cpp)
+target_link_libraries(SIREditorBulkRenameModelTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.browser.bulk-rename-validation-and-receipts COMMAND SIREditorBulkRenameModelTests)
+sir_configure_owned_target(SIREditorBulkRenameModelTests)
+
+add_executable(SIREditorBackendStubTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorBackendStubTests.cpp)
+target_link_libraries(SIREditorBackendStubTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.rendering.cpu-backend-stubs COMMAND SIREditorBackendStubTests)
+sir_configure_owned_target(SIREditorBackendStubTests)
+
+add_executable(SIREditorImGuiAllocatorTests
+    ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorImGuiAllocatorTests.cpp
+    ${PROJECT_SOURCE_DIR}/Source/Editor/ImGui/SIREditorImGuiAllocator.cpp)
+target_link_libraries(SIREditorImGuiAllocatorTests PRIVATE SIR::Core)
+add_test(NAME editor.ui.imgui-sir-allocator COMMAND SIREditorImGuiAllocatorTests)
+sir_configure_owned_target(SIREditorImGuiAllocatorTests)
 
 # Native Godot-scene hierarchy intake for the editor-only authoring bridge.
 add_executable(SIREditorTextSceneTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorTextSceneTests.cpp)
@@ -28,6 +110,12 @@ target_compile_definitions(SIREditorHierarchyModelTests PRIVATE
     SIR_EDITOR_TEST_UI_SCENE="${PROJECT_SOURCE_DIR}/Tests/Fixtures/Editor/SourceGodotUI.tscn")
 add_test(NAME editor.authoring.hierarchy-view-model COMMAND SIREditorHierarchyModelTests)
 sir_configure_owned_target(SIREditorHierarchyModelTests)
+
+# Bounded scene-tree presentation over immutable revisioned node views.
+add_executable(SIREditorSceneTreePresentationTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorSceneTreePresentationTests.cpp)
+target_link_libraries(SIREditorSceneTreePresentationTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.authoring.scene-tree-presentation COMMAND SIREditorSceneTreePresentationTests)
+sir_configure_owned_target(SIREditorSceneTreePresentationTests)
 
 # Native editor workspace and executable bootstrap over the Godot text-scene intake.
 add_executable(SIREditorSceneWorkspaceTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorSceneWorkspaceTests.cpp)
@@ -62,6 +150,11 @@ add_test(NAME core.objects.registry-and-lifetime COMMAND SIRObjectRegistryTests)
 sir_configure_owned_target(SIRObjectRegistryTests)
 
 # Typed authored property changes share the scene document's undo/redo journal.
+add_executable(SIREditorPropertyEditorModelTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorPropertyEditorModelTests.cpp)
+target_link_libraries(SIREditorPropertyEditorModelTests PRIVATE SIR::EditorAuthoring)
+add_test(NAME editor.inspector.multi-object-property-history COMMAND SIREditorPropertyEditorModelTests)
+sir_configure_owned_target(SIREditorPropertyEditorModelTests)
+
 add_executable(SIREditorTypedPropertyTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorTypedPropertyTests.cpp)
 target_link_libraries(SIREditorTypedPropertyTests PRIVATE SIR::EditorAuthoring)
 add_test(NAME editor.authoring.typed-property-transactions COMMAND SIREditorTypedPropertyTests)
@@ -145,7 +238,7 @@ sir_configure_owned_target(SIREditorCatalogBridgeTests)
 
 add_executable(SIREditorApplicationTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIREditorApplicationTests.cpp)
 target_link_libraries(SIREditorApplicationTests PRIVATE SIR::EditorAuthoring)
-add_test(NAME editor.host.application-loop COMMAND SIREditorApplicationTests)
+add_test(NAME editor.system.lifecycle COMMAND SIREditorApplicationTests)
 sir_configure_owned_target(SIREditorApplicationTests)
 
 add_test(NAME editor.host.headless-loop COMMAND SIREditor --headless-frames 3)

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_PLATFORM_FILE_SYSTEM_H__
-#define __SIR_PLATFORM_FILE_SYSTEM_H__
+#ifndef __SIR_PLATFORMFILESYSTEM_H__
+#define __SIR_PLATFORMFILESYSTEM_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,8 +25,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Platform/Shared/Files/SIRPlatformFile.h>
-#include <Core/Strings/SIRStringView.h>
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRStringView.h>
+#include <Core/Base/SIRSpan.h>
 #include <stdint.h>
 #include <stddef.h>
 
@@ -124,20 +124,16 @@ public:
 	[[nodiscard]] static SIRFileSystemResult enumerate( const char *pszDirectory, sirFileSystemVisitor_t pVisitor, void *pContext ) noexcept;
 	[[nodiscard]] static SIRFileSystemResult readFile( const char *pszPath, char *pszOutput, size_t nCapacity, size_t *pOutBytes ) noexcept;
 	[[nodiscard]] static SIRPlatformAtomicResult writeAtomically( const SIRFileSystemAtomicWriteRequest& request ) noexcept;
-	[[nodiscard]] static SIRPlatformAtomicResult writeAtomically(
-		SIRStringView destination,
+	[[nodiscard]] static SIRPlatformAtomicResult writeAtomically( SIRStringView destination,
 		SIRStringView temporary,
 		SIRSpan<const uint8_t> bytes,
-		SIRSpan<const uint8_t> expected
-	) noexcept;
+		SIRSpan<const uint8_t> expected ) noexcept;
 
 private:
 	friend class SIRPlatformRootDirectory;
-	static SIRPlatformAtomicResult writeAtomicTransaction(
-		const SIRAtomicFilePaths& rPaths,
+	static SIRPlatformAtomicResult writeAtomicTransaction( const SIRAtomicFilePaths& rPaths,
 		SIRSpan<const uint8_t> bytes,
-		SIRSpan<const uint8_t> expected
-	) noexcept;
+		SIRSpan<const uint8_t> expected ) noexcept;
 	static SIRPlatformAtomicResult checkAtomicExpected( const SIRAtomicFilePaths& rPaths, SIRSpan<const uint8_t> expected ) noexcept;
 	static SIRPlatformAtomicResult probeAtomicNative( SIRStringView path ) noexcept;
 	static SIRPlatformAtomicResult openAtomicNative( SIRStringView path, bool bStage, SIRPlatformFile *pFile ) noexcept;
@@ -148,4 +144,4 @@ private:
 	[[nodiscard]] static SIRFileSystemResult readFilePlatform( const char *pszPath, char *pszOutput, size_t nCapacity, size_t *pOutBytes ) noexcept;
 };
 
-#endif // __SIR_PLATFORM_FILE_SYSTEM_H__
+#endif // __SIR_PLATFORMFILESYSTEM_H__

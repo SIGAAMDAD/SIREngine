@@ -54,6 +54,7 @@ public:
 	virtual void shutdown( void ) noexcept = 0;
 
 protected:
+	friend class SIRWindowDriverSelection;
 	// Borrowed from the platform host; the queue outlives every native driver.
 	SIRSPSCEventRing<SIREventData, 0>& m_EventQueue;
 };

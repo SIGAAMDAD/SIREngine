@@ -13,29 +13,35 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CONCURRENT_BITSET_H__
-#define __SIR_CONCURRENT_BITSET_H__
+#ifndef __SIR_CONCURRENTBITSET_H__
+#define __SIR_CONCURRENTBITSET_H__
 
 #include <Core/SIRPCH.h>
+#include <Core/Containers/Detail/SIRConcurrentStorage.h>
+#include <Core/Containers/Detail/SIRContainerValidation.h>
 
+// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
-#pragma once
+	#pragma once
 #endif
+// clang-format on
 
-#include <Core/Containers/Detail/SIRConcurrentRingOps.h>
 
 // Atomic per-word flags; relaxed functions do not publish external data.
 // Publication requires the release/acquire pair and an external lifecycle protocol.
 class SIRConcurrentBitset
 {
 public:
-	explicit SIRConcurrentBitset( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRConcurrentBitset( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_Words( pAllocator )
 	{
 	}
 
 	SIRConcurrentBitset( const SIRConcurrentBitset& ) = delete;
 	SIRConcurrentBitset& operator=( const SIRConcurrentBitset& ) = delete;
+	SIRConcurrentBitset( SIRConcurrentBitset&& ) = delete;
+	SIRConcurrentBitset& operator=( SIRConcurrentBitset&& ) = delete;
+	~SIRConcurrentBitset( void ) = default;
 
 	bool initialize( uint32_t nBits ) noexcept
 	{
@@ -47,6 +53,11 @@ public:
 			m_nBits = nBits;
 		}
 		return eResult;
+	}
+
+	bool operator[]( uint32_t iBit ) const noexcept
+	{
+		return test( iBit );
 	}
 
 	bool test( uint32_t iBit ) const noexcept
@@ -98,7 +109,7 @@ public:
 		return nPrevious;
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nBits;
 	}
@@ -106,6 +117,13 @@ public:
 private:
 	struct Word
 	{
+		Word( void ) noexcept = default;
+		Word( const Word& ) = delete;
+		Word& operator=( const Word& ) = delete;
+		Word( Word&& ) = delete;
+		Word& operator=( Word&& ) = delete;
+		~Word( void ) = default;
+
 		std::atomic<uint64_t> nValue{ 0 };
 	};
 
@@ -126,4 +144,4 @@ private:
 	uint32_t m_nBits = 0;
 };
 
-#endif // __SIR_CONCURRENT_BITSET_H__
+#endif // __SIR_CONCURRENTBITSET_H__

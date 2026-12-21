@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ARENA_STRING_H__
-#define __SIR_ARENA_STRING_H__
+#ifndef __SIR_ARENASTRING_H__
+#define __SIR_ARENASTRING_H__
 
 #include <Core/SIRPCH.h>
 
@@ -30,30 +30,24 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 class SIRStringArena;
 
-// Stable, non-owning arena reference. Reset/destruction of the arena invalidates all refs.
-class SIRArenaString final
+// Owning scoped arena string. The scoped pool supplies the backing arena.
+class SIRArenaString final : public SIRString
 {
 public:
-	explicit SIRArenaString( void ) noexcept = default;
-	explicit SIRArenaString( const SIRArenaString& ) noexcept = default;
-	explicit SIRArenaString( SIRArenaString&& ) noexcept = default;
-	~SIRArenaString() noexcept = default;
-	SIRArenaString& operator=( const SIRArenaString& ) noexcept = default;
-	SIRArenaString& operator=( SIRArenaString&& ) noexcept = default;
+	SIRArenaString( const SIRArenaString& rOther ) = default;
+	SIRArenaString( SIRArenaString&& rOther ) noexcept = default;
+	SIRArenaString& operator=( const SIRArenaString& rOther ) = default;
+	SIRArenaString& operator=( SIRArenaString&& rOther ) noexcept = default;
+	~SIRArenaString( void ) noexcept = default;
 
-	[[nodiscard]] constexpr SIRStringView getView( void ) const noexcept
+	static bool try_clone_construct( SIRArenaString *pDestination, const SIRArenaString& rSource ) noexcept
 	{
-		return m_View;
+		return tryCloneOwner( pDestination, rSource );
 	}
 
-	[[nodiscard]] constexpr const char *cStr( void ) const noexcept
-	{
-		return m_View.getData();
-	}
-
-private:
-	friend class SIRStringArena;
-	SIRStringView m_View{ "", 0 };
+	using SIRString::operator=;
+	explicit SIRArenaString( void ) noexcept;
+	explicit SIRArenaString( SIRStringPool& rPool ) noexcept;
 };
 
 // Caller owns one contiguous character span. Single writer. No per-string allocation.
@@ -61,6 +55,7 @@ class SIRStringArena final
 {
 public:
 	explicit SIRStringArena( char *pStorage, uint32_t nCapacity ) noexcept;
+	explicit SIRStringArena( SIRStringPool& rPool ) noexcept;
 	explicit SIRStringArena( const SIRStringArena& ) = delete;
 	explicit SIRStringArena( SIRStringArena&& ) = delete;
 	~SIRStringArena() noexcept = default;
@@ -73,11 +68,30 @@ public:
 	[[nodiscard]] bool trySaveRelative( SIRStringView view, SIROffsetString& output ) noexcept;
 	[[nodiscard]] SIRStringView getTable( void ) const noexcept;
 	[[nodiscard]] bool tryGenerate( uint32_t nBytes, void ( *pfnWrite )( char *, uint32_t ) noexcept, SIRArenaString& output ) noexcept;
+	[[nodiscard]] bool tryReset( void ) noexcept;
 	void reset( void ) noexcept;
 
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_save( SIRStringView view, SIRArenaString& output ) noexcept
+	{
+		return trySave( view, output );
+	}
+
+	[[nodiscard]] bool try_save_relative( SIRStringView view, SIROffsetString& output ) noexcept
+	{
+		return trySaveRelative( view, output );
+	}
+
+	[[nodiscard]] bool try_generate( uint32_t nBytes, void ( *pfnWrite )( char *, uint32_t ) noexcept, SIRArenaString& output ) noexcept
+	{
+		return tryGenerate( nBytes, pfnWrite, output );
+	}
+
 private:
-	char *m_pStorage;
-	uint32_t m_nCapacity;
+	SIRStringPool *m_pPool = nullptr;
+	char *m_pStorage = nullptr;
+	uint32_t m_nCapacity = 0;
 	uint32_t m_nUsed{};
 };
 
@@ -103,10 +117,17 @@ public:
 	[[nodiscard]] bool tryAcquire( uint32_t nBytes, SIRStringArenaSlab& slab ) noexcept;
 	void reset( void ) noexcept;
 
+
+	// Fallible STL-style aliases; legacy names remain source-compatible.
+	[[nodiscard]] bool try_acquire( uint32_t nBytes, SIRStringArenaSlab& slab ) noexcept
+	{
+		return tryAcquire( nBytes, slab );
+	}
+
 private:
 	char *m_pStorage;
 	uint32_t m_nCapacity;
 	std::atomic<uint32_t> m_nUsed{};
 };
 
-#endif // __SIR_ARENA_STRING_H__
+#endif // __SIR_ARENASTRING_H__

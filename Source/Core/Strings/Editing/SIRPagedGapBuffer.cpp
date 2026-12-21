@@ -14,7 +14,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Strings/Editing/SIRPagedGapBuffer.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
 
 SIRPagedGapBuffer::SIRPagedGapBuffer( const SIRPagedGapStorage& storage ) noexcept
 	: m_Storage( storage )
@@ -22,7 +22,7 @@ SIRPagedGapBuffer::SIRPagedGapBuffer( const SIRPagedGapStorage& storage ) noexce
 	if ( storage.pBytes == nullptr || storage.pPages == nullptr || storage.nPageBytes == 0 ) {
 		m_Storage.nPages = 0;
 	}
-	if ( static_cast<uint64_t>( storage.nPages ) * storage.nPageBytes > UINT32_MAX ) {
+	if ( static_cast<uint64_t>( storage.nPages ) * storage.nPageBytes > UINT32_MAX || storage.nPages > SIZE_MAX / sizeof( SIRPagedGapPage ) ) {
 		m_Storage.nPages = 0;
 	}
 	clear();
@@ -52,13 +52,11 @@ uint32_t SIRPagedGapBuffer::length( uint32_t iPage ) const noexcept
 void SIRPagedGapBuffer::clear( void ) noexcept
 {
 	m_iHead = INVALID;
-	m_iFree = m_Storage.nPages == 0 ? INVALID : 0;
+	m_iFree = INVALID;
+	m_nVirgin = 0;
 	m_nFree = m_Storage.nPages;
 	m_nLength = 0;
 	m_nIndexed = 0;
-	for ( uint32_t i = 0; i < m_nFree; ++i ) {
-		m_Storage.pPages[i].iNext = i + 1 == m_nFree ? INVALID : i + 1;
-	}
 }
 
 uint32_t SIRPagedGapBuffer::locate( uint32_t& iPosition, uint32_t& iPrevious, uint32_t *pRank ) const noexcept
@@ -87,9 +85,11 @@ uint32_t SIRPagedGapBuffer::locate( uint32_t& iPosition, uint32_t& iPrevious, ui
 
 uint32_t SIRPagedGapBuffer::allocateAfter( uint32_t iPrevious ) noexcept
 {
-	const uint32_t iPage = m_iFree;
+	const uint32_t iPage = m_iFree == INVALID ? m_nVirgin++ : m_iFree;
 	SIRPagedGapPage& page = m_Storage.pPages[iPage];
-	m_iFree = page.iNext;
+	if ( m_iFree != INVALID ) {
+		m_iFree = page.iNext;
+	}
 	--m_nFree;
 	page.iGapBegin = 0;
 	page.iGapEnd = m_Storage.nPageBytes;
@@ -122,6 +122,20 @@ void SIRPagedGapBuffer::moveGap( uint32_t iPage, uint32_t iPosition ) noexcept
 	SIRStringOps::moveGap( data( iPage ), page.iGapBegin, page.iGapEnd, iPosition );
 }
 
+bool SIRPagedGapBuffer::overlapsStorage( SIRStringView view ) const noexcept
+{
+	const uint32_t nPages = m_Storage.nPages;
+	if ( SIRStringOps::overlaps( view, { m_Storage.pBytes, nPages * m_Storage.nPageBytes } ) ) {
+		return true;
+	}
+	if ( SIRByteOps::rangesOverlap( view.data(), view.size(), m_Storage.pPages, static_cast<size_t>( nPages ) * sizeof( SIRPagedGapPage ) ) ) {
+		return true;
+	}
+	const size_t nIndexBytes = static_cast<size_t>( nPages ) * sizeof( uint32_t );
+	return ( m_Storage.pOrder != nullptr && SIRByteOps::rangesOverlap( view.data(), view.size(), m_Storage.pOrder, nIndexBytes ) ) ||
+		   ( m_Storage.pWeights != nullptr && SIRByteOps::rangesOverlap( view.data(), view.size(), m_Storage.pWeights, nIndexBytes ) );
+}
+
 bool SIRPagedGapBuffer::tryInsert( uint32_t iPosition, SIRStringView input ) noexcept
 {
 	if ( iPosition > m_nLength || !SIRStringOps::isValid( input ) ) {
@@ -133,7 +147,7 @@ bool SIRPagedGapBuffer::tryInsert( uint32_t iPosition, SIRStringView input ) noe
 	if ( m_Storage.nPages == 0 ) {
 		return false;
 	}
-	if ( SIRStringOps::overlaps( input, { m_Storage.pBytes, m_Storage.nPages * m_Storage.nPageBytes } ) ) {
+	if ( overlapsStorage( input ) ) {
 		return false;
 	}
 	uint32_t iPrevious = INVALID;
@@ -246,9 +260,11 @@ bool SIRPagedGapBuffer::tryGetByte( uint32_t iPosition, char& nByte ) const noex
 
 bool SIRPagedGapBuffer::tryCopyTo( char *pOutput, uint32_t nCapacity ) const noexcept
 {
-	const bool eResult = SIRStringOps::validateCopyOutput( pOutput, nCapacity, m_nLength, { m_Storage.pBytes, m_Storage.nPages * m_Storage.nPageBytes } );
-	if ( !eResult ) {
-		return eResult;
+	if ( pOutput == nullptr || nCapacity <= m_nLength ) {
+		return false;
+	}
+	if ( overlapsStorage( { pOutput, m_nLength + 1 } ) ) {
+		return false;
 	}
 	uint32_t iOutput = 0;
 	for ( uint32_t iPage = m_iHead; iPage != INVALID; iPage = m_Storage.pPages[iPage].iNext ) {
@@ -304,4 +320,11 @@ uint32_t SIRPagedGapBuffer::rankAt( uint32_t& iPosition ) const noexcept
 		}
 	}
 	return iRank;
+}
+
+#include <Core/Strings/Editing/SIRStringEditPublication.h>
+
+bool SIRPagedGapBuffer::tryPublish( SIRStringPool& rPool, SIRString& rOutput ) const noexcept
+{
+	return SIRPublishScopedText( *this, rPool, rOutput );
 }

@@ -15,10 +15,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Memory/SIRMemoryManager.h>
 #include <Core/Memory/Allocators/SIRLinearAllocator.h>
-#include <Core/Algorithms/SIRArithmeticOps.h>
 #include <Core/Memory/SIRMemoryLayoutPlanner.h>
 #include <Core/Memory/SIRMemorySegment.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Base/SIRArithmeticOps.h>
 
 #include <cstdint>
 #include <limits>
@@ -36,6 +35,10 @@ SIRLinearAllocator::SIRLinearAllocator( void )
 bool SIRLinearAllocator::init( SIRMemorySegment *pSegment, uint64_t nCommitIncrementBytes, uint64_t nUsableBytes )
 {
 	if ( pSegment == nullptr || m_pSegment != nullptr ) {
+		return false;
+	}
+	SIRSegmentOwnershipClaim claim( pSegment, this );
+	if ( !claim ) {
 		return false;
 	}
 
@@ -58,6 +61,7 @@ bool SIRLinearAllocator::init( SIRMemorySegment *pSegment, uint64_t nCommitIncre
 	m_pSegment = pSegment;
 	m_nCapacity = nCapacity;
 	m_nCommitIncrementBytes = nIncrement;
+	claim.retain();
 	return true;
 }
 
@@ -154,6 +158,9 @@ bool SIRLinearAllocator::shutdown( void )
 	}
 
 	++m_nLifetimeGeneration;
+	if ( !m_pSegment->releaseAllocator( this ) ) {
+		return false;
+	}
 	m_pSegment = nullptr;
 	m_nUsedBytes = 0;
 	m_nCommittedPrefixBytes = 0;
@@ -204,6 +211,14 @@ uint64_t SIRLinearAllocator::getCapacity( void ) const
 SIRMemorySegment *SIRLinearAllocator::getSegment( void ) const
 {
 	return m_pSegment;
+}
+
+void *SIRLinearAllocator::allocPlannedCommitted( const SIRLifetimeLayout& layout ) noexcept
+{
+	if ( layout.nBytes > SIZE_MAX || layout.nAlignment > SIZE_MAX ) {
+		return nullptr;
+	}
+	return allocCommitted( static_cast<size_t>( layout.nBytes ), static_cast<size_t>( layout.nAlignment ) );
 }
 
 void *SIRLinearAllocator::allocPlanned( const SIRLifetimeLayout& layout )

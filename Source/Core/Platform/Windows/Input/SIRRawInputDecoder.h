@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_RAW_INPUT_DECODER_H__
-#define __SIR_RAW_INPUT_DECODER_H__
+#ifndef __SIR_RAWINPUTDECODER_H__
+#define __SIR_RAWINPUTDECODER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -43,4 +43,4 @@ public:
 	static bool validateBatch( const void *pBytes, uint32_t nBytes, uint32_t nCount ) noexcept;
 };
 
-#endif // __SIR_RAW_INPUT_DECODER_H__
+#endif // __SIR_RAWINPUTDECODER_H__

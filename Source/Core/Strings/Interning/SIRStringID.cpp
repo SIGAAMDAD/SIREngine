@@ -14,8 +14,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 */
 
 #include <Core/Strings/Interning/SIRStringID.h>
-#include <Core/Strings/SIRStringOps.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
 
 bool SIRStringID::tryAssign( SIRStringView view ) noexcept
 {

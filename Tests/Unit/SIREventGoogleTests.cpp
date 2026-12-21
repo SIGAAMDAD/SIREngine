@@ -1,14 +1,12 @@
 #include <Core/Events/SIREvent.h>
-#include <Core/Events/SIRAsyncEventChannel.h>
-#include <Core/Events/SIRDeferredEventChannel.h>
+#include <Core/Events/Channels/SIRAsyncEventChannel.h>
+#include <Core/Events/Channels/SIRDeferredEventChannel.h>
 #include <Core/Events/SIREventFilter.h>
-#include <Core/Events/SIREventQueue.h>
-#include <Core/Events/SIREventRegistry.h>
-#include <Core/Events/SIREventScheduler.h>
-#include <Core/Events/SIREventStream.h>
-#include <Core/Events/SIRSPSCEventRing.h>
+#include <Core/Events/Queues/SIREventQueue.h>
+#include <Core/Events/Scheduling/SIREventScheduler.h>
+#include <Core/Events/Channels/SIREventStream.h>
+#include <Core/Events/Queues/SIRSPSCEventRing.h>
 #include <Core/Events/SIRSubscriptionGroup.h>
-#include <Core/SIRApplication.h>
 #include <gtest/gtest.h>
 #include <thread>
 
@@ -23,14 +21,14 @@ struct SIREventTestContext
 
 static void SIRTestCountEvent( void *pContext, const int& value ) noexcept
 {
-	SIREventTestContext& context = *( ( SIREventTestContext * )pContext );
+	SIREventTestContext& context = *( (SIREventTestContext *)pContext );
 	context.nTotal += value;
 	++context.nCalls;
 }
 
 static void SIRTestRemoveNested( void *pContext, const int& value ) noexcept
 {
-	SIREventTestContext& context = *( ( SIREventTestContext * )pContext );
+	SIREventTestContext& context = *( (SIREventTestContext *)pContext );
 	context.nTotal += value;
 	++context.nCalls;
 	if ( !context.bNested ) {
@@ -64,13 +62,16 @@ TEST( SIREventGoogleTest, DeferSubscriptionsUntilOutermostPublication )
 		uint32_t nAdded;
 		uint32_t nInvoked;
 	} context{ nullptr, 0, 0 };
+
 	SIREvent<int, 4> event;
 	context.pEvent = &event;
 	auto subscriber = []( void *pContext, const int& ) noexcept {
-		SIRContext& state = *( ( SIRContext * )pContext );
+		SIRContext& state = *( (SIRContext *)pContext );
 		++state.nInvoked;
 		if ( state.nAdded++ == 0 ) {
-			state.pEvent->subscribe( &state, []( void *p, const int& ) noexcept { ++( ( SIRContext * )p )->nInvoked; } );
+			state.pEvent->subscribe( &state, []( void *p, const int& ) noexcept {
+				++( (SIRContext *)p )->nInvoked;
+			} );
 			state.pEvent->publish( 3 );
 		}
 	};
@@ -103,15 +104,21 @@ TEST( SIREventGoogleTest, PreservePriorityAndReserveInflightSlot )
 		SIREventQueue<int, 3> *pQueue;
 		int nOrder;
 	} context{};
+
 	SIREventQueue<int, 3> queue;
 	context.pQueue = &queue;
 	auto callback = []( void *pContext, const int& value ) noexcept {
-		SIRContext& state = *( ( SIRContext * )pContext );
+		SIRContext& state = *( (SIRContext *)pContext );
 		state.nOrder = state.nOrder * 10 + value;
 		if ( value == 2 ) {
 			state.pQueue->clear();
 			state.pQueue->enqueue(
-			    &state, []( void *p, const int& n ) noexcept { ( ( SIRContext * )p )->nOrder = ( ( SIRContext * )p )->nOrder * 10 + n; }, 3 );
+				&state,
+				[]( void *p, const int& n ) noexcept {
+					( (SIRContext *)p )->nOrder = ( (SIRContext *)p )->nOrder * 10 + n;
+				},
+				3
+			);
 		}
 	};
 	ASSERT_TRUE( queue.enqueue( &context, callback, 1, EventPriorityLow ) );
@@ -125,13 +132,15 @@ TEST( SIREventGoogleTest, StreamBuffersReentrantAppends )
 	SIREventStream<int, 4> stream;
 	ASSERT_TRUE( stream.append( 1 ) );
 	uint32_t nDelivered = 0;
+
 	struct SIRContext
 	{
 		SIREventStream<int, 4> *pStream;
 		uint32_t *pDelivered;
 	} context{ &stream, &nDelivered };
+
 	auto callback = []( void *pContext, const int& payload ) noexcept {
-		SIRContext& state = *( ( SIRContext * )pContext );
+		SIRContext& state = *( (SIRContext *)pContext );
 		*state.pDelivered += payload;
 		if ( payload == 1 ) {
 			state.pStream->append( 2 );
@@ -179,7 +188,9 @@ TEST( SIREventGoogleTest, SchedulerCancellationAndRecurringDueTime )
 	SIREventScheduler<int, 4> scheduler;
 	int nSum = 0;
 	SIREventScheduleHandle scheduled{};
-	auto callback = []( void *pContext, const int& value ) noexcept { *( ( int * )pContext ) += value; };
+	auto callback = []( void *pContext, const int& value ) noexcept {
+		*( (int *)pContext ) += value;
+	};
 	ASSERT_TRUE( scheduler.schedule( &nSum, callback, 3, 0, 5, 10, scheduled ) );
 	EXPECT_EQ( scheduler.pump( 4 ), 0U );
 	EXPECT_EQ( scheduler.pump( 5 ), 1U );
@@ -188,20 +199,6 @@ TEST( SIREventGoogleTest, SchedulerCancellationAndRecurringDueTime )
 	EXPECT_TRUE( scheduler.cancel( scheduled ) );
 	EXPECT_FALSE( scheduler.cancel( scheduled ) );
 	EXPECT_EQ( scheduler.pendingCount(), 0U );
-}
-
-TEST( SIREventGoogleTest, RegistryHandlesAreGenerationChecked )
-{
-	SIRApplication application;
-	ASSERT_TRUE( application.initialize() );
-	SIREventHandle handle{};
-	ASSERT_TRUE( application.getEventRegistry().registerEvent( 17, "resource.ready", 8, 8, handle ) );
-	SIRRegisteredEvent descriptor{};
-	ASSERT_TRUE( application.getEventRegistry().getDescriptor( handle, descriptor ) );
-	EXPECT_EQ( descriptor.nTypeId, 17U );
-	application.shutdown();
-	EXPECT_FALSE( application.getEventRegistry().getDescriptor( handle, descriptor ) );
-	EXPECT_EQ( application.getEventRegistry().count(), 0U );
 }
 
 TEST( SIREventGoogleTest, AsyncAndDeferredChannelsHaveExplicitDeliveryBoundaries )
@@ -224,30 +221,14 @@ TEST( SIREventGoogleTest, AsyncAndDeferredChannelsHaveExplicitDeliveryBoundaries
 	EXPECT_EQ( async.tryPublish( 2 ), EventEnqueueStopped );
 }
 
-TEST( SIREventGoogleTest, RegistryRejectsDuplicatesAndStaleGenerations )
-{
-	SIREventRegistry registry;
-	SIREventHandle first{};
-	ASSERT_TRUE( registry.registerEvent( 90, "test.event", sizeof( uint64_t ), alignof( uint64_t ), first ) );
-	SIREventHandle duplicate{};
-	EXPECT_FALSE( registry.registerEvent( 90, "duplicate", 4, 4, duplicate ) );
-	EXPECT_FALSE( registry.registerEvent( 91, "test.event", 4, 4, duplicate ) );
-	EXPECT_TRUE( registry.unregisterEvent( first ) );
-	EXPECT_FALSE( registry.unregisterEvent( first ) );
-	SIREventHandle second{};
-	ASSERT_TRUE( registry.registerEvent( 90, "test.event", sizeof( uint64_t ), alignof( uint64_t ), second ) );
-	EXPECT_TRUE( second.nGeneration != first.nGeneration );
-	SIRRegisteredEvent descriptor{};
-	EXPECT_FALSE( registry.getDescriptor( first, descriptor ) );
-	EXPECT_TRUE( registry.getDescriptor( second, descriptor ) );
-}
-
 TEST( SIREventGoogleTest, ZeroDelaySchedulerDispatchesSynchronously )
 {
 	SIREventScheduler<int, 2> scheduler;
 	int nSum = 0;
 	SIREventScheduleHandle handle{};
-	auto callback = []( void *pContext, const int& value ) noexcept { *( ( int * )pContext ) += value; };
+	auto callback = []( void *pContext, const int& value ) noexcept {
+		*( (int *)pContext ) += value;
+	};
 	EXPECT_TRUE( scheduler.schedule( &nSum, callback, 7, 10, 0, 0, handle ) );
 	EXPECT_EQ( nSum, 7 );
 	EXPECT_EQ( scheduler.pendingCount(), 0U );
@@ -259,7 +240,9 @@ TEST( SIREventGoogleTest, SchedulerExhaustedTimestampDoesNotLoop )
 	SIREventScheduler<int, 2> scheduler;
 	int nSum = 0;
 	SIREventScheduleHandle handle{};
-	auto callback = []( void *pContext, const int& value ) noexcept { *( ( int * )pContext ) += value; };
+	auto callback = []( void *pContext, const int& value ) noexcept {
+		*( (int *)pContext ) += value;
+	};
 	ASSERT_TRUE( scheduler.schedule( &nSum, callback, 1, UINT64_MAX - 3, 1, 10, handle ) );
 	EXPECT_EQ( scheduler.pump( UINT64_MAX ), 1U );
 	EXPECT_EQ( scheduler.pendingCount(), 0U );

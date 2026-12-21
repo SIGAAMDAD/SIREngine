@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EVENT_MAILBOX_H__
-#define __SIR_EVENT_MAILBOX_H__
+#ifndef __SIR_EVENTMAILBOX_H__
+#define __SIR_EVENTMAILBOX_H__
 
 #include <Core/SIRPCH.h>
 
@@ -176,4 +176,4 @@ private:
 	std::atomic<bool> m_bStopped;
 };
 
-#endif // __SIR_EVENT_MAILBOX_H__
+#endif // __SIR_EVENTMAILBOX_H__

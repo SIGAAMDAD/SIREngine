@@ -1,10 +1,21 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIR_PACKED_PAGE_TABLE_H__
-#define __SIR_PACKED_PAGE_TABLE_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-#include <Core/Algorithms/SIRMemoryOps.h>
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_PACKEDPAGETABLE_H__
+#define __SIR_PACKEDPAGETABLE_H__
+
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -13,8 +24,10 @@
 #endif
 // clang-format on
 
+#include <Core/Algorithms/SIRMemoryOps.h>
+
+
 #include <Core/Containers/PageTables/SIRPageTableOps.h>
-#include <Core/Containers/Detail/SIRPackedEncodingOps.h>
 #include <Core/Containers/Detail/SIRContainerCount.h>
 #include <Core/SIMD/SIRSIMD.h>
 
@@ -27,13 +40,76 @@ public:
 	static_assert( SlotBits >= 1 && SlotBits <= 32, "Packed page widths are 1..32" );
 	static constexpr uint32_t INVALID_PAGE = uint32_t( ( uint64_t( 1 ) << SlotBits ) - 1 );
 
-	explicit SIRPackedPageTable( const SIRContainerAllocator *pAllocator ) noexcept
+	explicit SIRPackedPageTable( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
 		: m_bytes( pAllocator )
 	{
 	}
 
-	SIRPackedPageTable( const SIRPackedPageTable& ) = delete;
-	SIRPackedPageTable& operator=( const SIRPackedPageTable& ) = delete;
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRPackedPageTable, CAN_FALLIBLE_COPY>::Type;
+
+	SIRPackedPageTable( CopyArgument rOther )
+		: SIRPackedPageTable( rOther.m_bytes.get_allocator() )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRPackedPageTable( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRPackedPageTable( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRPackedPageTable& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRPackedPageTable *pDestination, const SIRPackedPageTable& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRPackedPageTable( rSource.m_bytes.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRPackedPageTable();
+		return false;
+	}
+
+	bool try_copy_from( const SIRPackedPageTable& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRPackedPageTable replacement( m_bytes.get_allocator() );
+		if ( !replacement.m_bytes.try_copy_from( rOther.m_bytes ) ) {
+			return false;
+		}
+		replacement.m_nCapacity = rOther.m_nCapacity;
+		replacement.m_nSize = rOther.m_nSize;
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRPackedPageTable( SIRPackedPageTable&& rOther ) noexcept
+		: SIRPackedPageTable( rOther.m_bytes.get_allocator() )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRPackedPageTable& operator=( SIRPackedPageTable&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_bytes = std::move( rOther.m_bytes );
+			m_nCapacity = std::exchange( rOther.m_nCapacity, 0u );
+			m_nSize = rOther.m_nSize;
+			rOther.m_nSize.clear();
+		}
+		return *this;
+	}
+
+	~SIRPackedPageTable( void ) noexcept = default;
+
 
 	bool initialize( uint32_t nVirtualPages ) noexcept
 	{
@@ -59,6 +135,11 @@ public:
 	{
 		const uint8_t *pBytes = m_bytes.data() + byte_offset( iPage );
 		return uint32_t( SIRMemoryOps::readLittle<Word>( pBytes ) >> bit_shift( iPage ) ) & INVALID_PAGE;
+	}
+
+	SIR_FORCEINLINE uint32_t operator[]( uint32_t iPage ) const noexcept
+	{
+		return resolve( iPage );
 	}
 
 	SIR_FORCEINLINE uint32_t resolve( uint32_t iPage ) const noexcept
@@ -166,12 +247,12 @@ public:
 		return true;
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize.size();
 	}
 
-	uint32_t capacity( void ) const noexcept
+	constexpr uint32_t capacity( void ) const noexcept
 	{
 		return m_nCapacity;
 	}
@@ -193,8 +274,7 @@ private:
 	static constexpr bool SIMD_WIDTH = SlotBits == 4 || SlotBits == 8 || SlotBits == 12 || SlotBits == 16 || SlotBits == 20 || SlotBits == 24 || SlotBits == 32;
 	// Maximum actual shift is 8-gcd(SlotBits,8), not always seven.
 	static constexpr uint32_t SHIFT = SlotBits % 8 == 0 ? 0 : SlotBits % 4 == 0 ? 4 : SlotBits % 2 == 0 ? 6 : 7;
-	using Window = typename std::conditional<
-		( SlotBits + SHIFT <= 8 ),
+	using Window = typename std::conditional<( SlotBits + SHIFT <= 8 ),
 		uint8_t,
 		typename std::conditional<( SlotBits + SHIFT <= 16 ), uint16_t, typename std::conditional<( SlotBits + SHIFT <= 32 ), uint32_t, uint64_t>::type>::
 			type>::type;
@@ -202,7 +282,7 @@ private:
 	using Word = typename std::conditional<WordContained, NativeWord, Window>::type;
 	static constexpr uint32_t ENTRIES_PER_WORD = sizeof( NativeWord ) * 8 / SlotBits;
 
-	static SIR_FORCEINLINE uint64_t byte_offset( uint32_t iPage ) noexcept
+	static SIR_FORCEINLINE constexpr uint64_t byte_offset( uint32_t iPage ) noexcept
 	{
 		if constexpr ( WordContained ) {
 			return uint64_t( iPage / ENTRIES_PER_WORD ) * sizeof( Word );
@@ -210,7 +290,7 @@ private:
 		return ( uint64_t( iPage ) * SlotBits ) >> 3;
 	}
 
-	static SIR_FORCEINLINE uint32_t bit_shift( uint32_t iPage ) noexcept
+	static SIR_FORCEINLINE constexpr uint32_t bit_shift( uint32_t iPage ) noexcept
 	{
 		if constexpr ( WordContained ) {
 			return ( iPage % ENTRIES_PER_WORD ) * SlotBits;
@@ -234,4 +314,4 @@ private:
 	uint32_t m_nCapacity = 0;
 	SIRContainerCount<CountShards> m_nSize;
 };
-#endif // __SIR_PACKED_PAGE_TABLE_H__
+#endif // __SIR_PACKEDPAGETABLE_H__

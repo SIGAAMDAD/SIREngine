@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EXTERNAL_FREE_HEADERS_H__
-#define __SIR_EXTERNAL_FREE_HEADERS_H__
+#ifndef __SIR_EXTERNALFREEHEADERS_H__
+#define __SIR_EXTERNALFREEHEADERS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Memory/SIRMemorySegment.h>
-#include <cstring>
+#include <Core/Base/SIRBitOps.h>
 
 // Opt-in external storage for free headers occupying an otherwise free OS
 // page. Live headers and unaligned free headers remain in-band. The owner
@@ -46,15 +46,15 @@ public:
 		}
 		const uint64_t nPage = pSegment->getPageSize();
 		const uint64_t nBytes = getRequiredMetadataBytes( pSegment->getReservedBytes(), nPage );
-		Entry *pEntries = static_cast<Entry *>( pSegment->getManager()->allocateMetadata( nBytes, alignof( Entry ), pSegment->getDomain() ) );
+		Entry *pEntries = static_cast<Entry *>( pSegment->getManager()->allocateRecyclableMetadata( nBytes, pSegment->getDomain() ) );
 		if ( pEntries == nullptr ) {
 			return false;
 		}
-		std::memset( pEntries, 0, nBytes );
 		m_pSegment = pSegment;
 		m_pEntries = pEntries;
 		m_nPageBytes = nPage;
 		m_nPageMask = nPage - 1;
+		m_nPageShift = SIRBitOps::firstBit( nPage );
 		return true;
 	}
 
@@ -102,10 +102,15 @@ public:
 		}
 	}
 
-	void reset( void )
+	bool reset( void )
 	{
+		if ( m_pEntries != nullptr && !m_pSegment->getManager()->releaseRecyclableMetadata(
+				 m_pEntries, getRequiredMetadataBytes( m_pSegment->getReservedBytes(), m_nPageBytes ), m_pSegment->getDomain() ) ) {
+			return false;
+		}
 		m_pSegment = nullptr;
 		m_pEntries = nullptr;
+		return true;
 	}
 
 private:
@@ -120,13 +125,14 @@ private:
 		if ( m_pEntries == nullptr || ( nOffset & m_nPageMask ) != 0 ) {
 			return nullptr;
 		}
-		return m_pEntries + nOffset / m_nPageBytes;
+		return m_pEntries + ( nOffset >> m_nPageShift );
 	}
 
 	SIRMemorySegment *m_pSegment = nullptr;
 	Entry *m_pEntries = nullptr;
 	uint64_t m_nPageBytes = 0;
 	uint64_t m_nPageMask = 0;
+	uint32_t m_nPageShift = 0;
 };
 
-#endif // __SIR_EXTERNAL_FREE_HEADERS_H__
+#endif // __SIR_EXTERNALFREEHEADERS_H__

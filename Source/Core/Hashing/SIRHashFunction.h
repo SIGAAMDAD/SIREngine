@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_HASH_FUNCTION_H__
-#define __SIR_HASH_FUNCTION_H__
+#ifndef __SIR_HASHFUNCTION_H__
+#define __SIR_HASHFUNCTION_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,7 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Hashing/SIRHash.h>
 #include <assert.h>
@@ -117,4 +117,4 @@ inline SIRHashFunction SIRHashFunction::fromHash( const SIRHash& hash ) noexcept
 	return SIRHashFunction( &invokeRuntimeHash, &hash, hash.getDefaultSeed() );
 }
 
-#endif // __SIR_HASH_FUNCTION_H__
+#endif // __SIR_HASHFUNCTION_H__

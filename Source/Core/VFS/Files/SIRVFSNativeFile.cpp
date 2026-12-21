@@ -71,10 +71,10 @@ SIRFileResult SIRVFSNativeFile::close( void ) noexcept
 
 SIRFileResult SIRVFSNativeFile::mapReadOnly( uint64_t nOffset, uint64_t nBytes, SIRPlatformFileMapping& rMapping ) const noexcept
 {
-	if (!m_bOpen || (m_nGrantedOps & static_cast<uint32_t>(SIRVFSAccess::VfsAccessRead)) == 0) {
+	if ( !m_bOpen || ( m_nGrantedOps & static_cast<uint32_t>( SIRVFSAccess::VfsAccessRead ) ) == 0 ) {
 		return SIRFileResult::FileAccessDenied;
 	}
-	return rMapping.map(m_File, nOffset, nBytes, SIRFileMapMode::FileMapReadOnly);
+	return rMapping.map( m_File, nOffset, nBytes, SIRFileMapMode::FileMapReadOnly );
 }
 
 SIRFileResult SIRVFSNativeFile::read( void *pDestination, uint64_t nBytes, uint64_t *pTransferred ) noexcept

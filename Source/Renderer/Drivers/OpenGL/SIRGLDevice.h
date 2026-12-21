@@ -26,7 +26,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include "SIRGLShared.h"
 #include "SIRGLState.h"
-#include "SIRGLCommandBuffer.h"
 #include <Renderer/RHI/SIRRenderDevice.h>
 #include <Core/Diagnostics/Logging/SIRLogCategory.h>
 #include <Core/Diagnostics/Logging/SIRLogMacros.h>
@@ -51,7 +50,39 @@ enum class SIRGLExtension : uint32_t
 	SparseBuffer = 1U << 10U,
 	SparseTexture = 1U << 11U, // implies support for both GL_ARB_sparse_texture and GL_ARB_sparse_texture2
 
-	GLSpirv = 1U << 12U
+	GLSpirv = 1U << 12U,
+
+	UniformBufferObjects = 1U << 13U,
+	SeparateShaderObjects = 1U << 14U,
+};
+
+struct SIRGLErrorCheck
+{
+	const SIRGLProcs& rProcs;
+	const char *pszProc;
+
+	SIRGLErrorCheck( const SIRGLErrorCheck& ) noexcept = delete;
+	SIRGLErrorCheck( SIRGLErrorCheck&& ) noexcept = delete;
+
+	SIRGLErrorCheck& operator=( const SIRGLErrorCheck& ) noexcept = delete;
+	SIRGLErrorCheck& operator=( SIRGLErrorCheck&& ) noexcept = delete;
+
+	inline SIRGLErrorCheck( const SIRGLProcs& rGLProcs, const char *pszProcedure ) noexcept
+		: rProcs( rGLProcs ),
+		  pszProc( pszProcedure )
+	{
+		while ( rProcs.glGetError() != GL_NO_ERROR ) {
+		}
+	}
+
+	inline ~SIRGLErrorCheck( void ) noexcept
+	{
+		GLenum eError{};
+
+		while ( ( eError = rProcs.glGetError() ) != GL_NO_ERROR ) {
+			SIR_LOG_ERROR( LogGLDriver, "{} generated OpenGL error {:#x}", pszProc, eError );
+		}
+	}
 };
 
 // A shared common interface for an OpenGL device context
@@ -60,17 +91,22 @@ class SIRGLDevice : public SIRRenderDevice
 public:
 	SIRGLDevice( const SIRGLDevice& ) noexcept = delete;
 	SIRGLDevice( SIRGLDevice&& ) noexcept = delete;
-	virtual ~SIRGLDevice() noexcept;
+	~SIRGLDevice() noexcept override = default;
 
-	bool supportsCapability( SIRGLExtension eCapability ) const noexcept;
+	SIRGLDevice& operator=( const SIRGLDevice& ) noexcept = delete;
+	SIRGLDevice& operator=( SIRGLDevice&& ) noexcept = delete;
 
-	constexpr const SIRGLState& getState( void ) const noexcept;
-	constexpr SIRGLState& getState( void ) noexcept;
+	SIR_NODISCARD bool supportsCapability( SIRGLExtension eCapability ) const noexcept;
+
+	SIR_NODISCARD constexpr const SIRRenderBackend getBackend( void ) const noexcept override;
+
+	SIR_NODISCARD constexpr const SIRGLState& getState( void ) const noexcept;
+	SIR_NODISCARD constexpr SIRGLState& getState( void ) noexcept;
 
 #include "SIRGLProcMethods.inl"
 
 protected:
-	explicit SIRGLDevice( void ) noexcept;
+	explicit SIRGLDevice( const SIRSharedPtr<SIRResourceGraph>& pGraph ) noexcept;
 
 	SIRGLExtension m_eCapabilities;
 	SIRGLState m_State;
@@ -80,6 +116,11 @@ protected:
 SIR_FORCEINLINE bool SIRGLDevice::supportsCapability( SIRGLExtension eCapability ) const noexcept
 {
 	return ( m_eCapabilities & eCapability ) != SIRGLExtension::None;
+}
+
+SIR_FORCEINLINE constexpr const SIRRenderBackend SIRGLDevice::getBackend( void ) const noexcept
+{
+	return SIRRenderBackend::OpenGL;
 }
 
 SIR_FORCEINLINE constexpr const SIRGLState& SIRGLDevice::getState( void ) const noexcept

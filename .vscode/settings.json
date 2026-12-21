@@ -27,6 +27,11 @@
     "-I${workspaceFolder}/ThirdParty/meshoptimizer/src",
     "-I${workspaceFolder}/ThirdParty/fmt/include",
     "-I${workspaceFolder}/ThirdParty/json/include",
+    "-I${workspaceFolder}/ThirdParty/imgui",
+    "-I${workspaceFolder}/ThirdParty/SDL3/include",
+    "-I${workspaceFolder}/ThirdParty/RTXNTC/libraries/RTXNTC-Library/include",
+    "-I${workspaceFolder}/ThirdParty/glm",
+    "-DSIR_EDITOR",
     "-std=c++23"
   ],
   "C_Cpp.intelliSenseEngine": "disabled",

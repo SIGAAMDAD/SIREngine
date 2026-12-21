@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_NATIVE_WINDOW_DRIVER_WIN32_H__
-#define __SIR_NATIVE_WINDOW_DRIVER_WIN32_H__
+#ifndef __SIR_NATIVEWINDOWDRIVERWIN32_H__
+#define __SIR_NATIVEWINDOWDRIVERWIN32_H__
 
 #include <Core/SIRPCH.h>
 
@@ -77,4 +77,4 @@ private:
 	bool m_bWindowLost = false;
 };
 
-#endif // __SIR_NATIVE_WINDOW_DRIVER_WIN32_H__
+#endif // __SIR_NATIVEWINDOWDRIVERWIN32_H__

@@ -1,10 +1,21 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
 
-#ifndef __SIR_PAGE_TABLE_TREE_STORAGE_H__
-#define __SIR_PAGE_TABLE_TREE_STORAGE_H__
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-#include <Core/Algorithms/SIRMemoryOps.h>
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_PAGETABLETREESTORAGE_H__
+#define __SIR_PAGETABLETREESTORAGE_H__
+
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -13,14 +24,16 @@
 #endif
 // clang-format on
 
+#include <Core/Algorithms/SIRMemoryOps.h>
+
+
 #include <Core/Containers/PageTables/SIRPageTableOps.h>
 #include <Core/Containers/PageTables/SIRPageTablePrefixOps.h>
 #include <Core/Containers/Detail/SIRContainerCount.h>
 
 // Fixed-depth index tree. Each child plane has a reserved immutable node zero.
 // All memory is reserved up front; preparing a prefix activates reserved nodes.
-template <
-	typename Key,
+template <typename Key,
 	typename Page,
 	uint32_t Bits,
 	uint32_t Depth,
@@ -30,6 +43,11 @@ template <
 class SIRPageTableTreeStorage
 {
 public:
+	constexpr const SIRContainerAllocator *get_allocator( void ) const noexcept
+	{
+		return m_pAllocator;
+	}
+
 	static_assert( Depth >= 2 && Bits >= 1 && Bits <= 12 && ( Depth - 1 ) * Bits < 64, "Unsupported tree geometry" );
 	static_assert( SIRPageTableOps::is_page_integer<Key>() && SIRPageTableOps::is_page_integer<Page>(), "Unsigned IDs required" );
 	static_assert( SIRPageTableOps::is_page_integer<DirectoryType>() && sizeof( DirectoryType ) <= 4, "Directory IDs must be unsigned and at most 32 bits" );
@@ -45,6 +63,108 @@ public:
 		  m_compact( pAllocator )
 	{
 	}
+
+	static constexpr bool CAN_FALLIBLE_COPY = true;
+	using CopyArgument = typename SIRLifetimeCopyArgument<SIRPageTableTreeStorage, CAN_FALLIBLE_COPY>::Type;
+
+	SIRPageTableTreeStorage( CopyArgument rOther )
+		: SIRPageTableTreeStorage( rOther.m_pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRPageTableTreeStorage( CopyArgument rOther, const SIRContainerAllocator *pAllocator )
+		: SIRPageTableTreeStorage( pAllocator )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+	}
+
+	SIRPageTableTreeStorage& operator=( CopyArgument rOther )
+	{
+		SIR_CHECK( try_copy_from( rOther ) );
+		return *this;
+	}
+
+	static bool try_clone_construct( SIRPageTableTreeStorage *pDestination, const SIRPageTableTreeStorage& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRPageTableTreeStorage( rSource.m_pAllocator );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRPageTableTreeStorage();
+		return false;
+	}
+
+	bool try_copy_from( const SIRPageTableTreeStorage& rOther ) noexcept
+	{
+		static_assert( CAN_FALLIBLE_COPY, "Storage cannot be cloned" );
+		if ( this == &rOther ) {
+			return true;
+		}
+		SIRPageTableTreeStorage replacement( m_pAllocator );
+		if ( !replacement.m_directory.try_copy_from( rOther.m_directory ) ) {
+			return false;
+		}
+		if ( !replacement.m_pages.try_copy_from( rOther.m_pages ) ) {
+			return false;
+		}
+		if ( !replacement.m_prefixKeys.try_copy_from( rOther.m_prefixKeys ) ) {
+			return false;
+		}
+		replacement.m_nCacheMask = rOther.m_nCacheMask;
+		replacement.m_nOverflowBit = rOther.m_nOverflowBit;
+		replacement.m_nRoots = rOther.m_nRoots;
+		replacement.m_nSize = rOther.m_nSize;
+		memcpy( replacement.m_offsets, rOther.m_offsets, sizeof( m_offsets ) );
+		memcpy( replacement.m_capacities, rOther.m_capacities, sizeof( m_capacities ) );
+		memcpy( replacement.m_used, rOther.m_used, sizeof( m_used ) );
+		if constexpr ( CompactDirectory ) {
+			if ( !replacement.m_compact.heads.try_copy_from( rOther.m_compact.heads ) || !replacement.m_compact.edges.try_copy_from( rOther.m_compact.edges ) || !replacement.m_compact.denseNodes.try_copy_from( rOther.m_compact.denseNodes ) ) {
+				return false;
+			}
+			memcpy( replacement.m_compact.edgeOffsets, rOther.m_compact.edgeOffsets, sizeof( m_compact.edgeOffsets ) );
+			memcpy( replacement.m_compact.denseOffsets, rOther.m_compact.denseOffsets, sizeof( m_compact.denseOffsets ) );
+			memcpy( replacement.m_compact.denseUsed, rOther.m_compact.denseUsed, sizeof( m_compact.denseUsed ) );
+		}
+		*this = std::move( replacement );
+		return true;
+	}
+	SIRPageTableTreeStorage( SIRPageTableTreeStorage&& rOther ) noexcept
+		: SIRPageTableTreeStorage( rOther.m_pAllocator )
+	{
+		*this = std::move( rOther );
+	}
+
+	SIRPageTableTreeStorage& operator=( SIRPageTableTreeStorage&& rOther ) noexcept
+	{
+		if ( this != &rOther ) {
+			m_directory = std::move( rOther.m_directory );
+			m_pages = std::move( rOther.m_pages );
+			m_prefixKeys = std::move( rOther.m_prefixKeys );
+			m_nCacheMask = std::exchange( rOther.m_nCacheMask, 0u );
+			m_nOverflowBit = std::exchange( rOther.m_nOverflowBit, 0u );
+			m_nRoots = std::exchange( rOther.m_nRoots, 0u );
+			m_pAllocator = rOther.m_pAllocator;
+			memcpy( m_offsets, rOther.m_offsets, sizeof( m_offsets ) );
+			memset( rOther.m_offsets, 0, sizeof( rOther.m_offsets ) );
+			memcpy( m_capacities, rOther.m_capacities, sizeof( m_capacities ) );
+			memset( rOther.m_capacities, 0, sizeof( rOther.m_capacities ) );
+			memcpy( m_used, rOther.m_used, sizeof( m_used ) );
+			memset( rOther.m_used, 0, sizeof( rOther.m_used ) );
+			m_nSize = rOther.m_nSize;
+			rOther.m_nSize.clear();
+			if constexpr ( CompactDirectory ) {
+				m_compact = std::move( rOther.m_compact );
+				memset( rOther.m_compact.edgeOffsets, 0, sizeof( rOther.m_compact.edgeOffsets ) );
+				memset( rOther.m_compact.denseOffsets, 0, sizeof( rOther.m_compact.denseOffsets ) );
+				memset( rOther.m_compact.denseUsed, 0, sizeof( rOther.m_compact.denseUsed ) );
+			}
+		}
+		return *this;
+	}
+
+	~SIRPageTableTreeStorage( void ) noexcept = default;
+
 
 	bool initialize( uint32_t nRoots, const SIRSpan<const uint32_t>& rCapacities ) noexcept
 	{
@@ -146,7 +266,7 @@ public:
 		return true;
 	}
 
-	SIR_FORCEINLINE bool valid( Key iKey ) const noexcept
+	SIR_FORCEINLINE constexpr bool valid( Key iKey ) const noexcept
 	{
 		return ( uint64_t( iKey ) >> ( ( Depth - 1 ) * Bits ) ) < m_nRoots;
 	}
@@ -295,7 +415,7 @@ public:
 		return true;
 	}
 
-	uint32_t size( void ) const noexcept
+	constexpr uint32_t size( void ) const noexcept
 	{
 		return m_nSize.size();
 	}
@@ -428,7 +548,7 @@ private:
 		return true;
 	}
 
-	SIR_NOINLINE uint32_t resolve_overflow_prefix( uint64_t nPrefix ) const noexcept
+	SIR_FORCEINLINE uint32_t resolve_overflow_prefix( uint64_t nPrefix ) const noexcept
 	{
 		return tree_leaf_id( nPrefix << Bits );
 	}
@@ -463,6 +583,12 @@ private:
 		{
 		}
 
+		CompactState( const CompactState& ) = default;
+		CompactState( CompactState&& ) = default;
+		CompactState& operator=( const CompactState& ) = default;
+		CompactState& operator=( CompactState&& ) = default;
+		~CompactState( void ) = default;
+
 		SIRPageTableOps::ExactVector<uint32_t> heads;
 		SIRPageTableOps::ExactVector<Edge> edges;
 		SIRPageTableOps::ExactVector<DirectoryType> denseNodes;
@@ -487,4 +613,4 @@ private:
 	uint32_t m_nRoots = 0;
 	SIRContainerCount<CountShards> m_nSize;
 };
-#endif // __SIR_PAGE_TABLE_TREE_STORAGE_H__
+#endif // __SIR_PAGETABLETREESTORAGE_H__

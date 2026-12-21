@@ -15,7 +15,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Strings/Storage/SIRCompressedString.h>
 #include <Core/Algorithms/SIRMemoryOps.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Algorithms/SIRStringOps.h>
 
 bool SIRStringDictionary::tryInitialize( const SIRStringView *pSymbols, uint32_t nCount ) noexcept
 {
@@ -33,6 +33,10 @@ bool SIRStringDictionary::tryInitialize( const SIRStringView *pSymbols, uint32_t
 			return false;
 		}
 	}
+	uint32_t nExpected = 0;
+	if ( !m_nReaders.compare_exchange_strong( nExpected, UINT32_MAX, std::memory_order_acq_rel ) ) {
+		return false;
+	}
 	memset( m_iHeads, 0, sizeof( m_iHeads ) );
 	memset( m_nLengths, 0, sizeof( m_nLengths ) );
 	m_nCount = nCount;
@@ -45,6 +49,7 @@ bool SIRStringDictionary::tryInitialize( const SIRStringView *pSymbols, uint32_t
 		m_iNext[iSymbol] = m_iHeads[nFirst];
 		m_iHeads[nFirst] = static_cast<uint16_t>( iSymbol + 1 );
 	}
+	m_nReaders.store( 0, std::memory_order_release );
 	return true;
 }
 
@@ -78,17 +83,17 @@ SIRStringView SIRStringDictionary::getSymbol( uint32_t iCode ) const noexcept
 	return { m_szSymbols[iCode], m_nLengths[iCode] };
 }
 
-uint32_t SIRCompressedString::getDecodedBytes( void ) const noexcept
+uint32_t SIRCompressedTextCodec::getDecodedBytes( void ) const noexcept
 {
 	return m_nDecodedBytes;
 }
 
-SIRStringView SIRCompressedString::getEncodedView( void ) const noexcept
+SIRStringView SIRCompressedTextCodec::getEncodedView( void ) const noexcept
 {
 	return m_Encoded;
 }
 
-bool SIRCompressedString::measureEncoded( const SIRStringDictionary& dictionary, SIRStringView input, uint32_t& nBytes ) noexcept
+bool SIRCompressedTextCodec::measureEncoded( const SIRStringDictionary& dictionary, SIRStringView input, uint32_t& nBytes ) noexcept
 {
 	if ( !SIRStringOps::isValid( input ) ) {
 		return false;
@@ -112,7 +117,7 @@ bool SIRCompressedString::measureEncoded( const SIRStringDictionary& dictionary,
 	return true;
 }
 
-bool SIRCompressedString::measureDecoded( const SIRStringDictionary& dictionary, SIRStringView encoded, uint32_t& nBytes ) noexcept
+bool SIRCompressedTextCodec::measureDecoded( const SIRStringDictionary& dictionary, SIRStringView encoded, uint32_t& nBytes ) noexcept
 {
 	if ( !SIRStringOps::isValid( encoded ) ) {
 		return false;
@@ -142,7 +147,7 @@ bool SIRCompressedString::measureDecoded( const SIRStringDictionary& dictionary,
 	return true;
 }
 
-bool SIRCompressedString::tryEncode( const SIRStringDictionary& dictionary, SIRStringView input, char *pOutput, uint32_t nCapacity ) noexcept
+bool SIRCompressedTextCodec::tryEncode( const SIRStringDictionary& dictionary, SIRStringView input, char *pOutput, uint32_t nCapacity ) noexcept
 {
 	uint32_t nEncoded = 0;
 	const bool eResult = measureEncoded( dictionary, input, nEncoded );
@@ -179,7 +184,7 @@ bool SIRCompressedString::tryEncode( const SIRStringDictionary& dictionary, SIRS
 	return true;
 }
 
-bool SIRCompressedString::tryBind( const SIRStringDictionary& dictionary, SIRStringView encoded, uint32_t nDecodedBytes ) noexcept
+bool SIRCompressedTextCodec::tryBind( const SIRStringDictionary& dictionary, SIRStringView encoded, uint32_t nDecodedBytes ) noexcept
 {
 	uint32_t nMeasured = 0;
 	const bool eResult = measureDecoded( dictionary, encoded, nMeasured );
@@ -196,7 +201,7 @@ bool SIRCompressedString::tryBind( const SIRStringDictionary& dictionary, SIRStr
 	return true;
 }
 
-bool SIRCompressedString::tryDecode( char *pszOutput, uint32_t nCapacity ) const noexcept
+bool SIRCompressedTextCodec::tryDecode( char *pszOutput, uint32_t nCapacity ) const noexcept
 {
 	if ( pszOutput == nullptr || ( m_pDictionary == nullptr && !m_bRaw ) ) {
 		return false;
@@ -240,17 +245,17 @@ bool SIRCompressedString::tryDecode( char *pszOutput, uint32_t nCapacity ) const
 	return true;
 }
 
-SIRCompressedString::SIRCompressedString() noexcept
+SIRCompressedTextCodec::SIRCompressedTextCodec() noexcept
 	: m_bRaw( false )
 {
 }
 
-bool SIRCompressedString::isRaw( void ) const noexcept
+bool SIRCompressedTextCodec::isRaw( void ) const noexcept
 {
 	return m_bRaw;
 }
 
-bool SIRCompressedString::tryBindRaw( SIRStringView raw ) noexcept
+bool SIRCompressedTextCodec::tryBindRaw( SIRStringView raw ) noexcept
 {
 	if ( !SIRStringOps::isValid( raw ) ) {
 		return false;
@@ -284,12 +289,10 @@ uint32_t SIRStringDictionary::getOptimalMatch( SIRStringView input, const uint32
 	return iBest;
 }
 
-bool SIRCompressedString::tryEncodeOptimal(
-	const SIRStringDictionary& dictionary,
+bool SIRCompressedTextCodec::tryEncodeOptimal( const SIRStringDictionary& dictionary,
 	SIRStringView input,
 	const SIRStringEncodeOutput& output,
-	const SIRStringEncodeWorkspace& workspace
-) noexcept
+	const SIRStringEncodeWorkspace& workspace ) noexcept
 {
 	if ( !SIRStringOps::isValid( input ) || workspace.pCosts == nullptr ) {
 		return false;
@@ -349,4 +352,224 @@ bool SIRCompressedString::tryEncodeOptimal(
 	m_Encoded = { output.pBytes, iOutput };
 	m_nDecodedBytes = input.getSize();
 	return true;
+}
+
+SIRStringDictionary::~SIRStringDictionary() noexcept
+{
+	SIR_CHECK( m_nReaders.load( std::memory_order_acquire ) == 0 );
+}
+
+bool SIRStringDictionary::tryRetain( void ) const noexcept
+{
+	uint32_t nReaders = m_nReaders.load( std::memory_order_acquire );
+	while ( nReaders < UINT32_MAX - 1 ) {
+		if ( m_nReaders.compare_exchange_weak( nReaders, nReaders + 1, std::memory_order_acq_rel ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void SIRStringDictionary::release( void ) const noexcept
+{
+	const uint32_t nPrevious = m_nReaders.fetch_sub( 1, std::memory_order_acq_rel );
+	SIR_CHECK( nPrevious > 0 && nPrevious < UINT32_MAX );
+}
+
+struct SIRDictionaryStringStorage
+{
+	SIRStringExternalStorage storage;
+	const SIRStringDictionary *pDictionary;
+	uint32_t nDecodedBytes;
+	size_t nAllocationBytes;
+};
+
+static void releaseDictionaryString( SIRStringExternalStorage *pStorage ) noexcept
+{
+	SIRDictionaryStringStorage *pEntry = reinterpret_cast<SIRDictionaryStringStorage *>( pStorage );
+	const SIRContainerAllocator *pAllocator = pStorage->pAllocator;
+	const size_t nBytes = pEntry->nAllocationBytes;
+	pEntry->pDictionary->release();
+	pEntry->~SIRDictionaryStringStorage();
+	SIRRawStorage::deallocate( pAllocator, pEntry, nBytes, alignof( SIRDictionaryStringStorage ) );
+}
+
+static bool decodeDictionaryString( const SIRStringExternalStorage *pStorage, char *pOutput, size_t nCapacity ) noexcept
+{
+	const SIRDictionaryStringStorage *pEntry = reinterpret_cast<const SIRDictionaryStringStorage *>( pStorage );
+	SIRCompressedTextCodec codec;
+	return nCapacity <= UINT32_MAX && codec.tryBind( *pEntry->pDictionary, { pStorage->pData, pStorage->nEncodedBytes }, pEntry->nDecodedBytes ) &&
+		codec.tryDecode( pOutput, static_cast<uint32_t>( nCapacity ) );
+}
+
+static bool matchDictionaryString( const SIRStringExternalStorage *pStorage, SIRStringView view ) noexcept
+{
+	const SIRDictionaryStringStorage *pEntry = reinterpret_cast<const SIRDictionaryStringStorage *>( pStorage );
+	if ( view.size() != pEntry->nDecodedBytes || !SIRStringOps::isValid( view ) ) {
+		return false;
+	}
+	uint32_t iOutput = 0;
+	for ( uint32_t iCode = 0; iCode < pStorage->nEncodedBytes; ++iCode ) {
+		const uint8_t nCode = static_cast<uint8_t>( pStorage->pData[iCode] );
+		if ( nCode == 255 ) {
+			if ( iCode + 1 >= pStorage->nEncodedBytes || iOutput >= view.size() ) {
+				return false;
+			}
+			if ( view.data()[iOutput++] != pStorage->pData[++iCode] ) {
+				return false;
+			}
+		} else {
+			const SIRStringView symbol = pEntry->pDictionary->getSymbol( nCode );
+			if ( symbol.empty() || symbol.size() > view.size() - iOutput || !SIRMemoryOps::equalBytes( symbol.data(), view.data() + iOutput, symbol.size() ) ) {
+				return false;
+			}
+			iOutput += symbol.size();
+		}
+	}
+	return iOutput == view.size();
+}
+
+static bool readDictionaryString( const SIRStringExternalStorage *pStorage, uint32_t iOffset, char *pOutput, uint32_t nBytes ) noexcept
+{
+	const SIRDictionaryStringStorage *pEntry = reinterpret_cast<const SIRDictionaryStringStorage *>( pStorage );
+	if ( iOffset > pEntry->nDecodedBytes || nBytes > pEntry->nDecodedBytes - iOffset ) {
+		return false;
+	}
+	uint32_t iDecoded = 0;
+	uint32_t nRemaining = nBytes;
+	for ( uint32_t iCode = 0; iCode < pStorage->nEncodedBytes && nRemaining; ++iCode ) {
+		const uint8_t nCode = static_cast<uint8_t>( pStorage->pData[iCode] );
+		SIRStringView fragment;
+		if ( nCode == 255 ) {
+			if ( iCode + 1 >= pStorage->nEncodedBytes ) {
+				return false;
+			}
+			fragment = { pStorage->pData + ++iCode, 1 };
+		} else {
+			fragment = pEntry->pDictionary->getSymbol( nCode );
+		}
+		const uint32_t iEnd = iDecoded + fragment.size();
+		if ( iEnd > iOffset ) {
+			const uint32_t iLocal = iOffset > iDecoded ? iOffset - iDecoded : 0;
+			const uint32_t nCopy = std::min( nRemaining, fragment.size() - iLocal );
+			memcpy( pOutput, fragment.data() + iLocal, nCopy );
+			pOutput += nCopy;
+			nRemaining -= nCopy;
+		}
+		iDecoded = iEnd;
+	}
+	return nRemaining == 0;
+}
+
+bool SIRCompressedString::tryPublish( const SIRStringDictionary& rDictionary, SIRStringView input, SIRStringView encoded ) noexcept
+{
+	if ( input.empty() || encoded.size() >= input.size() ) {
+		return tryAssign( input );
+	}
+	if ( tryAssignExisting( input ) ) {
+		return true;
+	}
+	SIRStringPool *pPool = getPool() ? getPool() : SIRStringPool::getProcessPool();
+	const SIRContainerAllocator *pAllocator = pPool ? pPool->getStorageAllocator() : nullptr;
+	if ( !pAllocator || static_cast<uint64_t>( encoded.size() ) + sizeof( SIRDictionaryStringStorage ) > SIZE_MAX ) {
+		return tryAssign( input );
+	}
+	const size_t nAllocation = sizeof( SIRDictionaryStringStorage ) + encoded.size();
+	void *pMemory = nullptr;
+	if ( !SIRRawStorage::tryAllocate( pAllocator, nAllocation, alignof( SIRDictionaryStringStorage ), &pMemory ) ) {
+		return tryAssign( input );
+	}
+	if ( !rDictionary.tryRetain() ) {
+		SIRRawStorage::deallocate( pAllocator, pMemory, nAllocation, alignof( SIRDictionaryStringStorage ) );
+		return false;
+	}
+	SIRDictionaryStringStorage *pEntry = new ( pMemory ) SIRDictionaryStringStorage();
+	char *pEncoded = reinterpret_cast<char *>( pEntry + 1 );
+	memcpy( pEncoded, encoded.data(), encoded.size() );
+	pEntry->storage = { pEncoded, pAllocator, releaseDictionaryString, encoded.size(), decodeDictionaryString, matchDictionaryString, readDictionaryString };
+	pEntry->pDictionary = &rDictionary;
+	pEntry->nDecodedBytes = input.size();
+	pEntry->nAllocationBytes = nAllocation;
+	bool bAdopted = false;
+	const bool bResult = tryAssignEncodedExternal( input, pEntry->storage, bAdopted );
+	if ( !bAdopted ) {
+		releaseDictionaryString( &pEntry->storage );
+	}
+	return bResult || tryAssign( input );
+}
+
+bool SIRCompressedString::tryEncode( const SIRStringDictionary& rDictionary, SIRStringView input, char *pOutput, uint32_t nCapacity ) noexcept
+{
+	if ( !rDictionary.tryRetain() ) {
+		return false;
+	}
+	SIRCompressedTextCodec codec;
+	const bool bResult = codec.tryEncode( rDictionary, input, pOutput, nCapacity ) && tryPublish( rDictionary, input, codec.getEncodedView() );
+	rDictionary.release();
+	return bResult;
+}
+
+bool SIRCompressedString::tryEncodeOptimal( const SIRStringDictionary& rDictionary, SIRStringView input, const SIRStringEncodeOutput& rOutput, const SIRStringEncodeWorkspace& rWorkspace ) noexcept
+{
+	if ( !rDictionary.tryRetain() ) {
+		return false;
+	}
+	SIRCompressedTextCodec codec;
+	const bool bResult = codec.tryEncodeOptimal( rDictionary, input, rOutput, rWorkspace ) &&
+		( codec.isRaw() ? tryAssign( input ) : tryPublish( rDictionary, input, codec.getEncodedView() ) );
+	rDictionary.release();
+	return bResult;
+}
+
+bool SIRCompressedString::tryBind( const SIRStringDictionary& rDictionary, SIRStringView encoded, uint32_t nDecodedBytes ) noexcept
+{
+	if ( nDecodedBytes == UINT32_MAX || !rDictionary.tryRetain() ) {
+		return false;
+	}
+	SIRCompressedTextCodec codec;
+	if ( !codec.tryBind( rDictionary, encoded, nDecodedBytes ) ) {
+		rDictionary.release();
+		return false;
+	}
+	char szScratch[256];
+	void *pScratch = szScratch;
+	SIRStringPool *pPool = getPool() ? getPool() : SIRStringPool::getProcessPool();
+	const SIRContainerAllocator *pAllocator = pPool ? pPool->getStorageAllocator() : nullptr;
+	const size_t nBytes = static_cast<size_t>( nDecodedBytes ) + 1;
+	if ( nBytes > sizeof( szScratch ) && !SIRRawStorage::tryAllocate( pAllocator, nBytes, alignof( char ), &pScratch ) ) {
+		rDictionary.release();
+		return false;
+	}
+	char *pText = static_cast<char *>( pScratch );
+	const bool bResult = codec.tryDecode( pText, nDecodedBytes + 1 ) && tryPublish( rDictionary, { pText, nDecodedBytes }, encoded );
+	if ( pScratch != szScratch ) {
+		SIRRawStorage::deallocate( pAllocator, pScratch, nBytes, alignof( char ) );
+	}
+	rDictionary.release();
+	return bResult;
+}
+
+bool SIRCompressedString::isRaw( void ) const noexcept
+{
+	const SIRStringExternalStorage *pStorage = getEncodedExternal();
+	return !pStorage || pStorage->pfnDecode != decodeDictionaryString;
+}
+
+SIRStringView SIRCompressedString::getEncodedView( void ) const noexcept
+{
+	const SIRStringExternalStorage *pStorage = getEncodedExternal();
+	return pStorage && pStorage->pfnDecode == decodeDictionaryString ? SIRStringView( pStorage->pData, pStorage->nEncodedBytes ) : getView();
+}
+
+bool SIRCompressedString::tryDecode( char *pOutput, uint32_t nCapacity ) const noexcept
+{
+	if ( !pOutput || nCapacity <= size() ) {
+		return false;
+	}
+	if ( empty() ) {
+		pOutput[0] = '\0';
+		return true;
+	}
+	uint32_t nWritten = 0;
+	return getPool()->try_decode_into( getAtom(), pOutput, nCapacity, nWritten );
 }

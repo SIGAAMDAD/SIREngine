@@ -40,10 +40,15 @@ struct SIRHiZHistoryBacking
 	sirGraphicsCompletionSet_t lastUse;
 	bool bPublished;
 };
+
 // Requires a zero-initialized or fully retired backing; creates one R32F mip
 // pyramid. Does not modify the backing when allocation/validation fails.
-SIRGraphicsResult sirHiZHistoryCreate( SIRRenderingDevice& device, const SIRHiZDispatchPlan& plan, const SIRVisibilityView& view,
-                                         SIRHiZHistoryBacking *pBacking ) noexcept;
+SIRGraphicsResult sirHiZHistoryCreate(
+	SIRRenderingDevice& device,
+	const SIRHiZDispatchPlan& plan,
+	const SIRVisibilityView& view,
+	SIRHiZHistoryBacking *pBacking
+) noexcept;
 
 // Called after the producer command list has been submitted and assigned an
 // actual completion token. Marks the texture eligible for future frames; the
@@ -52,8 +57,12 @@ SIRGraphicsResult sirHiZHistoryPublish( SIRHiZHistoryBacking *pBacking, const si
 
 // Returns false without changing outputs if the camera/device/history is
 // invalid. The caller must include pWait in the GPU submission's wait set.
-bool sirHiZHistoryTryRead( const SIRHiZHistoryBacking& backing, const SIRVisibilityView& current, sirGraphicsHandle_t *pTexture,
-                           sirGraphicsCompletion_t *pWait ) noexcept;
+bool sirHiZHistoryTryRead(
+	const SIRHiZHistoryBacking& backing,
+	const SIRVisibilityView& current,
+	sirGraphicsHandle_t *pTexture,
+	sirGraphicsCompletion_t *pWait
+) noexcept;
 
 // SIRRecord each submitted reader completion, including readers on other queues.
 // A repeated token on the same queue tracks the highest completion value.

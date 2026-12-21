@@ -1,10 +1,31 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
-#ifndef __SIR_BOUNDARY_HEAP_OPS_H__
-#define __SIR_BOUNDARY_HEAP_OPS_H__
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
+
+#ifndef __SIR_BOUNDARYHEAPOPS_H__
+#define __SIR_BOUNDARYHEAPOPS_H__
+
 #include <Core/SIRPCH.h>
-#include <Core/Algorithms/SIRArithmeticOps.h>
-#include <Core/Math/SIRMath.h>
+
+// clang-format off
+#ifdef SIR_PRAGMA_ONCE_SUPPORTED
+	#pragma once
+#endif
+// clang-format on
+
+#include <Core/Base/SIRArithmeticOps.h>
+#include <Core/Base/SIRBitOps.h>
 #include <Core/Memory/SIRMemorySegment.h>
 #include <Core/Memory/Heaps/SIRHeapBlock.h>
 #include <Core/Memory/Heaps/SIRSmallBlockHeap.h>
@@ -15,13 +36,11 @@ class SIRBoundaryHeapOps final
 {
 public:
 	template <typename Heap>
-	static bool init(
-		Heap& rHeap,
+	static bool init( Heap& rHeap,
 		SIRMemorySegment *pSegment,
 		uint32_t nCommitIncrementBytes,
 		uint32_t nSmallReserveBytes,
-		const SIRSmallBlockHeapConfig& config
-	)
+		const SIRSmallBlockHeapConfig& config, const void *pParent = nullptr )
 	{
 		if ( rHeap.m_pSegment != nullptr || pSegment == nullptr || pSegment->getReservedBytes() >= UINT32_MAX - 15 ||
 			 pSegment->getReservedBytes() < SIRHeapBlock::MINIMUM ) {
@@ -29,15 +48,20 @@ public:
 		}
 		uint64_t nIncrement = 0;
 		if ( !SIRArithmeticOps::roundUpMultiple(
-				 nCommitIncrementBytes != 0 ? nCommitIncrementBytes : pSegment->getPageSize(), pSegment->getPageSize(), &nIncrement
-			 ) ) {
+				 nCommitIncrementBytes != 0 ? nCommitIncrementBytes : pSegment->getPageSize(), pSegment->getPageSize(), &nIncrement ) ) {
 			return false;
 		}
 		if ( nIncrement > UINT32_MAX ) {
 			return false;
 		}
-		rHeap.m_bSparse = false;
-		const uint32_t nUsable = rHeap.m_SmallHeap.init( pSegment, nSmallReserveBytes, config );
+		SIRSegmentOwnershipClaim claim( pSegment, &rHeap, pParent );
+		if ( !claim ) {
+			return false;
+		}
+		rHeap.m_nMissingPages = 0;
+		rHeap.m_bOwnsSegment = pParent == nullptr;
+		rHeap.m_bAutoSmallReserve = nSmallReserveBytes == SIRSmallBlockHeap::AUTO_RESERVE;
+		const uint32_t nUsable = rHeap.m_SmallHeap.initEmbedded( pSegment, nSmallReserveBytes, config );
 		if ( nUsable == 0 ) {
 			return false;
 		}
@@ -45,7 +69,9 @@ public:
 		rHeap.m_pBase = static_cast<uint8_t *>( pSegment->getBase() );
 		rHeap.m_nCapacityBytes = nUsable;
 		rHeap.m_nPageSize = pSegment->getPageSize();
+		rHeap.m_nPageShift = SIRBitOps::firstBit( rHeap.m_nPageSize );
 		rHeap.m_nIncrementBytes = static_cast<uint32_t>( nIncrement );
+		claim.retain();
 		return true;
 	}
 
@@ -60,7 +86,7 @@ public:
 		if ( !SIRArithmeticOps::alignAddress( nWorst, 16, &nRounded ) ) {
 			return false;
 		}
-		if ( nRounded > rHeap.m_nCapacityBytes ) {
+		if ( nRounded > rHeap.m_nCapacityBytes && ( !rHeap.m_bAutoSmallReserve || nRounded > rHeap.m_pSegment->getReservedBytes() ) ) {
 			return false;
 		}
 		*pBytes = static_cast<uint32_t>( nRounded < SIRHeapBlock::MINIMUM ? SIRHeapBlock::MINIMUM : nRounded );
@@ -96,14 +122,10 @@ public:
 	}
 
 	template <typename Heap>
-	static void flushPending( Heap& rHeap )
+	static void coalesceDeferred( Heap& rHeap, uint32_t nOffset )
 	{
-		if ( rHeap.m_nPendingOffset == SIRHeapBlock::NONE ) {
-			return;
-		}
-		uint32_t nOffset = rHeap.m_nPendingOffset;
-		rHeap.m_nPendingOffset = SIRHeapBlock::NONE;
 		SIRHeapBlockDescriptor *pBlock = rHeap.block( nOffset );
+		pBlock->nSizeAndFlags &= ~SIRHeapBlock::Deferred;
 		const uint32_t nAfter = nOffset + SIRHeapBlock::size( pBlock );
 		if ( nAfter < rHeap.m_nCommittedBytes ) {
 			const SIRHeapBlockDescriptor *pAfter = rHeap.block( nAfter );
@@ -137,6 +159,99 @@ public:
 		rHeap.insertFree( nOffset );
 	}
 
+	template <typename Heap>
+	static constexpr uint32_t deferredIndex( uint32_t nBytes ) noexcept
+	{
+		const uint32_t nUnits = nBytes >> 4;
+		constexpr uint32_t HALF = Heap::SIR_DEFERRED_COUNT / 2;
+		if ( nBytes <= SIRSmallBlockHeap::MAX_BLOCK_BYTES + SIRHeapBlock::HEADER ) {
+			return nUnits & ( HALF - 1 );
+		}
+		return HALF + ( ( nUnits ^ ( nUnits >> 5 ) ^ ( nUnits >> 9 ) ) & ( HALF - 1 ) );
+	}
+
+	template <typename Heap>
+	static void flushSlot( Heap& rHeap, uint32_t iSlot )
+	{
+		const uint32_t nOffset = rHeap.m_szDeferredOffsets[iSlot] - 1;
+		SIRHeapBlockDescriptor *pBlock = rHeap.block( nOffset );
+		rHeap.m_szDeferredOffsets[iSlot] = pBlock->nPreviousFreeOffset;
+		--rHeap.m_nDeferredCount;
+		rHeap.m_nDeferredBytes -= SIRHeapBlock::size( pBlock );
+		coalesceDeferred( rHeap, nOffset );
+	}
+
+	template <typename Heap>
+	static uint32_t serviceDeferred( Heap& rHeap, uint32_t nMaximumSteps )
+	{
+		uint32_t nWork = 0;
+		while ( nWork < nMaximumSteps && rHeap.m_nDeferredCount != 0 ) {
+			const uint32_t iSlot = rHeap.m_nDeferredServiceCursor;
+			if ( rHeap.m_szDeferredOffsets[iSlot] != 0 ) {
+				flushSlot( rHeap, iSlot );
+			}
+			if ( rHeap.m_szDeferredOffsets[iSlot] == 0 ) {
+				rHeap.m_nDeferredServiceCursor = ( iSlot + 1 ) & ( Heap::SIR_DEFERRED_COUNT - 1 );
+			}
+			++nWork;
+		}
+		return nWork;
+	}
+
+	template <typename Heap>
+	static void serviceOnAllocation( Heap& rHeap, uint32_t *pMaintenance )
+	{
+		if ( pMaintenance == nullptr ) {
+			flushPending( rHeap );
+		} else {
+			*pMaintenance -= serviceDeferred( rHeap, *pMaintenance );
+		}
+	}
+
+	template <typename Heap>
+	static void flushPending( Heap& rHeap )
+	{
+		for ( uint32_t i = 0; rHeap.m_nDeferredCount != 0 && i < Heap::SIR_DEFERRED_COUNT; ++i ) {
+			while ( rHeap.m_szDeferredOffsets[i] != 0 ) {
+				flushSlot( rHeap, i );
+			}
+		}
+	}
+
+	template <typename Heap>
+	static void deferBlock( Heap& rHeap, uint32_t nOffset, SIRHeapBlockDescriptor *pBlock, uint32_t nSize )
+	{
+		constexpr uint32_t MAX_DEFERRED_BYTES = 2u << 20;
+		constexpr uint32_t MAX_DEFERRED_BLOCK = ( 64u << 10 ) + SIRHeapBlock::HEADER;
+		constexpr uint32_t MAX_DEFERRED_ENTRIES = 256;
+		const uint32_t nLimit = rHeap.m_nCapacityBytes / 8 < MAX_DEFERRED_BYTES ? rHeap.m_nCapacityBytes / 8 : MAX_DEFERRED_BYTES;
+		if ( pBlock->nPreviousFreeOffset != SIRHeapBlock::HEADER || nSize > MAX_DEFERRED_BLOCK || rHeap.m_nDeferredCount == MAX_DEFERRED_ENTRIES ) {
+			coalesceDeferred( rHeap, nOffset );
+			return;
+		}
+		if ( nSize > nLimit - rHeap.m_nDeferredBytes ) {
+			coalesceDeferred( rHeap, nOffset );
+			return;
+		}
+		const uint32_t iSlot = deferredIndex<Heap>( nSize );
+		// One exact pending block per small size avoids trapping small capacity
+		// in long chains when the optional slab lane is disabled.
+		if ( iSlot < Heap::SIR_DEFERRED_COUNT / 2 && rHeap.m_szDeferredOffsets[iSlot] != 0 ) {
+			flushSlot( rHeap, iSlot );
+		}
+		const uint32_t nHead = rHeap.m_szDeferredOffsets[iSlot];
+		if ( nHead != 0 && SIRHeapBlock::size( rHeap.block( nHead - 1 ) ) != nSize ) {
+			// Keep each cached chain homogeneous; hash collisions take the regular free path.
+			coalesceDeferred( rHeap, nOffset );
+			return;
+		}
+		pBlock->nSizeAndFlags |= SIRHeapBlock::Deferred;
+		pBlock->nPreviousFreeOffset = nHead;
+		rHeap.m_szDeferredOffsets[iSlot] = nOffset + 1;
+		rHeap.m_nDeferredBytes += nSize;
+		++rHeap.m_nDeferredCount;
+	}
+
 	struct AllocationStart
 	{
 		void *pMemory;
@@ -158,16 +273,23 @@ public:
 		if ( !rHeap.requiredBytes( nBytes, nAlignment, &nWorst ) ) {
 			return { nullptr, 0 };
 		}
-		if ( rHeap.m_nPendingOffset != SIRHeapBlock::NONE ) {
-			SIRHeapBlockDescriptor *pPending = rHeap.block( rHeap.m_nPendingOffset );
-			if ( nAlignment <= 16 && SIRHeapBlock::size( pPending ) == nWorst && pPending->nPreviousFreeOffset == 16 ) {
-				void *pMemory = rHeap.m_pBase + rHeap.m_nPendingOffset + 16;
-				rHeap.m_nPendingOffset = SIRHeapBlock::NONE;
-				rHeap.m_nAllocatedBlockBytes += nWorst;
-				++rHeap.m_nAllocationCount;
-				return { pMemory, 0 };
+		if ( nAlignment <= 16 && rHeap.m_nDeferredCount != 0 ) {
+			const uint32_t iSlot = deferredIndex<Heap>( nWorst );
+			const uint32_t nEncoded = rHeap.m_szDeferredOffsets[iSlot];
+			if ( nEncoded != 0 ) {
+				const uint32_t nOffset = nEncoded - 1;
+				SIRHeapBlockDescriptor *pPending = rHeap.block( nOffset );
+				if ( SIRHeapBlock::size( pPending ) == nWorst ) {
+					pPending->nSizeAndFlags &= ~SIRHeapBlock::Deferred;
+					rHeap.m_szDeferredOffsets[iSlot] = pPending->nPreviousFreeOffset;
+					pPending->nPreviousFreeOffset = SIRHeapBlock::HEADER;
+					rHeap.m_nDeferredBytes -= nWorst;
+					--rHeap.m_nDeferredCount;
+					rHeap.m_nAllocatedBlockBytes += nWorst;
+					++rHeap.m_nAllocationCount;
+					return { rHeap.m_pBase + nOffset + SIRHeapBlock::HEADER, 0 };
+				}
 			}
-			rHeap.flushPending();
 		}
 		return { nullptr, nWorst };
 	}
@@ -206,7 +328,8 @@ public:
 		if ( rHeap.getAllocationCount() != 0 ) {
 			return false;
 		}
-		rHeap.m_nCapacityBytes = rHeap.m_SmallHeap.init( rHeap.m_pSegment, 0 );
+		rHeap.m_nCapacityBytes = rHeap.m_SmallHeap.initEmbedded( rHeap.m_pSegment, 0 );
+		rHeap.m_bAutoSmallReserve = false;
 		return true;
 	}
 
@@ -226,7 +349,7 @@ public:
 	}
 
 	template <typename Heap>
-	static bool grow( Heap& rHeap, uint32_t nMinimumBytes )
+	static bool grow( Heap& rHeap, uint32_t nMinimumBytes, bool bAllowTransfer )
 	{
 		const uint32_t nTailFree = rHeap.m_nLastBlock != SIRHeapBlock::NONE && SIRHeapBlock::isFree( rHeap.block( rHeap.m_nLastBlock ) )
 									   ? SIRHeapBlock::size( rHeap.block( rHeap.m_nLastBlock ) )
@@ -234,7 +357,14 @@ public:
 		uint64_t nRequired = nMinimumBytes > nTailFree ? nMinimumBytes - nTailFree : rHeap.m_nPageSize;
 		const uint32_t nOld = rHeap.m_nCommittedBytes;
 		if ( nRequired > rHeap.m_nCapacityBytes - nOld ) {
-			return false;
+			// Only the unrestricted path may transfer and trim slab capacity.
+			if ( !rHeap.m_bAutoSmallReserve || !bAllowTransfer ) {
+				return false;
+			}
+			rHeap.m_nCapacityBytes = rHeap.m_SmallHeap.yieldCapacity( uint64_t( nOld ) + nRequired, rHeap.m_nPageSize );
+			if ( nRequired > rHeap.m_nCapacityBytes - nOld ) {
+				return false;
+			}
 		}
 		uint64_t nGrow = 0;
 		uint64_t nTarget = 0;
@@ -276,43 +406,93 @@ public:
 	}
 
 	template <typename Heap>
-	static bool free( Heap& rHeap, void *pMemory )
+	static void refreshMissingPages( Heap& rHeap )
 	{
-		if ( rHeap.m_pSegment == nullptr || pMemory == nullptr ) {
+		const uint32_t nPages = rHeap.m_nCommittedBytes >> rHeap.m_nPageShift;
+		rHeap.m_nMissingPages = nPages - static_cast<uint32_t>( rHeap.m_pSegment->countCommittedPages( 0, nPages ) );
+	}
+
+	template <typename Heap>
+	static bool ensureAllocationBacked( Heap& rHeap, uint32_t nOffset, uint32_t nUsed, uint32_t nSize )
+	{
+		if ( rHeap.m_nMissingPages == 0 ) {
+			return true;
+		}
+		const uint64_t nFirst = nOffset >> rHeap.m_nPageShift;
+		const uint64_t nRequired = uint64_t( nOffset ) + ( nSize - nUsed >= SIRHeapBlock::MINIMUM ? nUsed + uint64_t( SIRHeapBlock::HEADER ) : nSize );
+		const uint64_t nEnd = ( nRequired + rHeap.m_nPageSize - 1 ) >> rHeap.m_nPageShift;
+		const uint64_t nPages = nEnd - nFirst;
+		const uint32_t nMissing = static_cast<uint32_t>( nPages - rHeap.m_pSegment->countCommittedPages( nFirst, nPages ) );
+		if ( nMissing == 0 ) {
+			return true;
+		}
+		if ( !rHeap.m_pSegment->commit( nFirst << rHeap.m_nPageShift, nPages << rHeap.m_nPageShift ) ) {
 			return false;
 		}
-		if ( rHeap.m_SmallHeap.owns( pMemory ) ) {
-			return rHeap.m_SmallHeap.free( pMemory ) != 0;
-		}
+		rHeap.m_nMissingPages -= nMissing;
+		return true;
+	}
+
+	struct ResolvedAllocation
+	{
+		SIRHeapBlockDescriptor *pBlock;
+		uint32_t nOffset;
+		uint32_t nUserOffset;
+		uint32_t nBlockBytes;
+	};
+
+	template <typename Heap>
+	static bool resolveAllocated( const Heap& rHeap, const void *pMemory, ResolvedAllocation& rAllocation )
+	{
 		if ( rHeap.m_nAllocationCount == 0 ) {
 			return false;
 		}
 		const uintptr_t nBase = reinterpret_cast<uintptr_t>( rHeap.m_pBase );
 		const uintptr_t nUser = reinterpret_cast<uintptr_t>( pMemory );
-		if ( nUser < nBase + 16 || nUser >= nBase + rHeap.m_nCommittedBytes || ( nUser & 15 ) != 0 ) {
+		if ( nUser < nBase + SIRHeapBlock::HEADER || nUser - nBase >= rHeap.m_nCommittedBytes || ( nUser & 15 ) != 0 ) {
 			return false;
 		}
-		if ( rHeap.m_bSparse && !rHeap.m_pSegment->isPageCommitted( ( nUser - nBase - 4 ) / rHeap.m_nPageSize ) ) {
+		const uint32_t nUserOffset = static_cast<uint32_t>( nUser - nBase );
+		if ( rHeap.m_nMissingPages != 0 && !rHeap.m_pSegment->isPageCommitted( ( nUserOffset - 4 ) >> rHeap.m_nPageShift ) ) {
 			return false;
 		}
 		uint32_t nOffset = SIRHeapBlock::NONE;
-		std::memcpy( &nOffset, rHeap.m_pBase + ( nUser - nBase ) - 4, 4 );
-		if ( nOffset % 16 != 0 || nOffset >= rHeap.m_nCommittedBytes - 16 || nOffset == rHeap.m_nPendingOffset ) {
+		std::memcpy( &nOffset, rHeap.m_pBase + nUserOffset - 4, sizeof( nOffset ) );
+		if ( ( nOffset & 15 ) != 0 || nOffset >= rHeap.m_nCommittedBytes - SIRHeapBlock::HEADER ) {
 			return false;
 		}
-		if ( rHeap.m_bSparse && !rHeap.m_pSegment->isPageCommitted( nOffset / rHeap.m_nPageSize ) ) {
+		if ( rHeap.m_nMissingPages != 0 && !rHeap.m_pSegment->isPageCommitted( nOffset >> rHeap.m_nPageShift ) ) {
 			return false;
 		}
 		SIRHeapBlockDescriptor *pBlock = rHeap.block( nOffset );
 		const uint32_t nSize = SIRHeapBlock::size( pBlock );
-		if ( SIRHeapBlock::isFree( pBlock ) || nSize < SIRHeapBlock::MINIMUM || nSize > rHeap.m_nCommittedBytes - nOffset ||
-			 nOffset + pBlock->nPreviousFreeOffset != nUser - nBase ) {
+		if ( SIRHeapBlock::isFree( pBlock ) || SIRHeapBlock::isDeferred( pBlock ) || nSize < SIRHeapBlock::MINIMUM ) {
 			return false;
 		}
-		rHeap.flushPending();
-		rHeap.m_nAllocatedBlockBytes -= nSize;
+		if ( nSize > rHeap.m_nCommittedBytes - nOffset || nUserOffset >= nOffset + nSize || nOffset + pBlock->nPreviousFreeOffset != nUserOffset ) {
+			return false;
+		}
+		rAllocation = { pBlock, nOffset, nUserOffset, nSize };
+		return true;
+	}
+
+	template <typename Heap>
+	static bool free( Heap& rHeap, void *pMemory )
+	{
+		if ( rHeap.m_pSegment == nullptr || pMemory == nullptr ) {
+			return false;
+		}
+		const uintptr_t nSmallOffset = uintptr_t( pMemory ) - uintptr_t( rHeap.m_SmallHeap.m_pBase );
+		if ( nSmallOffset >= rHeap.m_SmallHeap.m_nLoanedBytes && nSmallOffset < rHeap.m_SmallHeap.m_nDataBytes ) {
+			return rHeap.m_SmallHeap.freeOwnedOffset( static_cast<uint32_t>( nSmallOffset ) ) != 0;
+		}
+		ResolvedAllocation allocation;
+		if ( !resolveAllocated( rHeap, pMemory, allocation ) ) {
+			return false;
+		}
+		rHeap.m_nAllocatedBlockBytes -= allocation.nBlockBytes;
 		--rHeap.m_nAllocationCount;
-		rHeap.m_nPendingOffset = nOffset;
+		deferBlock( rHeap, allocation.nOffset, allocation.pBlock, allocation.nBlockBytes );
 		return true;
 	}
 
@@ -325,51 +505,28 @@ public:
 		if ( rHeap.m_SmallHeap.owns( pMemory ) ) {
 			return rHeap.m_SmallHeap.getUsableSize( pMemory );
 		}
-		if ( rHeap.m_nAllocationCount == 0 ) {
-			return 0;
-		}
-		const uintptr_t nBase = reinterpret_cast<uintptr_t>( rHeap.m_pBase );
-		const uintptr_t nUser = reinterpret_cast<uintptr_t>( pMemory );
-		if ( nUser < nBase + SIRHeapBlock::HEADER || nUser >= nBase + rHeap.m_nCommittedBytes || ( nUser & 15 ) != 0 ) {
-			return 0;
-		}
-		if ( rHeap.m_bSparse && !rHeap.m_pSegment->isPageCommitted( ( nUser - nBase - 4 ) / rHeap.m_nPageSize ) ) {
-			return 0;
-		}
-		uint32_t nOffset = SIRHeapBlock::NONE;
-		std::memcpy( &nOffset, rHeap.m_pBase + ( nUser - nBase ) - 4, sizeof( nOffset ) );
-		if ( ( nOffset & 15 ) != 0 || nOffset > rHeap.m_nCommittedBytes - SIRHeapBlock::HEADER || nOffset == rHeap.m_nPendingOffset ) {
-			return 0;
-		}
-		if ( rHeap.m_bSparse && !rHeap.m_pSegment->isPageCommitted( nOffset / rHeap.m_nPageSize ) ) {
-			return 0;
-		}
-		const SIRHeapBlockDescriptor *pBlock = rHeap.block( nOffset );
-		const uint32_t nSize = SIRHeapBlock::size( pBlock );
-		const uint32_t nUserOffset = static_cast<uint32_t>( nUser - nBase );
-		if ( SIRHeapBlock::isFree( pBlock ) || nSize < SIRHeapBlock::MINIMUM || nSize > rHeap.m_nCommittedBytes - nOffset ||
-			 nOffset + pBlock->nPreviousFreeOffset != nUserOffset || nUserOffset >= nOffset + nSize ) {
-			return 0;
-		}
-		return nOffset + nSize - nUserOffset;
+		ResolvedAllocation allocation;
+		return resolveAllocated( rHeap, pMemory, allocation ) ? allocation.nOffset + allocation.nBlockBytes - allocation.nUserOffset : 0;
 	}
 
 	template <typename Heap>
 	static bool resizeInPlace( Heap& rHeap, void *pMemory, uint32_t nBytes )
 	{
-		const uint32_t nOldCapacity = rHeap.getUsableSize( pMemory );
-		if ( nBytes == 0 || nOldCapacity == 0 ) {
+		if ( rHeap.m_pSegment == nullptr || pMemory == nullptr || nBytes == 0 ) {
 			return false;
 		}
 		if ( rHeap.m_SmallHeap.owns( pMemory ) ) {
-			return nBytes <= nOldCapacity;
+			return nBytes <= rHeap.m_SmallHeap.getUsableSize( pMemory );
+		}
+		ResolvedAllocation allocation;
+		if ( !resolveAllocated( rHeap, pMemory, allocation ) ) {
+			return false;
 		}
 		rHeap.flushPending();
-		const uint32_t nUser = static_cast<uint32_t>( static_cast<uint8_t *>( pMemory ) - rHeap.m_pBase );
-		uint32_t nOffset = 0;
-		std::memcpy( &nOffset, rHeap.m_pBase + nUser - 4, sizeof( nOffset ) );
-		SIRHeapBlockDescriptor *pBlock = rHeap.block( nOffset );
-		const uint32_t nOld = SIRHeapBlock::size( pBlock );
+		const uint32_t nUser = allocation.nUserOffset;
+		const uint32_t nOffset = allocation.nOffset;
+		SIRHeapBlockDescriptor *pBlock = allocation.pBlock;
+		const uint32_t nOld = allocation.nBlockBytes;
 		const uint64_t nRequired = ( uint64_t( nUser - nOffset ) + nBytes + 15 ) & ~15ull;
 		if ( nRequired > rHeap.m_nCapacityBytes - nOffset ) {
 			return false;
@@ -390,7 +547,7 @@ public:
 			return false;
 		}
 		if ( nUsed > nOld && nSparse != 0 ) {
-			if ( !SIRHeapBlock::backAllocation( rHeap.m_pSegment, nAfter, nUsed - nOld, nAvailable - nOld, rHeap.m_nPageSize ) ) {
+			if ( !ensureAllocationBacked( rHeap, nAfter, nUsed - nOld, nAvailable - nOld ) ) {
 				return false;
 			}
 		}
@@ -432,31 +589,36 @@ public:
 			const uint32_t nSize = SIRHeapBlock::size( &entry );
 			if ( nOffset != rHeap.m_nLastBlock && SIRHeapBlock::isFree( &entry ) ) {
 				if ( !SIRHeapBlock::trimInterior( rHeap.m_pSegment, nOffset, entry, rHeap.m_nPageSize ) ) {
+					refreshMissingPages( rHeap );
 					return false;
 				}
 				if ( rHeap.m_ExternalHeaders.canEvacuate( nOffset, nSize ) ) {
 					entry.nSizeAndFlags |= SIRHeapBlock::Sparse;
 					if ( !rHeap.m_ExternalHeaders.evacuate( nOffset, nSize, entry ) ) {
-						rHeap.m_bSparse = true;
+						refreshMissingPages( rHeap );
 						return false;
 					}
-					rHeap.m_bSparse = true;
-				} else {
-					rHeap.m_bSparse |= ( entry.nSizeAndFlags & SIRHeapBlock::Sparse ) != 0;
 				}
 			}
 			nOffset += nSize;
 		}
+		refreshMissingPages( rHeap );
 		if ( rHeap.m_nLastBlock == SIRHeapBlock::NONE || !SIRHeapBlock::isFree( rHeap.block( rHeap.m_nLastBlock ) ) ) {
+			if ( rHeap.m_bAutoSmallReserve ) {
+				rHeap.m_nCapacityBytes = rHeap.m_SmallHeap.reclaimCapacity( rHeap.m_nCommittedBytes, rHeap.m_nPageSize );
+			}
 			return true;
 		}
 		const uint32_t nStart = rHeap.m_nLastBlock;
 		uint64_t nKeep = 0;
-		const uint64_t nKeepStart = nStart % rHeap.m_nPageSize == 0 ? nStart : static_cast<uint64_t>( nStart ) + SIRHeapBlock::MINIMUM;
+		const uint64_t nKeepStart = ( nStart & ( rHeap.m_nPageSize - 1 ) ) == 0 ? nStart : static_cast<uint64_t>( nStart ) + SIRHeapBlock::MINIMUM;
 		if ( !SIRArithmeticOps::alignAddress( nKeepStart, rHeap.m_nPageSize, &nKeep ) ) {
 			return false;
 		}
 		if ( nKeep >= rHeap.m_nCommittedBytes ) {
+			if ( rHeap.m_bAutoSmallReserve ) {
+				rHeap.m_nCapacityBytes = rHeap.m_SmallHeap.reclaimCapacity( rHeap.m_nCommittedBytes, rHeap.m_nPageSize );
+			}
 			return true;
 		}
 		const uint32_t nPreviousSize = rHeap.block( nStart )->nPreviousPhysicalBytes;
@@ -474,8 +636,9 @@ public:
 			rHeap.insertFree( nStart );
 		}
 		rHeap.m_nCommittedBytes = static_cast<uint32_t>( nKeep );
-		if ( rHeap.m_nCommittedBytes == 0 ) {
-			rHeap.m_bSparse = false;
+		refreshMissingPages( rHeap );
+		if ( rHeap.m_bAutoSmallReserve ) {
+			rHeap.m_nCapacityBytes = rHeap.m_SmallHeap.reclaimCapacity( rHeap.m_nCommittedBytes, rHeap.m_nPageSize );
 		}
 		return true;
 	}
@@ -489,7 +652,9 @@ public:
 		if ( rHeap.m_nCommittedBytes != 0 ) {
 			return false;
 		}
-		rHeap.m_ExternalHeaders.reset();
+		if ( !rHeap.m_ExternalHeaders.reset() || ( rHeap.m_bOwnsSegment && !rHeap.m_pSegment->releaseAllocator( &rHeap ) ) ) {
+			return false;
+		}
 		rHeap.m_pSegment = nullptr;
 		rHeap.m_pBase = nullptr;
 		return true;
@@ -525,7 +690,7 @@ public:
 		SIRHeapBlockDescriptor *pBlock = rHeap.block( nOffset );
 		const uint32_t nOldSize = SIRHeapBlock::size( pBlock );
 		const uint32_t nSparse = pBlock->nSizeAndFlags & SIRHeapBlock::Sparse;
-		if ( nSparse != 0 && !SIRHeapBlock::backAllocation( rHeap.m_pSegment, nOffset, nUsed, nOldSize, rHeap.m_nPageSize ) ) {
+		if ( nSparse != 0 && !ensureAllocationBacked( rHeap, nOffset, nUsed, nOldSize ) ) {
 			return nullptr;
 		}
 		rHeap.removeSelectedFree( nOffset, nClass );
@@ -551,4 +716,4 @@ public:
 		return rHeap.m_pBase + nUserOffset;
 	}
 };
-#endif // __SIR_BOUNDARY_HEAP_OPS_H__
+#endif // __SIR_BOUNDARYHEAPOPS_H__

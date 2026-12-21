@@ -24,6 +24,7 @@ First-party C++17 systems are organized by direct subsystem ownership. Source he
 | `Engine/` | Engine initialization, registration and main-loop ownership as these are ported |
 | `Scene/` | Scene objects, serialization and scene graph |
 | `Resources/` | Global resource identities, GRDG, streaming and asset catalogs |
+| `Assets/` | Editable asset registry, importer/exporter handlers and shared asset cooking implementations |
 | `Renderer/` | Graphics-device interfaces, Vulkan, D3D12, OpenGL and material rendering |
 | `Terrain/` | Built-in terrain runtime and terrain-specific editor integration |
 | `World/` | Spatial state and world streaming |
@@ -35,7 +36,7 @@ First-party C++17 systems are organized by direct subsystem ownership. Source he
 | `Scripting/` | C# / Mono embedding and other scripting |
 | `Networking/` | Generic networking and transport |
 | `UI/` | Runtime user interface |
-| `Editor/` | Shared editor, inspector, import and authoring infrastructure |
+| `Editor/` | Shared editor application, inspector, project and authoring infrastructure |
 | `Main.cpp` | Native executable entrypoint |
 
 Subsystem directories are created when they receive source or concrete editor integration work. Empty README-only subsystem placeholders have been removed. The root `CMakeLists.txt` composes major systems through their individual `Source/<System>/CMakeLists.txt` files. There is no intermediate `Source/CMakeLists.txt` or target-authoring CMake file per source folder. Several backend and test targets are optional. These targets contain implementation at different maturity levels; their presence does not establish production acceptance. `SIRCore` is a static library linked into the native `SIREngine` executable, whose target is declared at the project root.

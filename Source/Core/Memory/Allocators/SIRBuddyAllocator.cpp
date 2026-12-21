@@ -16,7 +16,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #include <Core/Memory/Allocators/SIRBuddyAllocator.h>
 #include <Core/Memory/SIRMemoryManager.h>
 #include <Core/Memory/SIRMemorySegment.h>
-#include <Core/Math/SIRMath.h>
+#include <Core/Platform/Shared/Memory/SIRVirtualMemory.h>
+#include <Core/Base/SIRArithmeticOps.h>
 
 #include <cstring>
 #include <limits>
@@ -47,12 +48,16 @@ uint64_t SIRBuddyAllocator::getRequiredMetadataBytes( uint64_t nCapacityBytes, u
 	}
 
 	// Two 32-bit links and two order bytes per leaf, plus commitment tracking.
-	return 10 * nLeaves + ( nLeaves + 1 ) / 2 + ( ( nLeaves + 63 ) / 64 ) * sizeof( uint64_t ) + 7;
+	return SIR_ALIGN_UP( 10 * nLeaves + ( nLeaves + 1 ) / 2 + ( ( nLeaves + 63 ) / 64 ) * sizeof( uint64_t ) + 7, SIRVirtualMemory::getPageSize() );
 }
 
 bool SIRBuddyAllocator::init( SIRMemorySegment *pSegment, uint64_t nMinimumBlockBytes )
 {
 	if ( pSegment == nullptr || m_pSegment != nullptr ) {
+		return false;
+	}
+	SIRSegmentOwnershipClaim claim( pSegment, this );
+	if ( !claim ) {
 		return false;
 	}
 
@@ -68,7 +73,7 @@ bool SIRBuddyAllocator::init( SIRMemorySegment *pSegment, uint64_t nMinimumBlock
 		return false;
 	}
 
-	uint8_t *pMetadata = ( static_cast<uint8_t *>( pSegment->getManager()->allocateMetadata( nMetadataBytes, alignof( uint64_t ), pSegment->getDomain() ) ) );
+	uint8_t *pMetadata = ( static_cast<uint8_t *>( pSegment->getManager()->allocateRecyclableMetadata( nMetadataBytes, pSegment->getDomain() ) ) );
 	if ( pMetadata == nullptr ) {
 		return false;
 	}
@@ -105,6 +110,7 @@ bool SIRBuddyAllocator::init( SIRMemorySegment *pSegment, uint64_t nMinimumBlock
 	std::memset( m_pAllocatedOrders, SIR_BUDDY_FULL, nLeaves );
 	std::memset( m_nFreeHeads, 0xff, sizeof( m_nFreeHeads ) );
 	linkFree( 0, nRootOrder );
+	claim.retain();
 	return true;
 }
 
@@ -129,7 +135,11 @@ void *SIRBuddyAllocator::alloc( uint64_t nBytes, uint64_t nAlignment )
 		}
 #endif
 	}
-	const uint32_t nAvailable = m_nFreeMask & ( std::numeric_limits<uint32_t>::max() << nOrder );
+	uint32_t nAvailable = m_nFreeMask & ( std::numeric_limits<uint32_t>::max() << nOrder );
+	if ( nAvailable == 0 && m_nDeferredLeaf != UINT32_MAX ) {
+		coalesceEmpty();
+		nAvailable = m_nFreeMask & ( std::numeric_limits<uint32_t>::max() << nOrder );
+	}
 	if ( nAvailable == 0 ) {
 		return nullptr;
 	}
@@ -155,6 +165,12 @@ void *SIRBuddyAllocator::alloc( uint64_t nBytes, uint64_t nAlignment )
 			nCandidate = m_pFreeNext[nCandidate];
 		}
 	}
+	if ( m_nDeferredLeaf != UINT32_MAX ) {
+		if ( nFirstLeaf != m_nDeferredLeaf || nSourceOrder != nOrder ) {
+			coalesceEmpty();
+			return alloc( nBytes, nAlignment );
+		}
+	}
 	const uint32_t nLeafCount = 1u << nOrder;
 	const uint64_t nOffset = static_cast<uint64_t>( nFirstLeaf ) << m_nMinShift;
 	const uint64_t nBlockBytes = m_nMinBlockBytes << nOrder;
@@ -174,6 +190,7 @@ void *SIRBuddyAllocator::alloc( uint64_t nBytes, uint64_t nAlignment )
 		setLeafCommitRange( nFirstLeaf, nLeafCount, true );
 	}
 	unlinkFree( nFirstLeaf, nSourceOrder );
+	m_nDeferredLeaf = UINT32_MAX;
 	while ( nSourceOrder > nOrder ) {
 		--nSourceOrder;
 		linkFree( nFirstLeaf + ( 1u << nSourceOrder ), nSourceOrder );
@@ -235,7 +252,22 @@ bool SIRBuddyAllocator::free( void *pMemory )
 		return false;
 	}
 
+	freeOwnedLeaf( nLeafIndex, nOrder );
+	return true;
+}
+
+void SIRBuddyAllocator::freeOwnedLeaf( uint32_t nLeafIndex, uint8_t nOrder )
+{
+	const uint64_t nBlockBytes = m_nMinBlockBytes << nOrder;
 	m_pAllocatedOrders[nLeafIndex] = SIR_BUDDY_FULL;
+	if ( m_nAllocationCount == 1 ) {
+		linkFree( nLeafIndex, nOrder );
+		m_nDeferredLeaf = nLeafIndex;
+		m_nDeferredOrder = nOrder;
+		m_nAllocatedBytes = 0;
+		m_nAllocationCount = 0;
+		return;
+	}
 	uint32_t nFirst = nLeafIndex;
 	uint8_t nMergedOrder = nOrder;
 	while ( nMergedOrder < m_nRootOrder ) {
@@ -250,7 +282,59 @@ bool SIRBuddyAllocator::free( void *pMemory )
 	linkFree( nFirst, nMergedOrder );
 	m_nAllocatedBytes -= nBlockBytes;
 	--m_nAllocationCount;
-	return true;
+}
+
+void *SIRBuddyAllocator::allocPreparedCacheBlock( uint64_t nOffset, uint64_t nBlockBytes )
+{
+	coalesceEmpty();
+	const uint32_t nLeaf = static_cast<uint32_t>( nOffset >> m_nMinShift );
+	uint8_t nOrder = 0;
+	for ( uint64_t n = nBlockBytes / m_nMinBlockBytes; n > 1; n >>= 1 ) {
+		++nOrder;
+	}
+	for ( uint8_t nSource = nOrder; nSource <= m_nRootOrder; ++nSource ) {
+		uint32_t nFirst = nLeaf & ~( ( 1u << nSource ) - 1 );
+		if ( m_pFreeOrders[nFirst] != nSource ) {
+			continue;
+		}
+		unlinkFree( nFirst, nSource );
+		while ( nSource > nOrder ) {
+			--nSource;
+			const uint32_t nRight = nFirst + ( 1u << nSource );
+			if ( nLeaf < nRight ) {
+				linkFree( nRight, nSource );
+			} else {
+				linkFree( nFirst, nSource );
+				nFirst = nRight;
+			}
+		}
+		m_pAllocatedOrders[nLeaf] = nOrder;
+		m_nAllocatedBytes += nBlockBytes;
+		++m_nAllocationCount;
+		return m_pBase + nOffset;
+	}
+	return nullptr;
+}
+
+void SIRBuddyAllocator::coalesceEmpty( void )
+{
+	if ( m_nDeferredLeaf == UINT32_MAX ) {
+		return;
+	}
+	uint32_t nFirst = m_nDeferredLeaf;
+	uint8_t nOrder = m_nDeferredOrder;
+	m_nDeferredLeaf = UINT32_MAX;
+	unlinkFree( nFirst, nOrder );
+	while ( nOrder < m_nRootOrder ) {
+		const uint32_t nBuddy = nFirst ^ ( 1u << nOrder );
+		if ( m_pFreeOrders[nBuddy] != nOrder ) {
+			break;
+		}
+		unlinkFree( nBuddy, nOrder );
+		nFirst = nFirst < nBuddy ? nFirst : nBuddy;
+		++nOrder;
+	}
+	linkFree( nFirst, nOrder );
 }
 
 void SIRBuddyAllocator::linkFree( uint32_t nLeaf, uint8_t nOrder )
@@ -360,6 +444,7 @@ bool SIRBuddyAllocator::trimUnusedPages( void )
 	if ( m_pSegment == nullptr ) {
 		return false;
 	}
+	coalesceEmpty();
 	// The order lists are unordered. Walk the physical partition once to
 	// coalesce adjacent free buddies of different orders into one OS request.
 	for ( uint32_t iLeaf = 0; iLeaf < m_nLeafCount; ) {
@@ -414,4 +499,21 @@ uint64_t SIRBuddyAllocator::getMinimumBlockBytes( void ) const
 uint64_t SIRBuddyAllocator::getCapacity( void ) const
 {
 	return m_pSegment != nullptr ? m_nCapacity : 0;
+}
+
+bool SIRBuddyAllocator::shutdown( void )
+{
+	if ( m_pSegment == nullptr || m_nAllocationCount != 0 || !trimUnusedPages() ) {
+		return false;
+	}
+	if ( !m_pSegment->getManager()->releaseRecyclableMetadata(
+			 m_pFreeNext, getRequiredMetadataBytes( m_nCapacity, m_nMinBlockBytes ), m_pSegment->getDomain() ) ) {
+		return false;
+	}
+	if ( !m_pSegment->releaseAllocator( this ) ) {
+		return false;
+	}
+	this->~SIRBuddyAllocator();
+	new ( this ) SIRBuddyAllocator();
+	return true;
 }

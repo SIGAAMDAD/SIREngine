@@ -22,16 +22,35 @@ SIRInputSystem::SIRInputSystem( const SIRSharedPtr<SIRNativeInputDriver>& inputD
 
 SIRInputSystem::~SIRInputSystem() noexcept
 {
+	static_cast<void>( shutdown() );
 }
 
 SIRSystemResult SIRInputSystem::initialize( void ) noexcept
 {
+	if ( m_bInitialized ) {
+		return SIRSystemResult::SystemBusy;
+	}
+	if ( !m_InputDriver ) {
+		return SIRSystemResult::SystemError;
+	}
+	m_bInitialized = true;
+	return SIRSystemResult::SystemOk;
 }
 
 SIRSystemResult SIRInputSystem::shutdown( void ) noexcept
 {
+	if ( !m_bInitialized ) {
+		return SIRSystemResult::SystemOk;
+	}
+	m_bInitialized = false;
+	return SIRSystemResult::SystemOk;
 }
 
 void SIRInputSystem::update( float fDeltaSeconds ) noexcept
 {
+	static_cast<void>( fDeltaSeconds );
+	if ( !m_bInitialized ) {
+		return;
+	}
+	m_InputDriver->pumpEvents();
 }

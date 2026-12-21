@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_EVENT_PHASE_QUEUE_H__
-#define __SIR_EVENT_PHASE_QUEUE_H__
+#ifndef __SIR_EVENTPHASEQUEUE_H__
+#define __SIR_EVENTPHASEQUEUE_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,6 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
+#include <Core/Events/SIREventTypes.h>
 #include <stdint.h>
 #include <type_traits>
 
@@ -60,10 +61,8 @@ public:
 	typedef bool ( *validator_t )( void *, TTarget ) noexcept;
 	static_assert( PhaseCount > 0 && Capacity > 0, "Phased queues require phases and slots" );
 	static_assert( std::is_trivially_copyable<TPayload>::value, "Phased queue payload must be POD" );
-	static_assert(
-		std::is_same<TTarget, SIREventTargetRef>::value || std::is_same<TTarget, SIRCompactEventRef>::value,
-		"Supported phase targets are full or compact resource refs"
-	);
+	static_assert( std::is_same<TTarget, SIREventTargetRef>::value || std::is_same<TTarget, SIRCompactEventRef>::value,
+		"Supported phase targets are full or compact resource refs" );
 
 	SIREventPhaseQueue( void ) noexcept
 		: m_nFreeHead( 1 ),
@@ -190,4 +189,4 @@ private:
 template <typename TPayload, uint32_t PhaseCount = 4, uint32_t Capacity = 256>
 using SIRCompactPhaseQueue = SIREventPhaseQueue<TPayload, PhaseCount, Capacity, SIRCompactEventRef>;
 
-#endif // __SIR_EVENT_PHASE_QUEUE_H__
+#endif // __SIR_EVENTPHASEQUEUE_H__

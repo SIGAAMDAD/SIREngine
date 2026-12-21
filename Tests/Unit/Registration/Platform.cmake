@@ -207,8 +207,8 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(WARNING "SIRWaylandWindowDriverProtocolTests not registered: Wayland driver/input sources are missing")
 endif()
 
-# Application window-pump ordering and tri-state status regression retained from develop.
+# Shared application platform-pump regression.
 add_executable(SIRApplicationWindowTests ${PROJECT_SOURCE_DIR}/Tests/Unit/SIRApplicationWindowTests.cpp)
 target_link_libraries(SIRApplicationWindowTests PRIVATE SIR::Core)
-add_test(NAME core.application.unconditional-window-pump COMMAND SIRApplicationWindowTests)
+add_test(NAME core.application.platform-pump COMMAND SIRApplicationWindowTests)
 sir_configure_owned_target(SIRApplicationWindowTests)

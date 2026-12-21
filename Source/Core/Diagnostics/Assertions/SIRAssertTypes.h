@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_ASSERT_TYPES_H__
-#define __SIR_ASSERT_TYPES_H__
+#ifndef __SIR_FORWARD_CORE_DIAGNOSTICS_ASSERTIONS_SIRASSERTTYPES_H__
+#define __SIR_FORWARD_CORE_DIAGNOSTICS_ASSERTIONS_SIRASSERTTYPES_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,12 +24,6 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
-struct SIRAssertContext
-{
-	const char *pszExpression;
-	const char *pszFile;
-	const char *pszFunction;
-	uint32_t nLine;
-	bool bFatalLog{};
-};
-#endif // __SIR_ASSERT_TYPES_H__
+#include <Core/Base/SIRAssertTypes.h>
+
+#endif // __SIR_FORWARD_CORE_DIAGNOSTICS_ASSERTIONS_SIRASSERTTYPES_H__

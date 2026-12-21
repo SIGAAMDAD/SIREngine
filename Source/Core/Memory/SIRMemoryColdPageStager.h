@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_MEMORY_COLD_PAGE_STAGER_H__
-#define __SIR_MEMORY_COLD_PAGE_STAGER_H__
+#ifndef __SIR_MEMORYCOLDPAGESTAGER_H__
+#define __SIR_MEMORYCOLDPAGESTAGER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -61,4 +61,4 @@ private:
 	SIRMemoryManager *m_pManager;
 };
 
-#endif // __SIR_MEMORY_COLD_PAGE_STAGER_H__
+#endif // __SIR_MEMORYCOLDPAGESTAGER_H__

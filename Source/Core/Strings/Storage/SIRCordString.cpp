@@ -15,44 +15,44 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/Strings/Storage/SIRCordString.h>
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
-#include <Core/Strings/SIRStringOps.h>
+#include <Core/Base/SIRAssertCore.h>
+#include <Core/Algorithms/SIRStringOps.h>
 
-SIRCordString::SIRCordString() noexcept
+SIRCordEditor::SIRCordEditor() noexcept
 	: m_pSlots( m_Inline ),
 	  m_nCapacity( 2 )
 {
 }
 
-SIRCordString::SIRCordString( SIRSharedString *pSlots, uint32_t nCapacity ) noexcept
+SIRCordEditor::SIRCordEditor( SIRSharedString *pSlots, uint32_t nCapacity ) noexcept
 	: m_pSlots( pSlots ),
 	  m_nCapacity( pSlots == nullptr || nCapacity > UINT32_MAX / sizeof( SIRSharedString ) ? 0 : nCapacity )
 {
 }
 
-SIRCordString::~SIRCordString() noexcept
+SIRCordEditor::~SIRCordEditor() noexcept
 {
 	clear();
 }
 
-uint32_t SIRCordString::getByteLength( void ) const noexcept
+uint32_t SIRCordEditor::getByteLength( void ) const noexcept
 {
 	return m_nLength;
 }
 
-uint32_t SIRCordString::getChunkCount( void ) const noexcept
+uint32_t SIRCordEditor::getChunkCount( void ) const noexcept
 {
 	return m_nCount;
 }
 
-uint32_t SIRCordString::indexOf( uint32_t iChunk ) const noexcept
+uint32_t SIRCordEditor::indexOf( uint32_t iChunk ) const noexcept
 {
 	// At most one wrap, without unsigned overflow or integer division.
 	const uint32_t nUntilWrap = m_nCapacity - m_iHead;
 	return iChunk < nUntilWrap ? m_iHead + iChunk : iChunk - nUntilWrap;
 }
 
-bool SIRCordString::tryGetChunk( uint32_t iChunk, SIRStringView& view ) const noexcept
+bool SIRCordEditor::tryGetChunk( uint32_t iChunk, SIRStringView& view ) const noexcept
 {
 	if ( iChunk >= m_nCount ) {
 		return false;
@@ -61,17 +61,17 @@ bool SIRCordString::tryGetChunk( uint32_t iChunk, SIRStringView& view ) const no
 	return true;
 }
 
-bool SIRCordString::tryAppend( const SIRSharedString& chunk ) noexcept
+bool SIRCordEditor::tryAppend( const SIRSharedString& chunk ) noexcept
 {
 	return tryInsert( chunk, false );
 }
 
-bool SIRCordString::tryPrepend( const SIRSharedString& chunk ) noexcept
+bool SIRCordEditor::tryPrepend( const SIRSharedString& chunk ) noexcept
 {
 	return tryInsert( chunk, true );
 }
 
-bool SIRCordString::tryInsert( const SIRSharedString& chunk, bool bPrepend ) noexcept
+bool SIRCordEditor::tryInsert( const SIRSharedString& chunk, bool bPrepend ) noexcept
 {
 	const SIRStringView chunkView = chunk.getView();
 	const uint32_t nBytes = chunkView.getSize();
@@ -102,7 +102,7 @@ bool SIRCordString::tryInsert( const SIRSharedString& chunk, bool bPrepend ) noe
 	return true;
 }
 
-bool SIRCordString::tryCopyTo( char *pszOutput, uint32_t nCapacity ) const noexcept
+bool SIRCordEditor::tryCopyTo( char *pszOutput, uint32_t nCapacity ) const noexcept
 {
 	if ( pszOutput == nullptr ) {
 		return false;
@@ -133,7 +133,7 @@ bool SIRCordString::tryCopyTo( char *pszOutput, uint32_t nCapacity ) const noexc
 	return true;
 }
 
-bool SIRCordString::tryPopFront( void ) noexcept
+bool SIRCordEditor::tryPopFront( void ) noexcept
 {
 	if ( m_nCount == 0 ) {
 		return false;
@@ -147,7 +147,7 @@ bool SIRCordString::tryPopFront( void ) noexcept
 	return true;
 }
 
-bool SIRCordString::tryPopBack( void ) noexcept
+bool SIRCordEditor::tryPopBack( void ) noexcept
 {
 	if ( m_nCount == 0 ) {
 		return false;
@@ -160,7 +160,7 @@ bool SIRCordString::tryPopBack( void ) noexcept
 	return true;
 }
 
-void SIRCordString::clear( void ) noexcept
+void SIRCordEditor::clear( void ) noexcept
 {
 	while ( m_nCount != 0 ) {
 		m_pSlots[indexOf( --m_nCount )].reset();
@@ -172,7 +172,7 @@ void SIRCordString::clear( void ) noexcept
 	}
 }
 
-bool SIRCordString::tryAppendOwned( SIRSharedString& chunk ) noexcept
+bool SIRCordEditor::tryAppendOwned( SIRSharedString& chunk ) noexcept
 {
 	const SIRStringView chunkView = chunk.getView();
 	const uint32_t nBytes = chunkView.getSize();
@@ -202,7 +202,7 @@ bool SIRCordString::tryAppendOwned( SIRSharedString& chunk ) noexcept
 	return true;
 }
 
-bool SIRCordString::tryGetByte( uint32_t iByte, char& nByte ) const noexcept
+bool SIRCordEditor::tryGetByte( uint32_t iByte, char& nByte ) const noexcept
 {
 	if ( iByte >= m_nLength ) {
 		return false;
@@ -223,7 +223,7 @@ bool SIRCordString::tryGetByte( uint32_t iByte, char& nByte ) const noexcept
 	return false;
 }
 
-bool SIRCordString::tryEnableIndex( uint32_t *pIndex, uint32_t nEntries ) noexcept
+bool SIRCordEditor::tryEnableIndex( uint32_t *pIndex, uint32_t nEntries ) noexcept
 {
 	if ( pIndex == nullptr || m_nCapacity == 0 || nEntries < m_nCapacity ) {
 		return false;
@@ -248,7 +248,7 @@ bool SIRCordString::tryEnableIndex( uint32_t *pIndex, uint32_t nEntries ) noexce
 	return true;
 }
 
-void SIRCordString::updateIndex( uint32_t iSlot, uint32_t nBytes, bool bRemove ) noexcept
+void SIRCordEditor::updateIndex( uint32_t iSlot, uint32_t nBytes, bool bRemove ) noexcept
 {
 	if ( m_pIndex == nullptr ) {
 		return;
@@ -262,7 +262,7 @@ void SIRCordString::updateIndex( uint32_t iSlot, uint32_t nBytes, bool bRemove )
 	}
 }
 
-uint32_t SIRCordString::prefixBytes( uint32_t nSlots ) const noexcept
+uint32_t SIRCordEditor::prefixBytes( uint32_t nSlots ) const noexcept
 {
 	uint32_t nSum = 0;
 	while ( nSlots != 0 ) {
@@ -272,7 +272,7 @@ uint32_t SIRCordString::prefixBytes( uint32_t nSlots ) const noexcept
 	return nSum;
 }
 
-uint32_t SIRCordString::indexedSlot( uint32_t& iByte ) const noexcept
+uint32_t SIRCordEditor::indexedSlot( uint32_t& iByte ) const noexcept
 {
 	const uint32_t nPrefix = prefixBytes( m_iHead );
 	const uint32_t nTail = m_nLength - nPrefix;
@@ -294,4 +294,59 @@ uint32_t SIRCordString::indexedSlot( uint32_t& iByte ) const noexcept
 	}
 	SIR_ASSERT( iSlot < m_nCapacity );
 	return iSlot;
+}
+
+SIRCordString::SIRCordString( void ) noexcept
+	: SIRString( max_size(), getDefaultAllocator(), SIRStringEncoding::Raw, 64, true, 4096 )
+{
+}
+
+SIRCordString::SIRCordString( SIRStringPool& rPool, uint32_t nChunks ) noexcept
+	: SIRString( max_size(), getDefaultAllocator(), SIRStringEncoding::Raw, 64, true, nChunks )
+{
+	SIR_CHECK( nChunks != 0 && tryBindPool( rPool ) );
+}
+
+uint32_t SIRCordString::getChunkCount( void ) const noexcept
+{
+	return SIRSegmentedText::count( getEncodedExternal(), size() );
+}
+
+bool SIRCordString::tryGetChunk( uint32_t iChunk, SIRStringView& rView ) const noexcept
+{
+	return SIRSegmentedText::tryChunk( *this, iChunk, rView );
+}
+
+bool SIRCordString::tryAppendOwned( SIRSharedString& rChunk ) noexcept
+{
+	if ( !tryAppend( rChunk ) ) {
+		return false;
+	}
+	rChunk.clear();
+	return true;
+}
+
+bool SIRCordString::tryPrepend( const SIRSharedString& rChunk ) noexcept
+{
+	return tryInsert( 0, rChunk );
+}
+
+bool SIRCordString::tryPopFront( void ) noexcept
+{
+	SIRStringView view;
+	return tryGetChunk( 0, view ) && tryErase( 0, view.size() );
+}
+
+bool SIRCordString::tryPopBack( void ) noexcept
+{
+	const uint32_t nChunks = getChunkCount();
+	SIRStringView view;
+	return nChunks && tryGetChunk( nChunks - 1, view ) && tryErase( size() - view.size(), view.size() );
+}
+
+#include <Core/Strings/Editing/SIRStringEditPublication.h>
+
+bool SIRCordEditor::tryPublish( SIRStringPool& rPool, SIRString& rOutput ) const noexcept
+{
+	return SIRPublishScopedText( *this, rPool, rOutput );
 }

@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_FILE_LOCK_H__
-#define __SIR_FILE_LOCK_H__
+#ifndef __SIR_FILELOCK_H__
+#define __SIR_FILELOCK_H__
 
 #include <Core/SIRPCH.h>
 
@@ -24,6 +24,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 #endif
 // clang-format on
 
+#include <Core/Platform/Shared/Files/SIRPlatformRootDirectory.h>
 #include <stdint.h>
 
 #if SIR_PLATFORM_WIN32
@@ -36,6 +37,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 class SIRFileLock
 {
 public:
+	SIRFileLock( void ) noexcept;
 	explicit SIRFileLock( const char *pszLockPath ) noexcept;
 	explicit SIRFileLock( const SIRFileLock& ) = delete;
 	explicit SIRFileLock( SIRFileLock&& ) = delete;
@@ -45,6 +47,8 @@ public:
 	SIRFileLock& operator=( SIRFileLock&& ) = delete;
 
 	bool isLocked( void ) const noexcept;
+	[[nodiscard]] SIRFileResult tryLock( const SIRPlatformRootDirectory& rRoot, SIRStringView path ) noexcept;
+	void unlock( void ) noexcept;
 
 private:
 #if SIR_PLATFORM_WIN32
@@ -54,4 +58,4 @@ private:
 #endif
 };
 
-#endif // __SIR_FILE_LOCK_H__
+#endif // __SIR_FILELOCK_H__

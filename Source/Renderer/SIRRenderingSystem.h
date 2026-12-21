@@ -18,15 +18,20 @@ of merchantability, fitness for a particular purpose and noninfringement.
 
 #include <Core/SIRPCH.h>
 
-// clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
-// clang-format on
 
 #include <Core/Systems/SIREngineSystem.h>
 #include <Core/Memory/Pointers/SIRSharedPtr.h>
 #include <Renderer/RHI/SIRRenderDevice.h>
+#include <Core/Memory/Allocators/SIRFrameAllocator.h>
+#include <Core/Memory/Allocators/SIRPoolAllocator.h>
+#include <Core/Memory/Allocators/SIRBuddyAllocator.h>
+#include <Core/Memory/Pointers/SIRUniquePtr.h>
+
+#include "Resources/SIRResourceGraph.h"
+#include "RHI/SIRRenderDeviceFactory.h"
 
 struct SIRRenderingSystemConfig
 {
@@ -34,11 +39,12 @@ struct SIRRenderingSystemConfig
 	SIRPipelineEra ePipelineEra{};
 };
 
-class SIRRenderingSystem : public SIREngineSystem
+class SIRRenderingSystem final : public SIREngineSystem
 {
 public:
-	explicit SIRRenderingSystem( const SIRRenderingSystemConfig& config ) noexcept
-		: m_Config( config )
+	explicit SIRRenderingSystem( const SIRSharedPtr<SIRResourceGraph>& pGraph, const SIRRenderingSystemConfig& config ) noexcept
+		: m_pGraph( pGraph ),
+		  m_Config( config )
 	{
 	}
 
@@ -52,16 +58,21 @@ public:
 	void update( float fDeltaSeconds ) noexcept override;
 	SIRSystemResult shutdown( void ) noexcept override;
 
-	const SIRSharedPtr<SIRRenderDevice>& getDevice( void ) const noexcept;
-
 protected:
 	~SIRRenderingSystem() noexcept override = default;
 
 private:
-	SIRSharedPtr<SIRRenderDevice> createGLDevice( void ) const noexcept;
+	void initializeGLDriver( void ) noexcept;
+	void initializeDXGIDriver( void ) noexcept;
 
 	const SIRRenderingSystemConfig m_Config;
+	SIRSharedPtr<SIRResourceGraph> m_pGraph;
 	SIRSharedPtr<SIRRenderDevice> m_pDevice;
+
+	SIRUniquePtr<SIRRenderDeviceFactory> m_pDeviceFactory;
+
+	SIRPoolAllocator m_BufferAllocator;
+	SIRPoolAllocator m_SystemHeap;
 };
 
 #endif // __SIR_RENDERING_SYSTEM_H__

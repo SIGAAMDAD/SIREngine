@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_CPU_INFO_H__
-#define __SIR_CPU_INFO_H__
+#ifndef __SIR_CPUINFO_H__
+#define __SIR_CPUINFO_H__
 
 #include <Core/SIRPCH.h>
 
@@ -104,4 +104,4 @@ private:
 	static bool queryTopology( SIRCPUInfoData *pInfo, void *pScratch, size_t nScratchBytes ) noexcept;
 };
 
-#endif // __SIR_CPU_INFO_H__
+#endif // __SIR_CPUINFO_H__

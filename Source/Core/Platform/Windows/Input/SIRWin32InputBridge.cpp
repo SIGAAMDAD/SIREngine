@@ -183,8 +183,7 @@ bool SIRWin32InputBridge::setCursorMode( SIRInputCursorMode eMode ) noexcept
 		return false;
 	}
 	if ( !sirWin32UpdateCursorCapture(
-			 static_cast<HWND>( m_nWindow ), m_bFocused && eMode == SIRInputCursorMode::SIR_INPUT_CURSOR_CAPTURED, &m_bCursorCaptured
-		 ) ) {
+			 static_cast<HWND>( m_nWindow ), m_bFocused && eMode == SIRInputCursorMode::SIR_INPUT_CURSOR_CAPTURED, &m_bCursorCaptured ) ) {
 		return false;
 	}
 	m_eCursorMode = eMode;

@@ -234,16 +234,14 @@ void SIRNativeInputDriverHID::decodeButtons( SIRHIDSlot& rSlot, const uint8_t *p
 		}
 		USAGE szUsages[MAX_BUTTONS] = {};
 		ULONG nUsages = MAX_BUTTONS;
-		const NTSTATUS eStatus = HidP_GetUsages(
-			HidP_Input,
+		const NTSTATUS eStatus = HidP_GetUsages( HidP_Input,
 			rCap.UsagePage,
 			rCap.LinkCollection,
 			szUsages,
 			&nUsages,
 			rSlot.pPreparsed,
 			reinterpret_cast<PCHAR>( const_cast<uint8_t *>( pReport ) ),
-			nBytes
-		);
+			nBytes );
 		if ( eStatus != HIDP_STATUS_SUCCESS ) {
 			continue; // Another report ID may own this collection.
 		}
@@ -266,9 +264,14 @@ void SIRNativeInputDriverHID::decodeButtons( SIRHIDSlot& rSlot, const uint8_t *p
 void SIRNativeInputDriverHID::processValue( SIRHIDSlot& rSlot, const HIDP_VALUE_CAPS& rCap, uint16_t nUsage, const uint8_t *pReport, uint32_t nBytes ) noexcept
 {
 	ULONG nValue = 0;
-	const NTSTATUS eStatus = HidP_GetUsageValue(
-		HidP_Input, rCap.UsagePage, rCap.LinkCollection, nUsage, &nValue, rSlot.pPreparsed, reinterpret_cast<PCHAR>( const_cast<uint8_t *>( pReport ) ), nBytes
-	);
+	const NTSTATUS eStatus = HidP_GetUsageValue( HidP_Input,
+		rCap.UsagePage,
+		rCap.LinkCollection,
+		nUsage,
+		&nValue,
+		rSlot.pPreparsed,
+		reinterpret_cast<PCHAR>( const_cast<uint8_t *>( pReport ) ),
+		nBytes );
 	if ( eStatus != HIDP_STATUS_SUCCESS ) {
 		return;
 	}

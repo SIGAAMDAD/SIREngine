@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STRING_FORMATTER_H__
-#define __SIR_STRING_FORMATTER_H__
+#ifndef __SIR_STRINGFORMATTER_H__
+#define __SIR_STRINGFORMATTER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,7 +25,7 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <Core/Strings/Formatting/SIRStringFormatters.h>
-#include <Core/Containers/Views/SIRSpan.h>
+#include <Core/Base/SIRSpan.h>
 
 struct SIRStringFormatResult
 {
@@ -84,15 +84,21 @@ public:
 		if ( nMaxBytes > SIRString::max_size() || isActive() ) {
 			return { 0, false, true };
 		}
-		SIRString temporary( rOutput.getAllocator() );
-		if ( !temporary.tryReserve( nMaxBytes ) || !temporary.tryResize( nMaxBytes ) ) {
+		char szLocal[256];
+		void *pStorage = szLocal;
+		const size_t nBytes = static_cast<size_t>( nMaxBytes ) + 1;
+		const SIRContainerAllocator *pAllocator = rOutput.getAllocator();
+		if ( nBytes > sizeof( szLocal ) && !SIRRawStorage::tryAllocate( pAllocator, nBytes, alignof( char ), &pStorage ) ) {
 			return { 0, false, true };
 		}
-		const SIRStringFormatResult result = write( SIRSpan<char, uint32_t>( temporary.data(), nMaxBytes + 1 ), format, std::forward<Args>( args )... );
-		if ( result.bFailed || !temporary.tryResize( result.nBytes ) ) {
-			return { 0, false, true };
+		char *pText = static_cast<char *>( pStorage );
+		SIRStringFormatResult result = write( SIRSpan<char, uint32_t>( pText, nMaxBytes + 1 ), format, std::forward<Args>( args )... );
+		if ( !result.bFailed && !rOutput.tryAssignBytes( pText, result.nBytes ) ) {
+			result = { 0, false, true };
 		}
-		rOutput = std::move( temporary );
+		if ( pStorage != szLocal ) {
+			SIRRawStorage::deallocate( pAllocator, pStorage, nBytes, alignof( char ) );
+		}
 		return result;
 	}
 
@@ -117,9 +123,11 @@ private:
 
 		SIRFormatScope( const SIRFormatScope& ) = delete;
 		SIRFormatScope& operator=( const SIRFormatScope& ) = delete;
+		SIRFormatScope( SIRFormatScope&& ) = delete;
+		SIRFormatScope& operator=( SIRFormatScope&& ) = delete;
 	};
 
 	inline static thread_local bool s_bActive{};
 };
 
-#endif // __SIR_STRING_FORMATTER_H__
+#endif // __SIR_STRINGFORMATTER_H__

@@ -1,11 +1,21 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_STACK_H__
 #define __SIR_STACK_H__
 
-#include <Core/Algorithms/SIRMemoryOps.h>
-#include <Core/Containers/Detail/SIRContainerValidation.h>
 #include <Core/SIRPCH.h>
 
 // clang-format off
@@ -14,10 +24,16 @@
 #endif
 // clang-format on
 
-#include <Core/Diagnostics/Assertions/SIRAssertCore.h>
+#include <Core/Algorithms/SIRMemoryOps.h>
+#include <Core/Containers/Detail/SIRContainerValidation.h>
+
+
+#include <Core/Base/SIRAssertCore.h>
 
 #include <Core/Containers/Sequences/SIRVector.h>
 #include <utility>
+#include <Core/Containers/Detail/SIRLifetimeOps.h>
+#include <Core/Containers/Detail/SIRAppendOps.h>
 
 template <typename T>
 class SIRStack
@@ -32,12 +48,46 @@ public:
 
 	using value_type = T;
 
-	T *top( void ) noexcept
+	explicit SIRStack( const SIRContainerAllocator *pAllocator = getDefaultAllocator() ) noexcept
+		: m_elements( pAllocator )
+	{
+	}
+
+	SIRStack( const SIRStack& rOther ) = default;
+	SIRStack( const SIRStack& rOther, const SIRContainerAllocator *pAllocator )
+		: m_elements( rOther.m_elements, pAllocator )
+	{
+	}
+	SIRStack( SIRStack&& rOther ) noexcept = default;
+	SIRStack& operator=( const SIRStack& rOther ) = default;
+	SIRStack& operator=( SIRStack&& rOther ) noexcept = default;
+	~SIRStack( void ) noexcept = default;
+
+	static constexpr bool CAN_FALLIBLE_COPY = SIRVector<T>::CAN_FALLIBLE_COPY;
+
+	bool try_copy_from( const SIRStack& rOther ) noexcept
+	{
+		return m_elements.try_copy_from( rOther.m_elements );
+	}
+
+	static bool try_clone_construct( SIRStack *pDestination, const SIRStack& rSource ) noexcept
+	{
+		::new ( static_cast<void *>( pDestination ) ) SIRStack( rSource.m_elements.get_allocator() );
+		if ( pDestination->try_copy_from( rSource ) ) {
+			return true;
+		}
+		pDestination->~SIRStack();
+		return false;
+	}
+
+
+
+	constexpr T *top( void ) noexcept
 	{
 		return peek();
 	}
 
-	const T *top( void ) const noexcept
+	constexpr const T *top( void ) const noexcept
 	{
 		return peek();
 	}
@@ -52,24 +102,19 @@ public:
 		return m_elements.reserve( nCapacity );
 	}
 
-	explicit SIRStack( const SIRContainerAllocator *pAllocator ) noexcept
-		: m_elements( pAllocator )
-	{
-	}
-
 	uint32_t size( void ) const noexcept
 	{
 		return m_elements.size();
 	}
 
-	const T *peek( void ) const noexcept
+	constexpr const T *peek( void ) const noexcept
 	{
-		return m_elements.try_back();
+		return m_elements.empty() ? nullptr : m_elements.end() - 1;
 	}
 
-	T *peek( void ) noexcept
+	constexpr T *peek( void ) noexcept
 	{
-		return m_elements.try_back();
+		return m_elements.empty() ? nullptr : m_elements.end() - 1;
 	}
 
 	// Reserved operations require one free slot or one live value, respectively.
@@ -77,16 +122,16 @@ public:
 	SIR_FORCEINLINE T& emplace_reserved( Args&&...args )
 	{
 		const bool bReady = m_elements.m_pEnd != m_elements.m_pLimit;
-		SIR_ASSERT( bReady );
+		SIR_ASSERT( ( bReady ) && "SIRStack::emplace_reserved: bReady" );
 		SIR_ASSUME( bReady );
 		return SIRAppendOps::append_cursor( m_elements.m_pEnd, std::forward<Args>( args )... );
 	}
 
-	SIR_FORCEINLINE T pop_reserved( void ) noexcept
+	SIR_FORCEINLINE T pop_reserved( void )
 	{
 		static_assert( std::is_nothrow_move_constructible<T>::value, "Reserved value pop requires noexcept movement" );
 		const bool bReady = m_elements.m_pEnd != m_elements.m_pData;
-		SIR_ASSERT( bReady );
+		SIR_ASSERT( ( bReady ) && "SIRStack::pop_reserved: bReady" );
 		SIR_ASSUME( bReady );
 		T value( std::move( m_elements.m_pEnd[-1] ) );
 		SIRAppendOps::pop_cursor( m_elements.m_pEnd );
@@ -120,8 +165,10 @@ public:
 
 	// Capacity and construction are managed as one contiguous append rather
 	// than a repeated checked push loop.
-	bool try_push_range( const T *pValues, uint32_t nCount )
+	bool try_push_range( const T *pValues, uint32_t nCount ) noexcept
 	{
+		static_assert( std::is_nothrow_destructible<T>::value,
+			"try_push_range: requires nonthrowing element operations" );
 		static_assert( std::is_nothrow_copy_constructible<T>::value, "Stack batch push requires noexcept copying" );
 		return m_elements.append_range( pValues, nCount );
 	}
@@ -142,21 +189,23 @@ public:
 	}
 
 	// Non-owning peek; nullptr signifies an empty adapter.
-	T *try_peek( void ) noexcept
+	constexpr bool try_peek( T *& rpValue ) noexcept
 	{
-		return top();
+		rpValue = top();
+		return rpValue != nullptr;
 	}
 
-	const T *try_peek( void ) const noexcept
+	constexpr bool try_peek( const T *& rpValue ) const noexcept
 	{
-		return top();
+		rpValue = top();
+		return rpValue != nullptr;
 	}
 
 	bool try_pop_value( T *pOutput ) noexcept
 	{
 		static_assert( std::is_nothrow_move_assignable<T>::value, "Pop into value requires noexcept move assignment" );
-		SIR_CONTAINER_REQUIRE( !( pOutput == nullptr ), false );
-		SIR_CONTAINER_REQUIRE( !( m_elements.m_pEnd == m_elements.m_pData ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( pOutput == nullptr ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( m_elements.m_pEnd == m_elements.m_pData ), false );
 		*pOutput = std::move( m_elements.m_pEnd[-1] );
 		SIRAppendOps::pop_cursor( m_elements.m_pEnd );
 		return true;
@@ -167,7 +216,7 @@ public:
 	{
 		static_assert( std::is_nothrow_move_constructible<T>::value && std::is_nothrow_move_assignable<T>::value, "Stack exchange requires noexcept movement" );
 		T *pTop = top();
-		SIR_CONTAINER_REQUIRE( !( pTop == nullptr ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( pTop == nullptr ), false );
 		if ( pTop != &rValue ) {
 			T value( std::move( rValue ) );
 			rValue = std::move( *pTop );
@@ -184,7 +233,7 @@ public:
 		if ( nCount == 0 ) {
 			return true;
 		}
-		SIR_CONTAINER_REQUIRE( !( nCount > capacity() - size() ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( nCount > capacity() - size() ), false );
 		SIRLifetimeOps<T>::construct_generated( m_elements.m_pEnd, nCount, 0, rProducer );
 		m_elements.m_pEnd += nCount;
 		return true;
@@ -196,7 +245,7 @@ public:
 		if ( nCount == 0 ) {
 			return true;
 		}
-		SIR_CONTAINER_REQUIRE( !( nCount > size() ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( nCount > size() ), false );
 		T *pFirst = m_elements.m_pEnd - nCount;
 		SIRLifetimeOps<T>::template consume_generated<true>( pFirst, nCount, rConsumer );
 		m_elements.m_pEnd = pFirst;
@@ -211,8 +260,8 @@ public:
 		if ( nCount == 0 ) {
 			return true;
 		}
-		SIR_CONTAINER_REQUIRE( !( pOutput == nullptr ), false );
-		SIR_CONTAINER_REQUIRE( !( nCount > size() ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( pOutput == nullptr ), false );
+		SIR_CONTAINER_TRY_REQUIRE( !( nCount > size() ), false );
 		if ( SIRMemoryOps::rangesOverlap( m_elements.m_pData, size_t( capacity() ) * sizeof( T ), pOutput, size_t( nCount ) * sizeof( T ) ) ) {
 			return false;
 		}

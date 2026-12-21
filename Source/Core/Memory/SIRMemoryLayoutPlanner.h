@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_MEMORY_LAYOUT_PLANNER_H__
-#define __SIR_MEMORY_LAYOUT_PLANNER_H__
+#ifndef __SIR_MEMORYLAYOUTPLANNER_H__
+#define __SIR_MEMORYLAYOUTPLANNER_H__
 
 #include <Core/SIRPCH.h>
 
@@ -66,15 +66,14 @@ class SIRMemoryLayoutPlanner
 public:
 	// Caller-owned offsets; result published only on success. No heap allocation.
 	static bool planLifetimes( const SIRLifetimeLayoutEntry *pEntries, uint32_t nCount, uint64_t *pOffsets, SIRLifetimeLayout *pResult );
+	static bool validateLifetimes( const SIRLifetimeLayoutEntry *pEntries, uint32_t nCount, const uint64_t *pOffsets, const SIRLifetimeLayout& rLayout ) noexcept;
 	static uint64_t estimateCompactBucketMetadata( uint64_t nSegmentBytes, uint32_t nSlabBytes, uint32_t nWorkerSeats, uint32_t nAlignment );
 	static uint64_t estimateCompactBucketColdMetadata( uint64_t nSegmentBytes, uint32_t nSlabBytes, uint32_t nWorkerSeats, uint32_t nAlignment );
-	static bool preflight(
-		const SIRMemoryConfig& config,
+	static bool preflight( const SIRMemoryConfig& config,
 		const SIRMemoryBudgetProfile& budget,
 		const SIRMemoryLayoutEntry *pEntries,
 		uint32_t nEntryCount,
-		SIRMemoryLayoutResult *pResult
-	);
+		SIRMemoryLayoutResult *pResult );
 };
 
-#endif // __SIR_MEMORY_LAYOUT_PLANNER_H__
+#endif // __SIR_MEMORYLAYOUTPLANNER_H__

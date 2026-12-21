@@ -13,8 +13,8 @@ of merchantability, fitness for a particular purpose and noninfringement.
 ===========================================================================
 */
 
-#ifndef __SIR_STRING_FORMATTERS_H__
-#define __SIR_STRING_FORMATTERS_H__
+#ifndef __SIR_STRINGFORMATTERS_H__
+#define __SIR_STRINGFORMATTERS_H__
 
 #include <Core/SIRPCH.h>
 
@@ -25,8 +25,9 @@ of merchantability, fitness for a particular purpose and noninfringement.
 // clang-format on
 
 #include <fmt/format.h>
-#include <Core/Strings/SIRStringView.h>
+#include <Core/Base/SIRStringView.h>
 #include <Core/Strings/SIRFixedString.h>
+#include <Core/Strings/SIRString.h>
 
 template <>
 struct fmt::formatter<SIRStringView> : fmt::formatter<fmt::string_view>
@@ -57,4 +58,4 @@ struct fmt::formatter<SIRFixedString<N>> : fmt::formatter<SIRStringView>
 		return fmt::formatter<SIRStringView>::format( value.getView(), context );
 	}
 };
-#endif // __SIR_STRING_FORMATTERS_H__
+#endif // __SIR_STRINGFORMATTERS_H__

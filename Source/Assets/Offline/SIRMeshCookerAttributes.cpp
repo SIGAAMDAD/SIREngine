@@ -106,7 +106,8 @@ static bool appendAttributeVariant(
 	}
 
 	const uint32_t nBytes = SIRMeshAttributeEncodingBytes( eEncoding );
-	for ( const SIRMeshSourceVertex& rVertex : rMeshlet.spVertices ) {
+	for ( size_t iRVertexIndex = 0; iRVertexIndex < rMeshlet.spVertices.size(); iRVertexIndex++ ) {
+		const SIRMeshSourceVertex& rVertex = rMeshlet.spVertices[iRVertexIndex];
 		uint32_t nPacked = 0;
 		uint32_t szRankedInfluences[4] = {};
 		if ( bJoints || bWeights ) {
@@ -181,7 +182,8 @@ static bool appendJointPalette( SIRCookedMesh& rOutput, SIRMeshletAttributes& rS
 	if ( !rSource.bSkinned ) {
 		return true;
 	}
-	for ( const SIRMeshSourceVertex& rVertex : rSource.spVertices ) {
+	for ( size_t iRVertexIndex = 0; iRVertexIndex < rSource.spVertices.size(); iRVertexIndex++ ) {
+		const SIRMeshSourceVertex& rVertex = rSource.spVertices[iRVertexIndex];
 		for ( uint32_t iJoint = 0; iJoint < 4; ++iJoint ) {
 			const uint16_t nSkeletonJoint = rVertex.szJointIndices[iJoint];
 			bool bExists = false;
@@ -204,7 +206,8 @@ static bool appendJointPalette( SIRCookedMesh& rOutput, SIRMeshletAttributes& rS
 
 bool SIRMeshCooker::packAttributeVariants( SIRSpan<const SIRPreparedMeshlet> meshlets, SIRCookedMesh& output ) noexcept
 {
-	for ( const SIRPreparedMeshlet& rSource : meshlets ) {
+	for ( size_t iRSourceIndex = 0; iRSourceIndex < meshlets.size(); iRSourceIndex++ ) {
+		const SIRPreparedMeshlet& rSource = meshlets[iRSourceIndex];
 		SIRMeshletAttributes set{};
 		if ( !appendJointPalette( output, set, rSource ) ) {
 			return false;

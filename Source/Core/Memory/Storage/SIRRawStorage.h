@@ -1,17 +1,31 @@
-// SPDX-License-Identifier: MPL-2.0
-// Copyright (C) 2023-2027 Noah Van Til
+/*
+===========================================================================
+SIREngine MPLv2 Source Code
+Copyright (C) 2023-2027 Noah Van Til
+
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this
+file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+This software is provided "as is", without warranty of any kind,
+express or implied, including but not limited to the warranties
+of merchantability, fitness for a particular purpose and noninfringement.
+===========================================================================
+*/
 
 #ifndef __SIR_RAWSTORAGE_H__
 #define __SIR_RAWSTORAGE_H__
 
 #include <Core/SIRPCH.h>
-#include <Core/Algorithms/SIRArithmeticOps.h>
 
 // clang-format off
 #ifdef SIR_PRAGMA_ONCE_SUPPORTED
 	#pragma once
 #endif
 // clang-format on
+
+#include <Core/Base/SIRArithmeticOps.h>
+
 
 #include <Core/Memory/Storage/SIRStorageTypes.h>
 #include <limits.h>
@@ -27,7 +41,7 @@ enum class SIRContainerGrowthPolicy : uint8_t
 	SIR_CONTAINER_GROWTH_EXACT = 2
 };
 
-// All allocations use an explicit, caller-owned domain descriptor.
+// All allocations use the supplied domain descriptor, including the process-wide default.
 class SIRRawStorage
 {
 public:
@@ -45,7 +59,7 @@ public:
 		if ( nBytes == 0 ) {
 			return true;
 		}
-		if ( !isValidAllocator( pAllocator ) || nAlignment == 0 || ( nAlignment & ( nAlignment - 1 ) ) != 0 ) {
+		if ( !isValidAllocator( pAllocator ) || !SIRArithmeticOps::isPowerOfTwo( nAlignment ) ) {
 			return false;
 		}
 		void *pMemory = pAllocator->pfnAllocate( pAllocator->pContext, nBytes, nAlignment );
@@ -60,14 +74,12 @@ public:
 		return true;
 	}
 
-	static bool tryExpandInPlace(
-		const SIRContainerAllocatorCapabilities *pCapabilities,
+	static bool tryExpandInPlace( const SIRContainerAllocatorCapabilities *pCapabilities,
 		void *pMemory,
 		size_t nOldBytes,
 		size_t nRequestedBytes,
 		size_t nAlignment,
-		size_t *pActualBytes
-	) noexcept
+		size_t *pActualBytes ) noexcept
 	{
 		if ( pActualBytes == nullptr || pMemory == nullptr || pCapabilities == nullptr || pCapabilities->pfnTryExpandInPlace == nullptr ||
 			 nRequestedBytes < nOldBytes ) {
@@ -82,13 +94,11 @@ public:
 		return true;
 	}
 
-	static bool tryGetUsableSize(
-		const SIRContainerAllocatorCapabilities *pCapabilities,
+	static bool tryGetUsableSize( const SIRContainerAllocatorCapabilities *pCapabilities,
 		const void *pMemory,
 		size_t nRequestedBytes,
 		size_t nAlignment,
-		size_t *pActualBytes
-	) noexcept
+		size_t *pActualBytes ) noexcept
 	{
 		if ( pActualBytes == nullptr || pMemory == nullptr || pCapabilities == nullptr || pCapabilities->pfnGetUsableSize == nullptr ) {
 			return false;

@@ -374,27 +374,4 @@ private:
 
 SIR_DECLARE_LOG_CATEGORY( LogGLDriver, Debug, Debug );
 
-struct SIRGLCallCheck
-{
-	const SIRGLProcs& rProcs;
-	const char *pszProc;
-
-	inline SIRGLCallCheck( const SIRGLProcs& rGLProcs, const char *pszProcedure ) noexcept
-		: rProcs( rGLProcs ),
-		  pszProc( pszProcedure )
-	{
-		while ( rProcs.glGetError() != GL_NO_ERROR ) {
-		}
-	}
-
-	inline ~SIRGLCallCheck( void ) noexcept
-	{
-		GLenum eError;
-
-		while ( ( eError = rProcs.glGetError() ) != GL_NO_ERROR ) {
-			SIR_LOG_ERROR( LogGLDriver, "{} generated OpenGL error {:#x}", pszProc, eError );
-		}
-	}
-};
-
 #endif // __SIR_GL_SHARED_H__
